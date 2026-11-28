@@ -107,6 +107,8 @@ jobs:
         run: node tests/meibo.test.mjs --self-test
       - name: 2b ログイン済みならログインの画面を出さない（gamen-core の authCheck・rpcRaw・currentUser・needLogin・部屋の読み書き・ホームの描き直しの形）
         run: node tests/login2b.test.mjs
+      - name: P-e (b) 画面の合図の形（どの管も private:true・画面から送らない・setAuth の後に subscribe・管は部屋とリーグの2か所）
+        run: node tests/pe-client.test.mjs
       - name: 自分の戦績（lib/my-stats.mjs・C2-2）＝期待値（pt／込み／点・4人と3人・出た部屋・出た後の印・全部読めた印）
         run: node tests/my-stats.test.mjs
       - name: 自分の戦績の自己確認（lib をわざと壊して赤になるか）
@@ -279,6 +281,11 @@ jobs:
         run: |
           node tests/sw-reg.test.mjs --self-test | tee sw-reg-self.out
           sh scripts/ci-yuka.sh sw-reg-self.out 8
+      - name: P-e (b) の見張りの自己確認（12か所壊して全部赤になるか）
+        shell: bash
+        run: |
+          node tests/pe-client.test.mjs --self-test | tee pe-client-self.out
+          sh scripts/ci-yuka.sh pe-client-self.out 12
 
   #   ★test の job と分けて3組に割って並べる★（21か所を test の job で回したら 20 分の枠に当たった＝CI 45947921947・前の run の段 78秒→6分14秒で打ち切り）
   #   壊しの名簿 BREAKS を i % 3 で割る。床は組ごと＝9（27÷3・11-27 v1.4.1 で 21→27）。名簿を減らすとどれかの組が床を割って赤

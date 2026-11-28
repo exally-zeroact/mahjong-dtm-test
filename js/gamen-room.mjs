@@ -231,10 +231,14 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (dead || !shared || room.closed || typeof key !== 'string' || !key) return; // 部屋なし（solo）・終えた部屋・名を知らない（一覧から入った＝最初の mj_read の後）は入らない
     let c = null;
     try {
-      c = sb().channel(key, { config: { private: false } });
+      // P-e（pe_sadame v1.1 §1.3）：鍵つき（private）＝部屋の人だけが受ける（倉庫の決まり mj_rt_recv）。入る前に今の鍵を Realtime に渡す
+      c = sb().channel(key, { config: { private: true } });
       chan = c;
-      c.on('broadcast', { event: 'w' }, (m) => { if (chan === c) aizuIn(m && m.payload); })
-        .subscribe((s) => { if (chan === c) chanUp = s === 'SUBSCRIBED'; });
+      c.on('broadcast', { event: 'w' }, (m) => { if (chan === c) aizuIn(m && m.payload); });
+      const go = () => { if (chan === c) { try { c.subscribe((s) => { if (chan === c) chanUp = s === 'SUBSCRIBED'; }); } catch { /* 10秒の読みが控え */ } } };
+      let p = null;
+      try { p = sb().realtime.setAuth(); } catch { /* 鍵が渡せなくても入ってみる（lib も入る時に鍵を引く） */ }
+      if (p && p.then) p.then(go, go); else go();
     } catch { if (chan === c) { chan = null; chanUp = false; } } // 合図が使えなくても10秒の読みが控え
   }
   function leaveChan() {
@@ -242,12 +246,8 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (!c) return;
     try { const p = sb().removeChannel(c); if (p && p.catch) p.catch(() => {}); } catch { /* 外せなくても chan===c でない＝受けても読まない */ }
   }
-  // mj_write の返し（data）が ok で read_ver が数の時だけ、今の管から1回（★SUBSCRIBED でない時は送らない＝httpSend にしない★・待たない・失敗は黙って捨てる）
-  function aizuOut(d) {
-    const v = aizuSendV(d);
-    if (v === null || !chan || !chanUp) return;
-    try { const p = chan.send({ type: 'broadcast', event: 'w', payload: { v } }); if (p && p.catch) p.catch(() => {}); } catch { /* 倉庫の送りと10秒の読みが控え */ }
-  }
+  // P-e（pe_sadame v1.1 §1.3）：端末からは送らない＝合図は倉庫の commit（mj_w_signal）だけ（鍵つきに insert の決まりは無い）。呼ぶ所はそのまま（何もしない）
+  function aizuOut() {}
   // 受け＝v が since より大きい時だけすぐ読む（★v は since に入れない★）
   function aizuIn(payload) {
     if (dead || stopped || aizuReadV(payload, since) === null) return;

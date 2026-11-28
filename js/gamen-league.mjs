@@ -141,8 +141,13 @@ function joinChan(rid) {
   h.ar = makeAizuRead(async () => { if (chans.get(rid) !== h) return; await readOne(rid); if (!$('vList').hidden) renderList(); });
   chans.set(rid, h);
   try {
-    h.c = sb().channel(key, { config: { private: false } });
-    h.c.on('broadcast', { event: 'w' }, () => { if (chans.get(rid) === h) h.ar.poke(); }).subscribe(() => {});
+    // P-e（pe_sadame v1.1 §1.3）：鍵つき（private）＝部屋の人だけが受ける。入る前に今の鍵を Realtime に渡す
+    h.c = sb().channel(key, { config: { private: true } });
+    h.c.on('broadcast', { event: 'w' }, () => { if (chans.get(rid) === h) h.ar.poke(); });
+    const go = () => { if (chans.get(rid) === h) { try { h.c.subscribe(() => {}); } catch { /* 開いた時の読みはある */ } } };
+    let p = null;
+    try { p = sb().realtime.setAuth(); } catch { /* 鍵が渡せなくても入ってみる */ }
+    if (p && p.then) p.then(go, go); else go();
   } catch { /* 合図が使えなくても開いた時の読みはある */ }
 }
 function leaveChan(rid) {
