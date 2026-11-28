@@ -114,6 +114,7 @@ async function run(br, port) {
     await pg.click('#rYakiOn'); await kpPut(pg, '#rYaki', ''); r = await pg.evaluate(() => window.ctl.read());
     ok('read()：空の箱のまま off＝yakitori false・pt 0（NaN を残さない・A8 で字は打てない）', r.yakitori === false && r.yakitori_pt === 0, JSON.stringify([r.yakitori, r.yakitori_pt]));
     // P-c（11-26 司さん「勝手に上限決めるな」）＝レート・持ち点・返しは10桁＝機械の線 20億まで打てる・11桁目は入らない
+    await pg.click('[data-open="ps"]'); // 持ち点・返しの箱は［持ち点／返し］の行を開いた時だけ出る（CI 46194123386 で #rStart を待って赤）
     for (const id of ['#rRate', '#rStart', '#rReturn']) await kpPut(pg, id, '2000000000');
     r = await pg.evaluate(() => window.ctl.read());
     const clip = await pg.evaluate(() => ['rRate', 'rStart', 'rReturn'].map((id) => { const x = document.getElementById(id), cs = getComputedStyle(x), c = document.createElement('canvas').getContext('2d'); c.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily; return [id, x.value, Math.ceil(c.measureText(x.value).width), x.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)]; }));
