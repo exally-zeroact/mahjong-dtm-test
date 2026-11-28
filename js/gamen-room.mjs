@@ -495,11 +495,11 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     const res = await readSt(since);
     lane = false;
     if (dead) return;
-    const ln = loadNote;
+    const ln = loadNote, ld = lgDone;
     const k = takeRead(res);
     if (k === 'ok') entryFollow(); // A20 §1-2：入力中の読み直し＝鎖の最後の人数・ルールに付いて行く
     if (k === 'ok' && page === 'pick' && picking && picking.shownAct !== actKey()) renderPick(); // 8b §1-7：人を選ぶ頁も読み直しに付いて行く（別の端末で消した・戻した人）
-    if (k === 'ok' || ln !== loadNote) rerender(); else refreshTag(); // P5：「読み込み中」の帯が立った・消えた時も描き直す
+    if (k === 'ok' || ln !== loadNote || ld !== lgDone) rerender(); else refreshTag(); // P5：「読み込み中」の帯が立った・消えた時も描き直す // D3 §2：全部読めた印が変わった時も（読めなかった＝途中経過の数を消して帯と［もう一度］）
     if (meRead) { meRead = false; if (page === 'me') renderMe(); } // C2-0：taken・linked・dup の後の読み直しで名前の頁を描き直す（打ちかけの名前は残す）
     kick();
   }
