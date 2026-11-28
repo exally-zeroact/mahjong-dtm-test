@@ -438,6 +438,47 @@ async function run(br, port) {
       await A.pg.click('#rNext'); await A.pg.waitForSelector('#nGo'); await A.pg.click('#nGo'); await A.pg.waitForSelector('#rNext'); await sleep(400);
       ok('L9 何も替えずに始める＝何も送らない', writes('L9').length === w1);
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
+
+    // L10 A25 卓を消す・戻す：L だけ・卓が1つの日は出さない・点が在れば1回確かめ・［やめる］は送らない・消すと途中経過から外れ、頁の下の［戻す］で戻る
+    if (want('L10')) try { NM = 'L10';
+      mkRoom('l10a'); mkLeague('l10a', { league_id: LID, rules: LR4 });
+      seed('l10a', [day(S1), tb(T(1), S1, '卓1'), seats(T(1), M.slice(0, 4)), H(U(401), T(1), M.slice(0, 4), [40000, 30000, 20000, 10000])]);
+      const O = await device('L10o', 'u1', seedOf('u1', 'l10a'));
+      await openL(O.pg, 'l10a'); await O.pg.waitForSelector('#rNext');
+      ok('L10 卓が1つの日は［卓を消す］を出さない', !(await has(O.pg, '#rTkDel')));
+      d3Seed('l10');
+      const C = await device('L10c', 'u2', seedOf('u2', 'l10'));
+      await openL(C.pg, 'l10'); await C.pg.waitForSelector('#rSeisan');
+      ok('L10 L でない人には［卓を消す］を出さない', !(await has(C.pg, '#rTkDel')));
+      const A = await device('L10', 'u1', seedOf('u1', 'l10'));
+      await openL(A.pg, 'l10'); await A.pg.waitForSelector('#rTaku');
+      await tapTab(A.pg, T(2)); await waitFor(async () => (await onTab(A.pg)) === T(2), 4000);
+      await A.pg.waitForSelector('#rTkDel');
+      ok('L10 釦の字＝「卓2を消す」', (await txt(A.pg, '#rTkDel')) === '卓2を消す', await txt(A.pg, '#rTkDel'));
+      const w0 = writes('L10').length;
+      await A.pg.click('#rTkDel'); await A.pg.waitForSelector('#rTkDelAsk');
+      ok('L10 点が在る卓は確かめ（卓2 には 1 回の点）', ((await txt(A.pg, '#rTkDelAsk')) || '').includes('卓2 には 1 回の点があります。消すと途中経過と精算から外れます（記録は残り、戻せます）'), await txt(A.pg, '#rTkDelAsk'));
+      await A.pg.click('#rTkDelNo'); await A.pg.waitForSelector('#rTkDel'); await sleep(300);
+      ok('L10［やめる］＝何も送らない', writes('L10').length === w0);
+      await A.pg.click('#rTkDel'); await A.pg.waitForSelector('#rTkDel2'); await A.pg.click('#rTkDel2');
+      await waitFor(() => opsOf('L10', 'table_edit').length > 0, 5000);
+      const e1 = opsOf('L10', 'table_edit');
+      ok('L10［消す］＝table_edit voided true（卓2）を1つ送る', e1.length === 1 && e1[0].table_id === T(2) && e1[0].voided === true, e1);
+      await waitFor(async () => JSON.stringify((await tabs(A.pg)).map((x) => x.t)) === JSON.stringify(['卓1']), 4000);
+      ok('L10 消した後の卓の札＝卓1 だけ・卓1 を開く', JSON.stringify((await tabs(A.pg)).map((x) => x.t)) === JSON.stringify(['卓1']) && (await onTab(A.pg)) === T(1), await tabs(A.pg));
+      ok('L10 頁の下に「消した卓：卓2［戻す］」', ((await txt(A.pg, '#rTkGone')) || '') === '消した卓：卓2戻す' && (await has(A.pg, '[data-tkback="' + T(2) + '"]')), await txt(A.pg, '#rTkGone'));
+      await shot(A.pg, 'l10_gone');
+      await A.pg.click('#rTochu'); await A.pg.waitForSelector('#tAll');
+      const tk1 = await A.pg.evaluate(() => [...document.querySelectorAll('#tTables .r-tc-t')].map((e) => e.textContent));
+      ok('L10 消した卓は途中経過から外れる（卓1 だけ）', JSON.stringify(tk1) === JSON.stringify(['卓1']), tk1);
+      await A.pg.click('#barBack');
+      await A.pg.waitForSelector('[data-tkback="' + T(2) + '"]'); await A.pg.click('[data-tkback="' + T(2) + '"]');
+      await waitFor(() => opsOf('L10', 'table_edit').length > 1, 5000);
+      const e2 = opsOf('L10', 'table_edit').slice(1);
+      ok('L10［戻す］＝table_edit voided false（卓2）', e2.length === 1 && e2[0].table_id === T(2) && e2[0].voided === false, e2);
+      await waitFor(async () => (await tabs(A.pg)).length === 2, 4000);
+      ok('L10 戻すと卓2 の札が戻り・卓2 を開く・消した卓の行が消える', JSON.stringify((await tabs(A.pg)).map((x) => x.t)) === JSON.stringify(['卓1', '卓2']) && (await onTab(A.pg)) === T(2) && !(await has(A.pg, '#rTkGone')), await tabs(A.pg));
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 6).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
   return { pass, fail, bad, hold };
@@ -461,7 +502,11 @@ const MUT = [
   { file: G, from: "const r = leagueRank(st, { rank_by: rb, complete: lgDone });", to: 'const r = leagueRank(st, { rank_by: rb, complete: true });', name: '読めなくても数を出す（L8）', only: 'L8' },
   { file: G, from: "|| ln !== loadNote || ld !== lgDone) rerender();", to: '|| ln !== loadNote) rerender();', name: '読めなかった時に途中経過を描き直さない（L8）', only: 'L8' },
   { file: G, from: "readLeague(rid, LG, lgDone ? sn : null)", to: 'readLeague(rid, LG, sn)', name: '読めていない間も since を付ける（L8）', only: 'L8' },
-  { file: G, from: "if (isL() && !writeBlocked()) h += '<button class=\"btn btn-line\" id=\"rNext\">", to: "if (!writeBlocked()) h += '<button class=\"btn btn-line\" id=\"rNext\">", name: 'L でない人にも［次の対局］（L9）', only: 'L9' },
+  { file: G, from: "if (isL() && !writeBlocked()) h += '<button class=\"btn btn-line\" id=\"rNext\">", to: "if (!writeBlocked()) h += '<button class=\"btn btn-line\" id=\"rNext\">", name: 'L でない人にも［次の対局］（L9）', only: 'L9,L10' },
+  { file: G, from: "if (heads.length > 1 && t) {", to: 'if (t) {', name: '卓が1つの日も［卓を消す］（L10）', only: 'L10' },
+  { file: G, from: "if (takuDel === on && m) h +=", to: 'if (false) h +=', name: '点が在っても確かめずに消す（L10）', only: 'L10' },
+  { file: G, from: "b.onclick = () => takuVoid(b.dataset.tkback, false);", to: 'b.onclick = () => takuVoid(b.dataset.tkback, true);', name: '［戻す］で消す印を送る（L10）', only: 'L10' },
+  { file: G, from: "const nx = v ? dayHeads(sid)[0] : st.tables.find((t) => t.table_id === hd);", to: 'const nx = null;', name: '消した・戻した後に卓を移らない（L10）', only: 'L10' },
   { file: G, from: "h += '<button class=\"btn btn-main\" id=\"nGo\"' + (rc.ok ? '' : ' disabled') + '>", to: "h += '<button class=\"btn btn-main\" id=\"nGo\"' + '' + '>", name: '2卓に同じ人でも押せる（L9）', only: 'L9' },
   { file: G, from: "for (const hd of rc.notFull) h +=", to: 'for (const hd of []) h +=', name: '足りない卓の帯を出さない（L9）', only: 'L9' },
   { file: G, from: "for (const o of rc.open) h +=", to: 'for (const o of []) h +=', name: '打ち途中の回の帯を出さない（L9）', only: 'L9' },
