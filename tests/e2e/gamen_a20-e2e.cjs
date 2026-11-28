@@ -102,7 +102,8 @@ const srv = http.createServer(async (q, r) => {
   const ext = path.extname(f);
   if (ext === '.png') { r.writeHead(200, { 'content-type': MT[ext] }); r.end(fs.readFileSync(f)); return; }
   let b = fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
-  if (mutate && mutate.file && f.replace(/\\/g, '/').endsWith(mutate.file)) { if (!b.includes(mutate.from)) { console.log('✗ 壊しの字が無い ' + mutate.from); process.exit(2); } b = b.replace(mutate.from, mutate.to); }
+  // 壊しは1つの変異で何か所でも（also）＝守りが2つ在る所（P-d 後の full() と read() の keep）は両方外さないと赤にならない
+  if (mutate) for (const mm of [mutate, ...(mutate.also || [])]) if (mm.file && f.replace(/\\/g, '/').endsWith(mm.file)) { if (!b.includes(mm.from)) { console.log('✗ 壊しの字が無い ' + mm.from); process.exit(2); } b = b.replace(mm.from, mm.to); }
   r.writeHead(200, { 'content-type': MT[ext] || 'text/plain' }); r.end(b);
 });
 
@@ -290,7 +291,7 @@ const G = 'js/gamen-room.mjs', GR = 'js/gamen-rules.mjs';
 const MUT = [
   { file: G, from: "lockPlayers: !memOk, midGame: true,", to: 'lockPlayers: !memOk,', name: '途中の人数替えで覚えを全部写す（A）', only: 'A' },
   { file: G, from: "      const rr = { ...R, ...ruleCtl.full(), ...ruleCtl.read() };", to: '      const rr = { ...R, ...ruleCtl.read(), players: R.players };', name: '人数を送らない（A・C）', only: 'A,C' },
-  { file: G, from: "      const rr = { ...R, ...ruleCtl.full(), ...ruleCtl.read() };", to: '      const rr = { ...R, ...ruleCtl.read() };', name: '画面に出ない人数の鍵（赤・北）を前のまま送る（A・C）', only: 'A,C' },
+  { file: G, from: "      const rr = { ...R, ...ruleCtl.full(), ...ruleCtl.read() };", to: '      const rr = { ...R, ...ruleCtl.read() };', also: [{ file: GR, from: "      for (const k of RULE_KEYS) if (Object.prototype.hasOwnProperty.call(r, k.key)) keep[k.key] = JSON.parse(JSON.stringify(r[k.key]));", to: '' }], name: '画面に出ない人数の鍵（赤・北）を前のまま送る（A・C）＝full() と P-d の read() の keep を両方外す', only: 'A,C' },
   { file: G, from: "  const needReN = () => { const t = eFollow(); return !!(t && t.rules.players !== entry.seats.length); };", to: '  const needReN = () => false;', name: '入力中に人数が替わっても選び直さない（B）', only: 'B' },
   { file: G, from: "    e.seats.forEach((m, i) => { if (String(e.cells[i]).trim() !== '') carry[m] = e.cells[i]; else delete carry[m]; });", to: '', name: '打った点を残さない（B）', only: 'B' },
   { file: G, from: "(out.length ? '<p class=\"r-hint\" id=\"pOut\">", to: "(false ? '<p class=\"r-hint\" id=\"pOut\">", name: '外した人の点を見せない（B）', only: 'B' },
