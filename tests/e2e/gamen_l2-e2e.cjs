@@ -43,7 +43,7 @@ export function showLogin(cb) { window.__login = (window.__login || 0) + 1; wind
 `;
 
 let mutate = null;
-let LIB = null, RL = null, RULES = null, LR4 = null, LR3 = null;
+let LIB = null, RL = null, RULES = null, LR4 = null, LR3 = null, LRK = null;
 const DB = new Map();   // rid → { kind, name, rules, closed, read_ver, channel_key, st, results, roles, owner, leagues: [], days: [] }
 const LOG = [];
 const CTL = {};         // dev → { forceWrite: [返し…], holdFirstLeagueAdd: ms }
@@ -169,7 +169,7 @@ const srv = http.createServer(async (q, r) => {
     let body = ''; try { for await (const c of q) body += c; } catch (_) { return; } // 画面が閉じて問いが切れた（aborted・ECONNRESET）＝答えずに捨てる（握らないと試験の箱ごと落ちる・33c4f7f の a25r で1回）
     const { fn, args, dev, uid } = JSON.parse(body);
     const send = (o) => { r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify({ data: o, error: null, status: 200 })); };
-    if (fn === 'mj_read') { LOG.push({ dev, fn, what: args.p_what, args: clone(args.p_args || {}) }); send(mjRead(uid, args)); return; }
+    if (fn === 'mj_read') { LOG.push({ dev, fn, what: args.p_what, args: clone(args.p_args || {}) }); const c = ctl(dev); if (c.forceRead && c.forceRead.length) { send(c.forceRead.shift()); return; } send(mjRead(uid, args)); return; }
     if (fn === 'mj_write') { const e = { dev, fn, op_id: args.p_op_id, ops: clone(args.p_ops) }; LOG.push(e); e.res = await mjWrite(dev, uid, args); send(e.res); return; }
     if (fn === 'mj_my_rooms') { send(myRooms(uid)); return; }
     send({ ok: false, err: 'stub' }); return;
@@ -347,6 +347,55 @@ async function run(br, port) {
       await sleep(300);
       ok('L6 L でない人の精算の頁＝締める釦が無い', !(await has(A.pg, '#sClose')) && !(await has(A.pg, '#sLgHint')) && !((await vtxt(A.pg)) || '').includes('対局終了'));
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
+
+    // D3 の期待値＝偽の倉庫の st を lib（league-rank.test で期待値を確かめた物）に通した数。画面はその名・pt の並びをそのまま出す
+    const fmt = (p) => (p > 0 ? '+' : p < 0 ? '−' : '') + (Math.abs(p) / 10).toFixed(1);
+    const want3 = (rid) => { const st = clone(DB.get(rid).st); for (const t of st.tables) if (!t.rules) t.rules = LR4; const r = LRK.leagueRank(st, { rank_by: 'pt', complete: true }); return r.ok ? r.rows.map((x) => x.name + ' ' + fmt(x.pt10) + ' ' + x.n) : ['lib ' + r.err]; };
+    const allRows = (pg) => pg.evaluate(() => [...document.querySelectorAll('#tAll tr[data-m]')].map((tr) => { const td = tr.querySelectorAll('td'); return td[0].textContent.replace(/^\d+/, '') + ' ' + td[1].textContent + ' ' + td[2].textContent; }));
+    const d3Seed = (rid) => { mkRoom(rid); mkLeague(rid, { league_id: LID, rules: LR4 });
+      seed(rid, [day(S1), tb(T(1), S1, '卓1'), tb(T(2), S1, '卓2'), seats(T(1), M.slice(0, 4)), seats(T(2), M.slice(4, 8)),
+        H(U(361), T(1), M.slice(0, 4), [40000, 30000, 20000, 10000]), H(U(362), T(1), M.slice(0, 4), [10000, 20000, 30000, 40000]),
+        H(U(363), T(2), M.slice(4, 8), [45000, 25000, 20000, 10000])]); };
+    // L7 D3［途中経過］：卓の頁の右上に釦・全体の順位（lib の数）→卓ごとの順位（今の日の卓1・卓2）・他の端末の書きで1秒未満に変わる
+    if (want('L7')) try { NM = 'L7';
+      d3Seed('l7');
+      const A = await device('L7', 'u2', seedOf('u2', 'l7'));
+      await openL(A.pg, 'l7'); await A.pg.waitForSelector('#rTochu');
+      await A.pg.click('#rTochu'); await A.pg.waitForSelector('#tAll');
+      ok('L7 題は「途中経過」', (await title(A.pg)) === '途中経過');
+      const w1 = want3('l7'), g1 = await allRows(A.pg);
+      ok('L7 全体の順位＝lib の並び・pt・半荘の数（8人）', JSON.stringify(g1) === JSON.stringify(w1) && g1.length === 8, { g1, w1 });
+      ok('L7 見出し（合計pt・3半荘）', ((await txt(A.pg, '#tAll .r-tc-h')) || '').includes('（合計pt・3半荘）'), await txt(A.pg, '#tAll .r-tc-h'));
+      const tk = await A.pg.evaluate(() => [...document.querySelectorAll('#tTables .r-tc-t')].map((e) => e.textContent));
+      ok('L7 卓ごとの順位＝卓1・卓2', JSON.stringify(tk) === JSON.stringify(['卓1', '卓2']), tk);
+      const t1 = await A.pg.evaluate(() => { const tb = document.querySelectorAll('#tTables table')[0]; return tb ? [...tb.querySelectorAll('th')].map((e) => e.textContent) : null; });
+      ok('L7 卓1 の表＝順位・pt・1回・2回', JSON.stringify(t1) === JSON.stringify(['順位', 'pt', '1回', '2回']), t1);
+      ok('L7 赤帯（入っていない物）を出さない', !((await vtxt(A.pg)) || '').includes('入っていない物'));
+      await shot(A.pg, 'l7_tochu');
+      seedAs('l7', 'u1', [H(U(364), T(2), M.slice(4, 8), [10000, 20000, 30000, 40000])]);
+      const t0 = Date.now(); await aizu(A.pg, 'l7');
+      const w2 = want3('l7');
+      const ms = await waitFor(async () => JSON.stringify(await allRows(A.pg)) === JSON.stringify(w2), 3000, 50);
+      ok('L7 他の端末の書き（合図）で途中経過が変わる・1秒未満', ms >= 0 && Date.now() - t0 < 1000 + 200 && JSON.stringify(w2) !== JSON.stringify(w1), { ms, w2 });
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
+
+    // L8 D3 読めない時（fail-closed）：数を1つも出さず「全部読めていません」＋［もう一度］→ since を付けずに読んで戻る
+    if (want('L8')) try { NM = 'L8';
+      d3Seed('l8');
+      const A = await device('L8', 'u2', seedOf('u2', 'l8'));
+      await openL(A.pg, 'l8'); await A.pg.click('#rTochu'); await A.pg.waitForSelector('#tAll');
+      ctl('L8').forceRead = [{ ok: false, err: 'busy' }, { ok: false, err: 'busy' }, { ok: false, err: 'busy' }, { ok: false, err: 'busy' }, { ok: false, err: 'busy' }, { ok: false, err: 'busy' }];
+      await aizu(A.pg, 'l8');
+      const gone = await waitFor(async () => (await has(A.pg, '#tUnloaded')) && !(await has(A.pg, '#tAll')), 4000, 50);
+      ok('L8 読めなかった＝数を出さず「リーグの記録を全部読めていません」', gone >= 0 && ((await txt(A.pg, '#tUnloaded')) || '').includes('リーグの記録を全部読めていません'));
+      ctl('L8').forceRead = [];
+      const n0 = LOG.filter((x) => x.dev === 'L8' && x.fn === 'mj_read').length;
+      ok('L8［もう一度］が在る', await has(A.pg, '#tAgain'));
+      await aizu(A.pg, 'l8'); // 次の合図の読み＝読めていない間は since を付けない（付けると same で戻らない）
+      const back = await waitFor(async () => JSON.stringify(await allRows(A.pg)) === JSON.stringify(want3('l8')), 5000, 50);
+      const after = LOG.filter((x) => x.dev === 'L8' && x.fn === 'mj_read').slice(n0);
+      ok('L8 読めていない間の読みは since を付けず、数に戻る', back >= 0 && after.length > 0 && after.every((x) => x.args.since === undefined), { back, after: after.map((x) => x.args) });
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 6).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
   return { pass, fail, bad, hold };
@@ -365,9 +414,14 @@ const MUT = [
   { file: G, from: "if (q('#rLgNo')) q('#rLgNo').onclick = () => { lgAsk = false; lgOk = false; render(); };", to: "if (q('#rLgNo')) q('#rLgNo').onclick = () => { lgAsk = false; lgOk = true; toEnd(); };", name: '［戻る］で締める（L5）', only: 'L5' },
   { file: G, from: "if (isL() && chainHeads(sid).some(", to: 'if (chainHeads(sid).some(', name: 'L でない人にも［リーグを終了］（L6）', only: 'L6' },
   { file: G, from: "(room.closed || (lgEndSid(d.sid) && !isL()) ?", to: '(room.closed ?', name: 'L でない人の精算の頁に締める釦（L6）', only: 'L6' },
+  { file: G, from: "['room', 'seisan', 'rules', 'tochu'].includes(page)) render(); }", to: "['room', 'seisan', 'rules'].includes(page)) render(); }", name: '途中経過を読み直しで描き直さない（L7）', only: 'L7' },
+  { file: G, from: "for (const x of r.rows) {", to: 'for (const x of r.rows.slice().reverse()) {', name: '全体の順位を逆に並べる（L7）', only: 'L7' },
+  { file: G, from: "const r = leagueRank(st, { rank_by: rb, complete: lgDone });", to: 'const r = leagueRank(st, { rank_by: rb, complete: true });', name: '読めなくても数を出す（L8）', only: 'L8' },
+  { file: G, from: "readLeague(rid, LG, lgDone ? sn : null)", to: 'readLeague(rid, LG, sn)', name: '読めていない間も since を付ける（L8）', only: 'L8' },
 ];
 (async () => {
   LIB = await import(pathToFileURL(path.join(ROOT, 'lib/room-state.mjs')).href);
+  LRK = await import(pathToFileURL(path.join(ROOT, 'lib/league-rank.mjs')).href);
   RL = await import(pathToFileURL(path.join(ROOT, 'lib/rules.mjs')).href);
   RULES = RL.rulesOk({ ...RL.defaultRules(4), rate: 100, chip_pt10: 20 }).rules;      // 部屋のルール
   LR4 = RL.rulesOk({ ...RL.defaultRules(4), rate: 50, chip_pt10: 20 }).rules;         // リーグの主（rate は部屋と違う 50）

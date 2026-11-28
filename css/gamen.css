@@ -302,3 +302,16 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .s-open td { text-align: left; background: var(--c-men-usui); }
 .s-dt { font-size: 13px; padding: 2px 0; }
 .s-dt-h { color: var(--c-ji-usui); font-weight: 700; margin-top: 4px; }
+/* D3 途中経過（絵 v158 ③④） */
+.r-tochu-top { display: flex; justify-content: flex-end; margin: -4px 0 8px; }
+.r-tc { margin: 0 0 12px; padding: 10px; background: var(--c-men); border: 1px solid var(--c-sen); border-radius: 12px; }
+.r-tc-h { margin-bottom: 6px; font-size: 14px; font-weight: 700; }
+.r-tc-t { margin: 10px 0 4px; font-size: 14px; font-weight: 700; }
+.r-tc-wrap { overflow-x: auto; }
+.r-tc table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.r-tc th { padding: 4px 3px; font-size: 11px; font-weight: 600; text-align: right; color: var(--c-ji-usui); border-bottom: 1px solid var(--c-sen); white-space: nowrap; }
+.r-tc td { padding: 7px 3px; text-align: right; border-bottom: 1px solid var(--c-sen); white-space: nowrap; }
+.r-tc tr:last-child td { border-bottom: 0; }
+.r-tc th:first-child, .r-tc td:first-child { text-align: left; }
+.r-tc .r-tc-mini th, .r-tc .r-tc-mini td { padding: 5px 2px; font-size: 12px; }
+.r-rk { display: inline-block; width: 20px; font-weight: 700; }
