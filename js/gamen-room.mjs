@@ -37,7 +37,7 @@ import { fromMarks, marksFromOrder, sameTie, tapMark, labels } from '../lib/kami
 import { orderCovered } from '../lib/needs-order.mjs'; // A13 §6：保存した人が見た同点の組だけ ton_order が効く
 import { nameKey } from '../lib/name-key.mjs';
 import { leagueRank, tableChains, tableRank, completeOf } from '../lib/league-rank.mjs'; // D3（d3_sadame v1.3）：リーグの途中経過
-import { nextSeats } from '../lib/league-round.mjs'; // L A23（l_sadame v1.3 §1 A23）：リーグの日の次の半荘の人（卓の席 t.seats が正・他の卓と重なれば選ぶ）
+import { nextSeats, baseSeats, roundCheck } from '../lib/league-round.mjs'; // L A23（l_sadame v1.3 §1 A23）：リーグの日の次の半荘の人（卓の席 t.seats が正・他の卓と重なれば選ぶ）
 import { meiboErr, nameCheck, memberOp, memberUse, offText, pressOp } from '../lib/meibo.mjs'; // 8b A25r（a25r_sadame v2.1）：対局の画面の［名簿を直す］＝リーグの名簿と同じ部品
 import { esc, uuid, sb, patchRoom, rpc, rpcRaw, errText, myRooms, humanCheck, ROOM_DEFAULT } from './gamen-core.mjs'; // 2b：mj_read・mj_write は rpcRaw（ログインの誤りなら鍵を1回引き直す・電波は送り直しの道）
 import { mountRules, RULE_ERR } from './gamen-rules.mjs';
@@ -147,6 +147,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   let closeErr = null;    // 対局終了を残せなかった時の err
   let goHome = false;     // A11：［対局終了］の後、並びを送り切ったらホームへ（端末に残さない・送れずに止まったら精算に残る）
   let lgDone = false; // D3 §2：リーグの記録を全部読めた印＝st の外・頁の中だけ（保存しない・開いた時は false・completeOf で読みのたびに決める）
+  let nxt = null; // L §1 A23［次の対局］の頁の選び＝{ sid, sel: { 押した卓の鎖の頭: [member_id] }, err }（頁の中だけ・保存しない・押していない卓は読みのたびに今の次の席）
   let lgAsk = false, lgOk = false; // L §1 A23（l_sadame v1.3 止め2）：［リーグを終了］の卓2つ以上の確かめ＝lgAsk は出している頁（'room'|'seisan'）・lgOk は［締めてホームへ］を押した印
   let pmErr = null;       // チップ等の［−］［＋］が弾かれた時の字（黙らない・v1.1）
   let dropAllAsk = false; // P6g §3：［全部捨てる］の確かめの段
@@ -160,7 +161,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   const cn = (x) => canon(JSON.parse(JSON.stringify(x === undefined ? null : x))); // JSON を通してから鍵の順に左右されない字（倉庫の jsonb を回っても同じ・v4.3）
   const merge = new Map(); let mergeTimer = null; // extra_add のまとめ（最後に押してから 0.3秒・2c-2f で 1秒→0.3秒）
   let fixing = null;      // C4 §3b：精算の内訳で［直す］を開いている前の卓の枚 { t, m, kind }
-  const toRoom = () => { endAsk = false; lgAsk = false; lgOk = false; page = 'room'; entry = null; picking = null; viewSnap = false; confirming = false; closeErr = null; pmErr = null; fixing = null; ruleCtl = null; ruleMsg = null; ruleMem = null; ruleMemSeq++; ruleMemo = false; render(); };
+  const toRoom = () => { nxt = null; endAsk = false; lgAsk = false; lgOk = false; page = 'room'; entry = null; picking = null; viewSnap = false; confirming = false; closeErr = null; pmErr = null; fixing = null; ruleCtl = null; ruleMsg = null; ruleMem = null; ruleMemSeq++; ruleMemo = false; render(); };
 
   if (!room.rules) {
     bar({ back: 'ホーム', title: '対局' });
@@ -294,7 +295,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     rerender();
   }
   // 置き換えた後に描くのは room・seisan・rules の頁だけ（edit・pick は入れ物・focus・打ちかけを壊さない＝出る時に描く・v2 止め2）
-  function rerender() { if (!dead && ['room', 'seisan', 'rules', 'tochu'].includes(page)) render(); } // D3：途中経過も合図の読み直しごとに引き直す
+  function rerender() { if (!dead && ['room', 'seisan', 'rules', 'tochu', 'next'].includes(page)) render(); } // A23：次の対局も読み直しで引き直す（選びは nxt に残る） // D3：途中経過も合図の読み直しごとに引き直す
   /* P10 §4：確かめが通ったら先頭の held human を外して送る（op_id はそのまま）・通らなければ帯のまま（点は捨てない） */
   function humanAgain() {
     if (humanBusy || dead || !heldHuman(outbox)) return;
@@ -757,6 +758,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (page === 'seisan') return renderSeisan();
     if (page === 'rules') return renderRules();
     if (page === 'tochu') return renderTochu();
+    if (page === 'next') return renderNext();
     // ［点数］＝点数計算（記録しない道具・tensu.html）へ。卓のルールを ?r= に、戻り先を ?from= に渡す（tensu.js の頭の取り決め）
     const ten = '/tensu.html?r=' + encodeURIComponent(JSON.stringify(LG ? R : room.rules)) + '&from=' + encodeURIComponent(location.pathname + location.search);
     // D2（絵 v157 ②）：リーグの対局は ‹ リーグの名前・題は「日付 卓n」
@@ -787,6 +789,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     const sid = table && table.session_id;
     if (table && !room.closed && !st.settles.some((x) => x.session_id === sid)) {
       if (lgEndSid(sid)) {
+        if (isL() && !writeBlocked()) h += '<button class="btn btn-line" id="rNext">次の対局</button>'; // A23：L だけ・日が開いている時（締めた日・終えた部屋は出さない）
         if (isL() && chainHeads(sid).some((hd) => { const cv = chainView(st, hd); return !!cv && cv.windows.length > 0; })) h += (lgAsk === 'room' ? lgAskHtml(sid, 'r') : '<button class="btn btn-main" id="rEnd"' + (closingOn() || goHome ? ' disabled' : '') + '>リーグを終了</button>') + '<p class="r-hint" id="rLgHint">' + LG_HINT + '</p>';
       } else if (v.windows.length) h += '<button class="btn btn-main" id="rEnd"' + (closingOn() || goHome ? ' disabled' : '') + '>対局終了</button>';
     }
@@ -795,6 +798,56 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (wrap) wrap.scrollTop = wrap.scrollHeight;
     takuScroll(tkLeft);
     wireRoom(); wireBands();
+  }
+  /* ── L §1 A23（l_sadame v1.3）：［次の対局］＝その日の卓ごとに打つ人を n 人選び直す1枚の頁（L だけ・日が開いている時）。
+   * 初めは今の次の席（nextSeats・重なれば土台の席）。押した卓だけ picks に入れる＝押していない卓と n 人に足りない卓は今の次の席（roundCheck の土台）。
+   * 重なりは全部の卓で見る（roundCheck err dup）＝止めて［この人たちで始める］を押せない。始める＝替わった卓だけ table_seats を1つの組で→卓の頁 ── */
+  const nextOk = (sid) => !!LG && isL() && !writeBlocked() && lgEndSid(sid) && !st.settles.some((x) => x.session_id === sid);
+  const nOfT = (hd) => { const t = tOf(hd); return t && t.rules && Number.isInteger(t.rules.players) ? t.rules.players : 0; };
+  // 押していない卓＝今の次の席（nextSeats・他の卓と重なって null なら土台の席＝roundCheck が重なりを見せる）
+  const nextCur = (hd) => (Object.prototype.hasOwnProperty.call(nxt.sel, hd) ? nxt.sel[hd] : (nOfT(hd) ? nextSeats(st, hd, nOfT(hd), { league: true }) || baseSeats(st, hd, nOfT(hd)).seats || [] : []).filter(actOf));
+  const nextPicks = () => ({ ...nxt.sel });
+  function renderNext() {
+    const sid = nxt && nxt.sid;
+    if (!sid || !nextOk(sid)) { nxt = null; page = 'room'; render(); return; } // 締められた・終えた・L でなくなった＝卓の頁へ
+    bar({ back: (table && tOf(table.table_id) && tOf(table.table_id).label) || '対局', onBack: toRoom, title: '次の対局' });
+    shownTag = tagKey();
+    const heads = tableChains(st, sid);
+    for (const hd of Object.keys(nxt.sel)) { if (!heads.includes(hd)) delete nxt.sel[hd]; else nxt.sel[hd] = nxt.sel[hd].filter(actOf); } // 消した卓は外す・開いている間に消した人は抜く
+    const act = st.members.filter((m) => m.active);
+    const lbOf = (hd) => ((st.tables.find((x) => x.table_id === hd) || {}).label) || '卓';
+    const rc = roundCheck(st, sid, nextPicks());
+    let h = bandsHtml();
+    if (!rc.ok) h += '<div class="r-red" id="nDup"><b>' + (rc.err === 'dup' ? esc(nameOf(rc.member_id)) + 'さんが' + rc.tables.map((x) => esc(lbOf(x))).join('と') + 'にいます' : '打つ人を選び直してください') + '</b></div>';
+    else {
+      for (const hd of rc.notFull) h += '<div class="r-white" data-nf="' + esc(hd) + '">' + esc(lbOf(hd)) + ' は人が決まっていないので今のまま</div>';
+      for (const o of rc.open) h += '<div class="r-white" data-op="' + esc(o.table_id) + '">' + esc(lbOf(o.table_id)) + ' は打ち途中の回が ' + o.count + ' つあります。その回の人は替えません</div>';
+    }
+    if (nxt.err) h += '<p class="r-check bad" id="nErr">' + esc(nxt.err) + '</p>';
+    for (const hd of heads) {
+      const k = nOfT(hd), s = nextCur(hd);
+      h += '<div class="r-tc" data-nt="' + esc(hd) + '"><div class="r-tc-h">' + esc(lbOf(hd)) + '　<b class="kon">' + s.length + '／' + k + '</b></div><div class="chips">' +
+        act.map((m) => '<button data-nt="' + esc(hd) + '" data-nm="' + esc(m.member_id) + '" aria-pressed="' + s.includes(m.member_id) + '">' + esc(m.name) + '</button>').join('') + '</div></div>';
+    }
+    h += '<button class="btn btn-main" id="nGo"' + (rc.ok ? '' : ' disabled') + '>この人たちで始める</button><p class="r-hint">席（東南西北）は選ばない。替えた卓だけ次の半荘から替わります。</p>';
+    el.innerHTML = h;
+    wireNext();
+  }
+  function wireNext() {
+    const q = (s) => el.querySelector(s);
+    el.querySelectorAll('[data-nm]').forEach((b) => { b.onclick = () => {
+      const hd = b.dataset.nt, m = b.dataset.nm, s = nextCur(hd), k = nOfT(hd);
+      if (s.includes(m)) nxt.sel[hd] = s.filter((x) => x !== m); else if (s.length < k) nxt.sel[hd] = s.concat([m]); else return; // 押した卓だけ picks に入る
+      nxt.err = null; render();
+    }; });
+    if (q('#nGo')) q('#nGo').onclick = () => {
+      if (!nxt || !nextOk(nxt.sid)) { toRoom(); return; }
+      const rc = roundCheck(st, nxt.sid, nextPicks());
+      if (!rc.ok) { render(); return; }
+      if (rc.ops.length) { const r = commit(rc.ops); if (!r.ok) { nxt.err = r.msg || errText(r, 'league') || '人を替えられませんでした（' + r.err + '）'; render(); return; } }
+      toRoom();
+    };
+    wireBands();
   }
   /* ── D3（d3_sadame v1.3 §2・絵 v158 ④）：［途中経過］＝全体の順位→今の日の卓ごとの順位。赤帯（入っていない物）は出さない（司さん 11-27「警告文いらん」） ── */
   const RB_HEAD = { pt: '合計pt', avg_pt: '平均pt', avg_rank: '平均順位' };
@@ -2013,6 +2066,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (q('#rTakuMain')) q('#rTakuMain').onclick = () => addTaku(false);
     if (q('#rTakuAlt')) q('#rTakuAlt').onclick = () => addTaku(true);
     if (q('#rTochu')) q('#rTochu').onclick = () => { page = 'tochu'; render(); };
+    if (q('#rNext')) q('#rNext').onclick = () => { if (!table || !nextOk(table.session_id)) return; nxt = { sid: table.session_id, sel: {}, err: null }; page = 'next'; render(); };
     if (q('#rSeisan')) q('#rSeisan').onclick = () => { page = 'seisan'; viewSnap = false; confirming = false; closeErr = null; render(); };
     const toEnd = () => { page = 'seisan'; viewSnap = false; confirming = false; closeErr = null; endAsk = true; render(); };
     if (q('#rEnd')) q('#rEnd').onclick = () => { if (closingOn() || goHome) return; if (table && lgNeedAsk(table.session_id) && !lgOk) { lgAsk = 'room'; render(); return; } toEnd(); };
