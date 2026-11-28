@@ -83,6 +83,8 @@ jobs:
         run: node tests/hanchan-pt.test.mjs
       - name: 点の行の［上家］の印→起家からの並び（lib/kamicha.mjs）＝正解表＋4人・3人 × 印の押し方 全部で、同じ点の組の順位が印の順・他の人の位置は効かない（A13）
         run: node tests/kamicha.test.mjs
+      - name: K-2 履歴の組→取り消しの組（lib/revert.mjs・k2scr_sadame v3.1 §2）＝正解表＋壊しが赤になるか
+        run: node tests/revert.test.mjs --self-test
       - name: アプリの数字鍵盤の字の作り（js/kenban.mjs・A8）＝正解表（− はウマだけ・入ってすぐの −・小数1桁・桁の上限）
         run: node tests/kenban.test.mjs
       - name: 覚えたルールの取り込み（js/rules-memory.mjs・A14g）＝期待値（崩れは bad・隠した鍵は新しいルール・初めの人数）
