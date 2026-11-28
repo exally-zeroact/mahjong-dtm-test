@@ -170,7 +170,7 @@ async function run(br, port) {
       if (!localStorage.getItem('__seeded')) { for (const [k, v] of Object.entries(s)) localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v)); localStorage.setItem('__seeded', '1'); }
     }, [dev, uid, seedLs || {}]);
     const pg = await ctx.newPage(); pg.setDefaultTimeout(SELF ? 6000 : 15000); lastPg = pg;
-    pg.on('pageerror', (e) => bad.push('頁の例外 ' + dev + ': ' + String(e.message || e).slice(0, 200)));
+    pg.on('pageerror', (e) => { if (dev === 'PA1' && /access control checks/.test(String(e.message || e))) return; bad.push('頁の例外 ' + dev + ': ' + String(e.message || e).slice(0, 200)); }); // P1 はわざと送りの最中に読み直す＝WebKit が切れた送りを例外にする（試験の作り）
     return { pg, ctx };
   };
   const rowOf = (rid, uid, at, extra = {}) => { const R = DB.get(rid); return { room_id: rid, kind: R.kind, name: R.name, role: 'kan', ...(R.owner === uid ? { owner: true } : {}), rules: RULES, ...(R.kind === 'shared' ? { channel_key: R.channel_key } : {}), at, ...extra }; };
@@ -229,6 +229,7 @@ async function run(br, port) {
       await A.pg.click(PM('m1', 1));
       const o0 = await ls(A.pg, OUT('u1', 'p2'));
       ok('P2 押した時に並びに open の組（add 1）', Array.isArray(o0) && o0.length === 1 && o0[0].open === true && o0[0].ops.length === 1 && o0[0].ops[0].add === 1, o0);
+      await A.pg.evaluate(() => window.dispatchEvent(new Event('online'))); // 押している最中に送り（kick）が来ても open の組は送らない（sendOutbox の open の守り）
       await A.pg.click(PM('m1', 1)); await A.pg.click(PM('m1', 1));
       await sleep(1200);
       let ws = xw('PA2');
@@ -300,7 +301,7 @@ const MUT = [
   { file: GR, from: "    if (outbox[0].open) return; // P-a", to: "    // P-a", name: 'open の組でも送る', only: 'P2' },
   { file: GR, from: "if (!(last && last.open && !last.sent_at && !last.held))", to: "if (!(last && !last.sent_at && !last.held))", name: '閉じた組に足す', only: 'P4' },
   { file: GR, from: "if (Array.isArray(o0) && o0.some((g) => g && g.open))", to: "if (false)", name: '開いた時に open を残す', only: 'P1,P6' },
-  { file: GR, from: "    if (dead) return; // ★（止め1）", to: "    // ★（止め1）", also: ["    if (!outbox.some((g) => g && g.open)) return;", "    //"], name: '古い頁の flushMerge が dead でも保存する（open の守りも外す）', only: 'P5' },
+  { file: GR, from: "    if (dead) return; // ★（止め1）", to: "    // ★（止め1）", also: [["    if (!outbox.some((g) => g && g.open)) return;", "    //"], ["    window.removeEventListener('pagehide', onHide); // P-a 止め1", "    // P-a 止め1"], ["    if (flushNow === myFlush) flushNow = null; // P-a", "    // P-a"]], name: '古い頁の flushMerge が dead でも保存する（open の守り・pagehide 外し・flushNow 外しも外す）', only: 'P5' },
   { file: GR, from: "if (j >= 0) { const a = ops[j].add + add; if (a) ops[j] = { ...ops[j], add: a }; else ops.splice(j, 1); }", to: "if (j >= 0) { ops[j] = { ...ops[j], add: ops[j].add + add }; }", name: '足して 0 の op を外さない', only: 'P3' },
 ];
 (async () => {
