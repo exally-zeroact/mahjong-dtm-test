@@ -4730,7 +4730,10 @@ begin
                               where z.room_id = p_room_id and z.id > g2.gmax and z.kind = 'row'
                                 and ((z.tbl = 'hanchans' and z.row_key ->> 'id' = w.row_key ->> 'id')
                                   or (z.tbl = 'cells' and z.row_key ->> 'hanchan_id' = w.row_key ->> 'id')))), '{}'::jsonb)
-                             from mahjong.history w where w.room_id = p_room_id and w.group_id = g2.group_id and w.op = 'hanchan_start' and w.tbl = 'hanchans'))
+                             from mahjong.history w where w.room_id = p_room_id and w.group_id = g2.group_id and w.op = 'hanchan_start' and w.tbl = 'hanchans'),
+               -- K-2 k2scr_sadame v3.1 §2a：hidden＝この組の kind row で、逆の書きで戻せない行の数（W の外の op・tobi_auto も数える／持ち主とリーグの継ぎ owner_inherit・league_inherit だけ数えない）。数だけ（op の名・行・番号は出さない＝S1）
+               'hidden', (select pg_catalog.count(*)::int from mahjong.history w where w.room_id = p_room_id and w.group_id = g2.group_id and w.kind = 'row'
+                            and not (coalesce(w.op, '') = any(c_w || array['owner_inherit', 'league_inherit']))))
              order by g2.wmax desc) filter (where g2.rn <= v_hl), '[]'::jsonb),
              pg_catalog.count(*) > v_hl
         into v_hist, v_hmore from g2;

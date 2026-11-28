@@ -4,6 +4,8 @@
  *   組：g1 台（member_add・session・table・seats・hanchan_start H1）／g2 A の member_link（W の外だけ＝読みに出ない）／g3 B の cell_set H1／
  *       g4 B の extra_add ±3／g5 A の member_rename／g6 A の hanchan_start H2（後に触らない）／g7 A の hanchan_start H3（点なし）／g8 hanchan_seats H3（席だけ）／
  *       g9 D の link と抜け（W の外）
+ *   hx（K-2 k2scr_sadame v3.1 §2a hidden・塊で戻す）：H4（tobi_to 古い形 {"1":0}）／ht B の cell_set 席1 -5000（飛んだ＝tobi_auto）／hs cell_set＋tobi_set／
+ *       hi 持ち主のアカウントを消して B の cell_set（owner_inherit が同じ組）→ 読み hx_r
  * 全部を1つの塊の中で書いて戻す（倉庫に何も残さない・最後に残りを数える）。
  * --waza：倉庫の関数をわざと壊して、狙った行が赤になるか（壊した関数は塊の初めに当てる＝塊ごと戻る）
  * 使い方: node tests/k2s.live.mjs [--waza]
@@ -65,7 +67,7 @@ const vrow = (key, hid) => ROW(key, `select h.voided from mahjong.hanchans h whe
 const R4 = (() => { const x = rulesOk({ ...defaultRules(4), rate: 100, chip_pt10: 20 }); if (!x.ok) throw new Error('ルール ' + J(x)); return x.rules; })();
 const NAMES = ['山田', '鈴木', '佐藤', '高橋'];
 const M = NAMES.map(() => U());
-const S1 = U(), T1 = U(), H1 = U(), H2 = U(), H3 = U();
+const S1 = U(), T1 = U(), H1 = U(), H2 = U(), H3 = U(), H4 = U(), T2 = U();
 const BASE = [
   ...M.map((id, i) => ({ op: 'member_add', member_id: id, name: NAMES[i] })),
   { op: 'session_add', session_id: S1, date: '2026-11-29', rate: 100 },
@@ -113,6 +115,15 @@ begin
     ${undo('v6', `${W('v6', [{ op: 'hanchan_unvoid', hanchan_id: H2, untouched_after: 1 }])}`)}
     ${undo('i1', `${W('i1', [{ op: 'cell_set', hanchan_id: H1, seat: 0, value: 40000, base_version: 2 }])}
       ${ROW('i1_c', `select jsonb_build_object('v', c.value, 'ver', c.version) from mahjong.cells c where c.hanchan_id = '${H1}' and c.seat = 0`)}`)}
+    ${undo('hx', `${asWho(1)} ${W('h4', [{ op: 'table_add', table_id: T2, session_id: S1, label: '卓2' }, { op: 'table_seats', table_id: T2, seats: M }, { op: 'hanchan_start', hanchan_id: H4, table_id: T2, seats: M, cells: [40000, 30000, 20000, 10000], tobi_to: { 1: 0 } }])}
+      ${asWho(2)} ${W('ht', [{ op: 'cell_set', hanchan_id: H4, seat: 1, value: -5000, base_version: 1 }])}
+      ${ROW('ht_auto', `select count(*)::int from mahjong.history h where h.room_id = ra and h.op = 'tobi_auto'`)}
+      ${RS} ${T('hs', `public.mj_write(ra, gen_random_uuid(), jsonb_build_array(jsonb_build_object('op', 'cell_set', 'hanchan_id', '${H4}', 'seat', 0, 'value', 41000, 'base_version', 1),
+        jsonb_build_object('op', 'tobi_set', 'hanchan_id', '${H4}', 'tobi_to', '{"r": [1]}'::jsonb, 'base_version', (select x.tobi_version from mahjong.hanchans x where x.id = '${H4}'))))`)}
+      delete from auth.users where id = us[1];
+      ${W('hi', [{ op: 'cell_set', hanchan_id: H4, seat: 2, value: 21000, base_version: 1 }])}
+      ${ROW('hi_inh', `select count(*)::int from mahjong.history h where h.room_id = ra and h.op = 'owner_inherit'`)}
+      ${RD('hx_r', `'{}'::jsonb`)}`)}
     `)}
   raise exception 'MJRESULT%', res::text;
 end ${q('k2s')};`;
@@ -134,8 +145,21 @@ function check(o) {
   const ok = (n, c, info) => L.push([n, !!c, info]);
   const errs = Object.keys(o).filter((k) => k.endsWith('_err'));
   ok('塊の中で思わぬ例外が無い', errs.length === 0, errs.map((k) => k + '=' + o[k]).join(' / '));
+  const G0 = groupsOf(o.r1);
   const raised = Object.keys(o).filter((k) => o[k] && typeof o[k] === 'object' && 'raised' in o[k]);
   ok('呼びが例外を投げていない', raised.length === 0, raised.map((k) => k + '=' + o[k].raised).join(' / '));
+  const HX = groupsOf(o.hx_r);
+  const onH4 = (g, v) => (g.rows || []).some((w) => w.op === 'cell_set' && w.row_key?.hanchan_id === H4 && w.after_value === v);
+  const hS4 = HX.find((g) => g.rows.some((w) => w.op === 'hanchan_start' && w.tbl === 'hanchans' && w.row_key?.id === H4));
+  const hT = HX.find((g) => onH4(g, -5000)), hS = HX.find((g) => onH4(g, 41000)), hI = HX.find((g) => onH4(g, 21000));
+  ok('§2a 台：H4・ht・hs・hi が ok・tobi_auto の行が1・owner_inherit の行が在る', ['h4', 'ht', 'hs', 'hi'].every((k) => o[k]?.ok === true) && o.ht_auto === 1 && o.hi_inh > 0 && o.hx_r?.ok === true,
+    J(['h4', 'ht', 'hs', 'hi', 'ht_auto', 'hi_inh'].map((k) => [k, o[k]])));
+  ok('§2a hidden 全部の組に整数で在る（r1・hx_r）', [...groupsOf(o.r1), ...HX].every((g) => Number.isInteger(g.hidden) && g.hidden >= 0), J([...groupsOf(o.r1), ...HX].map((g) => g.hidden)));
+  ok('§2a hidden tobi_auto：点で飛んで古い形の鍵が消えた組＝1', hT?.hidden === 1, J(hT && [hT.hidden, hT.rows.map((w) => w.op)]));
+  ok('§2a hidden tobi_set：cell_set＋tobi_set の組＝1（tobi_set の行は出ない）', hS?.hidden === 1 && !hasOp(hS, 'tobi_set'), J(hS && [hS.hidden, hS.rows.map((w) => w.op)]));
+  ok('§2a hidden 継ぎ：owner_inherit が同じ組でも 0（cell_set だけ数えない）', hI?.hidden === 0 && !hasOp(hI, 'owner_inherit'), J(hI && [hI.hidden, hI.rows.map((w) => w.op)]));
+  ok('§2a hidden W だけの組＝0（g3〜g7）／W の外の行の数＝g1 7（member_add 4・session・table・seats）・H4 の組 2（table_add・table_seats）', hS4?.hidden === 2 && G0.filter((g) => g.max_id !== G0[G0.length - 1].max_id).every((g) => g.hidden === 0) && G0[G0.length - 1].hidden === 7,
+    J([hS4?.hidden, G0.map((g) => g.hidden)]));
   ok('台：部屋・書き g1〜g9 が全部 ok', o.made?.room_id && ['g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8', 'g9a', 'g9b'].every((k) => o[k]?.ok === true),
     J(['g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8', 'g9a', 'g9b'].map((k) => [k, o[k]])));
   const G = groupsOf(o.r1);
@@ -144,7 +168,7 @@ function check(o) {
   ok('§2 新しい組から（max_id が減る順）・組の中は id の順', G.every((g, k) => k === 0 || G[k - 1].max_id > g.max_id) && G.every((g) => g.rows.every((w, k) => k === 0 || g.rows[k - 1].id < w.id)), J(G.map((g) => g.max_id)));
   ok('§2 S1 W の op の行だけ（member_add・session・table・link・leave の行は op の名も出ない）', G.every((g) => g.rows.every((w) => W7.includes(w.op))), J(G.flatMap((g) => g.rows.map((w) => w.op))));
   const us = Array.isArray(o.us) ? o.us : [];
-  const txt = J(o.r1) + J(o.p1) + J(o.p2) + J(o.ra);
+  const txt = J(o.r1) + J(o.p1) + J(o.p2) + J(o.ra) + J(o.hx_r);
   ok('§2 S1 読みの出しにアカウントの番号（auth.users の4人）が1つも無い・actor_user_id の欄も無い', us.length === 4 && us.every((u) => !txt.includes(u)) && !txt.includes('actor_user_id'), J(us));
   const gStart1 = find(o.r1, (g) => g.rows.some((w) => w.op === 'hanchan_start' && w.row_key?.id === H1 && w.tbl === 'hanchans'));
   const gCell = find(o.r1, (g) => hasOp(g, 'cell_set'));
@@ -200,6 +224,9 @@ const WZ = [
   ['Z3 守りを外す', () => brkFn(...OPF, [["if v_op = 'hanchan_void' and p_o ? 'untouched_after' then\n      v_x", "if false then\n      v_x"]]), ['§2b 守り：席替えだけ']],
   ['Z4 守りが cells だけ見る（席の行を見ない）', () => brkFn(...OPF, [["and ((z.tbl = 'hanchans' and z.row_key ->> 'id' = h.id::text) or (z.tbl = 'cells'", "and ((false) or (z.tbl = 'cells'"]]), ['§2b 守り：席替えだけ']],
   ['Z5 頁の境で組を割る（行の id で切る）', () => brkFn(...RDF, [["'next_before', case when v_hmore then (v_hist -> (pg_catalog.jsonb_array_length(v_hist) - 1) -> 'min_id') end", "'next_before', case when v_hmore then (v_hist -> (pg_catalog.jsonb_array_length(v_hist) - 1) -> 'max_id') end"]]), ['§2 頁']],
+  ['Z6 hidden をいつも 0', () => brkFn(...RDF, [["'hidden', (select pg_catalog.count(*)::int", "'hidden', 0 * (select pg_catalog.count(*)::int"]]), ['§2a hidden tobi']],
+  ['Z7 hidden が tobi_auto を数えない', () => brkFn(...RDF, [["array['owner_inherit', 'league_inherit']", "array['owner_inherit', 'league_inherit', 'tobi_auto']"]]), ['§2a hidden tobi_auto']],
+  ['Z8 hidden が継ぎも数える', () => brkFn(...RDF, [["c_w || array['owner_inherit', 'league_inherit']", "c_w"]]), ['§2a hidden 継ぎ']],
 ];
 
 let pass = 0, fail = 0;
