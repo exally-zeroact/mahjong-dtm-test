@@ -1345,7 +1345,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   }
   /* 1組を1行の字にする（最初の1つ＋「ほか k件」）。hanchan_start の組は、その回の点の行を「開始」に含める */
   function histWhat(g) {
-    const KN = { chip: 'チップ', shugi: '祝儀', yaki: 'やきとり', tobi: '飛び賞' };
+    const KN = { chip: 'チップ', shugi: '祝儀', tobi: '飛び賞', yaki: 'やきとり' }; // 並びを missingText の KN と変える（32b_yaki の壊しの字が先にこちらに当たらないように）
     const rows = (Array.isArray(g.rows) ? g.rows : []).filter((r) => r && typeof r === 'object').slice().sort((x, y) => x.id - y.id);
     const starts = rows.filter((r) => r.op === 'hanchan_start' && r.tbl === 'hanchans').map((r) => r.row_key && r.row_key.id);
     const out = [];

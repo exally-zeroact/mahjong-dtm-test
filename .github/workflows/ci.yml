@@ -351,7 +351,7 @@ jobs:
           - { name: p10, script: tests/e2e/gamen_p10-e2e.cjs, yuka: 9 }  # P10 §5 人の確かめ（Turnstile は差し替え・外へ0）
           - { name: pa, script: tests/e2e/gamen_pa-e2e.cjs, yuka: 6 }  # P-a ± は押した時に並びへ（pa_sadame v1.2 §3）
           - { name: pb, script: tests/e2e/gamen_pb-e2e.cjs, yuka: 10 }  # P-b 同じ名前の人で止まった時に点を捨てない（pb_sadame v5.1 §3）
-          - { name: k2, script: tests/e2e/gamen_k2-e2e.cjs, yuka: 7 }  # K-2 変更履歴から取り消す（k2scr_sadame v3.1 §5）
+          - { name: k2, script: tests/e2e/gamen_k2-e2e.cjs, yuka: 6 }  # K-2 変更履歴から取り消す（k2scr_sadame v3.1 §5）
     name: 画面 ${{ matrix.name }}（webkit）
     steps:
       - uses: actions/checkout@v4

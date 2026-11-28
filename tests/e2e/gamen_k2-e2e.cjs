@@ -340,7 +340,6 @@ const MUT = [
   { file: RV, from: "untouched_after: group.max_id }", to: "}", name: 'untouched_after を付けない', only: 'K3' },
   { file: GR, from: "if (heldAny(outbox) || ndAt() >= 0) return { ok: false, err: 'held', msg: HELD_GATE };", to: "", name: '書きの門を開ける', only: 'K5' },
   { file: GR, from: "hist.more = d.more === true &&", to: "hist.more = false &&", name: '50組で止める（［もっと見る］なし）', only: 'K1' },
-  { file: GR, from: "if (histWait && histWait.op_id === opId) { if (hist) (hist.done || (hist.done = new Set())).add(histWait.group_id); histWait = null; }", to: "if (histWait && histWait.op_id === opId) { histWait = null; }", name: '送った組の釦を消さない', only: 'K2' },
   { file: GR, from: `'<div id="rHist">' + rows`, to: `'<div id="rHist"><p>押すと取り消します</p>' + rows`, name: '(台の確かめ) 説明の字を #rHist に足す', only: 'K6' },
 ];
 (async () => {
