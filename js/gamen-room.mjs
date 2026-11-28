@@ -41,6 +41,7 @@ import { nextSeats, baseSeats, roundCheck } from '../lib/league-round.mjs'; // L
 import { meiboErr, nameCheck, memberOp, memberUse, offText, pressOp } from '../lib/meibo.mjs'; // 8b A25r（a25r_sadame v2.1）：対局の画面の［名簿を直す］＝リーグの名簿と同じ部品
 import { esc, uuid, sb, patchRoom, rpc, rpcRaw, errText, myRooms, humanCheck, ROOM_DEFAULT } from './gamen-core.mjs'; // 2b：mj_read・mj_write は rpcRaw（ログインの誤りなら鍵を1回引き直す・電波は送り直しの道）
 import { mountRules, RULE_ERR } from './gamen-rules.mjs';
+import { revertPlan } from '../lib/revert.mjs'; // K-2（k2scr_sadame v3.1 §2）：履歴の1組を逆向きの普通の op にする（押した時の写しで作り直す）
 import { pickStart } from './rules-memory.mjs'; // A20 §1-7：途中で人数を押した時の覚え（A14 mj_my_rules・gamen-taikyoku と同じ取り込み）
 import { rulesOk } from '../lib/rules.mjs';
 import { mulS } from '../lib/safe-int.mjs'; // A18 §2：画面で掛けない（safe の外は null）
@@ -175,6 +176,9 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   let pmErr = null;       // チップ等の［−］［＋］が弾かれた時の字（黙らない・v1.1）
   let dropAllAsk = false; // P6g §3：［全部捨てる］の確かめの段
   const HELD_GATE = '止まっている点を先に片付けてください'; // P6g §4 書きの門の字
+  // K-2（k2scr_sadame v3.1 §1・§3）：［変更履歴］の頁＝{ groups, more, next, loading, err }（頁の中だけ・保存しない）・帯の字・送りを待っている組
+  let hist = null, histSeq = 0, histMsg = null, histWait = null;
+  const HIST_NG = '変わったので取り消せません';
   let ruleNote = null;    // C4 §3：開いていた卓が区切られて鎖の最後へ移った時の帯（次に書くまで出す）
   let ruleMsg = null;     // C4 §2：［このルールにする］（A20 で「次の回から」を消した）が通らなかった時の帯（ルールの頁）
   let ruleCtl = null;     // ルールの頁の打てる形（読み直しで描き直す時に打ちかけを残す）
@@ -184,7 +188,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   const cn = (x) => canon(JSON.parse(JSON.stringify(x === undefined ? null : x))); // JSON を通してから鍵の順に左右されない字（倉庫の jsonb を回っても同じ・v4.3）
   let mergeTimer = null; // P-a：± は押した時に並びの最後の open の組へ入る（最後に押してから 0.3秒で閉じて送る・記憶だけの merge はやめた）
   let fixing = null;      // C4 §3b：精算の内訳で［直す］を開いている前の卓の枚 { t, m, kind }
-  const toRoom = () => { nxt = null; takuDel = null; endAsk = false; lgAsk = false; lgOk = false; page = 'room'; entry = null; picking = null; viewSnap = false; confirming = false; closeErr = null; pmErr = null; fixing = null; ruleCtl = null; ruleMsg = null; ruleMem = null; ruleMemSeq++; ruleMemo = false; render(); };
+  const toRoom = () => { nxt = null; takuDel = null; endAsk = false; lgAsk = false; lgOk = false; page = 'room'; entry = null; picking = null; viewSnap = false; confirming = false; closeErr = null; pmErr = null; fixing = null; ruleCtl = null; ruleMsg = null; ruleMem = null; ruleMemSeq++; ruleMemo = false; hist = null; histSeq++; histMsg = null; histWait = null; render(); };
 
   if (!room.rules) {
     bar({ back: 'ホーム', title: '対局' });
@@ -318,7 +322,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     rerender();
   }
   // 置き換えた後に描くのは room・seisan・rules の頁だけ（edit・pick は入れ物・focus・打ちかけを壊さない＝出る時に描く・v2 止め2）
-  function rerender() { if (!dead && ['room', 'seisan', 'rules', 'tochu', 'next'].includes(page)) render(); } // A23：次の対局も読み直しで引き直す（選びは nxt に残る） // D3：途中経過も合図の読み直しごとに引き直す
+  function rerender() { if (!dead && page === 'hist') { render(); return; } if (!dead && ['room', 'seisan', 'rules', 'tochu', 'next'].includes(page)) render(); } // A23：次の対局も読み直しで引き直す（選びは nxt に残る） // D3：途中経過も合図の読み直しごとに引き直す
   /* P10 §4：確かめが通ったら先頭の held human を外して送る（op_id はそのまま）・通らなければ帯のまま（点は捨てない） */
   function humanAgain() {
     if (humanBusy || dead || !heldHuman(outbox)) return;
@@ -355,7 +359,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     aizuOut(res && res.data); // 2c-2f：ok と read_ver ならその場で合図（待たない）
     if (!outbox.length || outbox[0].op_id !== head.op_id) { homeOff(); kick(); return; }
     const s = outboxStep(res);
-    if (s.kind !== 'retry') { retryN = 0; clearTimeout(retryTimer); }
+    if (s.kind !== 'retry') { retryN = 0; clearTimeout(retryTimer); histSent(head.op_id); }
     if (s.kind === 'done') {
       outbox = outbox.slice(1); save(OUTR, outbox);
       refreshTag();
@@ -761,6 +765,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (takuMsg && page === 'room') h += '<div class="r-red" id="rTakuMsg"><b>' + esc(takuMsg) + '</b></div>';
     if (LG && page === 'room' && !table && !room.closed && !stopped && !isL()) h += '<p class="r-check bad" id="rLWait">L が対局を始めるのを待っています</p>';
     if (startMsg) h += '<p class="r-check bad" id="rStartMsg">' + esc(startMsg) + '</p>';
+    if (histMsg && page === 'hist') h += '<div class="r-red" id="rHistMsg"><b>' + esc(histMsg) + '</b></div>'; // K-2 §3：取り消せない・門の字は帯（#rHist の中に字を置かない＝K6・読み直しで消えない）
     return h;
   }
   const staleHtml = () => (staleRead() ? '<p class="r-check bad" id="rStale">最新を読めていないので、他の端末の点が入っていないかもしれません。</p>' : '');
@@ -806,7 +811,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (page !== 'room' && page !== 'seisan') lgOk = false;
     if (goHome && page !== 'seisan') goHome = false; // A11 止め2：精算を離れた（打ちかけ・別の頁）＝ホームへ飛ばない
     // 終えた部屋の頁は room・seisan・rules だけ（他に居たら room へ・B3b-1 §3）
-    if (room.closed && !['room', 'seisan', 'rules', 'tochu'].includes(page)) { page = 'room'; entry = null; picking = null; }
+    if (room.closed && !['room', 'seisan', 'rules', 'tochu', 'hist'].includes(page)) { page = 'room'; entry = null; picking = null; }
     if (closedObi) closedObi(!!room.closed && !closedHold()); // 足し①の帯が出る時は「見ることはできます」の帯を外す（帯は1枚）
     if (prefill && openPrefill()) return;
     if (page === 'edit') return renderEdit();
@@ -814,6 +819,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (page === 'me') return renderMe();
     if (page === 'seisan') return renderSeisan();
     if (page === 'rules') return renderRules();
+    if (page === 'hist') return renderHist();
     if (page === 'tochu') return renderTochu();
     if (page === 'next') return renderNext();
     // ［点数］＝点数計算（記録しない道具・tensu.html）へ。卓のルールを ?r= に、戻り先を ?from= に渡す（tensu.js の頭の取り決め）
@@ -1170,7 +1176,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     el.innerHTML = (ruleMsg ? '<div class="r-red" id="rRuleMsg"><b>' + esc(ruleMsg) + '</b></div>' : '') +
       (edit ? '<div class="obi obi-warn" id="rMemo"' + (ruleMemo ? '' : ' hidden') + '>前のルールが読めないので、いつものルールで出しています。</div>' : '') + '<div id="rRules"></div>' +
       (edit ? '<p class="err" id="rRuleErr"></p><button class="btn btn-main" id="rRuleGo"' + (ruleBusy || closingOn() ? ' disabled' : '') + ' aria-busy="' + (ruleBusy ? 'true' : 'false') + '">このルールにする</button>' : '') +
-      (showShare ? '<button class="btn btn-line" id="rShare">部屋名と URL</button>' : '') + close + delHtml(); // A27 §2：［部屋を消す］は［部屋を終える］の下
+      (showShare ? '<button class="btn btn-line" id="rShare">部屋名と URL</button>' : '') + (canHist() ? '<button class="btn btn-s btn-sub" id="rHistGo">変更履歴</button>' : '') + close + delHtml(); // A27 §2：［部屋を消す］は［部屋を終える］の下 ／ K-2 §1：［変更履歴］は［部屋を消す］の上：［部屋を消す］は［部屋を終える］の下
     el.insertAdjacentHTML('beforeend', '<div class="kp-sp" id="rKpSp" hidden></div>'); // KPSP：鍵盤の下の空きは釦（［部屋を消す］まで）より下
     const onBad = () => { ruleMemo = true; const b = el.querySelector('#rMemo'); if (b) b.hidden = false; }; // A14g と同じ帯（黙らない）
     ruleCtl = mountRules(el.querySelector('#rRules'), { rules: draft, readOnly: !edit, lockPlayers: !memOk, midGame: true, memory: memOk ? ruleMem.memory : undefined, onBad, sp: el.querySelector('#rKpSp') });
@@ -1185,6 +1191,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       ruleMsg = null;
       sendRules(chk.rules);
     };
+    if (el.querySelector('#rHistGo')) el.querySelector('#rHistGo').onclick = () => { ruleCtl = null; hist = { groups: [], more: false, next: null, loading: false, err: null }; histMsg = null; histWait = null; page = 'hist'; render(); histLoad(false); };
     wireClose(); wireDel();
   }
   // A20 §1-7：覚え（mj_my_rules）を読む＝gamen-taikyoku と同じ（5秒で切る・読めない／崩れは 'bad'＝押した時に既定＋帯）
@@ -1321,6 +1328,103 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (e === 'internal') { closeUi.msg = errText(res, 'close'); closeUi.retry = false; rerender(); return; } // 印は残す
     // gone・mj_op_other_user・full（op_results の mj_caps 行の欠け）・bad kind・知らない err＝同じ op_id で送り直しても同じ＝印を消す（黙らない）
     dropClose(); closeUi = { open: false, msg: errText(res, 'close'), retry: false }; rerender();
+  }
+
+  // ── K-2［変更履歴］（k2scr_sadame v3.1 §1・§3）──
+  // 出すのは倉庫に在る部屋（shared・端末だけの写しでない）・送りと読みが止まっていない時。入の門は倉庫（mj_read history）が見る
+  const canHist = () => WRITE_READY && shared && !st.needs_upload && !stopped;
+  const HIST_LIMIT = 50; // 1回の読みの組の数（倉庫の上限＝50）・頁は［もっと見る］で全部まで（上限なし・11-23）
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const histAt = (at) => { const d = new Date(at); return isNaN(d) ? '' : pad2(d.getMonth() + 1) + '/' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()); };
+  const histNum = (v) => (Number.isSafeInteger(v) ? v.toLocaleString('ja-JP') : '—');
+  function histNo(H) {
+    const h = st.hanchans.find((x) => x.hanchan_id === H);
+    if (!h) return '?';
+    const r = chainView(st, h.table_id).rows.find((y) => y.hanchan_id === H);
+    return r ? r.no : (h.no ?? '?');
+  }
+  /* 1組を1行の字にする（最初の1つ＋「ほか k件」）。hanchan_start の組は、その回の点の行を「開始」に含める */
+  function histWhat(g) {
+    const KN = { chip: 'チップ', shugi: '祝儀', yaki: 'やきとり', tobi: '飛び賞' };
+    const rows = (Array.isArray(g.rows) ? g.rows : []).filter((r) => r && typeof r === 'object').slice().sort((x, y) => x.id - y.id);
+    const starts = rows.filter((r) => r.op === 'hanchan_start' && r.tbl === 'hanchans').map((r) => r.row_key && r.row_key.id);
+    const out = [];
+    for (const r of rows) {
+      const k = r.row_key || {};
+      if (r.tbl === 'cells' && starts.includes(k.hanchan_id)) continue;
+      if (r.tbl === 'hanchans' && r.op === 'hanchan_start') out.push(histNo(k.id) + '回目 開始');
+      else if (r.tbl === 'hanchans' && r.col === 'voided') out.push(histNo(k.id) + '回目 ' + (r.after_value === true ? '取り消し' : '戻す'));
+      else if (r.tbl === 'cells') out.push(histNo(k.hanchan_id) + '回目 席' + (Number.isInteger(k.seat) ? k.seat + 1 : '?') + ' ' + histNum(r.before_value) + '→' + histNum(r.after_value));
+      else if (r.tbl === 'extras') {
+        const b = Number.isSafeInteger(r.before_value) ? r.before_value : 0, d = Number.isSafeInteger(r.after_value) ? r.after_value - b : null;
+        out.push((KN[k.kind] || k.kind || '') + ' ' + nameOf(k.member_id) + ' ' + (d === null ? '—' : (d > 0 ? '+' : '') + d.toLocaleString('ja-JP')));
+      } else if (r.tbl === 'members' && r.col === 'name') out.push('名前 ' + (r.before_value ?? '—') + '→' + (r.after_value ?? '—'));
+      else out.push(r.op || '');
+    }
+    return out.length ? out[0] + (out.length > 1 ? ' ほか ' + (out.length - 1) + '件' : '') : '';
+  }
+  /* 読む＝more が false なら1頁目から（読み直し）・true なら next_before から足す（組は割れない・同じ組は足さない） */
+  async function histLoad(more) {
+    if (!hist || dead) return;
+    const seq = ++histSeq;
+    hist.loading = true; hist.err = null;
+    const args = more && hist.next !== null && hist.next !== undefined ? { before_id: hist.next, limit: HIST_LIMIT } : { limit: HIST_LIMIT };
+    let res;
+    try { res = await rpcRaw('mj_read', { p_room_id: rid, p_what: 'history', p_args: args }); }
+    catch (e) { res = { error: { message: String((e && e.message) || e) } }; }
+    if (dead || seq !== histSeq || !hist || page !== 'hist') return; // 頁を離れた・後の読みが在る＝古い返しを捨てる
+    hist.loading = false;
+    const d = res && res.data;
+    if (!d || d.ok !== true || !Array.isArray(d.groups)) {
+      hist.err = true;
+      histMsg = '履歴を読めませんでした（' + errText(d && typeof d === 'object' ? d : { err: 'net' }) + '）';
+      render(); return;
+    }
+    const got = d.groups.filter((g) => g && typeof g === 'object');
+    if (more) { const have = new Set(hist.groups.map((g) => g.group_id)); hist.groups = hist.groups.concat(got.filter((g) => !have.has(g.group_id))); }
+    else hist.groups = got;
+    hist.more = d.more === true && d.next_before !== null && d.next_before !== undefined;
+    hist.next = hist.more ? d.next_before : null;
+    if (histMsg && histMsg.startsWith('履歴を読めませんでした')) histMsg = null;
+    render();
+  }
+  /* 送りの返し（retry 以外）の後＝待っていた組なら押せるように戻し、頁に居れば1頁目を読み直す（K-2 §3） */
+  function histSent(opId) {
+    if (histWait && histWait.op_id === opId) { if (hist) (hist.done || (hist.done = new Set())).add(histWait.group_id); histWait = null; }
+    if (hist && page === 'hist') setTimeout(() => { if (!dead && hist && page === 'hist') histLoad(false); }, 0);
+  }
+  function histOk(g) { return !(hist && hist.done && hist.done.has(g.group_id)) && revertPlan(g, st).ok === true; }
+  function renderHist() {
+    bar({ back: 'ルール', onBack: () => { hist = null; histSeq++; histMsg = null; histWait = null; page = 'rules'; render(); }, title: '変更履歴' });
+    shownTag = tagKey();
+    const h = hist || { groups: [] };
+    const rows = h.groups.map((g, i) => '<div class="r-hist-row" data-i="' + i + '">' +
+      '<span class="r-hist-at">' + esc(histAt(g.at)) + '</span>' +
+      '<span class="r-hist-who">' + esc(typeof g.actor_name === 'string' && g.actor_name ? g.actor_name : '—') + '</span>' +
+      '<span class="r-hist-what">' + esc(histWhat(g)) + '</span>' +
+      (histOk(g) ? '<button class="btn btn-s btn-line r-hist-rv" data-rv="' + i + '"' + (histWait ? ' disabled' : '') + '>取り消す</button>' : '') + '</div>').join('');
+    const tail = h.err ? '<button class="btn btn-s btn-line" id="rHistAgain">もう一度</button>'
+      : h.more && !h.loading ? '<button class="btn btn-s btn-line" id="rHistMore">もっと見る</button>' : '';
+    el.innerHTML = bandsHtml() + '<div id="rHist">' + rows + tail + '</div>';
+    wireBands();
+    const q = (x) => el.querySelector(x);
+    if (q('#rHistMore')) q('#rHistMore').onclick = () => { if (hist && !hist.loading) { hist.loading = true; render(); histLoad(true); } };
+    if (q('#rHistAgain')) q('#rHistAgain').onclick = () => { if (hist) { const m = hist.groups.length > 0 && hist.more; hist.err = null; render(); histLoad(m); } };
+    el.querySelectorAll('[data-rv]').forEach((b) => { b.onclick = () => histRevert(Number(b.dataset.rv)); });
+  }
+  /* ［取り消す］＝押した時の写しで作り直す（一覧を出した時の物で送らない）・通れば普通の1組として並びへ（門は commit と倉庫の全部） */
+  function histRevert(i) {
+    if (histWait || !hist) return;
+    const g = hist.groups[i];
+    if (!g) return;
+    const plan = revertPlan(g, st);
+    if (!plan.ok) { (hist.done || (hist.done = new Set())).add(g.group_id); histMsg = HIST_NG; render(); return; }
+    const r = commit(plan.ops);
+    if (!r.ok) { histMsg = r.err === 'conflict' ? HIST_NG : r.msg || errText(r, 'league') || '取り消せませんでした（' + r.err + '）'; render(); return; }
+    const last = outbox[outbox.length - 1];
+    histWait = last ? { op_id: last.op_id, group_id: g.group_id } : null;
+    histMsg = null;
+    render();
   }
 
   // ── A6 ［部屋を消す］（a6_sadame v1.3 §1）──

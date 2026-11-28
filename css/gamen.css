@@ -316,3 +316,8 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .r-tc th:first-child, .r-tc td:first-child { text-align: left; }
 .r-tc .r-tc-mini th, .r-tc .r-tc-mini td { padding: 5px 2px; font-size: 12px; }
 .r-rk { display: inline-block; width: 20px; font-weight: 700; }
+/* K-2 変更履歴（k2scr_sadame v3.1 §1）：1組1行＝時刻・人・何を・［取り消す］ */
+.r-hist-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 0; border-bottom: 1px solid var(--c-sen, #ddd); font-size: 14px; }
+.r-hist-at { color: var(--c-ji-usui); font-variant-numeric: tabular-nums; }
+.r-hist-what { flex: 1 1 12em; min-width: 0; }
+.r-hist-rv { margin-left: auto; }
