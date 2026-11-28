@@ -102,6 +102,21 @@ const toInt = (s) => { const t = String(s).replace(/[,，\s]/g, '').replace(/[�
 
 function load(k, def) { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v === null ? def : v; } catch { return def; } }
 function save(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
+/* P-b（pb_sadame v5.1）：同じ名前の人（他の端末が先に足した）で弾かれた組＝namedup { member_id: mA, name }。
+ *   mA のまま名前だけ変えて送る（並びの人の番号は書き換えない・1人にはまとめない）。印の間は書きの門と送りの頭で止める。 */
+const UUIDS = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function ndOp(it, i) { // その組の op[i]（i が無い時は member_add がちょうど1つの組のその op）が member_add ならその op
+  const ops = it && Array.isArray(it.ops) ? it.ops : [];
+  const o = Number.isInteger(i) ? ops[i] : (ops.filter((x) => x && x.op === 'member_add').length === 1 ? ops.find((x) => x && x.op === 'member_add') : null);
+  return o && o.op === 'member_add' && typeof o.member_id === 'string' ? o : null;
+}
+function ndMark(it, o) { const { held, sent_at, ...rest } = it; return { ...rest, namedup: { member_id: o.member_id, name: typeof o.name === 'string' ? o.name : '' } }; } // sent_at も消す（倉庫は組ごと書いていない）
+// §1-1(c)：前から保存してある held dup（member_add がちょうど1つの組）を印に変える（mB は要らない）
+function ndFix(list) {
+  let ch = false;
+  const out = list.map((it) => { if (it && it.held && it.held.err === 'dup' && !it.namedup) { const o = ndOp(it, null); if (o) { ch = true; return ndMark(it, o); } } return it; });
+  return ch ? out : list;
+}
 /* 閉じる時に1秒まとめ（extra_add）を流す＝今開いている部屋の1つだけ（開き直しで古い部屋の物を呼ばない） */
 let flushNow = null;
 const closeOpen = (g) => { const { open, ...c } = g; return c; }; // P-a：open の印を外す（画面だけの印・倉庫へは送らない）
@@ -138,6 +153,9 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   let st = mig.st;
   if (!st.settles) st.settles = [];
   let outbox = mig.migrated ? [] : load(OUTR, []);
+  { const f = ndFix(outbox); if (f !== outbox) { outbox = f; save(OUTR, outbox); } } // P-b §1-1(c)：開いた時
+  const ndAt = () => outbox.findIndex((it) => !!it.namedup); // P-b：印の組（無ければ -1）
+  let ndDraft = null, ndErr = null, ndFocus = false; // P-b §1-4：新しい名前の打ちかけ（描き直しでも残す）
   let humanBusy = false; // P10 §4：確かめの窓が出ている間（［もう一度］を2重に押さない）
   if (heldHuman(outbox)) setTimeout(() => humanAgain(), 0); // P10 §4：開いた時に先頭が held human＝確かめを1回出す（通れば送る）
   if (mig.migrated) { save(OUTR, outbox); save(KEYR, st); }
@@ -254,7 +272,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
 
   function commit(ops) {
     if (writeBlocked()) return blockRes(); // ★flushMerge より前で判じる★（終えた部屋・終える送りの最中は写し・merge・並びのどれも変えない）
-    if (heldAny(outbox)) return { ok: false, err: 'held', msg: HELD_GATE }; // P6g §4：held の間は書きの全部を止める（当て直しで held から後ろが画面から消え、入れ直すと2重）
+    if (heldAny(outbox) || ndAt() >= 0) return { ok: false, err: 'held', msg: HELD_GATE }; // P-b §1-2：印の間も止める（写しに出ていない点を打ち直して2重に入る道） // P6g §4：held の間は書きの全部を止める（当て直しで held から後ろが画面から消え、入れ直すと2重）
     flushMerge(true); // 1秒まとめを先に並べる（並びの順＝押した順）
     const r = applyOps(st, ops, aopts());
     if (!r.ok) {
@@ -312,7 +330,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       rerender();
     });
   }
-  function tagKey() { return [liveTag(), staleRead(), stopped, gateNote, startMsg, outbox.length, heldInfo(outbox) && heldInfo(outbox).why, !!room.closed, closingOn(), closeBusy, canDel()].join('|'); }
+  function tagKey() { return [liveTag(), staleRead(), stopped, gateNote, startMsg, outbox.length, heldInfo(outbox) && heldInfo(outbox).why, ndAt(), !!room.closed, closingOn(), closeBusy, canDel()].join('|'); }
   function refreshTag() { if (!dead && tagKey() !== shownTag) rerender(); }
 
   /* 送り（約束⑤＝rpcRaw（sb().rpc と同じ {data,error,status}）を outboxStep へ） */
@@ -320,6 +338,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (!WRITE_READY || !mounted || dead || stopped || lane || st.needs_upload) { if (!lane) homeOff(); return; } // lane＝送りの最中（その返りが続ける）
     if (closedHold()) { homeOff(); return; } // 控えが closed で並びが在る＝送らない（倉庫は bad closed で返す・B3b-1 §0 止め3）
     if (!canSend(outbox)) { homeOff(); return; }
+    if (outbox[0].namedup) { homeOff(); return; } // P-b §1-2：印の組は送らない（前の組は送る・:449 で外れない印）
     if (outbox[0].open) return; // P-a §1-3：open の組（押している最中）は送らない＝閉じる時（flushMerge）が送る
     if (offline()) return; // 'online' を待つ（先回りはここ・outboxStep は返しの判じだけ）
     let head = outbox[0];
@@ -353,6 +372,10 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       homeOff(); roomInfo({ closed: true }); pendingStart = null; rerender(); return;
     }
     if (s.kind === 'conflict' && startConflict(head, s)) return;
+    if (s.kind === 'stop' && s.err === 'dup' && s.at === 'name') { // P-b §1-1(a)：同じ名前で組ごと弾かれた（倉庫は書いていない）＝印にして送らない・帯で選ぶ
+      const o = ndOp(head, res && res.data && Number.isInteger(res.data.i) ? res.data.i : null);
+      if (o) { outbox = [ndMark(outbox[0], o), ...outbox.slice(1)]; save(OUTR, outbox); pendingStart = null; startMsg = null; goHome = false; rerender(); return; }
+    }
     outbox = [{ ...outbox[0], held: { err: s.err, ...(s.at !== undefined ? { at: s.at } : {}), ...(s.what !== undefined ? { what: s.what } : {}) } }, ...outbox.slice(1)]; // conflict・stop＝先頭で止める（後ろは送らない）・P6g：what も残す（busy の字）
     save(OUTR, outbox);
     pendingStart = null; startMsg = null; goHome = false;
@@ -402,11 +425,11 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (dead || lane) return;
     if (syncAgain && !stopped) { syncAgain = false; if (sync()) return; } // sync の終わりでまた kick される（読みの間が足りず遅らせた時は送りを先に）
     if (pendingStart) {
-      if (heldInfo(outbox) || stopped) { pendingStart = null; startMsg = null; rerender(); return; }
+      if (heldInfo(outbox) || ndAt() >= 0 || stopped) { pendingStart = null; startMsg = null; rerender(); return; }
       if (!outbox.length) { const t = pendingStart; pendingStart = null; startShared(t); return; }
     }
     if (pendingRule) { // C4：並びを送り切ってから table_rules
-      if (heldInfo(outbox) || stopped) { pendingRule = null; ruleMsg = null; rerender(); }
+      if (heldInfo(outbox) || ndAt() >= 0 || stopped) { pendingRule = null; ruleMsg = null; rerender(); }
       else if (!outbox.length) { const r = pendingRule; pendingRule = null; ruleMsg = null; sendRules(r); return; }
     }
     sendOutbox();
@@ -444,10 +467,10 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     let cur = base, stop = false;
     const nb = [], unSid = [];
     let unNo = false;
-    for (const it0 of outbox) {
+    for (const it0 of ndFix(outbox)) { // P-b §1-1(c)：読みの時も古い held dup を印に
       const it = { ...it0 };
       delete it.held_after_drop; // 当て直しを通った＝外す（止めた組が在れば先頭まで来た時にそこで止まる）
-      if (!stop && it.held) stop = true;
+      if (!stop && (it.held || it.namedup)) stop = true; // P-b §1-2：印の組から後ろも当てない（点は並びに残る）
       if (!stop) {
         const r = applyOps(cur, it.ops, aopts());
         if (r.ok) cur = r.state;
@@ -455,7 +478,12 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
           const sid = sessionOfRef(st, outbox, r.res.at, r.res.id);
           if (sid) unSid.push(sid); else unNo = true;
           stop = true;
-        } else { it.held = { err: r.res.err, ...(r.res.at !== undefined ? { at: r.res.at } : {}) }; stop = true; }
+        } else {
+          // P-b §1-1(b)：当て直しの member_add が dup（写しの dup は at を持たない＝room-state の member_add）＝held にせず印（どの組でも）
+          const o = r.res.err === 'dup' && typeof r.res.member_id === 'string' && UUIDS.test(r.res.member_id) ? ndOp(it, Number.isInteger(r.res.i) ? r.res.i : null) : null;
+          if (o && o.member_id !== r.res.member_id) { nb.push(ndMark(it, o)); stop = true; continue; }
+          it.held = { err: r.res.err, ...(r.res.at !== undefined ? { at: r.res.at } : {}) }; stop = true;
+        }
       }
       nb.push(it);
     }
@@ -692,6 +720,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   const HELD_WHY = { conflict: '他の端末が先に直しました', dup: '同じ名前の人がもういます', range: '範囲の外です', server: '倉庫で止まりました', full: '倉庫で止まりました', mj_role: 'この役ではできません', settled: SETTLED_T };
   /* 帯（頁の上）＝足し①・消えた部屋・ログイン・止まった並び・読んだ st の門・始められなかった字 */
   function bandsHtml() {
+    ndFocus = !!(typeof document !== 'undefined' && document.activeElement && document.activeElement.id === 'rNdName'); // P-b：描き直しの前に打ちかけの欄に居たか
     let h = '';
     if (loadNote) h += '<div class="r-red" id="rLoading"><b>この日の記録を読み込んでいます</b></div>'; // P5 §4：読めない間（並びは捨てない）
     if (closedHold()) h += '<div class="r-red" id="rClosed"><b>この部屋は終わりました。この端末で入れた点のうち、まだ送れていない分が部屋に入っていません。この端末では見られます。</b></div>';
@@ -715,6 +744,16 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       else if (hi.why === 'bad' && outbox[0].held && outbox[0].held.at === 'seats' && outbox[0].ops.some((o) => o.op === 'hanchan_start')) h += '<div class="r-red" id="rHeld" data-why="offseat"><b>消された人がいるので入れられませんでした</b><button class="btn btn-main" id="rRePick">選び直す</button><button class="btn btn-line" id="rDrop">捨てる</button></div>';
       else if (hi.why === 'human') h += '<div class="r-red" id="rHeld" data-why="human"><b>確認できませんでした</b><button class="btn btn-main" id="rHuman"' + (humanBusy ? ' disabled' : '') + '>もう一度</button></div>'; // P10 §1：［捨てる］は出さない（点は通った後に送る）
       else h += '<div class="r-red" id="rHeld"><b>未送信 ' + hi.n + ' 件・この書き込みは入れられません（' + esc(HELD_WHY[hi.why] || hi.why) + '）</b><button class="btn btn-line" id="rDrop">捨てる</button></div>';
+    }
+    const ni = !st.needs_upload && !closedHold() ? ndAt() : -1;
+    if (ni >= 0) { // P-b §1-3：先頭が held（上の帯）の時・前の組が残る時はボタン無しで1行添えるだけ
+      const nm = esc(outbox[ni].namedup.name || '');
+      const t1 = nm + 'さんは他の端末で先に入っています。打った点は消えていません。';
+      if (ni === 0 && !hi) h += '<div class="r-red" id="rNameDup"><b>' + t1 + '同じ名前では入れられないので、別の名前の人として残ります（1人にはまとめられません）</b>' +
+        '<input class="r-nd-name" id="rNdName" maxlength="20" autocomplete="off" placeholder="新しい名前" value="' + esc(ndDraft === null ? '' : ndDraft) + '">' +
+        (ndErr ? '<span class="bad" id="rNdErr">' + esc(ndErr) + '</span>' : '') +
+        '<button class="btn btn-main" id="rNdSend">名前を変えて送る</button><button class="btn btn-line" id="rNdDrop">捨てる（' + nm + 'さんの点は入りません）</button></div>';
+      else h += '<p class="r-check bad" id="rNameDup" data-wait="1">' + t1 + '前の点を送ってから選べます</p>';
     }
     if (gateNote) h += '<div class="r-red" id="rGateNote"><b>' + esc(gateNote) + '</b></div>';
     if (ruleNote && page === 'room') h += '<div class="r-red" id="rRuleNote"><b>' + esc(ruleNote) + '</b></div>';
@@ -743,6 +782,19 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     // P6g §3：［全部捨てる］は1段確かめる・merge も空にする（押す前の ± が後で黙って送られない）・［もう一度送る］は先頭の held busy を外して1回だけ送る
     if (q('#rDropAll')) q('#rDropAll').onclick = () => { dropAllAsk = true; rerender(); };
     if (q('#rDropAll2')) q('#rDropAll2').onclick = () => { dropAllAsk = false; clearTimeout(mergeTimer); outbox = []; save(OUTR, outbox); since = null; rerender(); sync(); };
+    if (q('#rNdName')) { const ip = q('#rNdName'); ip.oninput = () => { ndDraft = ip.value; }; if (ndFocus) { ip.focus(); try { ip.setSelectionRange(ip.value.length, ip.value.length); } catch { /* 選べなくても打てる */ } } }
+    if (q('#rNdSend')) q('#rNdSend').onclick = () => { // P-b §1-4：mA のまま member_add の名前を替え・新しい op_id で送る（まだ dup なら(a)で印に戻る）
+      if (ndAt() !== 0 || heldInfo(outbox)) return;
+      const c = nameCheck(ndDraft || '');
+      if (!c.ok) { ndErr = c.msg; rerender(); return; }
+      const key = nameKey(c.name);
+      if (st.members.some((m) => m.active && m.name_key === key)) { ndErr = '同じ名前の人がもういます。別の名前にしてください。'; rerender(); return; }
+      const g = outbox[0], mA = g.namedup.member_id;
+      const { namedup, sent_at, held, ...rest } = g;
+      outbox = [{ ...rest, op_id: uuid(), ops: g.ops.map((o) => (o.op === 'member_add' && o.member_id === mA ? { ...o, name: c.name } : o)) }, ...outbox.slice(1)];
+      save(OUTR, outbox); ndDraft = null; ndErr = null; retryN = 0; rerender(); sendOutbox();
+    };
+    if (q('#rNdDrop')) q('#rNdDrop').onclick = () => { if (ndAt() !== 0 || heldInfo(outbox)) return; ndDraft = null; ndErr = null; dropAllAsk = false; outbox = dropHead(outbox); save(OUTR, outbox); since = null; rerender(); sync(); }; // 外すのは印の組（＝先頭）だけ
     if (q('#rHuman')) q('#rHuman').onclick = () => humanAgain();
     if (q('#rResend')) q('#rResend').onclick = () => { dropAllAsk = false; outbox = unholdBusy(outbox); save(OUTR, outbox); retryN = 0; rerender(); sendOutbox(); };
     if (q('#rRelogin')) q('#rRelogin').onclick = () => relogin(() => { if (dead) return; stopped = null; loginErr = null; rerender(); kick(); sync(); });
@@ -2062,7 +2114,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
 
   function plusMinus(mid, kind, add) {
     if (writeBlocked()) return blockRes(); // ★写しに直に保存する前（applyOps より前）で止める★（± は commit を通らない・v3.1 naoshi）
-    if (heldAny(outbox)) { pmErr = HELD_GATE; render(); return; } // P6g §4
+    if (heldAny(outbox) || ndAt() >= 0) { pmErr = HELD_GATE; render(); return; } // P-b §1-2：± の門も同じ // P6g §4
     const r = applyOps(st, [{ op: 'extra_add', table_id: table.table_id, member_id: mid, kind, add, follow: true }], aopts());
     if (!r.ok) { pmErr = r.res && r.res.at === 'member_id' ? 'この人はこの卓の席にいないので、入れられませんでした' : '入れられませんでした'; render(); return; }
     pmErr = null; ruleNote = null; takuNote = null;
