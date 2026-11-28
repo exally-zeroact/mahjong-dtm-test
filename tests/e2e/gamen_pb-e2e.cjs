@@ -274,7 +274,7 @@ async function run(br, port) {
       ok('T3 ± を押しても並びは印の組だけ', Array.isArray(o2) && o2.length === 1 && o2[0].op_id === 't3-g1', o2);
       // 点を入れる（commit の門）
       await A.pg.click('#rAdd');
-      await A.pg.waitForSelector('#eKp');
+      await A.pg.waitForSelector('[data-c="0"]'); // #eKp は枡を押すまで hidden（a11/a20 と同じ待ち）
       const kpk = (k) => A.pg.click('#eKp [data-kp="' + k + '"]');
       const put = async (i, v) => { await A.pg.locator('[data-c="' + i + '"]').click(); for (let j = 0; j < 8; j++) await kpk('bs'); for (const ch of v) await kpk(ch); await kpk('ok'); };
       await put(0, '40000'); await put(1, '30000'); await put(2, '20000'); await put(3, '10000');
