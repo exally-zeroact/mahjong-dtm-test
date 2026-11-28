@@ -107,11 +107,6 @@ jobs:
         run: node tests/meibo.test.mjs --self-test
       - name: 2b ログイン済みならログインの画面を出さない（gamen-core の authCheck・rpcRaw・currentUser・needLogin・部屋の読み書き・ホームの描き直しの形）
         run: node tests/login2b.test.mjs
-      - name: 2b の見張りの自己確認（17か所壊して全部赤になるか・部屋の送りを sb().rpc に戻すを含む）
-        shell: bash
-        run: |
-          node tests/login2b.test.mjs --self-test | tee login2b-self.out
-          sh scripts/ci-yuka.sh login2b-self.out 17
       - name: 自分の戦績（lib/my-stats.mjs・C2-2）＝期待値（pt／込み／点・4人と3人・出た部屋・出た後の印・全部読めた印）
         run: node tests/my-stats.test.mjs
       - name: 自分の戦績の自己確認（lib をわざと壊して赤になるか）
@@ -182,18 +177,8 @@ jobs:
       # ── 端末に控える（sw.js・js/sw-reg.js・scripts/sw-assets.mjs）
       - name: 端末の控え（sw.js）＝名簿の道と sha が今の中身と同じ・VER と version.json・全画面に sw-reg の1行・/v/ と素の道・install の失敗で控えを残さない・続きの置き場（mj-part→mj-conf→使い捨て）・締め切り・取り直しは1本・supa-config の3秒
         run: node tests/sw.test.mjs
-      - name: 端末の控えの見張りの自己確認（sw.js・sw-reg.js・html・名簿の中身・version.json・MJ_STATE の答えを41か所壊して全部赤になるか）
-        shell: bash
-        run: |
-          node tests/sw.test.mjs --self-test | tee sw-self.out
-          sh scripts/ci-yuka.sh sw-self.out 41
       - name: 帯「新しい版があります」の取りこぼし（sw-reg.js・updatefound が来ないまま waiting が出来る形・update は1本ずつ・mj-part を作る）
         run: node tests/sw-reg.test.mjs
-      - name: 帯の取りこぼしの見張りの自己確認（sw-reg.js を8か所壊して全部赤になるか）
-        shell: bash
-        run: |
-          node tests/sw-reg.test.mjs --self-test | tee sw-reg-self.out
-          sh scripts/ci-yuka.sh sw-reg-self.out 8
 
       # ── 計算の道具の画面（早見表・待ち読み）を本物の WebKit で押す ──────
       #   playwright は package.json に入れない（Vercel が devDependencies を入れる）＝ここで --no-save で入れる
@@ -204,12 +189,6 @@ jobs:
       - name: 早見表・待ち読み・点数計算・ルールの鍵盤の画面（webkit 390×844・切り替え・3人折半・切り上げ・九蓮・中切り・見えている牌・3人・読み直し・壊れた端末の値）
         timeout-minutes: 10
         run: node tests/e2e/keisan.e2e.mjs
-      - name: 画面の試験の自己確認（配る中身を1か所ずつ壊して 45 回とも赤になるか・作業木は触らない）
-        timeout-minutes: 20
-        shell: bash
-        run: |
-          node tests/e2e/keisan.e2e.mjs --self-test | tee e2e-self.out
-          sh scripts/ci-yuka.sh e2e-self.out 45
       - name: 端末の控えを本物の SW で（webkit・初めての claim・ネット無しで開く・/r/・版上げの帯・押した1枚だけ読み直す・入れ替えた直後に進んでも1つの版・start_url は素の道）
         timeout-minutes: 10
         run: node tests/e2e/sw.e2e.mjs
@@ -257,6 +236,50 @@ jobs:
           sh scripts/ci-yuka.sh yuka-self.out 20
 
   # ── 本物の SW の試験の自己確認（tests/e2e/sw.e2e.mjs --self-test）──────
+  # ── test の job から自己確認の重い段を外して並べる（11-29 測った：test 16.8〜20.0 分のうち keisan の自己確認 529 秒・sw 103・2b 92・sw-reg 32 秒＝20 分の枠で打ち切り 46180126806）──────
+  keisan-self:
+    runs-on: ubuntu-24.04  # test の job と同じ
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: 画面の試験の道具を入れる（playwright 1.60.0 と WebKit）
+        run: |
+          npm i --no-save playwright@1.60.0
+          npx playwright install --with-deps webkit
+      - name: 画面の試験の自己確認（配る中身を1か所ずつ壊して 45 回とも赤になるか・作業木は触らない）
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          node tests/e2e/keisan.e2e.mjs --self-test | tee e2e-self.out
+          sh scripts/ci-yuka.sh e2e-self.out 45
+
+  mihari-self:
+    runs-on: ubuntu-24.04  # test の job と同じ
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: 端末の控えの見張りの自己確認（sw.js・sw-reg.js・html・名簿の中身・version.json・MJ_STATE の答えを41か所壊して全部赤になるか）
+        shell: bash
+        run: |
+          node tests/sw.test.mjs --self-test | tee sw-self.out
+          sh scripts/ci-yuka.sh sw-self.out 41
+      - name: 2b の見張りの自己確認（17か所壊して全部赤になるか・部屋の送りを sb().rpc に戻すを含む）
+        shell: bash
+        run: |
+          node tests/login2b.test.mjs --self-test | tee login2b-self.out
+          sh scripts/ci-yuka.sh login2b-self.out 17
+      - name: 帯の取りこぼしの見張りの自己確認（sw-reg.js を8か所壊して全部赤になるか）
+        shell: bash
+        run: |
+          node tests/sw-reg.test.mjs --self-test | tee sw-reg-self.out
+          sh scripts/ci-yuka.sh sw-reg-self.out 8
+
   #   ★test の job と分けて3組に割って並べる★（21か所を test の job で回したら 20 分の枠に当たった＝CI 45947921947・前の run の段 78秒→6分14秒で打ち切り）
   #   壊しの名簿 BREAKS を i % 3 で割る。床は組ごと＝9（27÷3・11-27 v1.4.1 で 21→27）。名簿を減らすとどれかの組が床を割って赤
   sw-self:
