@@ -492,7 +492,7 @@ async function run(br, port) {
 
 const GR = 'js/gamen-room.mjs';
 const MUT = [
-  { file: GR, from: "if (outbox.length || merge.size) { kick(); return say('前に入れた点を送っています。送れたら、もう一度押してください。'); } // §1-5", to: "if (false) { kick(); return say(''); } // §1-5", name: '送り待ちが在っても送る', only: 'R7' },
+  { file: GR, from: "if (outbox.length) { kick(); return say('前に入れた点を送っています。送れたら、もう一度押してください。'); } // §1-5", to: "if (false) { kick(); return say(''); } // §1-5", name: '送り待ちが在っても送る', only: 'R7' },
   { file: GR, from: 'if (a.ok) { st = a.state; save(KEYR, st); }\n      if (mb) mb.ed = null;', to: 'if (mb) mb.ed = null;', name: 'ok の後に写しへ当てない', only: 'R8' },
   { file: GR, from: 'if (!e.hanchan_id && e.seats.some((m) => !actOf(m))) return offPick();', to: 'void 0;', name: '［入れる］で active を見ない', only: 'R9' },
   { file: GR, from: "if (m.me !== true) h += '<button class=\"btn-s\" data-mboff=", to: "if (true) h += '<button class=\"btn-s\" data-mboff=", name: '自分の行に［消す］', only: 'R11' },

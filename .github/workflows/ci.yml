@@ -340,6 +340,7 @@ jobs:
           - { name: a25r, script: tests/e2e/gamen_a25r-e2e.cjs, yuka: 11 }
           - { name: 2b, script: tests/e2e/gamen_2b-e2e.cjs, yuka: 11 }
           - { name: p10, script: tests/e2e/gamen_p10-e2e.cjs, yuka: 9 }  # P10 §5 人の確かめ（Turnstile は差し替え・外へ0）
+          - { name: pa, script: tests/e2e/gamen_pa-e2e.cjs, yuka: 6 }  # P-a ± は押した時に並びへ（pa_sadame v1.2 §3）
     name: 画面 ${{ matrix.name }}（webkit）
     steps:
       - uses: actions/checkout@v4

@@ -104,6 +104,7 @@ function load(k, def) { try { const v = JSON.parse(localStorage.getItem(k) || 'n
 function save(k, v) { localStorage.setItem(k, JSON.stringify(v)); }
 /* 閉じる時に1秒まとめ（extra_add）を流す＝今開いている部屋の1つだけ（開き直しで古い部屋の物を呼ばない） */
 let flushNow = null;
+const closeOpen = (g) => { const { open, ...c } = g; return c; }; // P-a：open の印を外す（画面だけの印・倉庫へは送らない）
 if (typeof window !== 'undefined') {
   window.addEventListener('pagehide', () => { if (flushNow) flushNow(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && flushNow) flushNow(); });
@@ -131,6 +132,8 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     bar({ back: 'ホーム', title: '対局' });
     el.innerHTML = '<div class="r-red" id="rGate"><b>' + esc(gateText(g)) + '</b></div>';
   };
+  // P-a §1-4：保存した並びに open の組が在る＝前の頁が 0.3秒の間に落ちた→open を消して普通の組（gateOnly の早い return より前で消す）
+  { const o0 = load(OUTR, []); if (Array.isArray(o0) && o0.some((g) => g && g.open)) save(OUTR, o0.map((g) => (g && g.open ? closeOpen(g) : g))); }
   if (mig.gate.mode !== 'ok') { gateOnly(mig.gate); return; }
   let st = mig.st;
   if (!st.settles) st.settles = [];
@@ -161,7 +164,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   let meBusy = false, meOp = null, meMsg = null, meRead = false; // C2-0（c20_sadame v2.1）［これは私］の直送（返りが切れた時は同じ組だけ同じ op_id）
   let ruleBusy = false, ruleOp = null, pendingRule = null; // table_rules の直送（返りが切れた時は同じ op_id）・並びを送り切ってから送る続き
   const cn = (x) => canon(JSON.parse(JSON.stringify(x === undefined ? null : x))); // JSON を通してから鍵の順に左右されない字（倉庫の jsonb を回っても同じ・v4.3）
-  const merge = new Map(); let mergeTimer = null; // extra_add のまとめ（最後に押してから 0.3秒・2c-2f で 1秒→0.3秒）
+  let mergeTimer = null; // P-a：± は押した時に並びの最後の open の組へ入る（最後に押してから 0.3秒で閉じて送る・記憶だけの merge はやめた）
   let fixing = null;      // C4 §3b：精算の内訳で［直す］を開いている前の卓の枚 { t, m, kind }
   const toRoom = () => { nxt = null; takuDel = null; endAsk = false; lgAsk = false; lgOk = false; page = 'room'; entry = null; picking = null; viewSnap = false; confirming = false; closeErr = null; pmErr = null; fixing = null; ruleCtl = null; ruleMsg = null; ruleMem = null; ruleMemSeq++; ruleMemo = false; render(); };
 
@@ -232,8 +235,8 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (dead || stopped || aizuReadV(payload, since) === null) return;
     sync();
   }
-  // 約束③・足し①（held は見ない）。merge＝1秒まとめに残った ±（閉じた部屋では flushMerge が積まない＝写しにだけ在る）も未送信に数える
-  const closedHold = () => !!room.closed && (outbox.length > 0 || merge.size > 0 || !!st.needs_upload);
+  // 約束③・足し①（held は見ない）。P-a：± は押した時から並びに居る（閉じた部屋の open の組も outbox で数える）
+  const closedHold = () => !!room.closed && (outbox.length > 0 || !!st.needs_upload);
   // ── B3b-1 部屋を終える：印が在る間はずっと closing（網切れ・［もう一度］・ログインし直し・読み込み直しの後も・v4 止め2） ──
   const PCLOSE = 'mj-pending-close:' + uid + ':' + rid;
   const closingOn = () => { try { return !!localStorage.getItem(PCLOSE); } catch { return false; } };
@@ -284,7 +287,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   /* A11 §1：送り切った（並び・1秒まとめ・続きが全部空）時だけホームへ。done 以外で終わった道は homeOff で落とす */
   function homeOff() { if (!goHome) return; goHome = false; rerender(); }
   function homeTry() {
-    if (!goHome || dead || page !== 'seisan' || outbox.length || merge.size || st.needs_upload || pendingRule || pendingStart) return false;
+    if (!goHome || dead || page !== 'seisan' || outbox.length || st.needs_upload || pendingRule || pendingStart) return false;
     goHome = false; location.assign('/'); return true;
   }
   function loginStop(err) { homeOff(); stopped = 'login'; loginErr = err || 'mj_session'; clearTimeout(retryTimer); rerender(); }
@@ -317,6 +320,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (!WRITE_READY || !mounted || dead || stopped || lane || st.needs_upload) { if (!lane) homeOff(); return; } // lane＝送りの最中（その返りが続ける）
     if (closedHold()) { homeOff(); return; } // 控えが closed で並びが在る＝送らない（倉庫は bad closed で返す・B3b-1 §0 止め3）
     if (!canSend(outbox)) { homeOff(); return; }
+    if (outbox[0].open) return; // P-a §1-3：open の組（押している最中）は送らない＝閉じる時（flushMerge）が送る
     if (offline()) return; // 'online' を待つ（先回りはここ・outboxStep は返しの判じだけ）
     let head = outbox[0];
     if (head.sent_at && Date.now() - Date.parse(head.sent_at) > SENT_MAX_MS) {
@@ -399,11 +403,11 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (syncAgain && !stopped) { syncAgain = false; if (sync()) return; } // sync の終わりでまた kick される（読みの間が足りず遅らせた時は送りを先に）
     if (pendingStart) {
       if (heldInfo(outbox) || stopped) { pendingStart = null; startMsg = null; rerender(); return; }
-      if (!outbox.length && !merge.size) { const t = pendingStart; pendingStart = null; startShared(t); return; }
+      if (!outbox.length) { const t = pendingStart; pendingStart = null; startShared(t); return; }
     }
     if (pendingRule) { // C4：並びを送り切ってから table_rules
       if (heldInfo(outbox) || stopped) { pendingRule = null; ruleMsg = null; rerender(); }
-      else if (!outbox.length && !merge.size) { const r = pendingRule; pendingRule = null; ruleMsg = null; sendRules(r); return; }
+      else if (!outbox.length) { const r = pendingRule; pendingRule = null; ruleMsg = null; sendRules(r); return; }
     }
     sendOutbox();
   }
@@ -427,8 +431,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (LG) { const li = saveLeagueInfo(uid, LG, d); if (li) lgInfo = li; } // D2：L か・リーグの版・その日の版（置き換えない時も新しくする）
     if (st.needs_upload) return 'skip';              // 端末だけの写し＝2e まで倉庫の物で上書きしない
     if (closedHold()) return 'skip';                 // 約束③
-    flushMerge(true, true);                          // 1秒まとめを並びに入れてから（置き換えで ± が消えない）
-    if (closedHold()) return 'skip';
+    // P-a §1-6：± は押した時から並びに居る（open の組も下の当て直しで当たる）＝ここで閉じない
     if (outbox.length && outbox[0].sent_at && !outbox[0].held) return 'skip'; // 送った印が決まるまで置き換えない（先に同じ op_id で送り直す）
     const m = migrateState(d.st, room.rules);
     if (m.gate.mode !== 'ok') { gateNote = gateText(m.gate); return 'skip'; } // newer・rules_bad＝置き換えず帯
@@ -601,7 +604,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   async function startShared(then) {
     if (dead || stopped || writeBlocked()) return;
     if (heldInfo(outbox)) { startMsg = null; render(); return; } // 止まっている間は始めない（今の held の帯）
-    if (outbox.length || merge.size) { flushMerge(true, true); pendingStart = then; startMsg = '前に入れた点を送っています。送れたら始めます。'; render(); kick(); return; }
+    if (outbox.length) { flushMerge(true, true); pendingStart = then; startMsg = '前に入れた点を送っています。送れたら始めます。'; render(); kick(); return; }
     if (offline()) { startMsg = '電波がつながってから始められます。'; render(); return; }
     if (lane) { pendingStart = then; return; }
     lane = true; startMsg = null;
@@ -739,7 +742,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (q('#rDrop')) q('#rDrop').onclick = () => { dropAllAsk = false; outbox = dropHead(outbox); save(OUTR, outbox); since = null; rerender(); sync(); }; // 後ろは held_after_drop＝読み直しで当て直してから送る（捨てた組は写しに当たっている＝since を戻して必ず置き換える）
     // P6g §3：［全部捨てる］は1段確かめる・merge も空にする（押す前の ± が後で黙って送られない）・［もう一度送る］は先頭の held busy を外して1回だけ送る
     if (q('#rDropAll')) q('#rDropAll').onclick = () => { dropAllAsk = true; rerender(); };
-    if (q('#rDropAll2')) q('#rDropAll2').onclick = () => { dropAllAsk = false; clearTimeout(mergeTimer); merge.clear(); outbox = []; save(OUTR, outbox); since = null; rerender(); sync(); };
+    if (q('#rDropAll2')) q('#rDropAll2').onclick = () => { dropAllAsk = false; clearTimeout(mergeTimer); outbox = []; save(OUTR, outbox); since = null; rerender(); sync(); };
     if (q('#rHuman')) q('#rHuman').onclick = () => humanAgain();
     if (q('#rResend')) q('#rResend').onclick = () => { dropAllAsk = false; outbox = unholdBusy(outbox); save(OUTR, outbox); retryN = 0; rerender(); sendOutbox(); };
     if (q('#rRelogin')) q('#rRelogin').onclick = () => relogin(() => { if (dead) return; stopped = null; loginErr = null; rerender(); kick(); sync(); });
@@ -1158,7 +1161,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       ruleDone(a.state); return;
     }
     if (heldInfo(outbox)) { ruleMsg = '止まっている書き込みがあります。先にそちらを片付けてください。'; render(); return; }
-    if (outbox.length || merge.size) { pendingRule = rules; ruleMsg = '前に入れた点を送っています。送れたら変えます。'; render(); kick(); return; }
+    if (outbox.length) { pendingRule = rules; ruleMsg = '前に入れた点を送っています。送れたら変えます。'; render(); kick(); return; }
     if (offline()) { ruleMsg = '電波がつながってから変えられます。'; render(); return; }
     if (lane) { pendingRule = rules; return; }
     const ids = ruleOp && cn(ruleOp.rules) === cn(rules) && ruleOp.table_id === table.table_id ? ruleOp : (ruleOp = { op_id: uuid(), new_table_id: uuid(), rules, table_id: table.table_id });
@@ -1204,7 +1207,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   function closeGate() {
     flushMerge(true);
     if (st.needs_upload) return 'この端末の点がまだ部屋に上がっていません。上がってから終えられます。';
-    if (outbox.length || merge.size) return 'この端末にまだ送れていない点が ' + outbox.length + ' 組あります。' + (heldInfo(outbox) ? '止まっています。' : '') + '送れてから終えられます。';
+    if (outbox.length) return 'この端末にまだ送れていない点が ' + outbox.length + ' 組あります。' + (heldInfo(outbox) ? '止まっています。' : '') + '送れてから終えられます。';
     return null;
   }
   function closeHtml() {
@@ -1271,7 +1274,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   // ── A6 ［部屋を消す］（a6_sadame v1.3 §1）──
   // 出すのは持ち主（room.owner＝作った時か mj_read）・mj_role を受けた端末には出さない・リーグの対局は外す・印の無い gone（もう消えている）も出さない
   function canDel() { return !LG && room.owner === true && !room.not_owner && stopped !== 'deleted' && (stopped !== 'gone' || delOn()); }
-  const unsentN = () => outbox.length + (merge.size ? Math.ceil(merge.size / OPS_MAX) : 0);
+  const unsentN = () => outbox.length;
   function delHtml() {
     const retry = delUi.retry && canDel() ? '<button class="btn btn-line" id="rDelRetry"' + (delBusy ? ' disabled' : '') + '>もう一度</button>' : '';
     const msg = delUi.msg ? '<p class="err" id="rDelMsg">' + esc(delUi.msg) + '</p>' : '';
@@ -1320,7 +1323,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   /* 消した＝★先に stopped と並びを空に★（遅れて返る送りの done は空を保存するだけ）→ 印・並び・終える印を消す → 控えに deleted_at → ホーム */
   function delDone() {
     homeOff(); stopped = 'deleted';
-    outbox = []; clearTimeout(mergeTimer); merge.clear(); clearTimeout(retryTimer);
+    outbox = []; clearTimeout(mergeTimer); clearTimeout(retryTimer);
     dropDel();
     try { localStorage.removeItem(OUTR); localStorage.removeItem(PCLOSE); } catch { /* 消せなくてもホームは deleted_at で出さない */ }
     patchRoom(uid, rid, { deleted_at: new Date().toISOString(), gone: false });
@@ -1440,7 +1443,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (writeBlocked()) return say('この部屋は終わりました（終えています）。名簿は直せません。');
     if (heldInfo(outbox)) return say('止まっている書き込みがあります。先にそちらを片付けてください。');
     flushMerge(true, true);
-    if (outbox.length || merge.size) { kick(); return say('前に入れた点を送っています。送れたら、もう一度押してください。'); } // §1-5 v1 止め1
+    if (outbox.length) { kick(); return say('前に入れた点を送っています。送れたら、もう一度押してください。'); } // §1-5 v1 止め1
     if (st.needs_upload) return say('この端末の点をまだ部屋に入れていません。入れてから直してください。');
     if (offline()) return say('電波がつながってから直せます。');
     if (lane) return say('読み込み中です。少し待ってもう一度押してください。');
@@ -1512,7 +1515,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (writeBlocked()) return say('この部屋は終わりました（終えています）。名前は選べません。');
     if (heldInfo(outbox)) return say('止まっている書き込みがあります。先にそちらを片付けてください。');
     flushMerge(true, true);
-    if (outbox.length || merge.size) { kick(); return say('前に入れた点を送っています。送れたら、もう一度押してください。'); }
+    if (outbox.length) { kick(); return say('前に入れた点を送っています。送れたら、もう一度押してください。'); }
     if (offline()) return say('電波がつながってから選べます。');
     if (lane) return say('読み込み中です。少し待ってもう一度押してください。');
     const key = JSON.stringify(ops);
@@ -2063,27 +2066,38 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     const r = applyOps(st, [{ op: 'extra_add', table_id: table.table_id, member_id: mid, kind, add, follow: true }], aopts());
     if (!r.ok) { pmErr = r.res && r.res.at === 'member_id' ? 'この人はこの卓の席にいないので、入れられませんでした' : '入れられませんでした'; render(); return; }
     pmErr = null; ruleNote = null; takuNote = null;
-    st = r.state; save(KEYR, st);
-    const k = table.table_id + '|' + mid + '|' + kind; // D2 止め2：まとめの鍵に卓を入れる（流す時もその卓へ）
-    merge.set(k, (merge.get(k) || 0) + add);
+    st = r.state;
+    if (!st.needs_upload) { addOpen(table.table_id, mid, kind, add); save(OUTR, outbox); } // P-a §1-1：押した時に並びへ（needs_upload の部屋は写しが元）
+    save(KEYR, st); // ★並びを先・写しを後★
     clearTimeout(mergeTimer);
     mergeTimer = setTimeout(flushMerge, 300); // 2c-2f：最後の押しから 0.3秒で並べる（1秒未満で他の端末へ）
     render();
   }
-  // noSend＝読みの置き換えの前（並びに入れるだけ・送りは置き換えの後）
+  // P-a §1-1：並びの最後が open（sent_at・held 無し）なら同じ（卓・人・kind）の add に足す・無ければ op を足す（OPS_MAX なら閉じて新しい open）。add 0 の op・op 0 の組は外す
+  function addOpen(tid, mid, kind, add) {
+    const op0 = { op: 'extra_add', table_id: tid, member_id: mid, kind, add, follow: true };
+    const last = outbox[outbox.length - 1];
+    if (!(last && last.open && !last.sent_at && !last.held)) { outbox = [...outbox, { op_id: uuid(), ops: [op0], open: true }]; return; }
+    const ops = last.ops.slice();
+    const j = ops.findIndex((o) => o.op === 'extra_add' && o.table_id === tid && o.member_id === mid && o.kind === kind);
+    if (j >= 0) { const a = ops[j].add + add; if (a) ops[j] = { ...ops[j], add: a }; else ops.splice(j, 1); }
+    else if (ops.length >= OPS_MAX) { outbox = [...outbox.slice(0, -1), closeOpen(last), { op_id: uuid(), ops: [op0], open: true }]; return; } // open は常に最後の1つだけ
+    else ops.push(op0);
+    outbox = ops.length ? [...outbox.slice(0, -1), { ...last, ops }] : outbox.slice(0, -1);
+  }
+  // P-a §1-5：open の組を閉じる（＋noSend でなければ送る）。noSend＝読みの置き換えの前・開き直し
   function flushMerge(quiet, noSend) {
     clearTimeout(mergeTimer);
-    if (writeBlocked()) return blockRes(); // 並びに積む前で止める（merge も消さない＝閉じた部屋では写しにだけ在る ± を closedHold が数える）
-    const ops = [];
-    for (const [k, add] of merge) { if (!add) continue; const [tid, mid, kind] = k.split('|'); ops.push({ op: 'extra_add', table_id: tid, member_id: mid, kind, add, follow: true }); }
-    merge.clear();
-    if (!ops.length || st.needs_upload) return; // needs_upload の部屋は写しが元（並びに積まない）
-    for (let i = 0; i < ops.length; i += OPS_MAX) outbox.push({ op_id: uuid(), ops: ops.slice(i, i + OPS_MAX) }); // 30個ごとの組
+    if (dead) return; // ★（止め1）古い頁（開き直した後の pagehide・flushNow）は何もしない＝古い配列で OUTR を上書きしない★
+    if (writeBlocked()) return blockRes(); // 閉じた部屋では open の組は並びに残る（closedHold が数える）
+    if (!outbox.some((g) => g && g.open)) return; // 自分の並びに open の組が無い＝保存しない
+    outbox = outbox.map((g) => (g && g.open ? closeOpen(g) : g));
     save(OUTR, outbox);
     if (noSend === true) return;
     sendOutbox(); if (!quiet && page === 'room') render();
   }
-  flushNow = () => flushMerge(true);
+  const myFlush = () => flushMerge(true);
+  flushNow = myFlush;
 
   function wireRoom() {
     const q = (s) => el.querySelector(s);
@@ -2188,7 +2202,8 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     }
   }
 
-  window.addEventListener('pagehide', flushMerge);
+  const onHide = () => flushMerge(true);
+  window.addEventListener('pagehide', onHide);
 
   // ── 読み直しの時計（2d §3）：開いた時・送りで並びが空になった時・10秒ごと（頁が見えている間だけ）・見えた時・'online' の時 ──
   const poll = setInterval(() => { if (typeof document === 'undefined' || document.visibilityState === 'visible') sync(); }, POLL_MS);
@@ -2204,6 +2219,8 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     leaveChan(); // 2c-2f：部屋を出る・別の部屋へ移る時は合図から外す
     document.removeEventListener('visibilitychange', onVis);
     window.removeEventListener('online', onOnline);
+    window.removeEventListener('pagehide', onHide); // P-a 止め1：mount ごとに足した pagehide を外す
+    if (flushNow === myFlush) flushNow = null; // P-a（naoshi 任意）：108・109 の flushNow も古い頁を呼ばない
   };
   mounted = true;
   joinChan(); // 2c-2f：控えの channel_key で合図に入る（無ければ最初の mj_read の後に roomInfo で入る）

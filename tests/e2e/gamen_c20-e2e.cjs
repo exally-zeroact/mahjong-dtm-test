@@ -445,7 +445,7 @@ const MUT = [
   { file: GR, from: "if (meRead) { meRead = false; if (page === 'me') renderMe(); }", to: '', name: '読み直しで名前の頁を描き直さない', only: 'T17' },
   { file: GR, from: "const typed = el.querySelector('#meNew') ? el.querySelector('#meNew').value : '';", to: "const typed = '';", name: '打ちかけの名前を消す', only: 'T4' },
   { file: GR, from: 'const meOk = () => !room.closed && !st.needs_upload;', to: 'const meOk = () => !room.closed;', name: '端末だけの写しでも出す', only: 'T9' },
-  { file: GR, from: "if (outbox.length || merge.size) { kick(); return say('前に入れた点を送っています。送れたら、もう一度押してください。'); }\n    if (offline()) return say('電波がつながってから選べます。');", to: "if (false) { kick(); return say('前に入れた点を送っています。送れたら、もう一度押してください。'); }\n    if (offline()) return say('電波がつながってから選べます。');", name: '並びの門を抜く', only: 'T6' }, // meSend だけ（8b の mbSend にも同じ門が在る＝次の行で1つに絞る）
+  { file: GR, from: "if (outbox.length) { kick(); return say('前に入れた点を送っています。送れたら、もう一度押してください。'); }\n    if (offline()) return say('電波がつながってから選べます。');", to: "if (false) { kick(); return say('前に入れた点を送っています。送れたら、もう一度押してください。'); }\n    if (offline()) return say('電波がつながってから選べます。');", name: '並びの門を抜く', only: 'T6' }, // meSend だけ（8b の mbSend にも同じ門が在る＝次の行で1つに絞る）
   { file: GR, from: "if (offline()) return say('電波がつながってから選べます。');", to: '', name: '電波の門を抜く', only: 'T7' },
   { file: GR, from: 'if (meBusy || dead) return;', to: 'if (dead) return;', name: '送り中の門を抜く', only: 'T10' },
   { file: GR, from: "if (lane) return say('読み込み中です。少し待ってもう一度押してください。');\n    const key = JSON.stringify(ops);", to: 'if (lane) return;\n    const key = JSON.stringify(ops);', name: '読み中を黙って返す', only: 'T10b' }, // meSend だけ（mbSend にも同じ字）
