@@ -3163,6 +3163,17 @@ begin
     if h.voided = (v_op = 'hanchan_void') then
       return pg_catalog.jsonb_build_object('r', pg_catalog.jsonb_build_object('i', p_i, 'v', h.version), 'made', 0, 'hist', 0, 'h', h.id, 't', h.table_id);
     end if;
+    -- K-2 small（k2s_sadame v3 §2b）履歴からの取り消し＝untouched_after（履歴の id）より後にこの半荘の行（hanchans id・cells hanchan_id）が在れば conflict changed
+    --   部屋の行の鍵（mj_write）の内＝同時の書きと並ぶ。鍵が無い＝今まで通り
+    if v_op = 'hanchan_void' and p_o ? 'untouched_after' then
+      v_x := mahjong_private.mj_w_int(p_o, 'untouched_after', p_i);
+      if v_x < 0 then perform mahjong_private.mj_w_bad(p_i, 'untouched_after'); end if;
+      if exists (select 1 from mahjong.history z where z.room_id = p_room and z.id > v_x and z.kind = 'row'
+                  and ((z.tbl = 'hanchans' and z.row_key ->> 'id' = h.id::text) or (z.tbl = 'cells' and z.row_key ->> 'hanchan_id' = h.id::text))) then
+        perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'conflict', 'i', p_i,
+          'at', pg_catalog.jsonb_build_object('what', 'changed', 'hanchan_id', h.id)));
+      end if;
+    end if;
     -- E2 Build：点がまだの回を戻す時、鎖に他の開いている回が在れば conflict open（開いている回は鎖に1つ）
     --   鎖の卓を段の順に押さえる＝同時の hanchan_start（mj_w_tfollow が最後の卓を押さえる）と並ぶ
     if v_op = 'hanchan_unvoid' and (select pg_catalog.count(*) from mahjong.cells c2 where c2.hanchan_id = h.id) < h.players then
@@ -4102,7 +4113,7 @@ declare
     "kyotaku_set": ["hanchan_id", "value", "base_version"],
     "extra_add": ["table_id", "member_id", "kind", "add", "follow"],
     "settle_snap": ["session_id", "rev", "content", "used", "missing"],
-    "hanchan_void": ["hanchan_id"],
+    "hanchan_void": ["hanchan_id", "untouched_after"],
     "hanchan_unvoid": ["hanchan_id"],
     "member_rename": ["member_id", "name"],
     "member_active": ["member_id", "active"],
@@ -4585,13 +4596,15 @@ declare
   v_v3 boolean := false; v_req uuid[] := '{}'; v_load uuid[]; v_abs jsonb; v_e jsonb; v_ns jsonb;
   v_lv3 boolean := false; v_as uuid; v_at uuid; v_pg jsonb; v_out jsonb; v_cnt boolean := true;
   v_uk text; v_seat int; v_got boolean := false; v_t0 timestamptz; v_ms int;
+  v_hb bigint; v_hl int := 50; v_hist jsonb; v_hmore boolean;   -- K-2 small（k2s_sadame v3 §2）履歴の読み
+  c_w constant text[] := array['hanchan_start', 'hanchan_void', 'hanchan_unvoid', 'cell_set', 'extra_set', 'extra_add', 'member_rename'];
   v_min timestamptz := pg_catalog.date_trunc('minute', pg_catalog.now());
   c_uuid constant text := '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
 begin
   v_me := mahjong_private.mj_me_read();
   if v_me is null then return pg_catalog.jsonb_build_object('ok', false, 'err', 'mj_session'); end if;
   if p_room_id is null then return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'what', 'room_id'); end if;
-  if p_what is null or p_what not in ('room', 'league') then return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'what', 'what'); end if;
+  if p_what is null or p_what not in ('room', 'league', 'history') then return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'what', 'what'); end if;
   if p_args is not null and pg_catalog.jsonb_typeof(p_args) not in ('object', 'null') then
     return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'what', 'args');
   end if;
@@ -4638,6 +4651,23 @@ begin
   if v_since is not null and (pg_catalog.jsonb_typeof(v_since) <> 'number' or (v_since::text)::numeric % 1 <> 0 or (v_since::text)::numeric < 0) then
     return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'what', 'since');
   end if;
+  -- K-2 small（k2s_sadame v3 §2）'history'＝p_args {before_id?: 整数 >= 1, limit?: 1〜50（組の数）}。形の誤り＝bad what before_id / limit
+  if p_what = 'history' and pg_catalog.jsonb_typeof(p_args) = 'object' then
+    if (p_args -> 'before_id') is not null and (p_args -> 'before_id') <> 'null'::jsonb then
+      if pg_catalog.jsonb_typeof(p_args -> 'before_id') <> 'number' or ((p_args ->> 'before_id')::numeric) % 1 <> 0
+         or (p_args ->> 'before_id')::numeric < 1 or (p_args ->> 'before_id')::numeric > 9000000000000000000 then
+        return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'what', 'before_id');
+      end if;
+      v_hb := (p_args ->> 'before_id')::bigint;
+    end if;
+    if (p_args -> 'limit') is not null and (p_args -> 'limit') <> 'null'::jsonb then
+      if pg_catalog.jsonb_typeof(p_args -> 'limit') <> 'number' or ((p_args ->> 'limit')::numeric) % 1 <> 0
+         or (p_args ->> 'limit')::numeric < 1 or (p_args ->> 'limit')::numeric > 50 then
+        return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'what', 'limit');
+      end if;
+      v_hl := (p_args ->> 'limit')::int;
+    end if;
+  end if;
 
   -- P2 §2.1 門（v 無しも v3 も・今の分と前の分の和）
   v_uk := v_me::text;
@@ -4670,6 +4700,44 @@ begin
     end if;
     update mahjong.room_accounts a set last_seen = pg_catalog.now()
      where a.room_id = p_room_id and a.user_id = v_me and a.last_seen < pg_catalog.now() - interval '1 hour';
+
+    -- K-2 small（k2s_sadame v3 §2）履歴＝新しい組から・kind row・W の op の行だけ（S1：他の op の行は op の名も返さない＝アカウントの番号を出さない）
+    --   押した人は名前と役だけ（actor_user_id は返さない）。touched＝その組の hanchan_start の半荘に、組の後の行（どの op でも）が在るか
+    --   組の id は部屋の行の鍵（mj_write）で続き番＝before_id（前の頁の最後の組の min_id）で組は割れない
+    if p_what = 'history' then
+      with g as (
+        select h.group_id, pg_catalog.max(h.id) as wmax
+          from mahjong.history h
+         where h.room_id = p_room_id and h.kind = 'row' and h.op = any(c_w) and (v_hb is null or h.id < v_hb)
+         group by h.group_id
+         order by pg_catalog.max(h.id) desc
+         limit v_hl + 1
+      ), g2 as (
+        select g.group_id, g.wmax, pg_catalog.row_number() over (order by g.wmax desc) as rn,
+               (select pg_catalog.min(z.id) from mahjong.history z where z.room_id = p_room_id and z.group_id = g.group_id) as gmin,
+               (select pg_catalog.max(z.id) from mahjong.history z where z.room_id = p_room_id and z.group_id = g.group_id) as gmax
+          from g
+      )
+      select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+               'group_id', g2.group_id, 'min_id', g2.gmin, 'max_id', g2.gmax,
+               'at', (select pg_catalog.to_char(z.at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') from mahjong.history z where z.id = g2.gmin),
+               'actor_role', (select z.actor_role from mahjong.history z where z.id = g2.gmin),
+               'actor_name', (select m.name from mahjong.history z join mahjong.members m on m.room_id = p_room_id and m.user_id = z.actor_user_id where z.id = g2.gmin),
+               'rows', (select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('id', w.id, 'op', w.op, 'tbl', w.tbl, 'row_key', w.row_key, 'col', w.col,
+                          'before_value', w.before_value, 'after_value', w.after_value, 'after_version', w.after_version) order by w.id)
+                          from mahjong.history w where w.room_id = p_room_id and w.group_id = g2.group_id and w.kind = 'row' and w.op = any(c_w)),
+               'touched', (select coalesce(pg_catalog.jsonb_object_agg(w.row_key ->> 'id', exists (select 1 from mahjong.history z
+                              where z.room_id = p_room_id and z.id > g2.gmax and z.kind = 'row'
+                                and ((z.tbl = 'hanchans' and z.row_key ->> 'id' = w.row_key ->> 'id')
+                                  or (z.tbl = 'cells' and z.row_key ->> 'hanchan_id' = w.row_key ->> 'id')))), '{}'::jsonb)
+                             from mahjong.history w where w.room_id = p_room_id and w.group_id = g2.group_id and w.op = 'hanchan_start' and w.tbl = 'hanchans'))
+             order by g2.wmax desc) filter (where g2.rn <= v_hl), '[]'::jsonb),
+             pg_catalog.count(*) > v_hl
+        into v_hist, v_hmore from g2;
+      v_out := pg_catalog.jsonb_build_object('ok', true, 'groups', v_hist, 'more', v_hmore,
+        'next_before', case when v_hmore then (v_hist -> (pg_catalog.jsonb_array_length(v_hist) - 1) -> 'min_id') end);
+      exit body;
+    end if;
 
     if v_since is not null and (v_since::text)::numeric = r.read_ver then
       v_out := pg_catalog.jsonb_build_object('ok', true, 'same', true, 'read_ver', r.read_ver); exit body;
