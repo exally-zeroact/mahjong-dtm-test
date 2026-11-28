@@ -12,7 +12,7 @@ import { emptyState, applyOps } from '/lib/room-state.mjs';
 import { defaultRules } from '/lib/rules.mjs';
 const p = new URLSearchParams(location.search);
 const R = { ...defaultRules(4), rate: 50, chip_pt10: null, shugi_pt10: null, yakitori: p.get('y') === '1', yakitori_pt: Number(p.get('pt') || 0) };
-if (p.get('mode') === 'rules') { window.ctl = mountRules(document.getElementById('rr'), { rules: { ...R } }); }
+if (p.get('mode') === 'rules') { window.ctl = mountRules(document.getElementById('rr'), { rules: { ...R, ...(p.get('hid') === '1' ? { aka: 1, tenpai_ryo: 2000, atozuke: false, tane_custom: [{ id: 'a1', name: '一発', pt10: 5, sum0: true }] } : {}) } }); }
 else {
   let st = emptyState(); st.rules = R;
   const r = applyOps(st, [
@@ -123,6 +123,13 @@ async function run(br, port) {
     await kpPut(pg, '#rStart', '12345678901'); r = await pg.evaluate(() => window.ctl.read());
     ok('P-c 持ち点は10桁まで（11桁目は入らない）', r.start_pts === 1234567890, String(r.start_pts));
     await ctx.close(); }
+  // 4b. P-d（yc-v1-⑤）画面に出ない鍵を read() が黙って既定に戻さない／人数を替えたら人数で違う鍵（aka）だけ新しい人数の既定
+  { const { pg, ctx } = await open('y=0&pt=0&mode=rules&hid=1');
+    let r = await pg.evaluate(() => window.ctl.read());
+    ok('P-d read()：aka 1・tenpai_ryo 2000・atozuke false・tane_custom 一発 が残る', r.aka === 1 && r.tenpai_ryo === 2000 && r.atozuke === false && Array.isArray(r.tane_custom) && r.tane_custom.length === 1 && r.tane_custom[0].name === '一発', JSON.stringify([r.aka, r.tenpai_ryo, r.atozuke, r.tane_custom]));
+    await pg.click('[data-players="3"]'); r = await pg.evaluate(() => window.ctl.read());
+    ok('P-d 3人に替える＝aka は3人の既定 2・kita nuki・tenpai_ryo 2000 と tane_custom はそのまま', r.players === 3 && r.aka === 2 && r.kita === 'nuki' && r.tenpai_ryo === 2000 && Array.isArray(r.tane_custom) && r.tane_custom.length === 1 && r.start_pts === 35000, JSON.stringify([r.players, r.aka, r.kita, r.tenpai_ryo, r.start_pts]));
+    await ctx.close(); }
   // 5. 作る時の門（gamen-taikyoku doCreate）＝on・pt 0 は倉庫へ送らない／on・7 は yakitori true・7 で送る
   { const ctx = await br.newContext({ viewport: { width: 390, height: 844 } }); const pg = await ctx.newPage(); pg.setDefaultTimeout(SELF ? 4000 : 30000);
     await pg.goto(`http://127.0.0.1:${port}/taikyoku.html`); await pg.waitForSelector('#cName', { state: 'visible' });
@@ -165,6 +172,8 @@ async function run(br, port) {
     ['off で NaN を残す', 'js/gamen-rules.mjs', "r.yakitori_pt = r.yakitori ? p : (Number.isInteger(p) && p >= 1 && p <= 999 ? p : 0);", "r.yakitori_pt = p;"],
     ['作る門を外す', 'js/gamen-taikyoku.mjs', "if (rules.yakitori === true && !(Number.isInteger", "if (false && !(Number.isInteger"],
     ['missingText で yaki を祝儀と呼ぶ', 'js/gamen-room.mjs', "yaki: 'やきとり', tobi: '飛び賞' };", "yaki: '祝儀', tobi: '飛び賞' };"],
+    ['P-d read() が画面に出ない鍵を落とす（前の形）', 'js/gamen-rules.mjs', '      const out = { ...keep, players: r.players,', '      const out = { players: r.players,'],
+    ['P-d 人数を替えても aka を前の人数のまま', 'js/gamen-rules.mjs', 'const x = swapPlayers(r, n, null); for', 'const x = { ...swapPlayers(r, n, null), aka: r.aka }; for'],
     ['P-c 箱を広げない', 'js/kenban.mjs', "  x.style.width = n > 6 ? 'calc(' + n + 'ch + 18px)' : '';", "  x.style.width = '';"],
     ['P-c 鍵盤を6桁に戻す', 'js/gamen-rules.mjs', 'const KP_MAX = { rRate: 10, rStart: 10, rReturn: 10,', 'const KP_MAX = { rRate: 6, rStart: 6, rReturn: 6,'],
     ['KPSP 作る頁の外の空きを外す（中の空き＝釦より上に戻る）', 'taikyoku.html', '<div class="kp-sp" id="cKpSp" hidden></div>', ''],

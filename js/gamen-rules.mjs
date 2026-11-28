@@ -157,7 +157,8 @@ export function mountRules(el, { rules, readOnly, lockPlayers, labels, onPlayers
           if (midGame) { const x = swapPlayers(r, n, m); for (const k of Object.keys(r)) delete r[k]; Object.assign(r, x); if (m === 'bad' && onBad) onBad(n); }
           else if (m && typeof m === 'object') { for (const k of Object.keys(r)) delete r[k]; Object.assign(r, JSON.parse(JSON.stringify(m))); }
           else if (m === 'bad') { for (const k of Object.keys(r)) delete r[k]; Object.assign(r, { ...defaultRules(n), rate: 100 }); if (onBad) onBad(n); }
-          else { const d = defaultRules(n); Object.assign(r, { players: n, start_pts: d.start_pts, return_pts: d.return_pts, uma: d.uma, tobi_pt: d.tobi_pt }); }
+          // P-d：覚えが無い時は人数で既定が違う鍵（PLAYERS_KEYS＝aka・kita も）を新しい人数の既定へ＋飛び賞。他の鍵（画面に出ない物も）は今のまま
+          else { const d = defaultRules(n); const x = swapPlayers(r, n, null); for (const k of Object.keys(r)) delete r[k]; Object.assign(r, x, { tobi_pt: d.tobi_pt }); }
           if (onPlayers) onPlayers(n);
         }
       } else if (b.dataset.rate !== undefined) r.rate = b.dataset.rate === '' ? null : Number(b.dataset.rate);
@@ -175,7 +176,10 @@ export function mountRules(el, { rules, readOnly, lockPlayers, labels, onPlayers
   return {
     read() {
       readBoxes();
-      const out = { players: r.players, rate: r.rate, start_pts: r.start_pts, return_pts: r.return_pts, uma: r.uma.slice(), tobi_pt: r.tobi_pt, chip_pt10: r.chip_pt10, shugi_pt10: r.shugi_pt10,
+      // P-d（yc-v1-⑤）＝画面に出ない鍵（覚え・前のルールに在る aka・tenpai_ryo・tane_custom など）を黙って既定に戻さない＝持っている鍵は全部写し、画面の鍵で上書き
+      const keep = {};
+      for (const k of RULE_KEYS) if (Object.prototype.hasOwnProperty.call(r, k.key)) keep[k.key] = JSON.parse(JSON.stringify(r[k.key]));
+      const out = { ...keep, players: r.players, rate: r.rate, start_pts: r.start_pts, return_pts: r.return_pts, uma: r.uma.slice(), tobi_pt: r.tobi_pt, chip_pt10: r.chip_pt10, shugi_pt10: r.shugi_pt10,
         yakitori: r.yakitori === true, yakitori_pt: r.yakitori_pt === undefined ? 0 : r.yakitori_pt };
       for (const d of DETAIL) out[d.key] = r[d.key];
       return out;
