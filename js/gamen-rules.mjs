@@ -141,7 +141,8 @@ export function mountRules(el, { rules, readOnly, lockPlayers, labels, onPlayers
     }
   }
   // A8（a8_sadame_v1）＝箱は全部アプリの数字鍵盤。− を打てるのはウマだけ・チップ／祝儀は小数1桁（「.」）
-  const KP_MAX = { rRate: 6, rStart: 6, rReturn: 6, rTobi: 3, rChip: 3, rShugi: 3, rYaki: 3 };
+  // P-c（11-28・11-26 司さん「勝手に点数の上限決めるな」）＝レート・持ち点・返しは10桁＝lib の機械の線 2,000,000,000 まで打てる（その外は作る時に RULE_ERR）
+  const KP_MAX = { rRate: 10, rStart: 10, rReturn: 10, rTobi: 3, rChip: 3, rShugi: 3, rYaki: 3 };
   const kpSpec = (x) => (x.dataset.uma !== undefined ? { neg: true, dec: false, max: 3 } : { neg: false, dec: x.dataset.kpdec !== undefined, max: KP_MAX[x.id] || 6 });
   function wire() {
     wireKeypad(el, { boxes: () => [...el.querySelectorAll('input.box')], spec: kpSpec, sp });

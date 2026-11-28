@@ -52,6 +52,13 @@ function keysHtml(spec) {
     + (k === 'neg' && !spec.neg ? ' disabled aria-disabled="true"' : '') + '>' + (t || k) + '</button>').join('');
 }
 
+// P-c（11-28）＝.box は 72px（6字）。10桁（2,000,000,000＝13字）が切れない様に、字が7字以上の時だけ字の数に合わせて広げる（6字以下は今のまま）
+export function fitBox(x) {
+  if (!x || !x.classList || !x.classList.contains('box')) return;
+  const n = String(x.value || '').length;
+  x.style.width = n > 6 ? 'calc(' + n + 'ch + 18px)' : '';
+}
+
 export function wireKeypad(host, { boxes, spec, onChange, sp: spOut }) {
   const kp = host.querySelector('.kp'), sp = spOut || host.querySelector('.kp-sp');
   if (!kp) return;
@@ -66,6 +73,7 @@ export function wireKeypad(host, { boxes, spec, onChange, sp: spOut }) {
     if (k === 'next') { const bs = boxes(), j = bs.indexOf(inp); if (j >= 0 && j + 1 < bs.length) bs[j + 1].focus(); else close(); return; }
     const sp1 = spec(inp);
     inp.value = kpPress(inp.value, k, sp1, fresh);
+    fitBox(inp);
     fresh = kpNextFresh(fresh, k, sp1);
     if (onChange) onChange(inp);
   };
@@ -75,6 +83,7 @@ export function wireKeypad(host, { boxes, spec, onChange, sp: spOut }) {
   for (const x of boxes()) {
     x.setAttribute('readonly', '');
     x.setAttribute('inputmode', 'none');
+    fitBox(x); // 覚えたルールの 20億 等も開いた時から切れない
     x.addEventListener('focus', () => {
       inp = x; fresh = true;
       const h = keysHtml(spec(x)); if (kp.dataset.h !== h) { kp.innerHTML = h; kp.dataset.h = h; } // 並びが同じなら作り直さない

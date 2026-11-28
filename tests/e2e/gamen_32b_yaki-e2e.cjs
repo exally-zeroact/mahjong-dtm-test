@@ -48,7 +48,7 @@ export async function rpc(fn, args) { (window.__rpc = window.__rpc || []).push({
 async function kpPut(pg, sel, v) {
   const K = (k) => pg.click('.kp:not([hidden]) [data-kp="' + k + '"]');
   await pg.click(sel);
-  for (let j = 0; j < 8; j++) await K('bs');
+  for (let j = 0; j < 12; j++) await K('bs');
   for (const ch of String(v)) await K(ch === '-' || ch === '−' ? 'neg' : ch === '.' ? 'dot' : ch);
   await K('ok'); // 人と同じく ✓ で閉じる（開いたままだと下の［部屋を作る］が鍵盤の下に隠れる・CI 45811332647）
 }
@@ -113,6 +113,14 @@ async function run(br, port) {
     ok('read()：on・0＝pt 0 のまま渡る（作る門で止める）', r.yakitori === true && r.yakitori_pt === 0);
     await pg.click('#rYakiOn'); await kpPut(pg, '#rYaki', ''); r = await pg.evaluate(() => window.ctl.read());
     ok('read()：空の箱のまま off＝yakitori false・pt 0（NaN を残さない・A8 で字は打てない）', r.yakitori === false && r.yakitori_pt === 0, JSON.stringify([r.yakitori, r.yakitori_pt]));
+    // P-c（11-26 司さん「勝手に上限決めるな」）＝レート・持ち点・返しは10桁＝機械の線 20億まで打てる・11桁目は入らない
+    for (const id of ['#rRate', '#rStart', '#rReturn']) await kpPut(pg, id, '2000000000');
+    r = await pg.evaluate(() => window.ctl.read());
+    const clip = await pg.evaluate(() => ['rRate', 'rStart', 'rReturn'].map((id) => { const x = document.getElementById(id), cs = getComputedStyle(x), c = document.createElement('canvas').getContext('2d'); c.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily; return [id, x.value, Math.ceil(c.measureText(x.value).width), x.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)]; }));
+    ok('P-c 10桁の字が箱で切れない（字の幅 ≤ 箱の中の幅）', clip.every((c) => c[1] === '2,000,000,000' && c[2] <= c[3]), JSON.stringify(clip));
+    ok('P-c read()：レート・持ち点・返し 2,000,000,000 が渡る', r.rate === 2000000000 && r.start_pts === 2000000000 && r.return_pts === 2000000000, JSON.stringify([r.rate, r.start_pts, r.return_pts]));
+    await kpPut(pg, '#rStart', '12345678901'); r = await pg.evaluate(() => window.ctl.read());
+    ok('P-c 持ち点は10桁まで（11桁目は入らない）', r.start_pts === 1234567890, String(r.start_pts));
     await ctx.close(); }
   // 5. 作る時の門（gamen-taikyoku doCreate）＝on・pt 0 は倉庫へ送らない／on・7 は yakitori true・7 で送る
   { const ctx = await br.newContext({ viewport: { width: 390, height: 844 } }); const pg = await ctx.newPage(); pg.setDefaultTimeout(SELF ? 4000 : 30000);
@@ -156,6 +164,8 @@ async function run(br, port) {
     ['off で NaN を残す', 'js/gamen-rules.mjs', "r.yakitori_pt = r.yakitori ? p : (Number.isInteger(p) && p >= 1 && p <= 999 ? p : 0);", "r.yakitori_pt = p;"],
     ['作る門を外す', 'js/gamen-taikyoku.mjs', "if (rules.yakitori === true && !(Number.isInteger", "if (false && !(Number.isInteger"],
     ['missingText で yaki を祝儀と呼ぶ', 'js/gamen-room.mjs', "yaki: 'やきとり', tobi: '飛び賞' };", "yaki: '祝儀', tobi: '飛び賞' };"],
+    ['P-c 箱を広げない', 'js/kenban.mjs', "  x.style.width = n > 6 ? 'calc(' + n + 'ch + 18px)' : '';", "  x.style.width = '';"],
+    ['P-c 鍵盤を6桁に戻す', 'js/gamen-rules.mjs', 'const KP_MAX = { rRate: 10, rStart: 10, rReturn: 10,', 'const KP_MAX = { rRate: 6, rStart: 6, rReturn: 6,'],
     ['KPSP 作る頁の外の空きを外す（中の空き＝釦より上に戻る）', 'taikyoku.html', '<div class="kp-sp" id="cKpSp" hidden></div>', ''],
     ['KPSP 外の空きを使わない（空きが無くなる）', 'js/kenban.mjs', "sp = spOut || host.querySelector('.kp-sp');", "sp = host.querySelector('.kp-sp');"],
   ];

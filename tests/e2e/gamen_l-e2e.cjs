@@ -250,6 +250,9 @@ async function run(br, port) {
       ok('L1 持ち点を押すとアプリの鍵盤が出る', await A.pg.isVisible('#fAlt .kp'));
       ok('L1 持ち点では − の鍵が効かない', await A.pg.evaluate(() => { const b = document.querySelector('#fAlt .kp [data-kp="neg"]'); return !!b && b.disabled; }));
       for (let j = 0; j < 7; j++) await kp(A.pg, 'bs');
+      for (const ch of '12345678901') await kp(A.pg, ch);
+      ok('L1 持ち点は10桁まで（11桁目は入らない・P-c）', (await A.pg.inputValue('#aStart')) === '1,234,567,890', await A.pg.inputValue('#aStart'));
+      for (let j = 0; j < 12; j++) await kp(A.pg, 'bs');
       for (const ch of '35000') await kp(A.pg, ch);
       await kp(A.pg, 'ok');
       ok('L1 鍵盤で打った持ち点（3桁の区切り）', (await A.pg.inputValue('#aStart')) === '35,000', await A.pg.inputValue('#aStart'));
@@ -426,7 +429,8 @@ const MUT = [
   { file: G, from: 'min_games: 0, players_main: chk.rules.players', to: 'min_games: 10, players_main: chk.rules.players', name: 'min_games を 10 で送る（L1）', only: 'L1' },
   { file: G, from: "boxes: () => [...$('fAlt').querySelectorAll('input.box')]", to: "boxes: () => [...$('fAlt').querySelectorAll('input.box[data-auma]')]", name: '持ち点の箱をアプリの鍵盤につながない（L1）', only: 'L1' },
   { file: G, from: "  $('fAlt').innerHTML = h + keypadHtml({ sp: false });", to: "  $('fAlt').innerHTML = h;", name: 'もう一方の箱にアプリの鍵盤を付けない（L1）', only: 'L1' },
-  { file: G, from: "{ neg: true, dec: false, max: 3 } : { neg: false, dec: false, max: 6 }), sp: $('fKpSp') });", to: "{ neg: true, dec: false, max: 3 } : { neg: true, dec: false, max: 6 }), sp: $('fKpSp') });", name: '持ち点でも − が効く（L1）', only: 'L1' },
+  { file: G, from: "{ neg: true, dec: false, max: 3 } : { neg: false, dec: false, max: 10 }), sp: $('fKpSp') });", to: "{ neg: true, dec: false, max: 3 } : { neg: true, dec: false, max: 10 }), sp: $('fKpSp') });", name: '持ち点でも − が効く（L1）', only: 'L1' },
+  { file: G, from: "{ neg: false, dec: false, max: 10 }), sp: $('fKpSp') });", to: "{ neg: false, dec: false, max: 6 }), sp: $('fKpSp') });", name: '持ち点の鍵盤を6桁に戻す（L1・P-c）', only: 'L1' },
   { file: G, from: "    if (made) { form = null; location.href =", to: "    if (false) { form = null; location.href =", name: '作れたら一覧に戻す（L1）', only: 'L1' },
   { file: G, from: "const twin = live.some((o) => o !== l && nk(o) === nk(l));", to: 'const twin = false;', name: '同じ名に作った日時を出さない（L2）', only: 'L2' },
   { file: G, from: "const twin = live.some((o) => o !== l && nk(o) === nk(l));", to: 'const twin = true;', name: '違う名にも作った日時を出す（L2）', only: 'L2' },
