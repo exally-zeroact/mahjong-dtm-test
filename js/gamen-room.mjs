@@ -310,6 +310,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   function homeOff() { if (!goHome) return; goHome = false; rerender(); }
   function homeTry() {
     if (!goHome || dead || page !== 'seisan' || outbox.length || st.needs_upload || pendingRule || pendingStart) return false;
+    if (fixing) { homeOff(); return false; } // A11-v2-1：［直す］の欄を開いて打っている間はホームへ飛ばない（打った枚を捨てない）
     goHome = false; location.assign('/'); return true;
   }
   function loginStop(err) { homeOff(); stopped = 'login'; loginErr = err || 'mj_session'; clearTimeout(retryTimer); rerender(); }
@@ -322,7 +323,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     rerender();
   }
   // 置き換えた後に描くのは room・seisan・rules の頁だけ（edit・pick は入れ物・focus・打ちかけを壊さない＝出る時に描く・v2 止め2）
-  function rerender() { if (!dead && page === 'hist') { render(); return; } if (!dead && ['room', 'seisan', 'rules', 'tochu', 'next'].includes(page)) render(); } // A23：次の対局も読み直しで引き直す（選びは nxt に残る） // D3：途中経過も合図の読み直しごとに引き直す
+  function rerender() { if (!dead && page === 'seisan' && fixing && el.querySelector('#sFixV')) return; /* A11-v2-1：［直す］の欄を打っている間は描き直さない（出る時・［入れる］で描く） */ if (!dead && page === 'hist') { render(); return; } if (!dead && ['room', 'seisan', 'rules', 'tochu', 'next'].includes(page)) render(); } // A23：次の対局も読み直しで引き直す（選びは nxt に残る） // D3：途中経過も合図の読み直しごとに引き直す
   /* P10 §4：確かめが通ったら先頭の held human を外して送る（op_id はそのまま）・通らなければ帯のまま（点は捨てない） */
   function humanAgain() {
     if (humanBusy || dead || !heldHuman(outbox)) return;
@@ -2145,7 +2146,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
             const key = esc(p.table_id + '|' + w.member_id + '|' + kind);
             h += '<div class="li li-sub" data-fixrow="' + key + '"><span>' + label + '</span><span class="li-v">' + (on
               ? '<input class="box" id="sFixV" inputmode="numeric" value="' + esc(fmtCnt(w[kind])) + '" autocomplete="off" aria-label="' + esc(w.name) + 'の' + label + 'の枚"><button type="button" class="btn-s" id="sFixNeg" aria-label="＋−を替える">±</button><button type="button" class="btn-s" id="sFixGo">入れる</button>'
-              : '<b class="r-fixv">' + fmtCnt(w[kind]) + '</b>枚<button type="button" class="btn-s" data-fix="' + key + '"' + (closingOn() ? ' disabled' : '') + '>直す</button>') + '</span></div>';
+              : '<b class="r-fixv">' + fmtCnt(w[kind]) + '</b>枚<button type="button" class="btn-s" data-fix="' + key + '"' + (closingOn() || goHome ? ' disabled' : '') + '>直す</button>') + '</span></div>';
           }
         }
         h += '</div>';

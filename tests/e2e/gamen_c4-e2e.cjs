@@ -246,6 +246,37 @@ async function run(br, port) {
       ok('C3b 鍵が違う区切り・前の卓に行が無い＝［直す］なし', DB.get('c3').st.tables.find((t) => t.table_id === 't1').split_same === false && !(await has(C.pg, '[data-fix]')));
     }
 
+    // C5（A11-v2-1）［対局終了］の送りが offline で待つ間＝［直す］は押せない・online で送ってホームへ／［直す］を開いて打っている間に送りが通っても飛ばず・打った枚が残る
+    if (want('C5')) {
+      const ex = [{ op: 'extra_add', table_id: 't1', member_id: 'm1', kind: 'chip', add: 2 }, { op: 'extra_add', table_id: 't1', member_id: 'm2', kind: 'chip', add: -2 }];
+      const F = '[data-fixrow="t1|m1|chip"]';
+      const home = (pg) => ['/', '/index.html'].includes(new URL(pg.url()).pathname);
+      mkRoom('c5', [...base(), H1, ...ex, split(chipR(30))]);
+      const A = await device('A5', 'u1', seedOf('u1', 'c5'));
+      await openR(A.pg, 'c5'); await sleep(300);
+      await A.pg.click('#rSeisan'); await A.pg.waitForSelector(F + ' [data-fix]');
+      await A.ctx.setOffline(true); await sleep(200);
+      await A.pg.click('#sClose'); await sleep(300); if (await has(A.pg, '#sClose2')) await A.pg.click('#sClose2'); await sleep(1200);
+      ok('C5 offline で［対局終了］＝精算に残る・［直す］は押せない', !home(A.pg) && (await A.pg.$eval(F + ' [data-fix]', (b) => b.disabled).catch(() => 'none')) === true, [A.pg.url(), await A.pg.$eval(F + ' [data-fix]', (b) => b.disabled).catch(() => 'none')]);
+      await A.ctx.setOffline(false);
+      await A.pg.waitForURL((u) => ['/', '/index.html'].includes(u.pathname), { timeout: SELF ? 6000 : 10000 }).catch(() => {});
+      ok('C5 online で送ってホームへ', home(A.pg) && DB.get('c5').st.settles.length === 1, [A.pg.url(), DB.get('c5').st.settles.length]);
+      mkRoom('c6', [...base(), H1, ...ex, split(chipR(30))]);
+      const B = await device('B5', 'u1', seedOf('u1', 'c6'));
+      await openR(B.pg, 'c6'); await sleep(300);
+      await B.pg.click('#rSeisan'); await B.pg.waitForSelector(F + ' [data-fix]');
+      await B.pg.click(F + ' [data-fix]'); await B.pg.waitForSelector('#sFixV');
+      await B.ctx.setOffline(true); await sleep(200);
+      await B.pg.click('#sClose'); await sleep(300); if (await has(B.pg, '#sClose2')) await B.pg.click('#sClose2'); await sleep(800);
+      await B.pg.fill('#sFixV', '7');
+      await B.ctx.setOffline(false);
+      await waitFor(() => DB.get('c6').st.settles.length === 1, 8000); await sleep(1500);
+      ok('C5 打っている間に送りが通っても精算に残る（ホームへ飛ばない）', !home(B.pg) && DB.get('c6').st.settles.length === 1, [B.pg.url(), DB.get('c6').st.settles.length]);
+      ok('C5 打った枚が残る（描き直さない）', (await B.pg.$eval('#sFixV', (i) => i.value).catch(() => 'none')) === '7', await B.pg.$eval('#sFixV', (i) => i.value).catch(() => 'none'));
+      if (!home(B.pg) && await has(B.pg, '#sFixGo')) { await B.pg.click('#sFixGo'); await waitFor(() => DB.get('c6').st.extras.some((x) => x.member_id === 'm1' && x.value === 7), 8000); }
+      ok('C5 ［入れる］で打った枚が倉庫へ（前の卓 t1）', DB.get('c6').st.extras.some((x) => x.table_id === 't1' && x.member_id === 'm1' && x.value === 7), DB.get('c6').st.extras);
+    }
+
     // C4 開いていた卓が他の端末の区切りで読み直しに区切られた＝鎖の最後へ移り帯「ルールが変わりました（n回目まで前のルール）」
     if (want('C4')) {
       mkRoom('d1', [...base(), H1]);
@@ -340,6 +371,9 @@ const MUT = [
   { file: G, from: "const fix = i < v.splits.length && !v.splits[i].same &&", to: 'const fix = i < v.splits.length &&', name: '鍵が同じ区切りでも［直す］を出す（C3）', only: 'C3' },
   { file: G, from: " && st.extras.some((e) => e.table_id === p.table_id);", to: ';', name: '前の卓に行が無くても［直す］を出す（C3b）', only: 'C3' },
   { file: G, from: "base_version: row ? row.version : 0 }", to: 'base_version: 0 }', name: '［直す］の base_version を写しの版にしない（C3）', only: 'C3' },
+  { file: G, from: "(closingOn() || goHome ? ' disabled' : '') + '>直す</button>'", to: "(closingOn() ? ' disabled' : '') + '>直す</button>'", name: 'A11-v2-1 送りの間も［直す］を押せる（C5）', only: 'C5' },
+  { file: G, from: "    if (fixing) { homeOff(); return false; }", to: '', name: 'A11-v2-1 打っている間もホームへ飛ぶ（C5）', only: 'C5' },
+  { file: G, from: "if (!dead && page === 'seisan' && fixing && el.querySelector('#sFixV')) return;", to: '', name: 'A11-v2-1 打っている間も描き直す（C5）', only: 'C5' },
   { file: G, from: "  function setTable(t) { table = chainLast(t);", to: '  function setTable(t) { table = t || null;', name: '卓を鎖の最後にしない（C2・C4）', only: 'C2,C4' },
   { file: G, from: "    if (was && table && table.table_id !== was && tableChain(st, table.table_id).includes(was)) ruleNote", to: '    if (false) ruleNote', name: '区切られた時に帯を出さない（C4）', only: 'C4' },
   { file: G, from: '    pmErr = null; ruleNote = null; takuNote = null;', to: '    pmErr = null; takuNote = null;', name: '± を入れても帯「ルールが変わりました」を消さない（A10）', only: 'C4' },
