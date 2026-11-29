@@ -415,6 +415,9 @@ async function run(d) {
       }
       ok('u5 ' + pg + ' 止まったままなら MJ_BUSY_MS で「取り込めませんでした」', await bandHas(q, FAIL));
       ok('u5 ' + pg + ' 失敗の帯は押せる', !(await isBusyNow(q)));
+      // S1（11-29 本番前 naoshi）：is-busy が付いたまま hidden でも出ない（CSS の強さ・本物の WebKit で）。JS の外し忘れは sw-reg.test i
+      const hb = await q.evaluate(() => { const b = document.querySelector('.mj-swband'); const was = [b.className, b.hidden]; b.classList.add('is-busy'); b.hidden = true; const d = getComputedStyle(b).display; b.className = was[0]; b.hidden = was[1]; return d; });
+      ok('u5 ' + pg + ' is-busy のまま hidden の札は出ない', hb === 'none', hb);
       ok('u5 ' + pg + ' 画面の err 0', eq.length === 0, eq.join(' / '));
       await q.close();
     }
@@ -628,6 +631,7 @@ const BREAKS = [
   ['取り込み中の札を出さない', 'js/sw-reg.js', rep('    maybeBusy(reg, w);\n', '')],
   ['「取り込めませんでした」を出さない', 'js/sw-reg.js', rep("show('新しい版を取り込めませんでした（次に開いた時にもう一度）', '閉じる', hide);", '')],
   ['札を右上に浮かせる（帯の無い本番で見出しの釦に被る）', 'css/app.css', rep('.mj-swband.is-busy { position: static; display: block; width: fit-content; margin: calc(4px + env(safe-area-inset-top)) 16px 4px auto;', '.mj-swband.is-busy { top: calc(8px + env(safe-area-inset-top)); bottom: auto; left: auto; gap: 0;')],
+  ['is-busy の札は hidden でも出る（11-29 S1）', 'css/app.css', rep('.mj-swband.is-busy[hidden] { display: none; }', '')],
   ['札の is-busy を外さない（帯が押せないまま）', 'js/sw-reg.js', rep("band.classList.toggle('is-busy', !!busy);", "if (busy) band.classList.add('is-busy');")],
   // u（swupd v1.3.1）
   ['activate が mj-part を作らない', 'sw.js', rep('    await caches.open(PART);           // 次の版', '    // 次の版')],

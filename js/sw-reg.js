@@ -70,9 +70,10 @@
     if (!busy && busyTimer) { clearTimeout(busyTimer); busyTimer = null; }
     band.hidden = false;
   }
+  // 隠す時は is-busy も外す（.is-busy は display:block＝付いたまま hidden にすると札が画面の頭に残る・11-29 本番前 naoshi S1）
   function hide() {
     if (busyTimer) { clearTimeout(busyTimer); busyTimer = null; }
-    if (band) band.hidden = true;
+    if (band) { band.classList.toggle('is-busy', false); band.hidden = true; }
   }
   var isBusy = function () { return !!band && !band.hidden && band.classList.contains('is-busy'); };
   // 取り込めなかった＝1つの画面で1回だけ言う。次に見えた時の reg.update() で取り込み直す（仮の控えの続きから）。2回目からは取り込み中の札を消すだけ（黙って残さない）

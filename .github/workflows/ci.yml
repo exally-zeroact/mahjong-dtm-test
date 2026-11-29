@@ -280,11 +280,11 @@ jobs:
         run: |
           node tests/login2b.test.mjs --self-test | tee login2b-self.out
           sh scripts/ci-yuka.sh login2b-self.out 17
-      - name: 帯の取りこぼしの見張りの自己確認（sw-reg.js を8か所壊して全部赤になるか）
+      - name: 帯の取りこぼしの見張りの自己確認（sw-reg.js を9か所壊して全部赤になるか）
         shell: bash
         run: |
           node tests/sw-reg.test.mjs --self-test | tee sw-reg-self.out
-          sh scripts/ci-yuka.sh sw-reg-self.out 8
+          sh scripts/ci-yuka.sh sw-reg-self.out 9
       - name: P-e (b) の見張りの自己確認（12か所壊して全部赤になるか）
         shell: bash
         run: |
@@ -310,7 +310,7 @@ jobs:
         run: |
           npm i --no-save playwright@1.60.0
           npx playwright install --with-deps webkit
-      - name: 本物の SW の試験の自己確認（写しの sw.js・sw-reg.js を27か所壊して全部赤になるか・3組の1つ・作業木は触らない）
+      - name: 本物の SW の試験の自己確認（写しの sw.js・sw-reg.js を29か所壊して全部赤になるか・3組の1つ・作業木は触らない）
         timeout-minutes: 25
         shell: bash
         env:

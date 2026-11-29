@@ -8,6 +8,7 @@
  * f ［入れ替える］を押した時 waiting 無し→ update() が waiting ありで返る（updatefound 無し）＝30 秒待たずに SKIP_WAITING
  * g 見えた時と版の知らせが重なっても update は1本ずつ（swupd v1.3.1 §3）
  * h 画面が続きの置き場 mj-part を作る・MJ_NO_PART の時は作らない（v1.3.1 §1）
+ * i 「取り込めませんでした」を1回出して閉じた後、もう一度固まって MJ_BUSY_MS＝札を隠し is-busy も外す（11-29 本番前 naoshi S1：付いたままだと札が頭に残る）
  * --self-test＝sw-reg.js をわざと壊した写しで、壊しごとに赤になるか（CI 床＝壊しの数）
  */
 import fs from 'node:fs';
@@ -23,6 +24,7 @@ const BAND = '新しい版があります';
 function makeEl() {
   const cls = new Set();
   return { hidden: false, textContent: '', className: '', type: '', onclick: null, kids: [], setAttribute() {}, appendChild(c) { this.kids.push(c); },
+    get firstChild() { return this.kids[0] || null; }, insertBefore(c, ref) { const i = this.kids.indexOf(c); if (i >= 0) this.kids.splice(i, 1); const j = ref ? this.kids.indexOf(ref) : -1; if (j >= 0) this.kids.splice(j, 0, c); else this.kids.push(c); },
     classList: { toggle: (c, on) => (on ? cls.add(c) : cls.delete(c)), contains: (c) => cls.has(c) } };
 }
 
@@ -52,16 +54,18 @@ function makeEnv(src, opt = {}) {
   };
   const opened = [];
   const caches = { open: (n) => { opened.push(n); return Promise.resolve({}); } };
-  const window = { dispatchEvent: () => true, caches, MJ_NO_PART: opt.noPart ? 1 : undefined };
+  const window = { dispatchEvent: () => true, caches, MJ_NO_PART: opt.noPart ? 1 : undefined, MJ_BUSY_MS: opt.busyMs };
   const fetch = async () => ({ ok: true, json: async () => ({ ver: opt.ver || 'V0' }) });
   class CustomEvent { constructor(t, o) { this.type = t; Object.assign(this, o); } }
   const ctx = {
     navigator: { serviceWorker: sw }, document, window, caches, fetch, CustomEvent, Date, Promise, setTimeout, clearTimeout,
+    setInterval: () => 0, clearInterval() {}, // 固まった installing を訊く見張り（startProbe）は i では動かさない
     sessionStorage: { removeItem() {}, setItem() {} }, location: { reload() {} }, console,
   };
   const env = {
     reg, W, A, posted, opened,
     band() { const b = body.kids[0]; return b && !b.hidden ? b.kids[0].textContent : ''; },
+    el: () => body.kids[0],
     tap() { const b = body.kids[0]; if (b && b.kids[1].onclick) b.kids[1].onclick(); },
     fire(t) { for (const fn of regL[t] || []) fn(); },
     visible() { for (const fn of docL.visibilitychange || []) fn(); },
@@ -139,6 +143,24 @@ async function run(src, quiet) {
     ok('h 画面が mj-part を作る', JSON.stringify(e.opened) === JSON.stringify(['mj-part']));
     ok('h MJ_NO_PART の時は作らない', e2.opened.length === 0);
   }
+  {
+    // i 取り込み中→MJ_BUSY_MS→「取り込めませんでした」→閉じる→次の取り込みも固まる→札→MJ_BUSY_MS＝札は消え is-busy も外れる
+    const e = makeEnv(src, { busyMs: 30 });
+    await sleep(10);
+    const W2 = { state: 'installing', postMessage() {}, addEventListener() {} };
+    e.reg.installing = W2; e.fire('updatefound');
+    ok('i 1回目 取り込み中の札', e.band() === '新しい版を取り込み中' && e.el().classList.contains('is-busy'));
+    await sleep(60);
+    ok('i 1回目 MJ_BUSY_MS で「取り込めませんでした」', e.band().startsWith('新しい版を取り込めませんでした'));
+    e.tap();
+    const W3 = { state: 'installing', postMessage() {}, addEventListener() {} };
+    e.reg.installing = W3; e.fire('updatefound');
+    ok('i 2回目 取り込み中の札', e.band() === '新しい版を取り込み中');
+    await sleep(60);
+    const b = e.el();
+    ok('i 2回目 MJ_BUSY_MS で札は隠れる', !!b && b.hidden === true);
+    ok('i 2回目 隠した札に is-busy が残らない（残ると CSS の display:block で頭に居座る）', !!b && !b.classList.contains('is-busy'));
+  }
   return { p, f };
 }
 
@@ -151,6 +173,7 @@ const BREAKS = [
   ['update を並べてよい', rep('    if (inflight) return inflight;\n', '')],
   ['画面が mj-part を作らない', rep("caches.open('mj-part')", 'Promise.resolve()')],
   ['帯の判じで controller を見ない', rep('wt !== reg.active && sw.controller && !swapping', 'wt !== reg.active && !swapping')],
+  ['札を隠しても is-busy を外さない（11-29 S1）', rep("band.classList.toggle('is-busy', false); band.hidden = true;", 'band.hidden = true;')],
   ['帯の判じで active と同じかを見ない', rep('wt && reg.active && wt !== reg.active && sw.controller', 'wt && reg.active && sw.controller')],
 ];
 
