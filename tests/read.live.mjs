@@ -146,12 +146,12 @@ const FLOW_STEPS = [
     { op: 'cell_set', hanchan_id: H1, seat: 3, value: 11000, base_version: hOf(st, H1).cell_ver[3] }]],
   ['半荘2（飛び・供託が消える）', () => [{ op: 'hanchan_start', hanchan_id: H2, table_id: T1, seats: [M[1], M[0], M[3], M[2]], cells: [52000, 31000, 19000, -3000], lost: 1000 }]],
   ['飛びの受け取り', (st) => [{ op: 'tobi_set', hanchan_id: H2, tobi_to: { 3: 0 }, base_version: hOf(st, H2).tobi_version }]],
+  ['やきとりの印（A29）', (st) => [{ op: 'yaki_set', hanchan_id: H2, yaki_r: [0, 2], base_version: 1 }]],
   ['東の順', (st) => [{ op: 'hanchan_order', hanchan_id: H1, ton_order: [M[1], M[0], M[2], M[3]], base_version: hOf(st, H1).order_version }]],
   ['供託', (st) => [{ op: 'kyotaku_set', hanchan_id: H1, value: 2000, base_version: hOf(st, H1).version }]],
   ['extras 全種', () => [
     { op: 'extra_add', table_id: T1, member_id: M[0], kind: 'chip', add: 3 }, { op: 'extra_add', table_id: T1, member_id: M[1], kind: 'chip', add: -3 },
     { op: 'extra_add', table_id: T1, member_id: M[2], kind: 'shugi', add: 2 }, { op: 'extra_add', table_id: T1, member_id: M[3], kind: 'shugi', add: -2 },
-    { op: 'extra_add', table_id: T1, member_id: M[0], kind: 'yaki', add: -1 }, { op: 'extra_add', table_id: T1, member_id: M[2], kind: 'yaki', add: 1 },
     { op: 'extra_add', table_id: T1, member_id: M[1], kind: 'tobi', add: 1 }, { op: 'extra_add', table_id: T1, member_id: M[2], kind: 'tobi', add: -1 },
     { op: 'extra_add', table_id: T1, member_id: M[1], kind: 'c:ko', add: 4 }, { op: 'extra_add', table_id: T1, member_id: M[3], kind: 'c:ko', add: -4 },
     { op: 'extra_add', table_id: T1, member_id: M[3], kind: 'c:ba', add: 7 }]],
@@ -379,7 +379,7 @@ function check(o) {
     ok(`§4-1 流れ ${i + 1} ${s.name}：ok・写しと倉庫の st が同じ`, isOk(o['fw' + i]) && d.length === 0, J([o['fw' + i], d.slice(0, 8)]));
   });
   const last = o['fr' + (FLOW.length - 1)];
-  ok('§4-1 流れ：お金の欄が在る（extras 11行・settles 1・卓の rate_mode none・半荘3）', isOk(last) && last.st.extras.length === 11 && last.st.settles.length === 1
+  ok('§4-1 流れ：お金の欄が在る（extras 9行＝A29 で yaki の2行を外した・settles 1・卓の rate_mode none・半荘3）', isOk(last) && last.st.extras.length === 9 && last.st.settles.length === 1
     && last.st.tables.some((t) => t.rate_mode === 'none') && last.st.hanchans.length === 3, J(last && last.st && { x: last.st.extras.length, s: last.st.settles.length }));
 
   /* §4-2 門 */

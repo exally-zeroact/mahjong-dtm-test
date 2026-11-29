@@ -1,5 +1,6 @@
 /* a29.live.mjs — ★A29 §3 の倉庫：やきとりの印 yaki_r を付けた半荘が、3つの読み口（mj_read の room・league／mj_r_league3 の league v3／mj_account my_stats）で同じ鍵と同じ値になるか★（手元・鍵が要る＝tests-no-ci.json）
  * 定め memory/mahjong_tataki_2026-11-20/a29_yaki_sadame.md v1.1（計算 11-29 の頼み (2)）。
+ *   ふつうの開催（room の読み・my_stats）とリーグの開催（league の読み・my_stats）に同じ3つを置く（room の読みはリーグの開催を返さない作り）
  *   HM＝印を付けて始めた半荘（hanchan_start yaki_r [0,2]）→ yaki_version 2
  *   HS＝印なしで始め、yaki_set で [1] を付けた半荘 → yaki_version 2
  *   HN＝印なしの半荘 → yaki_version 1・どの読みにも yaki_r／yaki_version の鍵が無い（古い写しはそのまま読める）
@@ -60,18 +61,27 @@ const W = (key, ops) => `${RS} ${T(key, `public.mj_write(ra, gen_random_uuid(), 
 const R4 = (() => { const x = rulesOk({ ...defaultRules(4), rate: 100, yakitori: true, yakitori_pt: 10 }); if (!x.ok) throw new Error('ルール ' + J(x)); return x.rules; })();
 const FR = { players: 4, rate: 100, chip_pt10: 20, kyotaku_end: 'kieru', tobi: true, tobi_pt: 10, yakitori: true, yakitori_pt: 10 };
 const M = [U(), U(), U(), U()];
-const L1 = U(), S1 = U(), T1 = U();
-const HM = U(), HS = U(), HN = U();
+const L1 = U(), S0 = U(), T0 = U(), S1 = U(), T1 = U();
+/* ふつうの開催（room の読みが返す）と リーグの開催（league の読みが返す・room の読みは返さない）に 3つずつ */
+const HM = U(), HS = U(), HN = U(), LM = U(), LS = U(), LN = U();
 const S4 = M.slice();
 const C4 = [40000, 30000, 20000, 10000];
-const BASE = [
+const hs3 = (tid, m, sx, n) => [
+  { op: 'hanchan_start', hanchan_id: m, table_id: tid, seats: S4, cells: C4, yaki_r: [0, 2] },
+  { op: 'hanchan_start', hanchan_id: sx, table_id: tid, seats: S4, cells: C4 },
+  { op: 'hanchan_start', hanchan_id: n, table_id: tid, seats: S4, cells: C4 },
+];
+const BASE0 = [
   ...M.map((id, i) => ({ op: 'member_add', member_id: id, name: '山田鈴木佐藤高橋'.slice(i * 2, i * 2 + 2) })),
+  { op: 'session_add', session_id: S0, date: '2026-11-19', rate: 100 },
+  { op: 'table_add', table_id: T0, session_id: S0, label: '卓1' }, { op: 'table_seats', table_id: T0, seats: S4 },
+  ...hs3(T0, HM, HS, HN),
+];
+const BASE = [
   { op: 'league_create', league_id: L1, name: 'A29 リーグ', date_from: '2026-11-01', date_to: null, rank_by: 'avg_pt', min_games: 1, players_main: 4, rules: FR, rules_alt: { players: 3 } },
   { op: 'session_add', session_id: S1, date: '2026-11-20', rate: null, league_id: L1 },
   { op: 'table_add', table_id: T1, session_id: S1, label: '卓1' }, { op: 'table_seats', table_id: T1, seats: S4 },
-  { op: 'hanchan_start', hanchan_id: HM, table_id: T1, seats: S4, cells: C4, yaki_r: [0, 2] },
-  { op: 'hanchan_start', hanchan_id: HS, table_id: T1, seats: S4, cells: C4 },
-  { op: 'hanchan_start', hanchan_id: HN, table_id: T1, seats: S4, cells: C4 },
+  ...hs3(T1, LM, LS, LN),
 ];
 const READS = [
   ['room v2', `public.mj_read(ra, 'room', '{}'::jsonb)`],
@@ -93,11 +103,15 @@ begin
     ${asWho(1)}
     ${T('made', `public.mj_room_create(gen_random_uuid(), ${lit(NB)}, ${lit(PASS)}, ${jb(R4)}, jsonb_build_object('url_token_hash', md5(random()::text) || md5(random()::text)))`)}
     ra := (r->>'room_id')::uuid;
-    ${W('b', BASE)}
-    ${W('la', [{ op: 'member_link', member_id: M[0] }])}
+    ${W('b0', BASE0)}
     ${W('ys', [{ op: 'yaki_set', hanchan_id: HS, yaki_r: [1], base_version: 1 }])}
     ${W('ys2', [{ op: 'yaki_set', hanchan_id: HS, yaki_r: [1], base_version: 2 }])}
-    ${hv(HM)} ${hv(HS)} ${hv(HN)}
+    -- shared の部屋は締めの無い開催があると次の開催を作れない（c22 と同じ）＝S0 を締めてからリーグの開催
+    ${W('st0', [{ op: 'settle_snap', session_id: S0, rev: 1, content: {}, used: {}, missing: [] }])}
+    ${W('b', BASE)}
+    ${W('lys', [{ op: 'yaki_set', hanchan_id: LS, yaki_r: [1], base_version: 1 }])}
+    ${W('la', [{ op: 'member_link', member_id: M[0] }])}
+    ${[HM, HS, HN, LM, LS, LN].map(hv).join(' ')}
     -- my_stats の at（now()＝塊の始め）より後に作った部屋・開催は入らない＝c22 と同じく1時間前へ
     update mahjong.rooms x set created_at = x.created_at - interval '1 hour' where x.id = ra;
     update mahjong.sessions x set created_at = x.created_at - interval '1 hour' where x.room_id = ra;
@@ -134,29 +148,31 @@ function check(o) {
   ok('塊の中で思わぬ例外が無い', errs.length === 0, errs.map((k) => k + '=' + o[k]).join(' / '));
   const raised = Object.keys(o).filter((k) => o[k] && typeof o[k] === 'object' && 'raised' in o[k]);
   ok('呼びが例外を投げていない', raised.length === 0, raised.map((k) => k + '=' + o[k].raised).join(' / '));
-  ok('台：部屋・人・リーグ・開催・卓・半荘3つ・つなぎ', o.made?.room_id && o.b?.ok === true && o.la?.ok === true, J([o.made, o.b, o.la]).slice(0, 500));
-  ok('§3 yaki_set [1]：ok・版 2', o.ys?.ok === true && o.ys?.results?.[0]?.v === 2, J(o.ys).slice(0, 300));
+  ok('台：部屋・人・開催・卓・半荘・締め・リーグ・つなぎ', o.made?.room_id && [o.b0, o.st0, o.b, o.la].every((x) => x?.ok === true), J([o.made, o.b0, o.st0, o.b, o.la]).slice(0, 500));
+  ok('§3 yaki_set [1]：ok・版 2（ふつう・リーグ）', [o.ys, o.lys].every((x) => x?.ok === true && x?.results?.[0]?.v === 2), J([o.ys, o.lys]).slice(0, 300));
   ok('§3 yaki_set 同じ値をもう一度：ok・版は 2 のまま', o.ys2?.ok === true && o.ys2?.results?.[0]?.v === 2, J(o.ys2).slice(0, 300));
   const db = (h) => o['db_' + h.slice(0, 8)];
-  ok('§3 倉庫：印つきで始めた HM＝[0,2] 版 2', J(db(HM)) === J({ r: [0, 2], v: 2 }), J(db(HM)));
-  ok('§3 倉庫：yaki_set の HS＝[1] 版 2', J(db(HS)) === J({ r: [1], v: 2 }), J(db(HS)));
-  ok('§3 倉庫：印なしの HN＝[] 版 1', J(db(HN)) === J({ r: [], v: 1 }), J(db(HN)));
-  READS.forEach(([nm], k) => ok(`読み ${nm}：ok・HM HS HN が在る`, okOf(o, k) && [HM, HS, HN].every((h) => hansOf(o, k).some((x) => x.hanchan_id === h)),
+  ok('§3 倉庫：印つきで始めた HM LM＝[0,2] 版 2', [HM, LM].every((h) => J(db(h)) === J({ r: [0, 2], v: 2 })), J([db(HM), db(LM)]));
+  ok('§3 倉庫：yaki_set の HS LS＝[1] 版 2', [HS, LS].every((h) => J(db(h)) === J({ r: [1], v: 2 })), J([db(HS), db(LS)]));
+  ok('§3 倉庫：印なしの HN LN＝[] 版 1', [HN, LN].every((h) => J(db(h)) === J({ r: [], v: 1 })), J([db(HN), db(LN)]));
+  // 読みごとに返す半荘の組（room＝ふつうの開催だけ・league＝リーグの開催だけ・my_stats＝両方）
+  const SETS = { 'room v2': [0], 'room v3': [0], league: [1], 'league v3': [1], my_stats: [0, 1] };
+  const TRIO = [[HM, HS, HN], [LM, LS, LN]];
+  READS.forEach(([nm], k) => ok(`読み ${nm}：ok・返すはずの半荘が全部在る`, okOf(o, k) && SETS[nm].every((t) => TRIO[t].every((h) => hansOf(o, k).some((x) => x.hanchan_id === h))),
     J(o['rd' + k]).slice(0, 300)));
-  const want = { [HM]: { yaki_r: [0, 2], yaki_version: 2 }, [HS]: { yaki_r: [1], yaki_version: 2 } };
-  for (const [h, nmH] of [[HM, 'HM（印つきで始めた）'], [HS, 'HS（yaki_set）']]) {
-    const per = READS.map(([nm], k) => [nm, hansOf(o, k).find((x) => x.hanchan_id === h)]);
-    per.forEach(([nm, x]) => ok(`§3 ${nmH} の ${nm}：yaki_r と yaki_version が倉庫と同じ`, x && J(x.yaki_r) === J(want[h].yaki_r) && x.yaki_version === want[h].yaki_version, J(x).slice(0, 300)));
-    const keysOf = (x) => J(Object.keys(x || {}).sort());
-    // room と league は同じ形・my_stats は他の人の席を仮の id にするだけで鍵は同じ＝5つの鍵の並びが全部同じ
-    ok(`§3 ${nmH}：5つの読みの鍵の並びが全部同じ`, per.every(([, x]) => x) && per.every(([, x]) => keysOf(x) === keysOf(per[0][1])), J(per.map(([nm, x]) => [nm, Object.keys(x || {}).sort()])));
-    ok(`§3 ${nmH}：鍵は lib の KNOWN_H の中だけ`, per.every(([, x]) => x && Object.keys(x).every((kk) => KNOWN_H.has(kk))),
-      J(per.map(([nm, x]) => [nm, Object.keys(x || {}).filter((kk) => !KNOWN_H.has(kk))])));
+  const views = [];   // [読み, 組, 種(M/S/N), 半荘]
+  READS.forEach(([nm], k) => SETS[nm].forEach((t) => ['M', 'S', 'N'].forEach((kind, j) => views.push([nm, t, kind, hansOf(o, k).find((x) => x.hanchan_id === TRIO[t][j])]))));
+  const want = { M: { yaki_r: [0, 2], yaki_version: 2 }, S: { yaki_r: [1], yaki_version: 2 } };
+  const keysOf = (x) => J(Object.keys(x || {}).sort());
+  for (const [kind, nmH] of [['M', 'HM（印つきで始めた）'], ['S', 'HS（yaki_set）']]) {
+    const per = views.filter((v) => v[2] === kind);
+    per.forEach(([nm, t, , x]) => ok(`§3 ${nmH} の ${nm}${t ? '（リーグ）' : ''}：yaki_r と yaki_version が倉庫と同じ`, x && J(x.yaki_r) === J(want[kind].yaki_r) && x.yaki_version === want[kind].yaki_version, J(x).slice(0, 300)));
+    // room と league と my_stats（他の人の席を仮の id にするだけ）で鍵の並びが全部同じ
+    ok(`§3 ${nmH}：5つの読みの鍵の並びが全部同じ`, per.every((v) => v[3]) && per.every((v) => keysOf(v[3]) === keysOf(per[0][3])), J(per.map(([nm, t, , x]) => [nm + t, Object.keys(x || {}).sort()])));
+    ok(`§3 ${nmH}：鍵は lib の KNOWN_H の中だけ`, per.every((v) => v[3] && Object.keys(v[3]).every((kk) => KNOWN_H.has(kk))),
+      J(per.map(([nm, t, , x]) => [nm + t, Object.keys(x || {}).filter((kk) => !KNOWN_H.has(kk))])));
   }
-  READS.forEach(([nm], k) => {
-    const x = hansOf(o, k).find((y) => y.hanchan_id === HN);
-    ok(`§3 印なしの HN の ${nm}：yaki_r・yaki_version・yakitori の鍵が無い`, x && !('yaki_r' in x) && !('yaki_version' in x) && !('yakitori' in x), J(x).slice(0, 300));
-  });
+  views.filter((v) => v[2] === 'N').forEach(([nm, t, , x]) => ok(`§3 印なしの HN の ${nm}${t ? '（リーグ）' : ''}：yaki_r・yaki_version・yakitori の鍵が無い`, x && !('yaki_r' in x) && !('yaki_version' in x) && !('yakitori' in x), J(x).slice(0, 300)));
   return L;
 }
 
@@ -180,7 +196,7 @@ const WZ = [
   ['Z2 mj_read（room・league）が印を出さない', () => brk('public.mj_read', [[EMIT, EMIT_OFF]]), ['§3 HM（印つきで始めた） の room v2', '§3 HM（印つきで始めた）：5つ']],
   ['Z3 my_stats が印を出さない', () => brk('public.mj_account', [[EMIT, EMIT_OFF]]), ['§3 HM（印つきで始めた） の my_stats', '§3 HM（印つきで始めた）：5つ']],
   ['Z4 my_stats が版 1 の半荘にも印の鍵を出す', () => brk('public.mj_account', [['case when hh.yaki_version > 1 then', 'case when hh.yaki_version >= 1 then']]), ['§3 印なしの HN の my_stats', '§3 HM（印つきで始めた）：5つ']],
-  ['Z5 印つきで始めても版 1 のまま', () => brk('mahjong_private.mj_w_op', [["or p_o -> 'yaki_r' = '[]'::jsonb then 1 else 2 end", "or true then 1 else 2 end"]]), ['§3 倉庫：印つきで始めた HM']],
+  ['Z5 印つきで始めても版 1 のまま', () => brk('mahjong_private.mj_w_op', [["or p_o -> 'yaki_r' = '[]'::jsonb then 1 else 2 end", "or true then 1 else 2 end"]]), ['§3 倉庫：印つきで始めた HM LM']],
 ];
 
 let pass = 0, fail = 0;

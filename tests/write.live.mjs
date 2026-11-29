@@ -183,7 +183,7 @@ const setupOps = (room) => {
   return A(...xs);
 };
 const extraOps = (room) => A(...CASES.filter((c) => c[1] === room).flatMap((c) => c[6].map(([who, kind, add]) => O('extra_add', { table_id: c[4], member_id: RM[room].m[who], kind, add }))));
-const NAMES31 = ['member_add', 'session_add', 'table_add', 'hanchan_start', 'hanchan_order', 'cell_set', 'tobi_set', 'kyotaku_set', 'extra_add', 'settle_snap', 'hanchan_void', 'hanchan_unvoid',
+const NAMES31 = ['member_add', 'session_add', 'table_add', 'hanchan_start', 'hanchan_order', 'cell_set', 'tobi_set', 'yaki_set', 'kyotaku_set', 'extra_add', 'settle_snap', 'hanchan_void', 'hanchan_unvoid',
   'member_rename', 'member_active', 'session_edit', 'table_edit', 'hanchan_seats', 'table_seats', 'extra_set',
   'member_link', 'member_unlink', 'member_relink', 'role_set', 'account_remove', 'room_leave', 'room_delete', 'room_undelete', 'room_secret', 'room_share', 'room_close',   // 段C で2つ
   'league_create', 'league_save', 'league_owner_set',
@@ -525,7 +525,7 @@ const body = `
   ${W('k_c', 1, 'rc', setupOps('rc'))}
   ${W('k_e', 1, 're', setupOps('re'))}
   ${W('k_f', 1, 'rf', setupOps('rf'))}
-  ${CASES.filter((c) => c[7] !== null).map((c) => `insert into mahjong.extras (table_id, member_id, kind, value) values ('${c[4]}', '${MA[4]}', 'chip', ${c[7]});`).join('\n  ')}
+  ${CASES.filter((c) => c[7] !== null).map((c) => `insert into mahjong.extras (table_id, member_id, kind, value) select '${c[4]}', '${MA[4]}', 'chip', ${c[7]} where exists (select 1 from mahjong.tables where id = '${c[4]}');   /* --waza で table_add が弾かれる壊し（A31 の門）でも塊を落とさない */`).join('\n  ')}
   ${['ra', 'rc', 're', 'rf'].map((rm) => (CASES.some((c) => c[1] === rm && c[6].length) ? W('kx_' + rm, 1, rm, extraOps(rm)) : '')).join('\n  ')}
   ${CASES.map((c, i) => ROW('case' + i, TR(c[4]))).join('\n  ')}
   ${ROW('hc_all', HR(HC_ALL))}
@@ -569,23 +569,29 @@ const body = `
   ${undo('k4', `${W('k4a', 1, 'ra', A(...mkT(C3N)))}
     ${W('k4b', 2, 'ra', A(xa(C3N, 0, 1, 'c:ko')))}`)}
 
-  /* ⑬ 2c-3c’ やきとり＝extras の種 'yaki'（倉庫だけ＝写しの 'yaki' は計算の B と同じ押し） */
+  /* ⑬ A29（a29_yaki_sadame §3 §4）：やきとりは半荘の印 yaki_r（op yaki_set・hanchan_start の yaki_r）＝extras の種 'yaki' はいつも bad at kind */
   ${RS}
   ${undo('y5', `${YR({ yakitori: true, yakitori_pt: 10, tane_custom: TC })}
     ${W('y5a', 1, 'ra', A(...mkT(Y1), ...mkT(Y2)))}
     ${W('y5b', 2, 'ra', A(xa(Y1, 0, 3, 'yaki')))}
-    ${ROW('y5b_t', TK(Y1[0]))}
-    ${ROW('y5b_x', XSUM(Y1[0], 'yaki'))}
     ${W('y5c', 2, 'ra', A(xa(Y1, 1, -3, 'yaki')))}
-    ${ROW('y5c_t', TK(Y1[0]))}
     ${W('y5d', 2, 'ra', A(O('extra_set', { table_id: Y2[0], member_id: MA[0], kind: 'yaki', value: 2, base_version: 0 })))}
-    ${ROW('y5d_t', TK(Y2[0]))}
+    ${ROW('y5d_x', "select count(*) from mahjong.extras where table_id in ('" + Y1[0] + "', '" + Y2[0] + "') and kind = 'yaki'")}
     ${W('y5e', 2, 'ra', A(xa(Y2, 1, 1, 'c:ko')))}
     ${ROW('y5e_t', TK(Y2[0]))}
-    ${W('y5f', 2, 'ra', A(xa(Y2, 1, -2, 'yaki')))}
+    ${W('y5f', 2, 'ra', A(xa(Y2, 1, -1, 'c:ko'), xa(Y2, 0, 1, 'yaki')))}
     ${ROW('y5f_t', TK(Y2[0]))}
     ${W('y5g', 2, 'ra', A(xa(Y1, 0, 1000, 'yaki')))}
-    ${W('y5h', 2, 'ra', A(O('yakitori_set', { hanchan_id: Y1[1], yakitori: [0], base_version: 1 })))}`)}
+    ${W('y5h', 2, 'ra', A(O('yakitori_set', { hanchan_id: Y1[1], yakitori: [0], base_version: 1 })))}
+    ${W('ys1', 2, 'ra', A(O('yaki_set', { hanchan_id: Y1[1], yaki_r: [0, 0], base_version: 1 })))}
+    ${W('ys2', 2, 'ra', A(O('yaki_set', { hanchan_id: Y1[1], yaki_r: [4], base_version: 1 })))}
+    ${W('ys3', 2, 'ra', A(O('yaki_set', { hanchan_id: Y1[1], yaki_r: [2, 0], base_version: 1 })))}
+    ${W('ys4', 2, 'ra', A(O('yaki_set', { hanchan_id: Y1[1], yaki_r: [0, 2], base_version: 1 })))}
+    ${ROW('ys4_h', "select jsonb_build_object('r', yaki_r, 'v', yaki_version) from mahjong.hanchans where id = '" + Y1[1] + "'")}
+    ${W('ys5', 2, 'ra', A(O('yaki_set', { hanchan_id: Y1[1], yaki_r: [1], base_version: 1 })))}
+    ${W('ys6', 2, 'ra', A(O('yaki_set', { hanchan_id: Y1[1], yaki_r: [0, 2], base_version: 1 })))}
+    ${ROW('ys_hist', HCOL(Y1[1], 'yaki_r'))}
+    ${W('ys7', 2, 'ra', A(O('hanchan_start', { hanchan_id: U(), table_id: Y2[0], seats: MA.slice(0, 4), cells: C4, yaki_r: [3, 1] })))}`)}
   ${undo('y6', `${YR({ yakitori: true, yakitori_pt: 0 })}
     ${W('y6a', 1, 'ra', A(...mkT(Y3)))}
     ${W('y6b', 2, 'ra', A(xa(Y3, 0, 1, 'yaki')))}
@@ -604,7 +610,7 @@ const body = `
     ${ROW('ob5b_x', XSUM(B1[0], 'tobi'))}
     ${W('ob5c', 2, 'ra', A(xa(B1, 1, -3, 'tobi')))}
     ${ROW('ob5c_t', TK(B1[0]))}
-    ${W('ob5d', 2, 'ra', A(xa(B2, 0, 1, 'yaki'), xa(B2, 0, 1, 'tobi'), xa(B2, 0, 1, 'c:ko')))}
+    ${W('ob5d', 2, 'ra', A(xa(B2, 0, 1, 'tobi'), xa(B2, 0, 1, 'c:ko')))}
     ${ROW('ob5d_t', TK(B2[0]))}
     ${W('ob5e', 2, 'ra', A(xa(B2, 1, -1, 'yaki')))}
     ${ROW('ob5e_t', TK(B2[0]))}
@@ -666,7 +672,7 @@ const body = `
   /* ⑦' 正味の門（MA[4]＝席にいない人・行は直に入れる） */
   ${RS}
   ${undo('g', `${W('g0', 1, 'ra', A(...mkT(GN)))}
-    insert into mahjong.extras (table_id, member_id, kind, value) values ('${GN[0]}', '${MA[4]}', 'chip', 3);
+    insert into mahjong.extras (table_id, member_id, kind, value) select '${GN[0]}', '${MA[4]}', 'chip', 3 where exists (select 1 from mahjong.tables where id = '${GN[0]}');
     ${W('g1', 2, 'ra', A(xa(GN, 4, -3)))}
     ${W('g2', 2, 'ra', A(xa(GN, 4, -1)))}
     update mahjong.extras set value = 3 where table_id = '${GN[0]}' and member_id = '${MA[4]}';
@@ -1460,21 +1466,24 @@ function check(out, lib, say) {
   ok('⑫ tane_custom の無いルール（ra のまま）で c:ko → bad at kind', isOk('k4a') && isErr('k4b', 'bad', { at: 'kind' }), J([R('k4a'), R('k4b'), out.k4_err]));
   /* ⑬ 2c-3c’ やきとり＝extras の種 'yaki'（倉庫だけ） */
   ok('⑬ 卓の用意（ルール yakitori true・pt 10・tane_custom）→ ok', isOk('y5a'), J([R('y5a'), out.y5_err]));
-  ok("⑬ yaki +3 → ok・卓は ng・理由 'yaki'・行の合計 3", isOk('y5b') && tk('y5b_t', 'ng', 'yaki', false) && Number(out.y5b_x) === 3, J([R('y5b'), out.y5b_t, out.y5b_x]));
-  ok('⑬ yaki −3 で合計0 → ok・理由 null・一度そろった', isOk('y5c') && tk('y5c_t', 'ok', null, true), J([R('y5c'), out.y5c_t]));
-  ok("⑬ extra_set の yaki 2 → ok・卓は ng 理由 'yaki'", isOk('y5d') && tk('y5d_t', 'ng', 'yaki', false), J([R('y5d'), out.y5d_t]));
-  ok("⑬ yaki と c:ko が両方 ng → 理由は 'yaki'（yaki が c: より先）", isOk('y5e') && tk('y5e_t', 'ng', 'yaki', false), J([R('y5e'), out.y5e_t]));
-  ok("⑬ yaki がそろって c:ko だけ ng → 理由 'c:ko'", isOk('y5f') && tk('y5f_t', 'ng', 'c:ko', false), J([R('y5f'), out.y5f_t]));
-  ok('⑬ yaki の +1000 → range at add（chip の ③ r5 と同じ）', isErr('y5g', 'range', { at: 'add' }), J(R('y5g')));
+  ok("⑬ A29 使う卓でも種 yaki の extra_add ±3・extra_set → bad at kind・行0", ['y5b', 'y5c', 'y5d'].every((k) => isErr(k, 'bad', { at: 'kind' })) && Number(out.y5d_x) === 0, J([R('y5b'), R('y5c'), R('y5d'), out.y5d_x]));
+  ok("⑬ A29 c:ko だけ ng → 理由 'c:ko'（yaki は理由に出ない）", isOk('y5e') && tk('y5e_t', 'ng', 'c:ko', false), J([R('y5e'), out.y5e_t]));
+  ok("⑬ A29 c:ko をそろえる op と yaki が同じ塊 → 塊ごと bad at kind（i 1）・卓は ng 'c:ko' のまま", isErr('y5f', 'bad', { at: 'kind', i: 1 }) && tk('y5f_t', 'ng', 'c:ko', false), J([R('y5f'), out.y5f_t]));
+  ok('⑬ A29 yaki の +1000 も → bad at kind（種の門が先）', isErr('y5g', 'bad', { at: 'kind' }), J(R('y5g')));
   ok('⑬ op yakitori_set は無い → bad at op（古い端末が送っても黙って消えない）', isErr('y5h', 'bad', { at: 'op' }), J(R('y5h')));
+  ok('⑬ yaki_set の形：同じ席2回 [0,0]・席の外 [4]・小さい順でない [2,0] → bad at yaki_r', ['ys1', 'ys2', 'ys3'].every((k) => isErr(k, 'bad', { at: 'yaki_r' })), J([R('ys1'), R('ys2'), R('ys3')]));
+  ok('⑬ yaki_set [0,2] 版1 → ok・版2・倉庫 [0,2] 版2', isOk('ys4') && J(R('ys4').results) === J([{ i: 0, v: 2 }]) && J(out.ys4_h) === J({ r: [0, 2], v: 2 }), J([R('ys4'), out.ys4_h]));
+  ok('⑬ yaki_set 古い版1で [1] → conflict（cur は [0,2] 版2）', isErr('ys5', 'conflict') && J(R('ys5').cur) === J({ value: [0, 2], version: 2 }), J(R('ys5')));
+  ok('⑬ yaki_set 古い版1でも同じ値 [0,2] → ok・版2のまま・履歴 yaki_r は1行', isOk('ys6') && J(R('ys6').results) === J([{ i: 0, v: 2 }]) && Number(out.ys_hist) === 1, J([R('ys6'), out.ys_hist]));
+  ok('⑬ hanchan_start の yaki_r が小さい順でない [3,1] → bad at yaki_r', isErr('ys7', 'bad', { at: 'yaki_r' }), J(R('ys7')));
   ok('⑬ pt 0 の卓（yakitori true）：yaki の extra_add・extra_set → bad at kind・行0（黙って0円にしない）', isOk('y6a') && isErr('y6b', 'bad', { at: 'kind' }) && isErr('y6c', 'bad', { at: 'kind' }) && Number(out.y6_x) === 0, J([R('y6a'), R('y6b'), R('y6c'), out.y6_x, out.y6_err]));
   ok('⑬ yakitori false の卓：yaki → bad at kind', isOk('y7a') && isErr('y7b', 'bad', { at: 'kind' }), J([R('y7a'), R('y7b'), out.y7_err]));
   /* ⑯ B2 段1 飛び賞＝extras の種 'tobi'（倉庫だけ） */
   ok('⑯ 卓の用意（ルール tobi true・pt 10・yakitori true・tane_custom）→ ok', isOk('ob5a'), J([R('ob5a'), out.ob5_err]));
   ok("⑯ tobi +3 → ok・行の合計 3・E1：卓は ok（種 tobi の行は数えない）", isOk('ob5b') && tk('ob5b_t', 'ok', null, false) && Number(out.ob5b_x) === 3, J([R('ob5b'), out.ob5b_t, out.ob5b_x]));
   ok('⑯ tobi −3 で合計0 → ok・理由 null・E1：tobi の行だけでは一度そろったにしない', isOk('ob5c') && tk('ob5c_t', 'ok', null, false), J([R('ob5c'), out.ob5c_t]));
-  ok("⑯ yaki・tobi・c:ko が全部 ng → 理由は 'yaki'", isOk('ob5d') && tk('ob5d_t', 'ng', 'yaki', false), J([R('ob5d'), out.ob5d_t]));
-  ok("⑯ yaki がそろって tobi・c:ko が残る → E1：理由 'c:ko'（tobi は数えない）", isOk('ob5e') && tk('ob5e_t', 'ng', 'c:ko', false), J([R('ob5e'), out.ob5e_t]));
+  ok("⑯ tobi・c:ko が ng → E1：理由 'c:ko'（tobi は数えない）", isOk('ob5d') && tk('ob5d_t', 'ng', 'c:ko', false), J([R('ob5d'), out.ob5d_t]));
+  ok("⑯ A29 yaki の extra_add → bad at kind・卓は ng 'c:ko' のまま", isErr('ob5e', 'bad', { at: 'kind' }) && tk('ob5e_t', 'ng', 'c:ko', false), J([R('ob5e'), out.ob5e_t]));
   ok("⑯ tobi もそろって c:ko だけ ng → 理由 'c:ko'", isOk('ob5f') && tk('ob5f_t', 'ng', 'c:ko', false), J([R('ob5f'), out.ob5f_t]));
   ok("⑯ extra_set の tobi 2 → ok・E1：卓は ok のまま", isOk('ob5g') && tk('ob5g_t', 'ok', null, false), J([R('ob5g'), out.ob5g_t]));
   ok('⑯ pt 0 の卓（tobi true）：tobi の extra_add・extra_set → bad at kind・行0（黙って0円にしない）', isOk('ob6a') && isErr('ob6b', 'bad', { at: 'kind' }) && isErr('ob6c', 'bad', { at: 'kind' }) && Number(out.ob6_x) === 0, J([R('ob6a'), R('ob6b'), R('ob6c'), out.ob6_x, out.ob6_err]));
@@ -1887,10 +1896,12 @@ const WAZA = [
   ['理由を id の順にする', 'mahjong_private.mj_w_tstate', '   order by u.n limit 1;', '   order by u.k limit 1;', null, '⑫ 合計0の種が2つ ng'],
   /* 2c-3c（write3_sekkei.md §4 --waza・v1.1 S1 S3） */
   /* ── 2c-3c’ やきとり＝extras の種 yaki（write6_yaki_sadame.md v1.1）── */
-  ["yaki の pt を見ない（pt 0 も使う）", "mahjong_private.mj_w_yaki_used", ">= 1 else false end", ">= 0 else false end", null, "⑬ pt 0 の卓"],
-  ["yaki を使わない卓でも通す", "mahjong_private.mj_w_kind", "return case when mahjong_private.mj_w_yaki_used(p_rules) then 'sum0' end;", "return 'sum0';", null, "⑬ yakitori false の卓"],
-  ["tstate が yaki を数えない", "mahjong_private.mj_w_tstate", "then v_sum0 := array['yaki'] || v_sum0;", "then v_sum0 := v_sum0;", null, "⑬ yaki +3"],
-  ["理由の順を c: → yaki に", "mahjong_private.mj_w_tstate", "array['yaki'] || v_sum0", "v_sum0 || array['yaki']", null, "⑬ yaki と c:ko が両方"],
+  /* A29（a29_yaki_sadame §3 §4）：mj_w_yaki_used はもう誰も呼ばない＝壊しても赤にならない（狙いが無い）ので外した */
+  ["A29 種 yaki をまた通す", "mahjong_private.mj_w_kind", "if v_k = 'yaki' then return null; end if;", "if v_k = 'yaki' then return 'sum0'; end if;", null, "⑬ A29 使う卓でも種 yaki"],
+  ["A29 yaki_set の形を見ない", "mahjong_private.mj_w_op", "if not coalesce(mahjong_private.mj_yaki_r_ok(v_j, h.players), false) then perform mahjong_private.mj_w_bad(p_i, 'yaki_r'); end if;", "null;", null, "⑬ yaki_set の形"],
+  ["A29 yaki_set が版を見ない", "mahjong_private.mj_w_op", "    if v_bv <> h.yaki_version then", "    if false then", null, "⑬ yaki_set 古い版1で [1]"],
+  ["A29 yaki_set が版を上げない", "mahjong_private.mj_w_op", "set yaki_r = v_j, yaki_version = x.yaki_version + 1 where", "set yaki_r = v_j where", null, "⑬ yaki_set [0,2] 版1"],
+  ["A29 hanchan_start が yaki_r の形を見ない", "mahjong_private.mj_w_op", "and not mahjong_private.mj_yaki_r_ok(p_o -> 'yaki_r', v_n::smallint) then", "and false then", null, "⑬ hanchan_start の yaki_r"],
   /* ── B2 段1 飛び賞＝extras の種 tobi（tobi_chip_v3.md）── */
   ["tobi の pt を見ない（pt 0 も使う）", "mahjong_private.mj_w_tobi_used", ">= 1 else false end", ">= 0 else false end", null, "⑯ pt 0 の卓"],
   ["tobi を使わない卓でも通す", "mahjong_private.mj_w_kind", "return case when mahjong_private.mj_w_tobi_used(p_rules) then 'sum0' end;", "return 'sum0';", null, "⑯ tobi false の卓"],
