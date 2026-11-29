@@ -415,10 +415,16 @@ async function run(d) {
       }
       ok('u5 ' + pg + ' 止まったままなら MJ_BUSY_MS で「取り込めませんでした」', await bandHas(q, FAIL));
       ok('u5 ' + pg + ' 失敗の帯は押せる', !(await isBusyNow(q)));
-      // S1（11-29 本番前 naoshi）：is-busy が付いたまま hidden でも出ない（CSS の強さ・本物の WebKit で）。JS の外し忘れは sw-reg.test i
-      const hb = await q.evaluate(() => { const b = document.querySelector('.mj-swband'); const was = [b.className, b.hidden]; b.classList.add('is-busy'); b.hidden = true; const d = getComputedStyle(b).display; b.className = was[0]; b.hidden = was[1]; return d; });
-      ok('u5 ' + pg + ' is-busy のまま hidden の札は出ない', hb === 'none', hb);
       ok('u5 ' + pg + ' 画面の err 0', eq.length === 0, eq.join(' / '));
+      await q.close();
+    }
+    // S1（11-29 本番前 naoshi）：is-busy が付いたまま hidden でも札は出ない（CSS の強さ・本物の WebKit で）。JS の外し忘れは sw-reg.test i。
+    //   全画面で見る＝gamen.css（[hidden]{display:none!important}）を読まない hayami・machi・tensu では app.css の .is-busy[hidden] だけが守り（11-29 CI 46247698134：index・taikyoku だけでは壊しが緑）
+    for (const pg of fs.readdirSync(ROOT).filter((f) => f.endsWith('.html')).sort()) {
+      const q = await ctxU.newPage();
+      await q.goto(base + pg, { waitUntil: 'load' });
+      const hb = await q.evaluate(() => { const b = document.createElement('div'); b.className = 'mj-swband is-busy'; b.hidden = true; document.body.appendChild(b); const d = getComputedStyle(b).display; b.hidden = false; const shown = getComputedStyle(b).display; b.remove(); return [d, shown]; });
+      ok('S1 ' + pg + ' is-busy のまま hidden の札は出ない（隠さない時は出る）', hb[0] === 'none' && hb[1] !== 'none', JSON.stringify(hb));
       await q.close();
     }
     // 止めを解く→V7 を取り込んで入れ替える（後の節を V7 から始める）
