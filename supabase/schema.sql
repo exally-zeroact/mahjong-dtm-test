@@ -773,8 +773,7 @@ declare seed jsonb := $rk$[
   {"key":"west","kind":"bool","min":null,"max":null,"step":null,"vals":null,"nullable":false,"def4":true,"def3":true,"need":false},
   {"key":"yakitori","kind":"bool","min":null,"max":null,"step":null,"vals":null,"nullable":false,"def4":false,"def3":false,"need":false},
   {"key":"yakitori_pt","kind":"int","min":0,"max":999,"step":1,"vals":null,"nullable":false,"def4":0,"def3":0,"need":false},
-  {"key":"yakitori_to","kind":"enum","min":null,"max":null,"step":null,"vals":["each","top"],"nullable":false,"def4":"each","def3":"each","need":false},
-  {"key":"yakitori_top_tie","kind":"enum","min":null,"max":null,"step":null,"vals":["others","all"],"nullable":false,"def4":"others","def3":"others","need":false}
+  {"key":"yakitori_to","kind":"enum","min":null,"max":null,"step":null,"vals":["each","top"],"nullable":false,"def4":"each","def3":"each","need":false}
 ]$rk$;
 begin
   with up as (
@@ -826,12 +825,15 @@ revoke all on function mahjong_private.mj_rules_tane(jsonb) from public, anon, a
 -- 確かめて、足りない鍵を players の既定で埋めた jsonb を返す。弾く時は例外 'mj_range:<鍵>'（呼ぶ側が「範囲」の値に換える）。
 -- 見る順は lib/rules.mjs の rulesOk と同じ：object → 表に無い鍵 → players → 鍵の名の順（collate "C"）→ 返し≧持ち点。
 -- ★数は整数に直して持つ（25000.0 → 25000）・enum は表の値を持つ★＝写し（rules_snapshot）の ->>::int が落ちない。
+-- ★消した鍵（A29 v1.2・lib/rules.mjs の LEGACY_KEYS と同じ並び）＝yakitori_top_tie は「表に無い鍵」にせず、値を見ずに落とす（返す jsonb に入れない）
+--   ＝古い版の画面・端末に覚えたルールから来ても止めない（保存済みの行は下の A29 v1.2 の当てで鍵を消す）。
 create or replace function mahjong_private.mj_rules_ok(p_rules jsonb) returns jsonb
 language plpgsql stable set search_path = '' as $fn$
 declare
   k record; v jsonb; e jsonb; o jsonb := '{}'::jsonb; n int; i int; ok boolean; x numeric; prev numeric; s numeric; arr jsonb;
 begin
   if p_rules is null or pg_catalog.jsonb_typeof(p_rules) <> 'object' then raise exception 'mj_range:(object)'; end if;
+  p_rules := p_rules - array['yakitori_top_tie'];
   if exists (select 1 from pg_catalog.jsonb_object_keys(p_rules) t(key)
              where not exists (select 1 from mahjong.mj_rule_keys r where r.key = t.key)) then
     raise exception 'mj_range:(unknown)';
@@ -2183,6 +2185,20 @@ begin
   -- A29 定め v1.1：古い種 'yaki' の 0 でない行が1つでも在れば止める（黙ってお金を消さない・0 の行は数えない）
   select pg_catalog.count(*) from mahjong.extras e where e.kind = 'yaki' and e.value <> 0 into v_n;
   if v_n <> 0 then raise exception 'mj_schema: extras の yaki が 0 でない行 % 行（A29 で半荘の印へ移す前に始末を決める）', v_n; end if;
+  -- A29 定め v1.2 §2（司さん 11-29 16時「なんで割ったりするんどぼけ」）：yakitori_top_tie を消す。'all'（既定でない）が1つでも在れば止める
+  --   （黙ってお金を変えない・履歴の前・後の値も数える）。others だけなら保存したルールから鍵を消す（rule_sets・rules_snapshot・account_rules）。
+  --   leagues は rule_sets を指すだけ（jsonb を持たない）。履歴は書き換えない（記録のまま・others だけなのは上で数えた）。何度当てても同じ。
+  select (select pg_catalog.count(*) from mahjong.rule_sets r where r.rules ->> 'yakitori_top_tie' is distinct from 'others' and r.rules ? 'yakitori_top_tie')
+       + (select pg_catalog.count(*) from mahjong.hanchans h where h.rules_snapshot ->> 'yakitori_top_tie' is distinct from 'others' and h.rules_snapshot ? 'yakitori_top_tie')
+       + (select pg_catalog.count(*) from mahjong.account_rules a where a.rules ->> 'yakitori_top_tie' is distinct from 'others' and a.rules ? 'yakitori_top_tie')
+       + (select pg_catalog.count(*) from mahjong.history y
+           where coalesce(y.before_value @? '$.**.yakitori_top_tie ? (@ != "others")', false)
+              or coalesce(y.after_value @? '$.**.yakitori_top_tie ? (@ != "others")', false))
+    into v_n;
+  if v_n <> 0 then raise exception 'mj_schema: yakitori_top_tie が others でない行 % 行（A29 v1.2 で外す前に始末を決める）', v_n; end if;
+  update mahjong.rule_sets r set rules = r.rules - 'yakitori_top_tie' where r.rules ? 'yakitori_top_tie';
+  update mahjong.hanchans h set rules_snapshot = h.rules_snapshot - 'yakitori_top_tie' where h.rules_snapshot ? 'yakitori_top_tie';
+  update mahjong.account_rules a set rules = a.rules - 'yakitori_top_tie' where a.rules ? 'yakitori_top_tie';
 end $ysp$;
 
 -- ── 下請け（全部 mahjong_private・客は呼べない） ──

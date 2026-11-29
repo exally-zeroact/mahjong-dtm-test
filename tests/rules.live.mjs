@@ -138,8 +138,8 @@ if (out && process.argv.includes('--kari') && process.argv.includes('--waza')) {
     ['pt10 の下 1→0', 'x < 1 or x > 9999', 'x < 0 or x > 9999'],
     ['pt10 を整数に直さない', "'pt10', x::bigint", "'pt10', e -> 'pt10'"],
     ['sum0 の型を見ない', "if pg_catalog.jsonb_typeof(e -> 'sum0') <> 'boolean' then return null; end if;", ''],
-    ['yakitori_to の既定 each→split', '"vals":["each","split","top"],"nullable":false,"def4":"each","def3":"each"', '"vals":["each","split","top"],"nullable":false,"def4":"split","def3":"split"'],
-    ['yakitori_top_tie の値から all を落とす', '"vals":["others","all"]', '"vals":["others"]'],
+    ['yakitori_to の既定 each→top', '"vals":["each","top"],"nullable":false,"def4":"each","def3":"each"', '"vals":["each","top"],"nullable":false,"def4":"top","def3":"top"'],
+    ['消した鍵 yakitori_top_tie を落とさない（知らない鍵で止める）', "  p_rules := p_rules - array['yakitori_top_tie'];", ''],
     ['list の枝が null を ok にする', 'if e is not null then ok := true; v := e; end if;', 'ok := true; v := coalesce(e, v);'],
   ];
   const base = kari();
