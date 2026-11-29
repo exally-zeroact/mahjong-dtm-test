@@ -2,7 +2,7 @@
  * user_min＝少し待って／user_day＝入る試しが多すぎる・until の時刻から／user＝入るの打ち間違いだけ／'all'・solo_day・room（caps_sadame v1.1 §3）・作るの user（1日5つ）はもう返さない＝分かれ道は無い
  * 使い方: node tests/busyji.test.mjs  /  node tests/busyji.test.mjs --self-test（枝を1つずつ壊すと赤になるか）
  */
-import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync, mkdirSync, cpSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -14,7 +14,10 @@ const WAIT = '時間をおいてもう一度押してください。';
 
 async function check(src) {
   const dir = mkdtempSync(join(tmpdir(), 'busyji-'));
-  const p = join(dir, 'gamen-core.mjs');
+  // A33：gamen-core.mjs は ../lib/name-hist.mjs（その先 name-key.mjs）を読む＝写しも js/ と lib/ の形にして lib/ を丸ごと写す
+  mkdirSync(join(dir, 'js'));
+  cpSync(join(HERE, '..', 'lib'), join(dir, 'lib'), { recursive: true });
+  const p = join(dir, 'js', 'gamen-core.mjs');
   writeFileSync(p, src);
   const m = await import(pathToFileURL(p).href + '?t=' + Math.random());
   rmSync(dir, { recursive: true, force: true });

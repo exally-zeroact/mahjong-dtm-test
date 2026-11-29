@@ -3,7 +3,7 @@
  * 上限を外した後（caps_sadame v1.1 §3）：入る・作る・write の members／admins／room_bans／room_accounts の「いっぱい」は倉庫がもう返さない＝どの道の full も op_results の欠けの字。
  * 使い方: node tests/fullji.test.mjs  /  node tests/fullji.test.mjs --self-test（字を前に戻す・league の枝を消すと赤になるか）
  */
-import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync, mkdirSync, cpSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -17,7 +17,10 @@ const LEAGUE_FULL = '倉庫で止まりました。もう一度押しても同�
 
 async function check(src) {
   const dir = mkdtempSync(join(tmpdir(), 'fullji-'));
-  const p = join(dir, 'gamen-core.mjs');
+  // A33：gamen-core.mjs は ../lib/name-hist.mjs（その先 name-key.mjs）を読む＝写しも js/ と lib/ の形にして lib/ を丸ごと写す
+  mkdirSync(join(dir, 'js'));
+  cpSync(join(HERE, '..', 'lib'), join(dir, 'lib'), { recursive: true });
+  const p = join(dir, 'js', 'gamen-core.mjs');
   writeFileSync(p, src);
   const m = await import(pathToFileURL(p).href + '?t=' + Math.random());
   rmSync(dir, { recursive: true, force: true });
