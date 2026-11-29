@@ -299,6 +299,7 @@ async function rulesKp() {
   });
   await p.click('[data-open="uma"]');
   ok('ルール ウマの［±］が 0個', (await p.locator('.uma-pm').count()) === 0);
+  await p.click('[data-yk="true"]'); // A29: やきとりの pt 箱は［あり］の時だけ出る＝開いて数える（rYaki も readonly を見る）
   const bx = await p.locator('#x input.box').evaluateAll((xs) => xs.map((x) => x.readOnly && x.inputMode === 'none'));
   ok('ルール 箱は全部 readonly・inputmode none（8箱以上）', bx.length >= 8 && bx.every(Boolean));
   await p.click('[data-uma="1"]');

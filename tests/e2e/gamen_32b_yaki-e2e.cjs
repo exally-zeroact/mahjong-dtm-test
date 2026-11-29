@@ -77,11 +77,11 @@ async function run(br, port) {
     const where = await pg.evaluate(() => { const rows = [...document.querySelectorAll('.li')]; const i0 = rows.findIndex((e) => e.textContent.startsWith('0点ちょうど')), iy = rows.findIndex((e) => e.querySelector('[data-yk]')); const secs = [...document.querySelectorAll('h3.sec')].map((h) => h.textContent); const yRow = rows[iy]; let sec = null; for (let p = yRow && yRow.parentElement; p; p = p.previousElementSibling) if (p.matches && p.matches('h3.sec')) { sec = p.textContent; break; } return [i0, iy, sec, secs]; });
     ok('A29 やきとりの行は「点」の節で 0点ちょうどのすぐ下', where[0] >= 0 && where[1] === where[0] + 1 && where[2] === '点', JSON.stringify(where));
     await pg.click('[data-yk="true"]');
-    ok('A29 あり＝箱は 5（空にしない）・払い方は［それぞれ］が押されている・同点の選びは出ない', (await pg.$eval('#rYaki', (x) => x.value)) === '5' && (await pg.$eval('[data-yto="\"each\""]', (x) => x.getAttribute('aria-pressed'))) === 'true' && (await pg.$$('[data-ytie]')).length === 0);
+    ok('A29 あり＝箱は 5（空にしない）・払い方は［それぞれ］が押されている・同点の選びは出ない', (await pg.$eval('#rYaki', (x) => x.value)) === '5' && (await pg.$eval('[data-yto="\\"each\\""]', (x) => x.getAttribute('aria-pressed'))) === 'true' && (await pg.$$('[data-ytie]')).length === 0);
     await kpPut(pg, '#rYaki', '7');
     r = await pg.evaluate(() => window.ctl.read());
     ok('read()：あり・7＝yakitori true・pt 7・each・others', r.yakitori === true && r.yakitori_pt === 7 && r.yakitori_to === 'each' && r.yakitori_top_tie === 'others', JSON.stringify([r.yakitori, r.yakitori_pt, r.yakitori_to, r.yakitori_top_tie]));
-    await pg.click('[data-yto="\"top\""]'); await pg.click('[data-ytie="\"all\""]'); r = await pg.evaluate(() => window.ctl.read());
+    await pg.click('[data-yto="\\"top\\""]'); await pg.click('[data-ytie="\\"all\\""]'); r = await pg.evaluate(() => window.ctl.read());
     ok('A29 read()：［トップ］［自分も含む］＝top・all・pt 7 のまま', r.yakitori_to === 'top' && r.yakitori_top_tie === 'all' && r.yakitori_pt === 7, JSON.stringify([r.yakitori_to, r.yakitori_top_tie, r.yakitori_pt]));
     ok('A29 払い方の選びは2つだけ（等分は無い）', (await pg.$$eval('[data-yto]', (xs) => xs.map((x) => x.textContent).join('|'))) === 'それぞれ|トップ');
     await kpPut(pg, '#rYaki', '0'); r = await pg.evaluate(() => window.ctl.read());
