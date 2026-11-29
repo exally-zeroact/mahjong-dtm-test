@@ -1329,6 +1329,16 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     const r = chainView(st, h.table_id).rows.find((y) => y.hanchan_id === H);
     return r ? r.no : (h.no ?? '?');
   }
+  /* K-2 v7.1 §5：飛び賞を受ける人（tobi_to の r＝席）の名前。空・無し＝なし・r の無い前の形＝null（行は「飛び賞 変更」） */
+  function tobiWho(H, v) {
+    if (v === null || v === undefined) return 'なし';
+    if (typeof v !== 'object' || Array.isArray(v)) return null;
+    if (!Object.prototype.hasOwnProperty.call(v, 'r')) return Object.keys(v).length ? null : 'なし';
+    if (!Array.isArray(v.r)) return null;
+    if (!v.r.length) return 'なし';
+    const h = st.hanchans.find((x) => x.hanchan_id === H);
+    return v.r.map((s) => (h && Number.isInteger(s) && h.seats[s] ? nameOf(h.seats[s]) : '?')).join('・');
+  }
   /* 1組を1行の字にする（最初の1つ＋「ほか k件」）。hanchan_start の組は、その回の点の行を「開始」に含める */
   function histWhat(g) {
     const KN = { chip: 'チップ', shugi: '祝儀', tobi: '飛び賞', yaki: 'やきとり' }; // 並びを missingText の KN と変える（32b_yaki の壊しの字が先にこちらに当たらないように）
@@ -1340,6 +1350,8 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       if (r.tbl === 'cells' && starts.includes(k.hanchan_id)) continue;
       if (r.tbl === 'hanchans' && r.op === 'hanchan_start') out.push(histNo(k.id) + '回目 開始');
       else if (r.tbl === 'hanchans' && r.col === 'voided') out.push(histNo(k.id) + '回目 ' + (r.after_value === true ? '取り消し' : '戻す'));
+      else if (r.tbl === 'hanchans' && r.col === 'tobi_to') { const b = tobiWho(k.id, r.before_value), a = tobiWho(k.id, r.after_value); out.push(histNo(k.id) + '回目 飛び賞' + (b === null || a === null ? ' 変更' : ' ' + b + '→' + a)); } // op は tobi_set か tobi_auto（tbl と col で決める）
+      else if (r.col === 'lost_kyotaku') out.push(histNo(k.id) + '回目 供託 ' + histNum(r.before_value) + '→' + histNum(r.after_value));
       else if (r.tbl === 'cells') out.push(histNo(k.hanchan_id) + '回目 席' + (Number.isInteger(k.seat) ? k.seat + 1 : '?') + ' ' + histNum(r.before_value) + '→' + histNum(r.after_value));
       else if (r.tbl === 'extras') {
         const b = Number.isSafeInteger(r.before_value) ? r.before_value : 0, d = Number.isSafeInteger(r.after_value) ? r.after_value - b : null;

@@ -328,6 +328,24 @@ async function run(br, port) {
       ok('K6 送っていない', !mw('K6').some((w) => w.ops.includes('cell_set')));
       ok('K6 字は増えていない', (await stray()).length === 0, await stray());
     });
+    await step('K7', async () => {
+      // K-2 v7.1 §5：飛び賞だけ・供託だけの組も字で出す（op の名前を出さない）。tobi_auto も tbl と col で同じ字・r の無い前の形は「飛び賞 変更」
+      const A = await open('k7r', 'K7', { pre: (R) => {
+        grp(R, [{ op: 'tobi_set', tbl: 'hanchans', row_key: { id: 'h1' }, col: 'tobi_to', before_value: { r: [] }, after_value: { r: [0] }, after_version: 2 }]);
+        grp(R, [{ op: 'tobi_auto', tbl: 'hanchans', row_key: { id: 'h1' }, col: 'tobi_to', before_value: { r: [0] }, after_value: { r: [0, 2] }, after_version: 3 }]);
+        grp(R, [{ op: 'tobi_set', tbl: 'hanchans', row_key: { id: 'h1' }, col: 'tobi_to', before_value: { 1: 0 }, after_value: {}, after_version: 4 }]);
+        grp(R, [{ op: 'kyotaku_set', tbl: 'hanchans', row_key: { id: 'h1' }, col: 'lost_kyotaku', before_value: 0, after_value: 1000, after_version: 5 }]);
+      } });
+      const R = DB.get('k7r'), h = R.st.hanchans.find((x) => x.hanchan_id === 'h1');
+      const nm = (s) => (R.st.members.find((m) => m.member_id === h.seats[s]) || {}).name;
+      await histPage(A.pg); await waitFor(async () => (await rowsNow(A.pg)).length === 4, 6000);
+      const r = await rowsNow(A.pg), all = await A.pg.evaluate(() => document.getElementById('rHist').textContent);
+      ok('K7 飛び賞だけの組＝回目 飛び賞 なし→受ける人', r[3] && r[3].t.includes('回目 飛び賞 なし→' + nm(0)), r.map((x) => x.t));
+      ok('K7 tobi_auto も同じ字（2人は・でつなぐ）', r[2] && r[2].t.includes('回目 飛び賞 ' + nm(0) + '→' + nm(0) + '・' + nm(2)), r[2]);
+      ok('K7 r の無い前の形＝飛び賞 変更', r[1] && r[1].t.includes('回目 飛び賞 変更'), r[1]);
+      ok('K7 供託だけの組＝回目 供託 0→1,000', r[0] && r[0].t.includes('回目 供託 0→1,000'), r[0]);
+      ok('K7 一覧のどこにも op の名前（tobi_set・tobi_auto・kyotaku_set）が無い', !/tobi_set|tobi_auto|kyotaku_set/.test(all), all.slice(0, 200));
+    });
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 4).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
   return { pass, fail, bad };
@@ -340,6 +358,9 @@ const MUT = [
   { file: RV, from: "untouched_after: group.max_id }", to: "}", name: 'untouched_after を付けない', only: 'K3' },
   { file: GR, from: "if (heldAny(outbox) || ndAt() >= 0) return { ok: false, err: 'held', msg: HELD_GATE };", to: "", name: '書きの門を開ける', only: 'K5' },
   { file: GR, from: "hist.more = d.more === true &&", to: "hist.more = false &&", name: '50組で止める（［もっと見る］なし）', only: 'K1' },
+  { file: GR, from: "else if (r.tbl === 'hanchans' && r.col === 'tobi_to') {", to: "else if (false) {", name: '飛び賞の枝を外す（op の名前が出る）', only: 'K7' },
+  { file: GR, from: "else if (r.col === 'lost_kyotaku') out.push(", to: "else if (false) out.push(", name: '供託の枝を外す', only: 'K7' },
+  { file: GR, from: "if (!v.r.length) return 'なし';", to: "", name: '空の r を なし にしない', only: 'K7' },
   { file: GR, from: `'<div id="rHist">' + rows`, to: `'<div id="rHist"><p>押すと取り消します</p>' + rows`, name: '(台の確かめ) 説明の字を #rHist に足す', only: 'K6' },
 ];
 (async () => {
