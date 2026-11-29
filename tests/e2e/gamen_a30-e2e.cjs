@@ -31,9 +31,9 @@ const ops = [
 const r = applyOps(st, ops, { roomRules: R, now: '2026-11-29T00:00:00Z' });
 if (!r.ok) document.body.dataset.err = JSON.stringify(r.res);
 localStorage.clear();
-const t = r.state.tables.find((x) => x.table_id === 't1'); if (t) t.seats = ['m1', 'm2', 'm3', 'm4'];
+const t = r.state.tables.find((x) => x.table_id === 't1'); if (t && p.get('pg') !== 'pick') t.seats = ['m1', 'm2', 'm3', 'm4']; // pick は部屋の中からしか開けない（直に開くと picking が空）＝卓の席を空けて room で開き［点を入れる］で進む
 localStorage.setItem('mj-room:u1:r1', JSON.stringify(r.state));
-mountRoom(document.getElementById('app'), { me: { id: 'u1' }, room: { room_id: 'r1', rules: R, role: 'kan', owner: true }, showShare() {}, bar(b) { document.getElementById('bar').textContent = b.title; }, page: p.get('pg') || 'room' });
+mountRoom(document.getElementById('app'), { me: { id: 'u1' }, room: { room_id: 'r1', rules: R, role: 'kan', owner: true }, showShare() {}, bar(b) { document.getElementById('bar').textContent = b.title; }, page: p.get('pg') === 'pick' ? 'room' : (p.get('pg') || 'room') });
 document.body.dataset.ready = '1';
 </script>`;
 
@@ -120,7 +120,7 @@ async function run(br, port) {
     const open = async (pgName) => { await pg.goto(`http://127.0.0.1:${port}/__h.html?pg=${pgName}`); await pg.waitForSelector('body[data-ready="1"]'); const e = await pg.getAttribute('body', 'data-err'); if (e) throw new Error('台の op が弾かれた ' + e); await pg.waitForTimeout(300); };
     let rseen = 0;
     for (const v of ['room', 'rules', 'pick', 'me']) {
-      await open(v); rseen += await count();
+      await open(v); if (v === 'pick') { await pg.click('#rAdd'); await pg.waitForSelector('[data-pick]'); await pg.waitForTimeout(300); } rseen += await count();
       const s = await small(); ok('R ' + v + ' の欄の字は全部 16px 以上', s.length === 0, s);
     }
     await open('room');
