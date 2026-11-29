@@ -101,6 +101,7 @@ const { revertPlan } = await import(pathToFileURL(LIB).href);
 const a = table(revertPlan, false);
 console.log('■ 正解表 ' + a.p + '/' + (a.p + a.f));
 let bad = a.f;
+let mOk = 0;
 if (self) {
   const src = readFileSync(LIB, 'utf8');
   const muts = [
@@ -117,8 +118,9 @@ if (self) {
     writeFileSync(f, src.replace(from, to));
     const m = await import(pathToFileURL(f).href);
     const r = table(m.revertPlan, true);
-    if (r.f > 0) console.log('  ✓ 壊し「' + name + '」→ 赤 ' + r.f); else { console.log('  ✗ 壊し「' + name + '」でも緑'); bad++; }
+    if (r.f > 0) { mOk++; console.log('  ✓ 壊し「' + name + '」→ 赤 ' + r.f); } else { console.log('  ✗ 壊し「' + name + '」でも緑'); bad++; }
   }
 }
 console.log(bad ? 'NG ' + bad : 'OK');
+console.log('KEKKA ' + JSON.stringify({ passed: a.p + mOk, failed: bad, mimiso: 0 }));
 process.exit(bad ? 1 : 0);
