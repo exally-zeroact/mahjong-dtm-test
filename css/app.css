@@ -34,6 +34,9 @@
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
+/* A30（司さん 11-29「入力しようとしたらいちいち拡大」）：iPhone の Safari は字が 16px 未満の欄を押すと拡大する＝欄の字は全部 16px 以上（拡大を止める maximum-scale は使わない・指で広げるのは残す）。
+ * ここは UA の既定（13px 前後）の代わりの土台。欄の型で字を決める所も 16px 以上（tests/e2e/gamen_a30-e2e.cjs が全頁で数える） */
+input, select, textarea { font-size: 16px; }
 body {
   margin: 0;
   font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
