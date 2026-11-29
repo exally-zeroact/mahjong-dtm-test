@@ -187,15 +187,10 @@ async function run(br, port) {
   const atHome = (pg) => ['/', '/index.html'].includes(path_(pg));
   const waitHome = (pg) => pg.waitForURL((u) => ['/', '/index.html'].includes(u.pathname), { timeout: SELF ? 5000 : 10000 }).catch(() => {});
   const home = async (pg) => { await pg.waitForSelector('#btnOut'); await sleep(400); return pg.evaluate(() => { const b = document.getElementById('tsuzuki'); const cs = [...b.querySelectorAll('.h-cont')]; return { hidden: b.hidden || !cs.length, cards: cs.map((c) => c.dataset.rid), href: cs[0] ? cs[0].getAttribute('href') : null, name: cs[0] ? (cs[0].querySelector('.h-r') || {}).textContent : null, fb: !document.getElementById('hBand').hidden, homeBand: !!document.querySelector('#hDel, .h-del, [data-undo]') }; }); };
-  // A27 §4：消した部屋の行＝taikyoku.html（部屋を作る・入る）の一番下 #tModosu
-  const modosuNow = (pg) => pg.evaluate(() => { const d = document.getElementById('tModosu'); const sec = d ? d.querySelector('.sec') : null; return { shown: !!d && !d.hidden, sec: sec ? sec.textContent : null, bands: d && !d.hidden ? [...d.querySelectorAll('.h-del')].map((x) => ({ rid: x.dataset.rid, t: (x.querySelector('.h-del-t') || {}).textContent, e: (x.querySelector('.h-del-e') || {}).textContent || null })) : [] }; });
-  const modosu = async (pg) => { await pg.goto(`http://127.0.0.1:${port}/taikyoku.html`); await pg.waitForFunction(() => { const v = document.getElementById('vChoose'); return v && !v.hidden; }); await sleep(500); return modosuNow(pg); };
-  const onModosu = (pg) => path_(pg) === '/taikyoku.html' && !new URL(pg.url()).searchParams.get('room');
   const rulesPage = async (pg) => { await pg.waitForFunction(() => { const r = document.getElementById('barR'); return r && !r.hidden && r.textContent === 'ルール'; }); await pg.click('#barR'); await pg.waitForSelector('#rRules'); await sleep(200); };
   const goHomePage = async (pg) => { await pg.goto(`http://127.0.0.1:${port}/index.html`); return home(pg); };
   const roomReady = async (pg) => { await pg.waitForSelector('#vRoom .r-top'); await sleep(400); };
   const delNow = async (pg) => { if (!(await has(pg, '#rRules'))) await rulesPage(pg); await pg.click('#rDelRoom'); await pg.waitForSelector('#rDelGo'); await pg.click('#rDelGo'); };
-  const undoAt = async (pg, rid) => { if (!onModosu(pg)) await modosu(pg); await pg.click('#tModosu [data-undo="' + rid + '"]'); await sleep(400); return modosuNow(pg); };
   const PM = (m, a = 1) => '#vRoom .r-pm[data-m="' + m + '"][data-k="chip"][data-a="' + a + '"]';
   const only = process.env.ONLY || '';
   const want = (k) => !only || only.split(',').includes(k);

@@ -325,6 +325,7 @@ jobs:
       matrix:
         include:
           - { name: a6, script: tests/e2e/gamen_a6-e2e.cjs, yuka: 26 }
+          - { name: a28, script: tests/e2e/gamen_a28-e2e.cjs, yuka: 25 }  # A28 ホームのカードの［消す］（a28_sadame v1.1 §2・§4）
           - { name: a11, script: tests/e2e/gamen_a11-e2e.cjs, yuka: 16 }
           - { name: a15g, script: tests/e2e/gamen_a15g-e2e.cjs, yuka: 13 }
           - { name: a18, script: tests/e2e/gamen_a18-e2e.cjs, yuka: 6 }

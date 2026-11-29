@@ -260,7 +260,7 @@ async function run(br, port) {
     });
     await step('H5c', async () => {
       mkRoom('gc', { kind: 'shared' });
-      MY.set('u1', [row('gc')]); // 他の端末で［元に戻す］→倉庫は行を返す
+      MY.set('u1', [row('gc')]); // 倉庫で戻された（古い版の端末の戻す・A28 で戻す所は無い）→倉庫は行を返す
       const A = await device('H5c', 'u1', seedOf([ctlRoom('gc', 100, { gone: true, deleted_at: new Date().toISOString() })], {}));
       await goHome(A.pg);
       await waitFor(async () => (await cards(A.pg)).list.length === 1, 6000);

@@ -381,6 +381,12 @@ function check(o) {
   ok('A6-3 kan の人（人1）・出された入の人（人3）・他の人（人4）には r7 が出ない・持ち主（人2）には1回 role owner',
     !pick(o.d_all).includes(I2.r7) && !pick(o.d_u3).includes(I2.r7) && o.d_u4?.ok === true && pick(o.d_u4).length === 0
     && pick(o.d_u2).filter((x) => x === I2.r7).length === 1 && byId(o.d_u2, I2.r7)?.role === 'owner', J([pick(o.d_all), o.d_u2, o.d_u3, o.d_u4]));
+  /* A28（a28_sadame v1.1 §1）：どの行にも owner＝(owner_user_id = 呼んだ人)・ホームの［消す］はこれが true の時だけ */
+  ok('A28-1 owner：人1 の部屋 r1 r2 は true・人2 の部屋に入の r5 は false・3引数の形の行にも在る・どの行も true か false（null 無し）',
+    byId(o.all, I.r1)?.owner === true && byId(o.all, I.r2)?.owner === true && byId(o.all, I.r5)?.owner === false && byId(o.three, I.r5)?.owner === false
+    && (o.all?.rooms || []).every((x) => typeof x.owner === 'boolean') && (o.open?.rooms || []).every((x) => typeof x.owner === 'boolean'), J([byId(o.all, I.r1), byId(o.all, I.r5)]));
+  ok('A28-2 owner：消した一覧（p_deleted）の行は持ち主の true（人1 の rd3 r3 rde・人2 の r7）',
+    (o.d_all?.rooms || []).length === 3 && o.d_all.rooms.every((x) => x.owner === true) && byId(o.d_u2, I2.r7)?.owner === true, J([o.d_all, byId(o.d_u2, I2.r7)]));
   ok('A6-4 7日の境：7日と1秒前に消した部屋は出ない・7日の1分前は出る', !pick(o.d_pre).includes(I2.rdo) && pick(o.d_pre).includes(I2.rde), J(pick(o.d_pre)));
   ok('A6-5 room_undelete の後は消した一覧から消え、普通の一覧に戻る', o.d_undel?.ok === true && !pick(o.d_after).includes(I2.rd3) && pick(o.all3).includes(I2.rd3), J([o.d_undel, pick(o.d_after)]));
   ok('A6-6 limit 1 で before（deleted_at）をたどる＝全部と同じ並び・重なりも抜けも無い', J(o.pg_del) === J(pick(o.d_all)) && (o.pg_del || []).length === 3, J([o.pg_del, pick(o.d_all)]));

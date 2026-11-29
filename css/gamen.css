@@ -200,18 +200,24 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .h-cont { display: flex; flex-direction: column; margin: 0 0 12px; padding: 14px 16px; border-radius: 16px; background: var(--c-kon); color: var(--c-kon-ji); text-decoration: none; }
 /* A15g：続きの部屋は縦に並ぶ（カードの間 8px）・読めない時の帯の［もう一度］は14px の字→高さ36 */
 .h-conts { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; }
-.h-conts > .h-cont { margin: 0; }
+.h-conts > .h-card { margin: 0; }
+.h-card > .h-cont { margin: 0; }
+/* A28：持ち主のカードの右上の［消す］＝14px の字→高さ36・押す所44（見えない ::after）・名前と重ならないよう右を空ける */
+.h-card { position: relative; }
+.h-own > .h-cont { padding-right: 76px; }
+.h-x { position: absolute; top: 10px; right: 10px; height: 36px; padding: 0 12px; font: inherit; font-size: 14px; font-weight: 600; border: 1px solid var(--c-kon-ji); border-radius: 10px; background: transparent; color: var(--c-kon-ji); }
+.h-x::after { content: ""; position: absolute; inset: -4px 0; }
+/* A28：そのカードの下の確かめ・字（［消す］［やめる］［もう一度］は16px の字→高さ44） */
+.h-xq { margin-top: 6px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--c-sen); background: var(--c-men); color: var(--c-ji); }
+.h-xq .setsumei, .h-xq .err { margin: 0 0 8px; }
+.h-xq-b { display: flex; gap: 8px; }
+.h-xq-b .btn { flex: 1; }
 .h-band { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .h-band-b { min-height: 36px; }
 .h-l, .h-m { font-size: 13px; opacity: .85; }
 .h-r { margin-top: 2px; font-size: 18px; font-weight: 700; }
 .h-m { margin-top: 4px; }
 .h-owari { margin-left: 8px; font-size: 13px; font-weight: 600; opacity: .85; }
-/* A6 §2：消した部屋の帯（［元に戻す］は16px の字→高さ44） */
-.h-dels { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; }
-.h-del { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--c-sen); background: var(--c-men); }
-.h-del-t { font-size: 14px; font-weight: 600; color: var(--c-ji); }
-.h-del-e { flex-basis: 100%; margin: 0; }
 .h-go { align-self: flex-start; display: inline-flex; align-items: center; min-height: 36px; margin-top: 10px; padding: 0 14px; border-radius: 10px; font-size: 14px; font-weight: 700; background: var(--c-men); color: var(--c-kon); }
 .h-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
 .h-tile { display: flex; flex-direction: column; gap: 8px; min-height: 120px; padding: 14px; border-radius: 16px; border: 1px solid var(--c-sen); background: var(--c-men); color: var(--c-ji); text-decoration: none; }

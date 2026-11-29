@@ -6,12 +6,14 @@
  * A15g（a15g_sadame v1.1・司さん 11-23「なんのためのアドレスとパスワードで管理しとんど」）：続きの部屋は倉庫の mj_my_rooms(p_open:true) を全部（上限なし）・新しく動いた順に縦に並べる。
  *   頭にはこの端末で送っていない部屋（倉庫の行に無い物）を足す。読めない・8秒で返らない時だけ端末の控え（A11 の判じ）＋帯。
  *   消した部屋（A6＝控えの行に deleted_at か gone:true）は頭足しと控えでは出さない。倉庫が返した行は出して印を外す（印が古い）。
- * A27（a27_sadame v1.1・司さん 11-26「ホームにこんなんいらん」）：帯はホームに出さない＝js/heya-modosu.mjs（taikyoku.html の一番下）。下の A6 の読みと印合わせだけ残す。
- * A6（a6_sadame v1.4.3 §2）：［元に戻す］の帯は倉庫の mj_my_rooms(p_deleted) の一覧で出す（同じログインならどの端末でも）。読めない時だけ控えの deleted_at（7日の内）で出す。
- *   一覧を全部読めたら印を合わせる（一覧の部屋に deleted_at・一覧に無い印は端末の時計で 7日−1時間 より新しい＝他で戻した→外す／古い＝期限切れ→gone:true）。印が変わればカードも描き直す。
+ * A27（a27_sadame v1.1・司さん 11-26「ホームにこんなんいらん」）：消した部屋の帯はホームに出さない。
+ * A6（a6_sadame v1.4.3 §2）の消した一覧 mj_my_rooms(p_deleted) は印を合わせるだけ（js/heya-modosu.mjs applyDel）。印が変わればカードも描き直す。
+ * A28（a28_sadame v1.1・司さん 11-29「消せんやないかぼけ」）：持ち主のカードの右上に［消す］→そのカードの中で確かめ→ mj_write room_delete（部屋の頁と同じ印 mj-pending-delete・送り直しは同じ op_id）。
+ *   通ったらカードを出さない（帯も字も出さない）。消した部屋は戻せない（A28 (b)＝戻す所はどこにも無い）。
+ *   §2.1：読みごとに始めの時刻 t0 を持ち、t0 より新しい消した印の部屋は、その読みが返しても出さず印も外さない（遅れて返った古い一覧で戻さない）。この頁で消した部屋（doneNow）も同じ。
  */
-import { currentUser, showLogin, logout, myRooms, patchRoom, rpc, esc, $, sb, roomLabel } from './gamen-core.mjs';
-import { applyDel } from './heya-modosu.mjs'; // A27：消した部屋の帯はホームに出さない（taikyoku の一番下）・印の当て直しだけここでも
+import { currentUser, showLogin, logout, myRooms, patchRoom, rpc, errText, uuid, esc, $, sb, roomLabel } from './gamen-core.mjs';
+import { applyDel } from './heya-modosu.mjs'; // 消した一覧の印合わせ（帯は出さない）
 import { cardCounts, migrateState, gateText, roomEnded } from '../lib/room-state.mjs';
 
 const md = (d) => (d ? Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10)) : '');
@@ -49,27 +51,104 @@ const PAGE = 50;
 const WAIT_MS = 8000; // 1頁の返しをこれだけ待って来なければ控えで出す（後から全部読めたら替える）
 const delRow = (x) => !!x.deleted_at || x.gone === true; // A6 の門
 const nameOf = roomLabel; // 名の無い部屋・部屋なしの置き名＝do the math（gamen-core）
-const card = (rid, name, m, gate) => '<a class="h-cont" href="/taikyoku.html?room=' + encodeURIComponent(rid) + '" data-rid="' + esc(rid) + '"><span class="h-l">続きの部屋</span><span class="h-r">' + esc(name) + '</span>' +
-  (m ? '<span class="h-m">' + esc(m) + '</span>' : '') + (gate ? '<span class="h-m h-gate">' + esc(gateText(gate)) + '</span>' : '') + '<span class="h-go">対局に戻る ›</span></a>';
+// ── A28 ［消す］（a28_sadame v1.1 §2）──
+const PDEL = (uid, rid) => 'mj-pending-delete:' + uid + ':' + rid; // 部屋の頁（gamen-room）と同じ印＝どちらで送り直しても同じ op_id
+const OUTB = (uid, rid) => 'mj-outbox:' + uid + ':' + rid;
+const ui = new Map(); // room_id → {open（確かめを開いた）, busy（返し待ち）, msg, retry}＝描き直しても残す・カードが無くなったら捨てる
+const doneNow = new Set(); // この頁で消した部屋＝どの読みが返しても出さない（§2.1）
+let curUid = null; // 今描いている人
+let repaint = () => {}; // 読み直さずに今の行で描き直す
+function pdelOf(uid, rid) { try { return localStorage.getItem(PDEL(uid, rid)); } catch { return null; } }
+function unsentN(uid, rid) {
+  try { const a = JSON.parse(localStorage.getItem(OUTB(uid, rid)) || '[]'); return Array.isArray(a) ? a.length : 0; } catch { return 0; }
+}
+/* カードの下の確かめ・字。own＝持ち主（［消す］を出す） */
+function xHtml(rid, name, own) {
+  const uid = curUid;
+  const s = ui.get(rid) || {};
+  const pend = !!(uid && pdelOf(uid, rid));
+  const ar = ' data-rid="' + esc(rid) + '"', dis = s.busy ? ' disabled aria-busy="true"' : '';
+  const top = own && !pend && !s.open ? '<button class="h-x" type="button" data-x="ask"' + ar + '>消す</button>' : '';
+  let h = '';
+  if (s.open && own) {
+    const n = unsentN(uid, rid), cp = copyOf(uid, rid);
+    h += '<p class="setsumei h-xq-t">「' + esc(name) + '」を消しますか。入っていた人も誰も開けなくなります。消した部屋は戻せません。</p>' +
+      (n ? '<p class="setsumei h-xq-n">この端末のまだ送れていない点 ' + n + '組も消えます。</p>' : '') +
+      (cp && cp.st && cp.st.needs_upload ? '<p class="setsumei h-xq-u">この端末だけにある点も消えます。</p>' : '') +
+      '<div class="h-xq-b"><button class="btn btn-aka" type="button" data-x="go"' + ar + dis + '>消す</button>' +
+      (pend ? '' : '<button class="btn btn-line" type="button" data-x="no"' + ar + dis + '>やめる</button>') + '</div>';
+  } else if (pend) h += '<p class="setsumei h-xq-p">消す途中です</p>';
+  if (s.msg) h += '<p class="err h-xq-e">' + esc(s.msg) + '</p>';
+  if (!s.open && (s.retry || pend)) h += '<div class="h-xq-b"><button class="btn btn-line" type="button" data-x="again"' + ar + dis + '>もう一度</button></div>';
+  return top + (h ? '<div class="h-xq">' + h + '</div>' : '');
+}
+async function sendDel(uid, rid) {
+  const s0 = ui.get(rid);
+  if (!uid || (s0 && s0.busy)) return;
+  let op = pdelOf(uid, rid);
+  if (!op) {
+    op = uuid();
+    try { localStorage.setItem(PDEL(uid, rid), op); } catch { ui.set(rid, { open: false, msg: 'この端末に書けないため消せません' }); repaint(); return; } // §2.2：印を書けない＝送らない
+  }
+  ui.set(rid, { open: true, busy: true }); repaint();
+  const r0 = await rpc('mj_write', { p_room_id: rid, p_op_id: op, p_ops: [{ op: 'room_delete' }] });
+  const res = r0 && typeof r0 === 'object' ? r0 : {};
+  const e = res.err;
+  const drop = () => { try { localStorage.removeItem(PDEL(uid, rid)); } catch { /* 次の ok か gone で消す */ } };
+  if (res.ok === true || e === 'gone') { // gone＝もう消えている（前の返りが切れた）＝印が在るので通ったと見る（部屋の頁と同じ）
+    drop();
+    try { localStorage.removeItem(OUTB(uid, rid)); localStorage.removeItem('mj-pending-close:' + uid + ':' + rid); } catch { /* 消せなくてもカードは deleted_at で出さない */ }
+    patchRoom(uid, rid, { deleted_at: new Date().toISOString(), gone: false });
+    doneNow.add(rid); ui.delete(rid);
+    if (curUid === uid) draw(); // ★読み直す★（新しい drawSeq＝前に始めた読みは捨てる）
+    return;
+  }
+  if (curUid !== uid) { ui.delete(rid); return; } // 人が替わった＝字は出さない（印は残る＝次に開いた時に［もう一度］）
+  if (e === 'mj_reauth' || e === 'mj_session') { // 印は残す＝入り直したら同じ op_id
+    ui.set(rid, { open: false, msg: errText(res, 'delete') }); repaint();
+    showLogin((u2) => { if (u2 && u2.id === uid) sendDel(uid, rid); else draw(); });
+    return;
+  }
+  if (e === 'mj_role') { drop(); patchRoom(uid, rid, { not_owner: true }); ui.set(rid, { open: false, msg: errText(res, 'delete') }); repaint(); return; }
+  if (e === 'net' || e === 'offline' || e === 'busy' || e === 'server' || e === undefined || e === null) { ui.set(rid, { open: false, msg: errText(res, 'delete'), retry: true }); repaint(); return; } // 印は残す
+  drop(); ui.set(rid, { open: false, msg: errText(res, 'delete') }); repaint(); // full・bad ほか＝同じ op_id でも同じ
+}
+function onBox(ev) {
+  const b = ev.target.closest('button[data-x]');
+  if (!b || b.disabled || !curUid) return;
+  ev.preventDefault();
+  const rid = b.dataset.rid, k = b.dataset.x;
+  if (k === 'ask') { ui.set(rid, { open: true }); repaint(); }
+  else if (k === 'no') { if (pdelOf(curUid, rid)) return; ui.delete(rid); repaint(); }
+  else if (k === 'go' || k === 'again') sendDel(curUid, rid);
+}
+
+const card = (rid, name, m, gate, own) => '<div class="h-card' + (own ? ' h-own' : '') + '" data-rid="' + esc(rid) + '"><a class="h-cont" href="/taikyoku.html?room=' + encodeURIComponent(rid) + '" data-rid="' + esc(rid) + '"><span class="h-l">続きの部屋</span><span class="h-r">' + esc(name) + '</span>' +
+  (m ? '<span class="h-m">' + esc(m) + '</span>' : '') + (gate ? '<span class="h-m h-gate">' + esc(gateText(gate)) + '</span>' : '') + '<span class="h-go">対局に戻る ›</span></a>' + xHtml(rid, name, own) + '</div>';
 /* 端末の写しから（倉庫の行が無いカード）＝今までの字のまま */
 function localCard(uid, r) {
   const lt = lastTable(uid, r.room_id);
   const v = lt && !lt.gate ? lt : null;
-  return card(r.room_id, nameOf(r), v ? countsText(v) : '', lt && lt.gate);
+  return card(r.room_id, nameOf(r), v ? countsText(v) : '', lt && lt.gate, r.owner === true && !r.not_owner);
 }
 /* 倉庫の行から（a15_sadame §1.3 の last_date・hanchan_n・member_n） */
 const countsText = (r) => [md(typeof r.last_date === 'string' ? r.last_date : ''), r.hanchan_n > 0 ? '半荘' + r.hanchan_n + '回目まで' : '', r.member_n > 0 ? r.member_n + '人' : ''].filter(Boolean).join(' ・ ');
-function dbCard(r) {
-  return card(r.room_id, nameOf(r), countsText(r), null);
+function dbCard(r, lx) {
+  return card(r.room_id, nameOf(r), countsText(r), null, r.owner === true && !(lx && lx.not_owner)); // A28：倉庫の owner（mj_my_rooms）
 }
-/* 並べるカードの html の列。rows＝倉庫の行（null＝読めない＝控えで出す） */
-function cardsOf(uid, rows) {
-  const local = myRooms(uid).filter((x) => x && x.room_id && !delRow(x));
+/* 並べるカードの html の列。rows＝倉庫の行（null＝読めない＝控えで出す）。t0＝その読みを始めた時刻（§2.1） */
+function cardsOf(uid, rows, t0) {
+  const all = myRooms(uid);
+  const local = all.filter((x) => x && x.room_id && !delRow(x) && !doneNow.has(x.room_id));
   if (!rows) return local.filter((x) => !finished(uid, x)).map((x) => localCard(uid, x)); // A11 の判じのまま
+  // §2.1：読みより新しい消した印（この頁で消した部屋も）＝倉庫が返していても出さない・印も外さない
+  const late = new Set(all.filter((x) => x && x.room_id && (doneNow.has(x.room_id) || (typeof x.deleted_at === 'string' && Date.parse(x.deleted_at) >= t0))).map((x) => x.room_id));
+  rows = rows.filter((r) => !late.has(r.room_id));
+  const lx = new Map(all.filter((x) => x && x.room_id).map((x) => [x.room_id, x]));
   const ids = new Set(rows.map((r) => r.room_id));
   for (const x of myRooms(uid)) if (x && delRow(x) && ids.has(x.room_id)) patchRoom(uid, x.room_id, { gone: false, deleted_at: null }); // 倉庫が返す＝消した印は古い（§1.2）
   const head = local.filter((x) => !ids.has(x.room_id) && unsent(uid, x.room_id, copyOf(uid, x.room_id))); // 送っていない部屋（送れば倉庫の並びになる）
-  return [...head.map((x) => localCard(uid, x)), ...rows.map(dbCard)];
+  return [...head.map((x) => localCard(uid, x)), ...rows.map((r) => dbCard(r, lx.get(r.room_id)))];
 }
 /* 倉庫を before で最後まで。返し＝{ok:true, rows}｜{ok:false, err}｜null（古い読み）。onPage＝頁を頼む前に呼ぶ（時間切れの時計を回し直す） */
 async function readAll(seq, onPage, deleted) {
@@ -90,6 +169,9 @@ function paint(list, band) {
   box.innerHTML = list.join('');
   box.hidden = !list.length;
   b.hidden = !band;
+  box.onclick = onBox;
+  const shown = new Set([...box.querySelectorAll('.h-card')].map((c) => c.dataset.rid));
+  for (const [rid, s] of ui) if (!shown.has(rid) && !s.busy) ui.delete(rid); // カードが無くなった＝確かめ・字を捨てる
 }
 
 let drawSeq = 0;
@@ -100,6 +182,8 @@ async function draw() {
   const u = await currentUser();
   if (seq !== drawSeq) return;
   drawnId = u ? u.id : null; readFell = false;
+  if ((u ? u.id : null) !== curUid) { for (const [rid, s] of ui) if (!s.busy) ui.delete(rid); }
+  curUid = u ? u.id : null; repaint = () => {};
   const acct = $('acct');
   if (!u) {
     acct.innerHTML = '<button class="btn-s" type="button" id="btnIn">ログイン</button>';
@@ -112,14 +196,20 @@ async function draw() {
   $('hBandAgain').onclick = () => draw();
   // 読み直しの間は今のカードを残す（初めは空＝控えを出して後で入れ替えない）
   let timer = null, fell = false, painted = false, cardRows = null;
-  const paintCards = (rows) => { painted = true; cardRows = rows; paint(cardsOf(u.id, rows), !rows); };
+  const t0open = Date.now(); // §2.1：この読みより後に付いた消した印は、この読みの行で外さない
+  const paintCards = (rows) => {
+    painted = true; cardRows = rows;
+    repaint = () => { if (seq === drawSeq) paint(cardsOf(u.id, cardRows, t0open), !cardRows); };
+    repaint();
+  };
   const fallback = () => { if (seq !== drawSeq || fell) return; fell = true; paintCards(null); };
   // A6：消した一覧の読みは並べて走らせる＝印を合わせるだけ（A27：帯は出さない）。読めない時は何もしない（カードは控えの印のまま）
   (async () => {
+    const t0del = Date.now();
     const r = await readAll(seq, () => {}, true);
     if (!r || seq !== drawSeq || !r.ok) return;
-    const changed = applyDel(u.id, r.rows); // ★全頁読めた後だけ印を書く★
-    if (changed && painted) paint(cardsOf(u.id, cardRows), !cardRows); // §2 S1：先に描いたカードを新しい印で描き直す
+    const changed = applyDel(u.id, r.rows, t0del, doneNow); // ★全頁読めた後だけ印を書く★（A28 §2.1：t0del より新しい印と doneNow は触らない）
+    if (changed && painted) repaint(); // §2 S1：先に描いたカードを新しい印で描き直す
   })();
   const res = await readAll(seq, () => { clearTimeout(timer); timer = setTimeout(fallback, WAIT_MS); });
   clearTimeout(timer);

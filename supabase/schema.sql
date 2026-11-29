@@ -1917,6 +1917,7 @@ grant execute on function public.mj_room_join(text, text, text, text, text) to a
 -- A6（a6db_sadame v1.1）：p_deleted=true＝自分が持ち主（owner_user_id）で、消して7日の内（deleted_at >= now()-7日＝mj_write の門と同じ側）の部屋だけ。
 --   room_accounts は見ない（kan の他の人には出さない＝taiketsu S1）・出された印も見ない（mj_write の持ち主の道と同じ）。
 --   並び＝(deleted_at desc, id desc)・before は (deleted_at, id) と比べる。行は A15 の欄＋deleted_at・undo_until（＝deleted_at＋7日）・role は 'owner'。
+--   A28（a28_sadame v1.1 §1）：どの行にも 'owner'＝(owner_user_id = 呼んだ人)・ホームのカードの［消す］はこれが true の時だけ。
 --   p_open と両方 true は bad what deleted。p_deleted=false（null も）の道は前と同じ行（deleted_at の欄は足さない）。4引数の前の形は drop。
 drop function if exists public.mj_my_rooms(timestamptz, uuid, int);
 drop function if exists public.mj_my_rooms(timestamptz, uuid, int, boolean);
@@ -1934,11 +1935,12 @@ begin
   select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('room_id', q.id, 'kind', q.kind,
            'name', case when q.kind = 'shared' then q.name end, 'role', q.role, 'closed', q.closed_at is not null,
            'created_at', q.created_at, 'last_write_at', q.last_write_at,
-           'last_date', q.last_date, 'hanchan_n', coalesce(c.hn, 0), 'member_n', coalesce(c.mn, 0))
+           'last_date', q.last_date, 'hanchan_n', coalesce(c.hn, 0), 'member_n', coalesce(c.mn, 0),
+           'owner', q.owner_user_id is not distinct from v_me)
            || case when v_del then pg_catalog.jsonb_build_object('deleted_at', q.dd, 'undo_until', q.dd + interval '7 days') else '{}'::jsonb end
            order by q.t desc, q.id desc), '[]'::jsonb)
     into v_rooms
-    from ((select x.id, x.kind, x.name, x.closed_at, x.created_at, x.last_write_at, a.role,
+    from ((select x.id, x.kind, x.name, x.closed_at, x.created_at, x.last_write_at, a.role, x.owner_user_id,
                  coalesce(x.last_write_at, x.created_at) as t, ls.id as sid, ls.date as last_date, null::timestamptz as dd
             from mahjong.room_accounts a join mahjong.rooms x on x.id = a.room_id
             left join lateral (select s.id, s.date from mahjong.sessions s
@@ -1953,7 +1955,7 @@ begin
            order by coalesce(x.last_write_at, x.created_at) desc, x.id desc
            limit p_limit)
           union all
-          (select x.id, x.kind, x.name, x.closed_at, x.created_at, x.last_write_at, 'owner'::text,
+          (select x.id, x.kind, x.name, x.closed_at, x.created_at, x.last_write_at, 'owner'::text, x.owner_user_id,
                  x.deleted_at as t, ls.id as sid, ls.date as last_date, x.deleted_at as dd
             from mahjong.rooms x
             left join lateral (select s.id, s.date from mahjong.sessions s
