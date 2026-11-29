@@ -102,7 +102,7 @@ alter table mahjong.rule_sets drop constraint if exists rule_sets_size_ok;
 alter table mahjong.rule_sets add constraint rule_sets_size_ok check (octet_length(rules::text) <= 4096);
 
 do $$ begin
-  if not exists (select 1 from pg_constraint where conname = 'rooms_rule_fk') then
+  if not exists (select 1 from pg_constraint where conname = 'rooms_rule_fk' and conrelid = 'mahjong.rooms'::regclass) then
     alter table mahjong.rooms add constraint rooms_rule_fk foreign key (rule_set_id, rule_version)
       references mahjong.rule_sets(id, version) deferrable initially deferred;
   end if;
