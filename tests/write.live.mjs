@@ -1934,9 +1934,9 @@ const WAZA = [
   /* ⑭ 2c-2b 人の op 5つ（紙 write4_shiken_keikaku.md の13本） */
   ["役の門を外す（kan の case）", 'mahjong_private.mj_w_need', "when p_who in ('kan', 'owner_or_kan') then case when mahjong_private.mj_w_is_kan(p_role) then null else 'kan' end", "when p_who in ('kan', 'owner_or_kan') then null", null, '⑭ 役：入の member_relink・account_remove'],
   ["owner を kan で通す", 'mahjong_private.mj_w_need', "when p_who = 'owner' then case when p_role = 'owner' then null else 'owner' end", "when p_who = 'owner' then case when mahjong_private.mj_w_is_kan(p_role) then null else 'owner' end", null, '⑭ 役：管の role_set'],
-  /* A31（11-29）入り直しの門を外した＝前の「門を外す」変異は死んだ＝門が戻ったら赤になる変異に替えた */
-  ["入り直しの門をいつも効かせる（A31 の戻り）", 'public.mj_write', "if v_re = 'yes' or (v_re = 'owner' and v_role = 'owner')", "if true or (v_re = 'owner' and v_role = 'owner')", null, '⑭ 入り直し（A31 で外した）：持ち主 OLD'],
-  ["re no を知らない字にする（門が戻る）", 'public.mj_write', "or v_re not in ('no', 'yes', 'owner', 'grant') then", "or v_re not in ('yes', 'owner', 'grant') then", null, '⑮ room_delete：入・管'],
+  /* A31（11-29）入り直しの門を外した＝前の「門を外す」変異は死んだ＝門が戻ったら赤になる変異に替えた（全 op に掛けると用意の段まで止まり倉庫が落ちる＝op を絞る） */
+  ["role_set に入り直しを戻す（A31 の戻り）", 'public.mj_write', "if v_re = 'yes' or (v_re = 'owner' and v_role = 'owner')", "if (p_ops -> v_i ->> 'op') = 'role_set' or v_re = 'yes' or (v_re = 'owner' and v_role = 'owner')", null, '⑭ 入り直し（A31 で外した）：持ち主 OLD'],
+  ["room_delete に入り直しを戻す（A31 の戻り）", 'public.mj_write', "if v_re = 'yes' or (v_re = 'owner' and v_role = 'owner')", "if (p_ops -> v_i ->> 'op') = 'room_delete' or v_re = 'yes' or (v_re = 'owner' and v_role = 'owner')", null, '⑮ room_delete：入・管'],
   ["名乗りを残さない", 'mahjong_private.mj_w_op', "insert into mahjong.member_claims (room_id, member_id, user_id) values (p_room, v_id, p_me);", "null;", null, '⑭ link：他人の人'],
   ["linked を外す", 'mahjong_private.mj_w_op', "perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'linked', 'i', p_i, 'member_id', v_id2));", "null;", null, '⑭ link：別の人にもう一人'],
   ["admins の上限 5 を戻す", 'mahjong_private.mj_w_op', "    -- 管の数 5（full admins）はやめた（caps v1.1・司さん 11-27「上限いらん・リリースは課金の塩梅で決める」）\n",
