@@ -80,9 +80,10 @@ async function run(br, port) {
     ok('A29 あり＝箱は 5（空にしない）・払い方は［それぞれ］が押されている・同点の選びは出ない', (await pg.$eval('#rYaki', (x) => x.value)) === '5' && (await pg.$eval('[data-yto="\\"each\\""]', (x) => x.getAttribute('aria-pressed'))) === 'true' && (await pg.$$('[data-ytie]')).length === 0);
     await kpPut(pg, '#rYaki', '7');
     r = await pg.evaluate(() => window.ctl.read());
-    ok('read()：あり・7＝yakitori true・pt 7・each・others', r.yakitori === true && r.yakitori_pt === 7 && r.yakitori_to === 'each' && r.yakitori_top_tie === 'others', JSON.stringify([r.yakitori, r.yakitori_pt, r.yakitori_to, r.yakitori_top_tie]));
-    await pg.click('[data-yto="\\"top\\""]'); await pg.click('[data-ytie="\\"all\\""]'); r = await pg.evaluate(() => window.ctl.read());
-    ok('A29 read()：［トップ］［自分も含む］＝top・all・pt 7 のまま', r.yakitori_to === 'top' && r.yakitori_top_tie === 'all' && r.yakitori_pt === 7, JSON.stringify([r.yakitori_to, r.yakitori_top_tie, r.yakitori_pt]));
+    ok('read()：あり・7＝yakitori true・pt 7・each・yakitori_top_tie は送らない', r.yakitori === true && r.yakitori_pt === 7 && r.yakitori_to === 'each' && !('yakitori_top_tie' in r), JSON.stringify([r.yakitori, r.yakitori_pt, r.yakitori_to, r.yakitori_top_tie]));
+    await pg.click('[data-yto="\\"top\\""]'); r = await pg.evaluate(() => window.ctl.read());
+    ok('A29 v1.2 ［トップ］＝同点の選び（1位が同点）は出ない', (await pg.$$('[data-ytie]')).length === 0 && !(await pg.evaluate(() => document.body.textContent.includes('1位が同点'))));
+    ok('A29 read()：［トップ］＝top・pt 7 のまま・yakitori_top_tie は送らない', r.yakitori_to === 'top' && !('yakitori_top_tie' in r) && r.yakitori_pt === 7, JSON.stringify([r.yakitori_to, r.yakitori_top_tie, r.yakitori_pt]));
     ok('A29 払い方の選びは2つだけ（等分は無い）', (await pg.$$eval('[data-yto]', (xs) => xs.map((x) => x.textContent).join('|'))) === 'それぞれ|トップ');
     await kpPut(pg, '#rYaki', '0'); r = await pg.evaluate(() => window.ctl.read());
     ok('read()：あり・0＝pt 0 のまま渡る（作る門で止める）', r.yakitori === true && r.yakitori_pt === 0);

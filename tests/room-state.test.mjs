@@ -582,8 +582,8 @@ console.log('■ ③-0 境目の門（roomGate＝部屋ごとに1回・newer／r
   ok('卓の rules が null → rules_bad', tw((x) => { x.tables[0].rules = null; }).mode === 'rules_bad');
   ok('卓の rules が配列 → rules_bad', tw((x) => { x.tables[0].rules = []; }).mode === 'rules_bad');
   ok('卓の rules に知らない鍵 → newer（v:2 の写し＝早い返しの道も門を通る）', (() => { const g = tw((x) => { x.tables[0].rules.zzz = 1; }); return g.mode === 'newer' && g.why === 'zzz'; })());
-  ok('2c-3a から yakitori_to・yakitori_top_tie・tane_custom は知っている鍵（44鍵）→ ok・壊れた値は rules_bad', tw((x) => { Object.assign(x.tables[0].rules, { yakitori_to: 'top', yakitori_top_tie: 'all', tane_custom: [{ id: 'a', name: '一発', pt10: 5, sum0: true }] }); }).mode === 'ok' && (() => { const g = tw((x) => { x.tables[0].rules.tane_custom = [{ id: 'A', name: '一発', pt10: 5, sum0: true }]; }); return g.mode === 'rules_bad' && g.why === 'tane_custom'; })());
-  ok('44鍵の範囲の外 → rules_bad（鍵名を返す）', (() => { const g = tw((x) => { x.tables[0].rules.aka = 99; }); return g.mode === 'rules_bad' && g.why === 'aka'; })());
+  ok('2c-3a から yakitori_to・tane_custom は知っている鍵（43鍵）・A29 v1.2 で消した yakitori_top_tie が残っていても → ok・壊れた値は rules_bad', tw((x) => { Object.assign(x.tables[0].rules, { yakitori_to: 'top', yakitori_top_tie: 'all', tane_custom: [{ id: 'a', name: '一発', pt10: 5, sum0: true }] }); }).mode === 'ok' && (() => { const g = tw((x) => { x.tables[0].rules.tane_custom = [{ id: 'A', name: '一発', pt10: 5, sum0: true }]; }); return g.mode === 'rules_bad' && g.why === 'tane_custom'; })());
+  ok('43鍵の範囲の外 → rules_bad（鍵名を返す）', (() => { const g = tw((x) => { x.tables[0].rules.aka = 99; }); return g.mode === 'rules_bad' && g.why === 'aka'; })());
   ok('extras の知らない kind（zz・c:・c:ABC・c:123456789・数）→ newer', ['zz', 'c:', 'c:ABC', 'c:123456789', 1].every((k) => tw((x) => { x.extras.push({ table_id: x.tables[0].table_id, member_id: 'm1', kind: k, value: 1, version: 1 }); }).mode === 'newer'));
   ok('2c-3b：extras の c:<id> の形（卓の tane_custom に無い id も）→ ok（数えないだけ）', tw((x) => { x.extras.push({ table_id: x.tables[0].table_id, member_id: 'm1', kind: 'c:x', value: 1, version: 1 }); }).mode === 'ok');
   ok('半荘の知らない欄（zzz）→ newer', tw((x) => { x.hanchans[0].zzz = []; }).mode === 'newer');
@@ -604,7 +604,7 @@ console.log('■ ③-0 境目の門（roomGate＝部屋ごとに1回・newer／r
   ok('帯の字', gateText({ mode: 'newer' }) === NEWER_TEXT && gateText({ mode: 'rules_bad', why: 'aka' }) === 'この部屋のルールが読めません（aka）');
   const part = clone(st); part.tables[0].rules = { players: 4, rate: 100 }; const keepP = J(part);
   const mp = migrateState(part);
-  ok('足りない卓の rules は44鍵に埋める・元の写しは触らない・埋めは migrated を立てない', mp.gate.mode === 'ok' && Object.keys(mp.st.tables[0].rules).length === 44 && J(part) === keepP && !mp.migrated);
+  ok('足りない卓の rules は43鍵に埋める・元の写しは触らない・埋めは migrated を立てない', mp.gate.mode === 'ok' && Object.keys(mp.st.tables[0].rules).length === 43 && J(part) === keepP && !mp.migrated);
   const bad = clone(st); bad.tables[0].rules.zzz = 1; const keepB = J(bad);
   let all = true;
   for (const name of OP_NAMES) { const r = applyOps(bad, [{ op: name }]); if (r.ok || r.res.err !== 'newer' || r.state !== bad || r.idx !== 0) all = false; }

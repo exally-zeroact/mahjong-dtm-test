@@ -1,5 +1,6 @@
-/* a29-yaki.test.mjs — ★A29 やきとり（a29_yaki_sadame v1.1）の答えを手で数えた値で見る★（CI）
- *   §1 lib/hanchan-pt.mjs yakiPt（each／top・同点の余りは［上家］の順・others／all）
+/* a29-yaki.test.mjs — ★A29 やきとり（a29_yaki_sadame v1.2）の答えを手で数えた値で見る★（CI）
+ *   §1 lib/hanchan-pt.mjs yakiPt（each／top＝トップは1人・同点は［上家］の順・割らない（v1.2））
+ *   §2 消した鍵 yakitori_top_tie は古い行に在っても止めない・返す rules から落とす
  *   §1 lib/room-state.mjs hanchanView＝素点＋飛び賞＋やきとり（合計0）・開催の精算の ten に入る
  *   §4 古いチップ式の枚（extras の 'yaki'・seisan の yakis）は数えず 0 でなければ止める（yaki_old）
  * 使い方: node tests/a29-yaki.test.mjs            … 正解表
@@ -19,9 +20,12 @@ if (process.argv.includes('--self-test')) {
   const MUT = [
     // （「each でやきとりの人にも払う」は Y どうしで打ち消し合い答えが同じ＝等しい壊しなので数えない）
     ['each で やきとりでない最初の1人にしか払わない', 'lib/hanchan-pt.mjs', 'for (const y of r) for (const s of N) {', 'for (const y of r) for (const s of N.slice(0, 1)) {'],
-    ['余りを［上家］の順でなく席の順に', 'lib/hanchan-pt.mjs', 'T = order.filter((s) => T.includes(s));', 'T = T.slice();'],
-    ['others を all と同じに', 'lib/hanchan-pt.mjs', "const to = R.yakitori_top_tie === 'all' ? T : T.filter((s) => s !== y);", 'const to = T;'],
-    ['all を others と同じに', 'lib/hanchan-pt.mjs', "const to = R.yakitori_top_tie === 'all' ? T : T.filter((s) => s !== y);", 'const to = T.filter((s) => s !== y);'],
+    ['同点で［上家］の順を見ない（席の若い人をトップに）', 'lib/hanchan-pt.mjs', 'T = order.filter((s) => T.includes(s));', 'T = T.slice();'],
+    ['同点でトップを順の最後の人に', 'lib/hanchan-pt.mjs', 'const t = T[0];', 'const t = T[T.length - 1];'],
+    ['同点の人で割る（v1.1 の形に戻す）', 'lib/hanchan-pt.mjs', 'for (const y of r) if (y !== t) { pt10[t] += p; pt10[y] -= p; }', 'for (const y of r) { const to = T.filter((s) => s !== y); if (!to.length) continue; const k = to.length, b0 = Math.floor(p / k), rem = p - b0 * k; to.forEach((s, i) => { const sh = b0 + (i < rem ? 1 : 0); pt10[s] += sh; pt10[y] -= sh; }); }'],
+    ['消した鍵を知らない鍵にする（lib）', 'lib/rules.mjs', 'if (!BY.has(key) && !LEGACY.has(key))', 'if (!BY.has(key))'],
+    ['消した鍵を返す rules に残す', 'lib/rules.mjs', '  return { ok: true, rules: out };', '  for (const k of LEGACY_KEYS) if (own(rules, k)) out[k] = rules[k];\n  return { ok: true, rules: out };'],
+    ['消した鍵で部屋を newer にする（門）', 'lib/room-state.mjs', 'const RULE_SET = new Set([...RULE_KEYS.map((k) => k.key), ...LEGACY_KEYS]);', 'const RULE_SET = new Set(RULE_KEYS.map((k) => k.key));'],
     ['yakiUsed を見ない（やきとり false でも払う）', 'lib/hanchan-pt.mjs', 'if (!(R.yakitori === true && isInt(R.yakitori_pt) && R.yakitori_pt >= 1) || r.length === 0)', 'if (r.length === 0)'],
     // （「top で箱下なしの x を 0 で止めない」は一番高い席が 0 以下になれない＝等しい壊しなので数えない）
     ['半荘の pt にやきとりを足さない', 'lib/room-state.mjs', 'const pt10 = g.pt10.map((x, i) => x + tb.pt10[i] + yk.pt10[i]);', 'const pt10 = g.pt10.map((x, i) => x + tb.pt10[i]);'],
@@ -54,7 +58,7 @@ if (process.argv.includes('--self-test')) {
 
 async function main() {
   const { yakiPt, hanchanPt } = await import('../lib/hanchan-pt.mjs');
-  const { emptyState, applyOps, applyOp, hanchanView, tableView, sessionSeisan, kindOf } = await import('../lib/room-state.mjs');
+  const { emptyState, applyOps, applyOp, hanchanView, tableView, sessionSeisan, kindOf, migrateState } = await import('../lib/room-state.mjs');
   const { seisan } = await import('../lib/seisan.mjs');
   const { defaultRules, rulesOk } = await import('../lib/rules.mjs');
 
@@ -79,18 +83,21 @@ async function main() {
   console.log('■ §1 top：素点が一番高い席（T）が受け取る');
   eq('top Y={3}・T={0}', Y4({ yakitori_to: 'top' }), C0, { r: [3] }, [100, 0, 0, -100]);
   eq('top Y={1,2}・T={0}（2人から同じ人へ）', Y4({ yakitori_to: 'top' }), C0, { r: [1, 2] }, [200, -100, -100, 0]);
-  eq('top Y={0}（トップ自身）・others＝払わない', Y4({ yakitori_to: 'top' }), C0, { r: [0] }, [0, 0, 0, 0]);
+  eq('top Y={0}（トップ自身）＝払わない', Y4({ yakitori_to: 'top' }), C0, { r: [0] }, [0, 0, 0, 0]);
   eq('top Y={0,3}・T={0}＝トップのやきとりも 3 から受け取る', Y4({ yakitori_to: 'top' }), C0, { r: [0, 3] }, [100, 0, 0, -100]);
   const TT = [35000, 35000, 20000, 10000];
-  eq('top 同点 T={0,1}・p 100＝50/50', Y4({ yakitori_to: 'top' }), TT, { r: [3], order: [0, 1, 2, 3] }, [50, 50, 0, -100]);
+  // v1.2（司さん 11-29 16時「なんで割ったりするんどぼけ」）＝同点でもトップは［上家］の順の上の1人・その1人に全額・割らない
+  eq('top 同点 T={0,1}・順 0→1＝席0 に全額', Y4({ yakitori_to: 'top' }), TT, { r: [3], order: [0, 1, 2, 3] }, [100, 0, 0, -100]);
+  eq('top 同点 T={0,1}・順 1→0＝席1 に全額', Y4({ yakitori_to: 'top' }), TT, { r: [3], order: [1, 0, 2, 3] }, [0, 100, 0, -100]);
   const T3 = [30000, 30000, 30000, 10000];
-  eq('top 同点 k=3・p 10・［上家］の順 2→0→1＝4,3,3（余りは席2）', Y4({ yakitori_to: 'top', yakitori_pt: 1 }), T3, { r: [3], order: [2, 0, 1, 3] }, [3, 3, 4, -10]);
-  eq('top 同点 k=3・p 10・順 1→2→0＝余りは席1', Y4({ yakitori_to: 'top', yakitori_pt: 1 }), T3, { r: [3], order: [1, 2, 0, 3] }, [3, 4, 3, -10]);
+  eq('top 同点 3人・順 2→0→1＝席2 に全額（p 10）', Y4({ yakitori_to: 'top', yakitori_pt: 1 }), T3, { r: [3], order: [2, 0, 1, 3] }, [0, 0, 10, -10]);
+  eq('top 同点 3人・順 1→2→0＝席1 に全額', Y4({ yakitori_to: 'top', yakitori_pt: 1 }), T3, { r: [3], order: [1, 2, 0, 3] }, [0, 10, 0, -10]);
   const TY = [35000, 20000, 10000, 35000];
-  eq('top 同点 T={0,3}・y=3・others＝席0 が 100', Y4({ yakitori_to: 'top', yakitori_top_tie: 'others' }), TY, { r: [3], order: [0, 1, 2, 3] }, [100, 0, 0, -100]);
-  eq('top 同点 T={0,3}・y=3・all＝席0 が 50（y の分は払わない）', Y4({ yakitori_to: 'top', yakitori_top_tie: 'all' }), TY, { r: [3], order: [0, 1, 2, 3] }, [50, 0, 0, -50]);
-  eq('all k=3・y が先頭（余りは y 自身＝払わない）', Y4({ yakitori_to: 'top', yakitori_top_tie: 'all', yakitori_pt: 1 }), T3, { r: [0], order: [0, 1, 2, 3] }, [-6, 3, 3, 0]);
-  eq('others k=3→2・y=0＝5/5', Y4({ yakitori_to: 'top', yakitori_pt: 1 }), T3, { r: [0], order: [0, 1, 2, 3] }, [-10, 5, 5, 0]);
+  eq('top 同点 T={0,3}・y=3・順 0 が先＝席0 が 100', Y4({ yakitori_to: 'top' }), TY, { r: [3], order: [0, 1, 2, 3] }, [100, 0, 0, -100]);
+  eq('top 同点 T={0,3}・y=3・順 3 が先＝トップ自身がやきとり＝0', Y4({ yakitori_to: 'top' }), TY, { r: [3], order: [3, 0, 1, 2] }, [0, 0, 0, 0]);
+  eq('top 同点 3人・y=0 が順の先＝0（同点の他の人へも払わない）', Y4({ yakitori_to: 'top', yakitori_pt: 1 }), T3, { r: [0], order: [0, 1, 2, 3] }, [0, 0, 0, 0]);
+  eq('top 同点 3人・y=0・順 1 が先＝席1 に全額', Y4({ yakitori_to: 'top', yakitori_pt: 1 }), T3, { r: [0], order: [1, 0, 2, 3] }, [-10, 10, 0, 0]);
+  eq('top 同点 T={0,1}・Y={0,1,3}・順 1 が先＝席1 が 0 と 3 から', Y4({ yakitori_to: 'top' }), TT, { r: [0, 1, 3], order: [1, 0, 2, 3] }, [-100, 200, 0, -100]);
   eq('top 箱下なし：x は 0 で止める（一番高い席だけ）', Y4({ yakitori_to: 'top', hakoshita: false }), [60000, 30000, 20000, -10000], { r: [3] }, [100, 0, 0, -100]);
   eq('top 3人 Y={2}', Y3({ yakitori_to: 'top' }), [45000, 35000, 25000], { r: [2] }, [100, 0, -100]);
   {
@@ -112,6 +119,11 @@ async function main() {
   ok('cells の形が違う＝err cells', yakiPt(Y4(), [1, 2, 3], { r: [0] }).err === 'cells');
   ok('rules が壊れている＝err rules', yakiPt({ players: 9 }, C0, { r: [0] }).err === 'rules');
   ok('§2 yakitori_to split は弾く', !rulesOk({ players: 4, yakitori_to: 'split' }).ok);
+  for (const v of ['others', 'all', 'x', null]) {
+    const g = rulesOk({ players: 4, yakitori_to: 'top', yakitori_top_tie: v });
+    ok('§2 消した鍵 yakitori_top_tie ' + J(v) + ' が在っても通る・返す rules に無い', g.ok && !Object.prototype.hasOwnProperty.call(g.rules, 'yakitori_top_tie') && g.rules.yakitori_to === 'top', J(g));
+  }
+  eq('§2 古い行の yakitori_top_tie all でも割らない（落として数える）', Y4({ yakitori_to: 'top', yakitori_top_tie: 'all' }), TT, { r: [3], order: [1, 0, 2, 3] }, [0, 100, 0, -100]);
 
   console.log('■ §1 hanchanView・開催の精算（素点＋飛び賞＋やきとり・合計0）');
   const R = { ...defaultRules(4), rate: 100, chip_pt10: 20, shugi_pt10: 10, hakoshita: false, round: 'gosha', yakitori: true, yakitori_pt: 10 };
@@ -153,12 +165,18 @@ async function main() {
     const TC = [35000, 35000, 20000, 10000];
     const st = applyOps(base(RT), [hs('h1', TC, { yaki_r: [3], ton_order: ['m2', 'm1', 'm3', 'm4'], seen_cells: TC })]).state;
     const v = hanchanView(RT, st.hanchans[0]);
-    ok('top 同点（［上家］の順 m2→m1）＝50/50・合計0', v.ok && J(v.yakiPt10) === J([50, 50, 0, -100]), J(v));
+    ok('top 同点（［上家］の順 m2→m1）＝m2 に全額・合計0', v.ok && J(v.yakiPt10) === J([0, 100, 0, -100]), J(v));
     const RT1 = { ...RT, yakitori_pt: 1 };
     const TC3 = [30000, 30000, 30000, 10000];
     const st3 = applyOps(base(RT1), [hs('h1', TC3, { yaki_r: [3], ton_order: ['m3', 'm1', 'm2', 'm4'], seen_cells: TC3 })]).state;
     const v3 = hanchanView(RT1, st3.hanchans[0]);
-    ok('top 同点 k=3・［上家］の順 m3→m1→m2＝余りは m3（[3,3,4,−10]）', v3.ok && J(v3.yakiPt10) === J([3, 3, 4, -10]), J(v3));
+    ok('top 同点 3人・［上家］の順 m3→m1→m2＝m3 に全額（[0,0,10,−10]）', v3.ok && J(v3.yakiPt10) === J([0, 0, 10, -10]), J(v3));
+    const RL = { ...RT, yakitori_top_tie: 'all' }; // 古い卓の rules に消した鍵が残っている
+    const stL = applyOps(base(RL), [hs('h1', TC, { yaki_r: [3], ton_order: ['m2', 'm1', 'm3', 'm4'], seen_cells: TC })]);
+    const vL = stL.ok && hanchanView(RL, stL.state.hanchans[0]);
+    ok('古い卓の rules に yakitori_top_tie が在っても開ける・m2 に全額', stL.ok && vL.ok && J(vL.yakiPt10) === J([0, 100, 0, -100]), J([stL.ok, vL]));
+    const mg = stL.ok && migrateState(JSON.parse(J(stL.state)), RL);
+    ok('部屋の門：卓と部屋の rules に yakitori_top_tie が残っていても newer にしない（ok）・埋めた rules から落ちる', mg && mg.gate.mode === 'ok' && mg.st.tables.every((t) => !('yakitori_top_tie' in t.rules)), J(mg && mg.gate));
     const stN = applyOps(base(RT), [hs('h1', TC, { yaki_r: [3] })]).state;
     const vN = hanchanView(RT, stN.hanchans[0]);
     ok('同点で順が無い＝why order（額を出さない）', !vN.ok && vN.why === 'order', J(vN));
