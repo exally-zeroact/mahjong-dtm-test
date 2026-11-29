@@ -157,6 +157,13 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .r-kam[aria-pressed="true"] { border-color: var(--c-kon); background: var(--c-kon-usui); color: var(--c-kon); font-weight: 700; }
 .r-ent-tb .r-er { grid-template-columns: minmax(0, 1fr) auto auto 118px; }
 .r-tobi { min-width: 0; padding: 0 10px; }
+/* A29（絵 yakitori_e_v4・司さん「もっと字を小さく余白」）＝やきとりを使う卓だけ：名前 15px｜［焼鳥］［飛賞］［上家］30×28 字10｜点の箱 74 字17。押す所は見えない ::after で 44 */
+.r-ent-yk .r-er { grid-template-columns: minmax(0, 1fr) 30px 30px 30px 74px; gap: 8px; padding: 0 8px; }
+.r-ent-yk1 .r-er { grid-template-columns: minmax(0, 1fr) 30px 30px 74px; }
+.r-ent-yk .r-er-n { font-size: 15px; }
+.r-ent-yk .r-kam { min-width: 0; width: 30px; height: 28px; padding: 0; font-size: 10px; border-width: 1px; border-radius: 14px; }
+.r-ent-yk .r-kam::after { inset: -8px -4px; }
+.r-ent-yk .r-er-v { padding: 0 6px; font-size: 17px; }
 /* 枠の線のボタン */
 .btn-line { background: var(--c-men); color: var(--c-kon); border: 1px solid var(--c-kon); }
 /* ［部屋を終える］（B3b-1）＝赤字の線のボタン・確かめの窓の［部屋を終える］は赤 */

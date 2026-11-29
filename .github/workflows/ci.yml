@@ -335,7 +335,8 @@ jobs:
           - { name: a11, script: tests/e2e/gamen_a11-e2e.cjs, yuka: 16 }
           - { name: a15g, script: tests/e2e/gamen_a15g-e2e.cjs, yuka: 13 }
           - { name: a18, script: tests/e2e/gamen_a18-e2e.cjs, yuka: 6 }
-          - { name: 32b_yaki, script: tests/e2e/gamen_32b_yaki-e2e.cjs, yuka: 12 }
+          - { name: 32b_yaki, script: tests/e2e/gamen_32b_yaki-e2e.cjs, yuka: 11 }  # A29：部屋のやきとりの ± 行の分は a29 へ
+          - { name: a29, script: tests/e2e/gamen_a29-e2e.cjs, yuka: 21 }  # A29 点の行の［焼鳥］釦（a29_yaki_sadame v1.1）
           - { name: tobi, script: tests/e2e/gamen_tobi-e2e.cjs, yuka: 10 }
           - { name: b1, script: tests/e2e/gamen_b1-e2e.cjs, yuka: 10 }
           - { name: kenban, script: tests/e2e/gamen_kenban-e2e.cjs, yuka: 8 }

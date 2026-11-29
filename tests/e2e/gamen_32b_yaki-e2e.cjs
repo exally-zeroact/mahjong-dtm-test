@@ -57,41 +57,7 @@ async function run(br, port) {
   const ok = (name, c, info) => { if (c) pass++; else { fail++; bad.push(name + (info ? '  ' + info : '')); } };
   const open = async (qs) => { const ctx = await br.newContext({ viewport: { width: 390, height: 844 } }); const pg = await ctx.newPage(); pg.setDefaultTimeout(SELF ? 4000 : 30000); await pg.goto(`http://127.0.0.1:${port}/__h.html?${qs}`); await pg.waitForSelector('body[data-ready="1"]'); return { pg, ctx }; };
   const txt = (pg, s) => pg.$eval(s, (e) => e.textContent).catch(() => null);
-  const cardBig = (pg, name) => pg.evaluate((nm) => { const c = [...document.querySelectorAll('.r-card')].find((x) => x.querySelector('.r-w-name')?.textContent === nm); return c ? c.querySelector('.r-card-big').textContent : null; }, name);
-  const cardSub = (pg, name) => pg.evaluate((nm) => { const c = [...document.querySelectorAll('.r-card')].find((x) => x.querySelector('.r-w-name')?.textContent === nm); return c && c.querySelector('.r-card-sub') ? c.querySelector('.r-card-sub').textContent : null; }, name);
-  const toNum = (s) => Number(String(s).replace('−', '-').replace(/[+,]/g, ''));
-  // 0. 土台（やきとり on 5pt・枚を入れない）の精算の額
-  let base;
-  { const { pg, ctx } = await open('y=1&pt=5');
-    ok('on 5pt：やきとりの − ＋ が 4人×2', (await pg.$$('.r-pm[data-k="yaki"]')).length === 8);
-    ok('on 5pt：1枚＝250（5pt×レート50）', (await pg.evaluate(() => [...document.querySelectorAll('.r-w-k')].map((e) => e.textContent))).includes('やきとり1枚＝250'));
-    await pg.click('#rSeisan'); base = { a: toNum(await cardBig(pg, '山田')), b: toNum(await cardBig(pg, '鈴木')) }; await ctx.close(); }
-  // 1. 山田 +1・鈴木 −1
-  { const { pg, ctx } = await open('y=1&pt=5');
-    await pg.click('.r-pm[data-k="yaki"][data-m="m1"][data-a="1"]'); await pg.click('.r-pm[data-k="yaki"][data-m="m2"][data-a="-1"]');
-    const ck = await txt(pg, '.r-check');
-    ok('±1：✓ やきとりの合計 0', ck && ck.includes('やきとりの合計 0') && !ck.includes('合いません'), ck);
-    const vals = await pg.evaluate(() => [...document.querySelectorAll('.r-w')].map((w) => [w.querySelector('.r-w-name').textContent, [...w.querySelectorAll('.r-w-k')].findIndex((k) => k.textContent.startsWith('やきとり')), [...w.querySelectorAll('.r-w-val')].map((v) => v.textContent)]));
-    const vOf = (nm) => { const x = vals.find((v) => v[0] === nm); return x ? x[2][x[1]] : null; };
-    ok('±1：窓のやきとりの額 山田 +250・鈴木 −250', vOf('山田') === '+250' && vOf('鈴木') === '−250', JSON.stringify(vals));
-    await pg.click('#rSeisan');
-    const a = toNum(await cardBig(pg, '山田')), b = toNum(await cardBig(pg, '鈴木'));
-    ok('±1：精算 山田＝土台＋250・鈴木＝土台−250', a === base.a + 250 && b === base.b - 250, `${base.a}→${a} ${base.b}→${b}`);
-    const sub = await cardSub(pg, '山田');
-    ok('±1：内訳「やきとり +1枚 +5.0」', sub && sub.includes('やきとり +1枚 +5.0'), sub);
-    const chk = await pg.evaluate(() => [...document.querySelectorAll('.r-check')].map((e) => e.textContent).join('|'));
-    ok('±1：精算の✓に「やきとり0」', chk.includes('やきとり0'), chk);
-    await ctx.close(); }
-  // 2. 山田 +1 だけ（合わない）
-  { const { pg, ctx } = await open('y=1&pt=5');
-    await pg.click('.r-pm[data-k="yaki"][data-m="m1"][data-a="1"]');
-    const ck = await txt(pg, '.r-check.bad');
-    ok('+1 だけ：bad「やきとりの合計が +1 合いません」', ck && ck.includes('やきとりの合計が +1 合いません'), ck);
-    await pg.click('#rSeisan');
-    const body = await pg.evaluate(() => [...document.querySelectorAll('.r-red, .r-red-btn')].map((e) => e.textContent).join('|'));
-    ok('+1 だけ：入っていない物「やきとりの合計が +1 で合いません」', body.includes('やきとりの合計が +1 で合いません'), body);
-    ok('+1 だけ：額の札を出さない', (await pg.$$('.r-card')).length === 0);
-    await ctx.close(); }
+  // A29：部屋のやきとりの ± 行・精算の枚の分（前の 0〜2）は外した＝点の行の［焼鳥］釦は gamen_a29-e2e.cjs が持つ
   // 3. on・pt 0 と off
   for (const [qs, want, nm] of [['y=1&pt=0', 'あり・0 pt＝数えません', 'on・pt0'], ['y=0&pt=5', 'なし', 'off'], ['y=1&pt=5', '5 pt・それぞれ', 'on・pt5（A29 見るだけの字）']]) {
     const { pg, ctx } = await open(qs);
@@ -173,15 +139,11 @@ async function run(br, port) {
     await br.close(); srv.close(); process.exit(r.fail ? 1 : 0);
   }
   const W = [
-    ['確かめから yaki を抜く', 'lib/room-state.mjs', "    if (yakiSum !== 0) missing.push({ what: 'yaki'", "    if (false) missing.push({ what: 'yaki'"],
-    ['内訳から yaki を抜く', 'js/gamen-room.mjs', "if (d.used.yaki) parts.push(", "if (false) parts.push("],
-    ['窓の種から yaki を抜く', 'js/gamen-room.mjs', ", { kind: 'yaki', label: 'やきとり' }]", "]"],
     ['read() から yakitori を抜く', 'js/gamen-rules.mjs', "yakitori: r.yakitori === true, yakitori_pt:", "zz: 0, yakitori_ptx:"],
     ['pt 0 の見せ方を「あり」に', 'js/gamen-rules.mjs', "'あり・0 pt＝数えません'", "'<b>0</b> pt'"],
     ['off で NaN を残す', 'js/gamen-rules.mjs', "else if (r.yakitori !== true && !(Number.isInteger(r.yakitori_pt) && r.yakitori_pt >= 1 && r.yakitori_pt <= 999)) r.yakitori_pt = 0;", "else if (false) r.yakitori_pt = 0;"],
     ['A29 read() が払い方を落とす', 'js/gamen-rules.mjs', "yakitori_to: r.yakitori_to === undefined ? 'each' : r.yakitori_to,", "yakitori_to: 'each',"],
     ['作る門を外す', 'js/gamen-taikyoku.mjs', "if (rules.yakitori === true && !(Number.isInteger", "if (false && !(Number.isInteger"],
-    ['missingText で yaki を祝儀と呼ぶ', 'js/gamen-room.mjs', "yaki: 'やきとり', tobi: '飛び賞' };", "yaki: '祝儀', tobi: '飛び賞' };"],
     ['P-d read() が画面に出ない鍵を落とす（前の形）', 'js/gamen-rules.mjs', '      const out = { ...keep, players: r.players,', '      const out = { players: r.players,'],
     ['P-d 人数を替えても aka を前の人数のまま', 'js/gamen-rules.mjs', 'const x = swapPlayers(r, n, null); for', 'const x = { ...swapPlayers(r, n, null), aka: r.aka }; for'],
     ['P-c 箱を広げない', 'js/kenban.mjs', "  x.style.width = n > 6 ? 'calc(' + n + 'ch + 18px)' : '';", "  x.style.width = '';"],
