@@ -131,6 +131,7 @@ async function run(br, port) {
     const sels = cssSelectors(), classes = sourceClasses();
     await pg.goto(`http://127.0.0.1:${port}/taikyoku.html`, { waitUntil: 'load' }); await pg.waitForTimeout(300);
     const probe = await pg.evaluate(({ sels, classes }) => {
+      const ua = document.createElement('style'); ua.textContent = ':where(input, select, textarea) { font-size: 13px; }'; document.head.prepend(ua); // iPhone の UA の既定（16px 未満）を一番弱い効き（:where＝0）で真似る＝CI の Linux の WebKit は既定が 16px 以上で、土台の行を外しても見えない（3bcd613 の CI で壊し 9/10）
       const box = document.createElement('div'); box.id = '__probe'; document.body.appendChild(box);
       const res = [];
       const make = (sel) => {
