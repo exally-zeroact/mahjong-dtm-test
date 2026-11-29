@@ -324,8 +324,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: a6, script: tests/e2e/gamen_a6-e2e.cjs, yuka: 26 }
-          - { name: a28, script: tests/e2e/gamen_a28-e2e.cjs, yuka: 25 }  # A28 ホームのカードの［消す］（a28_sadame v1.1 §2・§4）
+          - { name: a6, script: tests/e2e/gamen_a6-e2e.cjs, yuka: 30 }  # A32：返しの gone の壊しは a28 H9 が持つ
+          - { name: a28, script: tests/e2e/gamen_a28-e2e.cjs, yuka: 29 }  # A28 ホームのカードの［消す］（a28_sadame v1.1 §2・§4）＋A32 すぐ消す（a32_sadame v1.1）
           - { name: a11, script: tests/e2e/gamen_a11-e2e.cjs, yuka: 16 }
           - { name: a15g, script: tests/e2e/gamen_a15g-e2e.cjs, yuka: 13 }
           - { name: a18, script: tests/e2e/gamen_a18-e2e.cjs, yuka: 6 }

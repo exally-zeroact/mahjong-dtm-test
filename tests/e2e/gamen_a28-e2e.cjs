@@ -1,20 +1,25 @@
 // A28「ホームの続きの部屋のカードに［消す］（持ち主だけ）→そのカードの中で確かめ→ mj_write room_delete（部屋の頁と同じ印 mj-pending-delete・送り直しは同じ op_id）」の画面の台
-// （a28_sadame.md v1.1 §2・§2.1・§2.2・§4）。形は gamen_a6-e2e.cjs の写し：本物の index.html・taikyoku.html に、ログインと sb()／rpc() だけ差し替えた gamen-core を噛ませる（倉庫へは行かない）。
+// （a28_sadame.md v1.1 §2・§2.1・§2.2・§4）＋ A32（a32_sadame v1.1・司さん 11-29「消す押したらすぐ消せやぼけ」＝確かめの［消す］でその場でカードを出さない・送りは裏・黙って送り直す）。
+// 形は gamen_a6-e2e.cjs の写し：本物の index.html・taikyoku.html に、ログインと sb()／rpc() だけ差し替えた gamen-core を噛ませる（倉庫へは行かない）。
 // 偽の倉庫 /__rpc：mj_read・mj_write（room_delete＝持ち主だけ）・mj_my_rooms（p_open／p_deleted・どの行にも owner＝持ち主か（a28 §1））。
-// 端末ごとの ctl：force＝次の mj_write の返しを順に差し替える（{__http} は HTTP の失敗）。
+// 端末ごとの ctl：force＝次の mj_write の返しを順に差し替える（{__http} は HTTP の失敗）。delHold／ptHold＝room_delete／それ以外の mj_write の返しをその Promise まで止める（A32）。
 //   by['mj_my_rooms:open#2'|'mj_my_rooms:deleted#1'|'mj_my_rooms:open:1'|'mj_my_rooms:open'] = { force:[…], delayMs, hold:Promise }＝何回目の読み（#n）・何頁目（:n）だけ切る・遅らせる。
 // 段：H1 持ち主のカードに［消す］・持ち主でないカードに無い（倉庫の行の owner・控えのカードは owner:true かつ not_owner でない時だけ）
 //     H2 ［消す］→そのカードだけに確かめ（字そのまま）＋並びの n組・［やめる］で元のカード
-//     H3 消す→カードが無い・他のカードは残る・帯も字も無い・印（PDEL）・並び・閉じる印が消え控えに deleted_at
-//     H4 mj_reauth→カードに字→ログイン→同じ op_id で送り直し
-//     H5 網の失敗→［もう一度］→同じ op_id
-//     H6 mj_role→［消す］が消え・控えに not_owner・カードに字
-//     H7 開いた時に印が在る→「消す途中です」＋［もう一度］・［やめる］無し・自動では送らない→押すと同じ op_id
+//     H3 確かめの［消す］→返しを止めている間にカードが無い（A32 §1）・印は在り並び・閉じる印はまだ在る→通ったら印・並び・閉じる印が消え控えに deleted_at・帯も字も無い
+//     H4 mj_reauth→カードは出ないまま・ログインも字も［もう一度］も出さない・印は残る→開き直し＝同じ op_id で mj_session も黙る→もう一度開き直し＝同じ op_id で通る
+//     H5 網の失敗→黙る・印は残る→'online'＝同じ op_id で送り直し→通る
+//     H6 mj_role→カードが戻り［消す］が消え・控えに not_owner・カードに字・印が無い
+//     H7 開いた時に印が在る→カードを出さない（倉庫が読めても・読めず控えでも）・印の op_id で自動で送る→通る
 //     H8 部屋なし（solo・置き名 do the math）＝カードの名と確かめの名が do the math・ルールの頁に［部屋を消す］#rDelRoom
-//     H9 返しが gone（前の返りが切れた）＝通ったと見る
+//     H9 開いた時に印が在り返しが gone（前の返りが切れた）＝通ったと見る
+//     H10 本当に断られた（bad）→カードが戻り短い字・印が無い・並びは残る・倉庫は消えていない
+//     H11 部屋の頁を開いた時に印が在る→部屋の頁は送らずホームへ・ホームが印の op_id で送る
+//     R1 v1.1 止め2：部屋の頁で点の組を送っている最中に［部屋を消す］→送りの返りが来ても並びの残りを空にしない→ホームで断られても並びに点が残る
 //     T1 §2.1：消した後の読み（p_open・p_deleted）を遅らせて古い一覧を返す・後の描き直しも古い一覧→カードは戻らない・控えの deleted_at は残る
 //     T2 §2.1：ホームの読みの最中に同じ端末の別の頁で消す（印は読みより新しい）→遅れて返った古い一覧でカードを戻さない・印も外さない
 //     S1 §2.2：印を書けない（localStorage.setItem が投げる）→「この端末に書けないため消せません」・mj_write を送らない
+//     どの段も「消す途中」の字・［もう一度］（data-x="again"・#rDelRetry）を出さない（A32 §6）
 // node gamen_a28-e2e.cjs <作業木> [--self] [--chromium] [--dry]（既定 WebKit・--dry＝画面を開かず壊しの字が配る中身に1つずつ在るかだけ）・ONLY=H1,H3 で段を選ぶ
 // 壊し（--self）は配る中身の字を1か所ずつ書き換える（作業木は触らない）・壊しごとに効く段だけ回す（only）。
 const http = require('http'), fs = require('fs'), path = require('path'), { pathToFileURL } = require('url');
@@ -56,6 +61,7 @@ const LOG = [];
 const CTL = {};
 const ctl = (dev) => (CTL[dev] = CTL[dev] || { force: [], by: {}, page: {}, n: {} });
 let LW = 1;
+let NAVHOLD = null; // R1：ホーム（/・/index.html）の返しをこの Promise まで止める（部屋の頁から移る途中を作る）
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const NOW = () => new Date().toISOString();
 const sleep = (ms) => new Promise((s) => setTimeout(s, ms));
@@ -144,6 +150,7 @@ const srv = http.createServer(async (q, r) => {
     if (fn === 'mj_read') { LOG.push({ dev, fn, t: Date.now() }); send(mjRead(uid, args)); return; }
     if (fn === 'mj_write') {
       const e = { dev, fn, op_id: args.p_op_id, ops: args.p_ops.map((o) => o.op), t: Date.now() }; LOG.push(e);
+      const hd = e.ops.includes('room_delete') ? c.delHold : c.ptHold; if (hd) await hd; // A32：返しをその時まで止める
       if (c.force.length) { const x = c.force.shift(); e.res = x; if (x.__http !== undefined) { send({ data: null, error: { message: 'upstream' } }, x.__http); return; } send(x); return; }
       e.res = mjWrite(uid, args);
       send(e.res); return;
@@ -153,6 +160,7 @@ const srv = http.createServer(async (q, r) => {
   if (u === '/js/gamen-core.mjs') { r.writeHead(200, { 'content-type': MT['.mjs'] }); r.end(STUB); return; }
   if (u === '/js/__core_real.mjs') u = '/js/gamen-core.mjs';
   if (u === '/js/sw-reg.js') { r.writeHead(200, { 'content-type': MT['.js'] }); r.end(''); return; }
+  if ((u === '/' || u === '/index.html') && NAVHOLD) await NAVHOLD;
   if (u === '/') u = '/index.html';
   const f = path.join(ROOT, u.replace(/^\/+/, ''));
   if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); r.end(); return; }
@@ -207,6 +215,11 @@ async function run(br, port) {
   const only = process.env.ONLY || '';
   const want = (k) => !only || only.split(',').includes(k);
   const step = async (k, f) => { if (!want(k)) return; DB.clear(); LW = 1; for (const x of Object.keys(CTL)) delete CTL[x]; try { await f(); } catch (e) { fail++; let pv = ''; if (process.env.DBG && lastPg) pv = '  頁=' + (await lastPg.evaluate(() => location.pathname + ' ' + document.body.innerText.slice(0, 400)).catch(() => '?')); bad.push('止まった(' + k + '): ' + String(e.message || e).split('\n')[0].slice(0, 300) + pv); } };
+  const holdP = () => { let go; const p = new Promise((s) => { go = s; }); return [p, go]; };
+  // A32 §6：「消す途中」の字・［もう一度］（消すの）・カードの字が無い
+  const quiet = (pg) => pg.evaluate(() => !/消す途中/.test(document.body.innerText) && !document.querySelector('[data-x="again"], #rDelRetry, .h-xq-p, .h-xq-e'));
+  const loginN = (pg) => pg.evaluate(() => window.__login || 0);
+  const settled = async (dev, n) => { const t = await waitFor(async () => delW(dev).filter((x) => x.res !== undefined).length >= n, 4000); await sleep(400); return t >= 0; };
   try {
     await step('H1', async () => {
       mkRoom('h1a'); mkRoom('h1b', { owner: 'u9', users: ['u1'] });
@@ -247,12 +260,20 @@ async function run(br, port) {
       mkRoom('h3a', { name: '消す会' }); mkRoom('h3b', { name: '残る会' });
       const out = [{ op_id: 'o1', ops: [{ op: 'extra_add', table_id: 't1', member_id: 'm1', kind: 'chip', add: 1, follow: true }] }];
       const A = await device('H3A', 'u1', seedOf('u1', [rowOf('h3a', 'u1', 9), rowOf('h3b', 'u1', 8)], { [OUT('u1', 'h3a')]: out, [PCL('u1', 'h3a')]: 'pc-1' }));
+      const [dh, rel] = holdP(); ctl('H3A').delHold = dh;
       await goHome(A.pg);
       await tap(A.pg, 'h3a', 'ask'); await sleep(100); await tap(A.pg, 'h3a', 'go');
-      const g = await gone(A.pg, 'h3a'); await sleep(600);
+      const t = await waitFor(async () => !(await view(A.pg)).ids.includes('h3a'), 1500);
+      await waitFor(async () => delW('H3A').length >= 1, 2000);
+      const v0 = await view(A.pg);
+      ok('H3 確かめの［消す］で返しを待たずにカードが無い（倉庫はまだ消えていない）', t >= 0 && delW('H3A').length === 1 && !DB.get('h3a').deleted_at, [t, v0.ids]);
+      ok('H3 待ちの間：他のカードは残る・帯も字も［もう一度］も無い', v0.ids.includes('h3b') && v0.band === false && v0.cards.every((c) => !c.xq) && (await quiet(A.pg)), v0);
+      ok('H3 待ちの間：印は在る・並びと閉じる印はまだ消さない', !!(await lsRaw(A.pg, PDEL('u1', 'h3a'))) && (await lsRaw(A.pg, OUT('u1', 'h3a'))) !== null && (await lsRaw(A.pg, PCL('u1', 'h3a'))) === 'pc-1');
+      rel();
+      await waitFor(async () => !!DB.get('h3a').deleted_at && (await lsRaw(A.pg, PDEL('u1', 'h3a'))) === null, 4000); await sleep(400);
       const v = await view(A.pg);
-      ok('H3 消したカードが無い・他のカードは残る', g && !v.ids.includes('h3a') && v.ids.includes('h3b'), v);
-      ok('H3 帯も字も無い（#hBand・消した帯・確かめ・字）', v.band === false && v.homeBand === false && v.cards.every((c) => !c.xq), v);
+      ok('H3 通った後もカードが無い・他のカードは残る', !v.ids.includes('h3a') && v.ids.includes('h3b'), v);
+      ok('H3 帯も字も無い（#hBand・消した帯・確かめ・字）', v.band === false && v.homeBand === false && v.cards.every((c) => !c.xq) && (await quiet(A.pg)), v);
       ok('H3 倉庫の deleted_at・mj_write は1回', !!DB.get('h3a').deleted_at && delW('H3A').length === 1, delW('H3A'));
       ok('H3 印（PDEL）が無い', (await lsRaw(A.pg, PDEL('u1', 'h3a'))) === null);
       ok('H3 並びの鍵が無い', (await lsRaw(A.pg, OUT('u1', 'h3a'))) === null);
@@ -260,23 +281,26 @@ async function run(br, port) {
       const r = await rowL(A.pg, 'h3a');
       ok('H3 控えに deleted_at（gone は false）', !!r && typeof r.deleted_at === 'string' && r.gone !== true, r);
       const v2 = await goHome(A.pg);
-      ok('H3 開き直してもカードは無い・帯も無い', !v2.ids.includes('h3a') && v2.ids.includes('h3b') && v2.homeBand === false, v2);
+      ok('H3 開き直してもカードは無い・帯も無い・送り直さない', !v2.ids.includes('h3a') && v2.ids.includes('h3b') && v2.homeBand === false && delW('H3A').length === 1, v2);
     });
 
     await step('H4', async () => {
       mkRoom('h4');
       const A = await device('H4A', 'u1', seedOf('u1', [rowOf('h4', 'u1', 9)]));
       await goHome(A.pg);
-      ctl('H4A').force = [{ ok: false, err: 'mj_reauth', within_min: 10 }];
+      ctl('H4A').force = [{ ok: false, err: 'mj_reauth', within_min: 10 }, { ok: false, err: 'mj_session' }];
       await tap(A.pg, 'h4', 'ask'); await sleep(100); await tap(A.pg, 'h4', 'go');
-      await waitFor(async () => (await A.pg.evaluate(() => window.__login || 0)) > 0, 4000); await sleep(150);
-      const v = await view(A.pg); const c = cardOf(v, 'h4');
-      ok('H4 mj_reauth→ログインを出す・カードに字', (await A.pg.evaluate(() => window.__login || 0)) === 1 && !!c && c.e === '部屋を消すには、パスワードでもう一度ログインしてください。', v);
-      ok('H4 印が残る', !!(await lsRaw(A.pg, PDEL('u1', 'h4'))));
-      await A.pg.evaluate(() => window.__loginCb({ id: 'u1' }));
-      const g = await gone(A.pg, 'h4');
-      const w = delW('H4A');
-      ok('H4 入り直したら同じ op_id で送り直し→カードが無い', g && w.length === 2 && w[0].op_id === w[1].op_id && !!DB.get('h4').deleted_at, w.map((x) => x.op_id));
+      const s1 = await settled('H4A', 1);
+      const v = await view(A.pg); const op1 = await lsRaw(A.pg, PDEL('u1', 'h4'));
+      ok('H4 mj_reauth→カードは出ないまま・ログインを出さない・字も［もう一度］も無い', s1 && !v.ids.includes('h4') && (await loginN(A.pg)) === 0 && (await quiet(A.pg)), v);
+      ok('H4 印が残る（送った op_id）', !!op1 && delW('H4A')[0].op_id === op1, [op1, delW('H4A').map((x) => x.op_id)]);
+      const v2 = await goHome(A.pg); const s2 = await settled('H4A', 2);
+      const w2 = delW('H4A');
+      ok('H4 開き直し＝同じ op_id で送り直し→mj_session も黙る（カード無し・ログイン無し・印は残る）', s2 && w2.length === 2 && w2[1].op_id === op1 && !v2.ids.includes('h4') && !(await view(A.pg)).ids.includes('h4') && (await loginN(A.pg)) === 0 && (await lsRaw(A.pg, PDEL('u1', 'h4'))) === op1 && (await quiet(A.pg)), [w2.map((x) => x.op_id), v2.ids]);
+      await goHome(A.pg);
+      await waitFor(async () => !!DB.get('h4').deleted_at && (await lsRaw(A.pg, PDEL('u1', 'h4'))) === null, 4000);
+      const w = delW('H4A'); const r = await rowL(A.pg, 'h4');
+      ok('H4 もう一度開き直し＝同じ op_id で通る→印が消え控えに deleted_at・カード無し', w.length === 3 && w.every((x) => x.op_id === op1) && !!DB.get('h4').deleted_at && !!r && typeof r.deleted_at === 'string' && !(await view(A.pg)).ids.includes('h4'), w.map((x) => x.op_id));
     });
 
     await step('H5', async () => {
@@ -285,13 +309,13 @@ async function run(br, port) {
       await goHome(A.pg);
       ctl('H5A').force = [{ __http: 0 }];
       await tap(A.pg, 'h5', 'ask'); await sleep(100); await tap(A.pg, 'h5', 'go');
-      await waitFor(async () => { const c = cardOf(await view(A.pg), 'h5'); return c && c.again; }, 4000);
-      const v = await view(A.pg); const c = cardOf(v, 'h5');
-      ok('H5 網の失敗→字と［もう一度］・印が残る', !!c && c.again && !!c.e && !!(await lsRaw(A.pg, PDEL('u1', 'h5'))), v);
-      await tap(A.pg, 'h5', 'again');
-      const g = await gone(A.pg, 'h5');
+      const s1 = await settled('H5A', 1);
+      const v = await view(A.pg);
+      ok('H5 網の失敗→カードは出ないまま・字も［もう一度］も無い・印が残る', s1 && !v.ids.includes('h5') && (await quiet(A.pg)) && !!(await lsRaw(A.pg, PDEL('u1', 'h5'))), v);
+      await A.pg.evaluate(() => window.dispatchEvent(new Event('online')));
+      await waitFor(async () => !!DB.get('h5').deleted_at && (await lsRaw(A.pg, PDEL('u1', 'h5'))) === null, 4000);
       const w = delW('H5A');
-      ok('H5 ［もう一度］＝同じ op_id→カードが無い', g && w.length === 2 && w[0].op_id === w[1].op_id && !!DB.get('h5').deleted_at, w.map((x) => x.op_id));
+      ok('H5 online＝同じ op_id で送り直し→通る・カード無し', w.length === 2 && w[0].op_id === w[1].op_id && !!DB.get('h5').deleted_at && !(await view(A.pg)).ids.includes('h5'), w.map((x) => x.op_id));
     });
 
     await step('H6', async () => {
@@ -302,23 +326,31 @@ async function run(br, port) {
       await tap(A.pg, 'h6', 'ask'); await sleep(100); await tap(A.pg, 'h6', 'go');
       await waitFor(async () => { const c = cardOf(await view(A.pg), 'h6'); return c && !!c.e; }, 4000);
       const v = await view(A.pg); const c = cardOf(v, 'h6');
-      ok('H6 mj_role→［消す］が消えカードは残る・字', !!c && c.x === false && !c.go && c.e === '部屋を消せるのは部屋の持ち主だけです。', v);
+      ok('H6 mj_role→カードが戻り［消す］が消え・字', !!c && c.x === false && !c.go && c.e === '部屋を消せるのは部屋の持ち主だけです。', v);
       const r = await rowL(A.pg, 'h6');
       ok('H6 控えに not_owner・印が無い', !!r && r.not_owner === true && (await lsRaw(A.pg, PDEL('u1', 'h6'))) === null, r);
       const v2 = await goHome(A.pg); const c2 = cardOf(v2, 'h6');
-      ok('H6 開き直しても［消す］が無い（倉庫の行は owner:true のまま）', !!c2 && c2.x === false, v2);
+      ok('H6 開き直しても［消す］が無い（倉庫の行は owner:true のまま）・送り直さない', !!c2 && c2.x === false && delW('H6A').length === 1, v2);
     });
 
     await step('H7', async () => {
-      mkRoom('h7');
-      const A = await device('H7A', 'u1', seedOf('u1', [rowOf('h7', 'u1', 9)], { [PDEL('u1', 'h7')]: 'op-h7-seed' }));
-      const v = await goHome(A.pg); const c = cardOf(v, 'h7');
-      ok('H7 印が在る＝「消す途中です」＋［もう一度］・［やめる］も［消す］も無い', !!c && c.p === '消す途中です' && c.again && !c.no && !c.x, v);
-      ok('H7 自動では送らない', delW('H7A').length === 0);
-      await tap(A.pg, 'h7', 'again');
-      const g = await gone(A.pg, 'h7');
-      const w = delW('H7A');
-      ok('H7 ［もう一度］＝印の op_id で送る→カードが無い', g && w.length === 1 && w[0].op_id === 'op-h7-seed', w.map((x) => x.op_id));
+      mkRoom('h7'); mkRoom('h7b');
+      const A = await device('H7A', 'u1', seedOf('u1', [rowOf('h7', 'u1', 9), rowOf('h7b', 'u1', 8)], { [PDEL('u1', 'h7')]: 'op-h7-seed' }));
+      const [dh, rel] = holdP(); ctl('H7A').delHold = dh;
+      const v = await goHome(A.pg);
+      await waitFor(async () => delW('H7A').length >= 1, 3000);
+      ok('H7 印が在る＝開いた時からカードを出さない（倉庫が返していても）・他は残る・字も［もう一度］も無い', !v.ids.includes('h7') && v.ids.includes('h7b') && (await quiet(A.pg)), v);
+      ok('H7 開いた時に印の op_id で自動で送る（返し待ち）', delW('H7A').length === 1 && delW('H7A')[0].op_id === 'op-h7-seed' && !DB.get('h7').deleted_at, delW('H7A').map((x) => x.op_id));
+      rel();
+      await waitFor(async () => !!DB.get('h7').deleted_at && (await lsRaw(A.pg, PDEL('u1', 'h7'))) === null, 4000); await sleep(300);
+      ok('H7 通った＝印が消える・カード無し', !!DB.get('h7').deleted_at && !(await view(A.pg)).ids.includes('h7'));
+      // 倉庫が読めない（控えで出す道）でも印の部屋は出さない
+      mkRoom('h7c'); mkRoom('h7d');
+      const B = await device('H7B', 'u1', seedOf('u1', [rowOf('h7c', 'u1', 9), rowOf('h7d', 'u1', 8)], { [PDEL('u1', 'h7c')]: 'op-h7c' }));
+      ctl('H7B').by['mj_my_rooms:open'] = { force: [{ __http: 0 }, { __http: 0 }] };
+      const [dh2] = holdP(); ctl('H7B').delHold = dh2;
+      const w = await goHome(B.pg);
+      ok('H7 控えで出す時も印の部屋は出さない・他は出す', w.band === true && !w.ids.includes('h7c') && w.ids.includes('h7d'), w);
     });
 
     await step('H8', async () => {
@@ -335,12 +367,65 @@ async function run(br, port) {
     await step('H9', async () => {
       mkRoom('h9');
       const A = await device('H9A', 'u1', seedOf('u1', [rowOf('h9', 'u1', 9)], { [PDEL('u1', 'h9')]: 'op-h9' }));
-      await goHome(A.pg);
       ctl('H9A').force = [{ ok: false, err: 'gone' }];
-      await tap(A.pg, 'h9', 'again');
-      const g = await gone(A.pg, 'h9');
-      const r = await rowL(A.pg, 'h9');
-      ok('H9 返しが gone＝通ったと見る（カード無し・印無し・控えに deleted_at）', g && (await lsRaw(A.pg, PDEL('u1', 'h9'))) === null && !!r && typeof r.deleted_at === 'string', r);
+      await goHome(A.pg);
+      await waitFor(async () => (await lsRaw(A.pg, PDEL('u1', 'h9'))) === null, 4000); await sleep(300);
+      const v = await view(A.pg); const r = await rowL(A.pg, 'h9');
+      ok('H9 開いた時の送りの返しが gone＝通ったと見る（カード無し・印無し・控えに deleted_at）', !v.ids.includes('h9') && delW('H9A').length === 1 && delW('H9A')[0].op_id === 'op-h9' && (await lsRaw(A.pg, PDEL('u1', 'h9'))) === null && !!r && typeof r.deleted_at === 'string', [r, delW('H9A').length]);
+    });
+
+    await step('H10', async () => {
+      mkRoom('h10');
+      const out = [{ op_id: 'o1', ops: [{ op: 'extra_add', table_id: 't1', member_id: 'm1', kind: 'chip', add: 1, follow: true }] }];
+      const A = await device('H10A', 'u1', seedOf('u1', [rowOf('h10', 'u1', 9)], { [OUT('u1', 'h10')]: out }));
+      await goHome(A.pg);
+      ctl('H10A').force = [{ ok: false, err: 'bad', at: 'x' }];
+      await tap(A.pg, 'h10', 'ask'); await sleep(100); await tap(A.pg, 'h10', 'go');
+      await waitFor(async () => { const c = cardOf(await view(A.pg), 'h10'); return c && !!c.e; }, 4000);
+      const v = await view(A.pg); const c = cardOf(v, 'h10');
+      ok('H10 本当に断られた（bad）→カードが戻り短い字・［消す］在る', !!c && !!c.e && c.x === true, v);
+      const o = await ls(A.pg, OUT('u1', 'h10'));
+      ok('H10 印が無い・並びは残る・倉庫は消えていない', (await lsRaw(A.pg, PDEL('u1', 'h10'))) === null && Array.isArray(o) && o.length === 1 && !DB.get('h10').deleted_at, o);
+    });
+
+    await step('H11', async () => {
+      mkRoom('h11');
+      const A = await device('H11A', 'u1', seedOf('u1', [rowOf('h11', 'u1', 9)], { [PDEL('u1', 'h11')]: 'op-h11' }));
+      const [dh, rel] = holdP(); ctl('H11A').delHold = dh;
+      await A.pg.goto(`http://127.0.0.1:${port}/taikyoku.html?room=h11`);
+      const t = await waitFor(async () => { const p = new URL(A.pg.url()).pathname; return p === '/' || p === '/index.html'; }, 5000);
+      ok('H11 部屋の頁を開いた時に印が在る＝ホームへ', t >= 0, A.pg.url());
+      await waitFor(async () => delW('H11A').length >= 1, 4000);
+      const w = delW('H11A');
+      ok('H11 ホームが印の op_id で送る（1回だけ・点の送りも無い）', w.length === 1 && w[0].op_id === 'op-h11' && LOG.filter((x) => x.dev === 'H11A' && x.fn === 'mj_write' && !x.ops.includes('room_delete')).length === 0, w.map((x) => x.op_id));
+      rel();
+      await waitFor(async () => !!DB.get('h11').deleted_at && (await lsRaw(A.pg, PDEL('u1', 'h11'))) === null, 4000);
+      ok('H11 通った＝印が消えカード無し', !!DB.get('h11').deleted_at && !(await view(A.pg)).ids.includes('h11'));
+    });
+
+    await step('R1', async () => { NAVHOLD = null;
+      mkRoom('r1');
+      const g = (id, m) => ({ op_id: id, ops: [{ op: 'extra_add', table_id: 't1', member_id: m, kind: 'chip', add: 1, follow: true }] });
+      const A = await device('R1A', 'u1', seedOf('u1', [rowOf('r1', 'u1', 9)], { [OUT('u1', 'r1')]: [g('r1g1', 'm1'), g('r1g2', 'm2')] }));
+      const [ph, prel] = holdP(); ctl('R1A').ptHold = ph;
+      const [nh, nrel] = holdP();
+      const P2 = await A.ctx.newPage(); await P2.goto(`http://127.0.0.1:${port}/__ls`); // 並びは同じ端末の別の頁から読む（移る途中の頁は触らない）
+      await A.pg.goto(`http://127.0.0.1:${port}/taikyoku.html?room=r1`); await roomReady(A.pg);
+      const s = await waitFor(async () => LOG.some((x) => x.dev === 'R1A' && x.fn === 'mj_write' && x.op_id === 'r1g1'), 4000);
+      ok('R1 前提：部屋の頁が1組目を送っている（返し待ち）', s >= 0, LOG.filter((x) => x.dev === 'R1A').map((x) => x.fn + ':' + (x.op_id || '')));
+      await rulesPage(A.pg);
+      await A.pg.click('#rDelRoom'); await A.pg.waitForSelector('#rDelGo'); NAVHOLD = nh; await A.pg.evaluate(() => { setTimeout(() => document.getElementById('rDelGo').click(), 0); }); await sleep(400); // ホームの返しを止めている＝click の待ちに入れない
+      ok('R1 ［部屋を消す］＝印を書く・部屋の頁は消すを送らない', !!(await lsRaw(P2, PDEL('u1', 'r1'))) && delW('R1A').length === 0);
+      prel(); // 1組目の返りが、ホームへ移る前に来る
+      await waitFor(async () => { const o = await ls(P2, OUT('u1', 'r1')); return Array.isArray(o) && o.length === 1; }, 4000); await sleep(300);
+      const o1 = await ls(P2, OUT('u1', 'r1'));
+      ok('R1 消すを押した後に来た1組目の返り＝並びの残り（2組目）を空にしない', Array.isArray(o1) && o1.length === 1 && o1[0].op_id === 'r1g2', o1);
+      ctl('R1A').force = [{ ok: false, err: 'bad', at: 'x' }];
+      NAVHOLD = null; nrel();
+      await waitFor(async () => delW('R1A').length >= 1 && delW('R1A')[0].res !== undefined, 5000);
+      await A.pg.waitForSelector('#btnOut'); await sleep(600);
+      const o2 = await ls(A.pg, OUT('u1', 'r1')); const c = cardOf(await view(A.pg), 'r1');
+      ok('R1 ホームで断られた＝カードが戻り字・並びに2組目が残る・倉庫は消えていない', !!c && !!c.e && Array.isArray(o2) && o2.length === 1 && o2[0].op_id === 'r1g2' && !DB.get('r1').deleted_at && (await lsRaw(A.pg, PDEL('u1', 'r1'))) === null, [o2, c]);
     });
 
     await step('T1', async () => {
@@ -353,6 +438,8 @@ async function run(br, port) {
       ctl('T1A').by['mj_my_rooms:open#3'] = { force: [clone(oldOpen)] };
       ctl('T1A').by['mj_my_rooms:deleted#3'] = { force: [clone(oldDel)] };
       await tap(A.pg, 't1', 'ask'); await sleep(100); await tap(A.pg, 't1', 'go');
+      await waitFor(async () => !!DB.get('t1').deleted_at && (await lsRaw(A.pg, PDEL('u1', 't1'))) === null, 4000); await sleep(200);
+      await A.pg.evaluate(() => document.getElementById('hBandAgain').click()); // 消した後の読み直し（古い一覧を遅れて返す）
       await waitFor(async () => LOG.filter((x) => x.dev === 'T1A' && x.fn === 'mj_my_rooms' && x.n === 2).length >= 2, 4000);
       await sleep(1400);
       const v = await view(A.pg); const r = await rowL(A.pg, 't1');
@@ -374,16 +461,16 @@ async function run(br, port) {
       ctl('T2H').by['mj_my_rooms:deleted#1'] = { hold, force: [clone(oldDel)] };
       await A.pg.goto(`http://127.0.0.1:${port}/index.html`); await A.pg.waitForSelector('#btnOut');
       await waitFor(async () => LOG.filter((x) => x.dev === 'T2H' && x.fn === 'mj_my_rooms').length >= 2, 3000);
-      // 同じ端末（同じ localStorage）の別の頁で部屋の頁から消す＝印はホームの読みより新しい
+      // 同じ端末（同じ localStorage）の別の頁で部屋の頁から消す＝印はホームの読みより新しい（A32：部屋の頁はホームへ移り、そのホームが送る）
       const R = await A.ctx.newPage(); R.setDefaultTimeout(SELF ? 6000 : 15000);
       await R.addInitScript(() => { window.__dev = 'T2R'; });
       await R.goto(`http://127.0.0.1:${port}/taikyoku.html?room=t2`); await roomReady(R); await rulesPage(R);
       await R.click('#rDelRoom'); await R.waitForSelector('#rDelGo'); await R.click('#rDelGo');
-      await waitFor(async () => !!DB.get('t2').deleted_at && typeof ((await rowL(A.pg, 't2')) || {}).deleted_at === 'string', 4000);
+      await waitFor(async () => !!DB.get('t2').deleted_at && typeof ((await rowL(A.pg, 't2')) || {}).deleted_at === 'string', 5000);
       const r0 = await rowL(A.pg, 't2');
       go(); await sleep(900);
       const v = await view(A.pg); const r = await rowL(A.pg, 't2');
-      ok('T2 前提：別の頁で消して控えに deleted_at', !!DB.get('t2').deleted_at && !!r0 && typeof r0.deleted_at === 'string', r0);
+      ok('T2 前提：別の頁で消して控えに deleted_at（送りは移った先のホーム）', !!DB.get('t2').deleted_at && !!r0 && typeof r0.deleted_at === 'string' && delW('T2R').length === 1, [r0, delW('T2R').length]);
       ok('T2 読みより新しい印＝遅れた古い一覧でカードを戻さない・他は残る', !v.ids.includes('t2') && v.ids.includes('t2b'), v);
       ok('T2 印（deleted_at）を外さない', !!r && typeof r.deleted_at === 'string', r);
       await R.close().catch(() => {});
@@ -398,7 +485,7 @@ async function run(br, port) {
       await goHome(A.pg);
       await tap(A.pg, 's1', 'ask'); await sleep(100); await tap(A.pg, 's1', 'go'); await sleep(600);
       const v = await view(A.pg); const c = cardOf(v, 's1');
-      ok('S1 印を書けない＝カードに「この端末に書けないため消せません」', !!c && c.e === 'この端末に書けないため消せません', v);
+      ok('S1 印を書けない＝カードは残り「この端末に書けないため消せません」', !!c && c.e === 'この端末に書けないため消せません', v);
       ok('S1 mj_write を送らない・倉庫は消えていない', delW('S1A').length === 0 && !DB.get('s1').deleted_at, delW('S1A'));
     });
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 4).join(' | ')); }
@@ -412,34 +499,40 @@ const MUT = [
   { file: GH, from: "null, r.owner === true && !(lx && lx.not_owner)); // A28", to: "null, true); // A28", name: '倉庫の行の owner を見ない（誰のカードにも［消す］）', only: 'H1' },
   { file: GH, from: "lt && lt.gate, r.owner === true && !r.not_owner);", to: "lt && lt.gate, true);", name: '控えのカードの owner を見ない', only: 'H1' },
   { file: GH, from: "null, r.owner === true && !(lx && lx.not_owner)); // A28", to: "null, r.owner === true); // A28", name: 'not_owner を見ない（mj_role の後も［消す］）', only: 'H6' },
-  { file: GH, from: "if (e === 'mj_role') { drop(); patchRoom(uid, rid, { not_owner: true });", to: "if (e === 'mj_role') { drop();", name: 'mj_role で not_owner を書かない', only: 'H6' },
+  { file: GH, from: "if (e === 'mj_role') patchRoom(uid, rid, { not_owner: true });", to: "if (e === 'mj_role') { /* 壊し */ }", name: 'mj_role で not_owner を書かない', only: 'H6' },
   // 確かめ（§2）
   { file: GH, from: "  const s = ui.get(rid) || {};", to: "  const s = ui.get(rid) || [...ui.values()][0] || {};", name: '確かめが他のカードにも出る', only: 'H2' },
   { file: GH, from: "(n ? '<p class=\"setsumei h-xq-n\">", to: "(false ? '<p class=\"setsumei h-xq-n\">", name: '未送信の n組を出さない', only: 'H2' },
-  { file: GH, from: "if (pdelOf(curUid, rid)) return; ui.delete(rid); repaint(); }", to: "if (pdelOf(curUid, rid)) return; }", name: '［やめる］で元に戻らない', only: 'H2' },
+  { file: GH, from: "else if (k === 'no') { ui.delete(rid); repaint(); }", to: "else if (k === 'no') { /* 壊し */ }", name: '［やめる］で元に戻らない', only: 'H2' },
   // 通った時（§2）
   { file: GH, from: "localStorage.removeItem(OUTB(uid, rid)); localStorage.removeItem('mj-pending-close:'", to: "localStorage.removeItem('mj-pending-close:'", name: '通っても並びの鍵を残す', only: 'H3' },
   { file: GH, from: "localStorage.removeItem('mj-pending-close:' + uid + ':' + rid); } catch", to: "} catch", name: '通っても閉じる印を残す', only: 'H3' },
   { file: GH, from: "    drop();\n    try { localStorage.removeItem(OUTB", to: "    try { localStorage.removeItem(OUTB", name: '通っても PDEL を残す', only: 'H3,H9' },
   { file: GH, from: "    patchRoom(uid, rid, { deleted_at: new Date().toISOString(), gone: false });\n", to: '', name: '控えに deleted_at を書かない', only: 'H3,H9,T1' },
-  { file: GH, from: "    doneNow.add(rid); ui.delete(rid);", to: "    doneNow.add(rid); ui.delete(rid); document.body.insertAdjacentHTML('afterbegin', '<div class=\"obi h-del\">「x」を消しました<button data-undo=\"x\">元に戻す</button></div>');", name: '通った時に帯と字を出す（A27-2 の前の形）', only: 'H3' },
+  { file: GH, from: "    if (mine) { doneNow.add(rid); ui.delete(rid); repaint(); }", to: "    if (mine) { doneNow.add(rid); ui.delete(rid); repaint(); document.body.insertAdjacentHTML('afterbegin', '<div class=\"obi h-del\">「x」を消しました<button data-undo=\"x\">元に戻す</button></div>'); }", name: '通った時に帯と字を出す（A27-2 の前の形）', only: 'H3' },
   { file: GH, from: "if (res.ok === true || e === 'gone') { // gone", to: "if (res.ok === true) { // gone", name: '返しの gone を通ったと見ない', only: 'H9' },
-  // 送り直し（§2）
-  { file: GH, from: "  let op = pdelOf(uid, rid);\n", to: "  let op = null;\n", name: '送り直しで op_id を替える', only: 'H4,H5,H7' },
-  { file: GH, from: "  if (e === 'mj_reauth' || e === 'mj_session') { // 印は残す", to: "  if (e === 'mj_session') { // 印は残す", name: 'mj_reauth でログインし直さない', only: 'H4' },
-  { file: GH, from: "showLogin((u2) => { if (u2 && u2.id === uid) sendDel(uid, rid); else draw(); });", to: "showLogin(() => draw());", name: '入り直しても送り直さない', only: 'H4' },
-  { file: GH, from: "e === undefined || e === null) { ui.set(rid,", to: "e === undefined || e === null) { drop(); ui.set(rid,", name: '網の失敗で印を捨てる（［もう一度］が別の op_id）', only: 'H5' },
-  { file: GH, from: "  } else if (pend) h += '<p class=\"setsumei h-xq-p\">消す途中です</p>';", to: '  }', name: '印が在っても「消す途中です」を出さない', only: 'H7' },
-  { file: GH, from: "if (!s.open && (s.retry || pend)) h +=", to: "if (!s.open && s.retry) h +=", name: '印が在っても［もう一度］を出さない', only: 'H7' },
-  { file: GH, from: "  const top = own && !pend && !s.open ?", to: "  const top = own && !s.open ?", name: '印が在っても［消す］を出す', only: 'H7' },
+  // 送り直し（A32 §2・§3）
+  { file: GH, from: "  const op = pdelOf(uid, rid);\n", to: "  const op = pdelOf(uid, rid) && uuid();\n", name: '送り直しで op_id を替える', only: 'H4,H5,H7' },
+  { file: GH, from: "|| KEEP_DEL.has(e)) return;", to: ") return;", name: '網の失敗・ログイン切れで印を捨ててカードを戻す', only: 'H4,H5' },
+  { file: GH, from: "  resendAll(u.id); // A32 §3", to: "  // 壊し", name: '開いた時に送り直さない', only: 'H4,H7,H9' },
+  { file: GH, from: "window.addEventListener('online', () => resendAll(curUid));", to: "// 壊し", name: 'online で送り直さない', only: 'H5' },
+  // A32 §1：その場でカードを出さない
+  { file: GH, from: "!late.has(r.room_id) && !hideDel(uid, r.room_id)); // A32", to: "!late.has(r.room_id)); // A32", name: '倉庫の行は印が在っても出す（返しを待ってから消える）', only: 'H3,H7' },
+  { file: GH, from: "!doneNow.has(x.room_id) && !hideDel(uid, x.room_id)); // A32", to: "!doneNow.has(x.room_id)); // A32", name: '控えのカードは印が在っても出す', only: 'H7' },
+  // 本当に断られた（§2）
+  { file: GH, from: "  drop();\n  if (e === 'mj_role')", to: "  if (e === 'mj_role')", name: '断られても印を残す（カードが戻らない）', only: 'H6,H10' },
+  { file: GH, from: "  if (mine) { ui.set(rid, { open: false, msg: errText(res, 'delete') }); repaint(); }", to: "  // 壊し", name: '断られた時に字を出さず描き直さない', only: 'H6,H10' },
   // §2.1
   { file: GH, from: "(doneNow.has(x.room_id) || (typeof x.deleted_at === 'string' && Date.parse(x.deleted_at) >= t0))", to: "(doneNow.has(x.room_id) || false)", name: 'カードの読みの t0 の守りを外す', only: 'T2' },
   { file: HM, from: "    if (typeof t0 === 'number' && Date.parse(x.deleted_at) >= t0) continue;", to: '', name: '消した一覧の読みの t0 の守りを外す', only: 'T2' },
-  { file: GH, from: "    doneNow.add(rid); ui.delete(rid);", to: "    ui.delete(rid);", name: 'doneNow を足さない', only: 'T1' },
-  // §2.2
-  { file: GH, from: "catch { ui.set(rid, { open: false, msg: 'この端末に書けないため消せません' }); repaint(); return; }", to: "catch { /* 壊し */ }", name: '印を書けなくても送る', only: 'S1' },
-  // H8：部屋なしの対局のルールの頁の［部屋を消す］
+  { file: GH, from: "    if (mine) { doneNow.add(rid); ui.delete(rid); repaint(); }", to: "    if (mine) { ui.delete(rid); repaint(); }", name: 'doneNow を足さない', only: 'T1' },
+  // §2.2（A32 §1.1）
+  { file: GH, from: "if (!pdelOf(uid, rid)) { ui.set(rid, { open: false, msg: 'この端末に書けないため消せません' }); repaint(); return; }", to: "if (false) { /* 壊し */ }", name: '印を書けない時に字を出さない', only: 'S1' },
+  // 部屋の頁（A32 §4）
   { file: GR, from: "close + delHtml(); // A27 §2", to: "close; // 壊し", name: 'ルールの頁に［部屋を消す］を出さない', only: 'H8' },
+  { file: GR, from: "if (delOn()) { stopped = 'deleted'; setTimeout(() => { if (!dead) delLeave(); }, 0); }", to: "if (false) { /* 壊し */ }", name: '部屋の頁を開いた時に印が在ってもホームへ移らない', only: 'H11' },
+  { file: GR, from: "    clearTimeout(mergeTimer); clearTimeout(retryTimer);\n    leaveChan();\n    location.assign('/');", to: "    outbox = []; clearTimeout(mergeTimer); clearTimeout(retryTimer);\n    leaveChan();\n    location.assign('/');", name: 'ホームへ移る時に並びを空にする（v1.1 止め2）', only: 'R1' },
+  { file: GR, from: "    delLeave();\n  }\n  /* A32 §4：印が在る", to: "  }\n  /* A32 §4：印が在る", name: '［部屋を消す］でホームへ移らない', only: 'T2' },
 ];
 // --dry：画面を開かず、壊しの字（from と also）が配る中身（改行は LF に揃えた物）にちょうど1つずつ在るかだけ数える
 function dryCheck() {

@@ -269,8 +269,9 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   const PDEL = 'mj-pending-delete:' + uid + ':' + rid;
   const delOn = () => { try { return !!localStorage.getItem(PDEL); } catch { return false; } };
   const dropDel = () => { try { localStorage.removeItem(PDEL); } catch { /* 消せなくても次の ok か gone で消す */ } };
-  let delUi = { open: delOn(), msg: null, retry: delOn() }; // 印が在れば［もう一度］（自動では送らない）
-  let delBusy = false;
+  let delUi = { open: false, msg: null };
+  // A32 §4：開いた時に消す印が在る＝この頁では何も送らず積まずホームへ（送りはホーム）。stopped を先に立てて送り・積みを止める
+  if (delOn()) { stopped = 'deleted'; setTimeout(() => { if (!dead) delLeave(); }, 0); }
   const staleRead = () => WRITE_READY && !stopped && !st.needs_upload && !closedHold() && Date.now() - lastIn > STALE_MS;
 
   function commit(ops) {
@@ -1430,7 +1431,6 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   function canDel() { return !LG && room.owner === true && !room.not_owner && stopped !== 'deleted' && (stopped !== 'gone' || delOn()); }
   const unsentN = () => outbox.length;
   function delHtml() {
-    const retry = delUi.retry && canDel() ? '<button class="btn btn-line" id="rDelRetry"' + (delBusy ? ' disabled' : '') + '>もう一度</button>' : '';
     const msg = delUi.msg ? '<p class="err" id="rDelMsg">' + esc(delUi.msg) + '</p>' : '';
     if (!canDel()) return msg ? '<div class="r-close" id="rDelBox">' + msg + '</div>' : '';
     let h = '<div class="r-close" id="rDelBox">';
@@ -1439,42 +1439,33 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       const n = unsentN();
       h += '<p class="setsumei" id="rDelQ">部屋を消すと、入っていた人も誰も開けなくなります。消した部屋は戻せません。</p>' +
         (n ? '<p class="setsumei" id="rDelUnsent">この端末のまだ送れていない点 ' + n + '組も消えます。</p>' : '') +
-        '<button class="btn btn-aka" id="rDelGo"' + (delBusy ? ' disabled' : '') + ' aria-busy="' + (delBusy ? 'true' : 'false') + '">部屋を消す</button>';
-      if (!delOn()) h += '<button class="btn btn-line" id="rDelNo">やめる</button>'; // 送った後（印が在る間）はやめられない＝倉庫で通ったか分からない
+        '<button class="btn btn-aka" id="rDelGo">部屋を消す</button>' +
+        '<button class="btn btn-line" id="rDelNo">やめる</button>';
     }
-    return h + msg + retry + '</div>';
+    return h + msg + '</div>';
   }
   function wireDel() {
     const q = (s) => el.querySelector(s);
-    if (q('#rDelRoom')) q('#rDelRoom').onclick = () => { if (delBusy) return; delUi = { open: true, msg: null, retry: false }; rerender(); };
-    if (q('#rDelGo')) q('#rDelGo').onclick = () => sendDel();
-    if (q('#rDelRetry')) q('#rDelRetry').onclick = () => sendDel();
-    if (q('#rDelNo')) q('#rDelNo').onclick = () => { if (delOn()) return; delUi = { open: false, msg: null, retry: false }; rerender(); };
+    if (q('#rDelRoom')) q('#rDelRoom').onclick = () => { delUi = { open: true, msg: null }; rerender(); };
+    if (q('#rDelGo')) q('#rDelGo').onclick = () => goDel();
+    if (q('#rDelNo')) q('#rDelNo').onclick = () => { delUi = { open: false, msg: null }; rerender(); };
   }
-  async function sendDel() {
-    if (delBusy || dead || !canDel()) return;
-    let op = null;
-    try { op = localStorage.getItem(PDEL); } catch { op = null; }
-    if (!op) { op = uuid(); localStorage.setItem(PDEL, op); } // 送り直しは同じ op_id
-    delBusy = true; delUi = { open: true, msg: null, retry: false }; rerender();
-    const res = await rpc('mj_write', { p_room_id: rid, p_op_id: op, p_ops: [{ op: 'room_delete' }] });
-    delBusy = false;
-    if (dead) return;
-    delReply(res && typeof res === 'object' ? res : {});
+  /* A32 §4：確かめの［部屋を消す］＝印を書いてすぐホームへ（送りはホームが同じ op_id で・js/gamen-home.mjs sendDel）。印を書けない＝送らず字 */
+  function goDel() {
+    if (dead || !canDel()) return;
+    if (!delOn()) { try { localStorage.setItem(PDEL, uuid()); } catch { /* 下で読めなければ書けていない */ } }
+    if (!delOn()) { delUi = { open: false, msg: 'この端末に書けないため消せません' }; rerender(); return; }
+    delLeave();
   }
-  function delReply(res) {
-    const e = res.err;
-    if (res.ok === true || e === 'gone') { delDone(); return; } // gone＝もう消えている（前の返りが切れた）＝印が在るので通ったと見る
-    if (e === 'mj_reauth' || e === 'mj_session') { // 印は残す＝入り直したら同じ op_id
-      delUi = { open: true, msg: errText(res, 'delete'), retry: false }; rerender();
-      if (relogin) relogin(() => { if (!dead) sendDel(); });
-      return;
-    }
-    if (e === 'mj_role') { dropDel(); room.not_owner = true; patchRoom(uid, rid, { not_owner: true }); delUi = { open: false, msg: errText(res, 'delete'), retry: false }; rerender(); return; }
-    if (e === 'net' || e === 'offline' || e === 'busy' || e === 'server' || e === undefined || e === null) { delUi = { open: true, msg: errText(res, 'delete'), retry: true }; rerender(); return; } // 印は残す
-    dropDel(); delUi = { open: false, msg: errText(res, 'delete'), retry: false }; rerender(); // full・mj_op_other_user・bad ほか＝同じ op_id でも同じ
+  /* A32 §4：印が在る＝この頁では何も送らずホームへ。★並び（outbox）は空にしない★（送り中の返りが空の並びを OUTR に書くと、倉庫が断った時に点が消える＝v1.1 止め2）。
+   * 並び・終える印・写しは、ホームが ok／gone を受けた時に消す。積むのは writeBlocked（stopped='deleted'）が止める */
+  function delLeave() {
+    homeOff(); stopped = 'deleted';
+    clearTimeout(mergeTimer); clearTimeout(retryTimer);
+    leaveChan();
+    location.assign('/');
   }
-  /* 消した＝★先に stopped と並びを空に★（遅れて返る送りの done は空を保存するだけ）→ 印・並び・終える印を消す → 控えに deleted_at → ホーム */
+  /* 倉庫が gone を返した＋印が在る（前の返りが切れた＝消すは通った）＝★先に stopped と並びを空に★→ 印・並び・終える印を消す → 控えに deleted_at → ホーム */
   function delDone() {
     homeOff(); stopped = 'deleted';
     outbox = []; clearTimeout(mergeTimer); clearTimeout(retryTimer);

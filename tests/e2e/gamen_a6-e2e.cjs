@@ -13,16 +13,17 @@
 // 段：D1 持ち主のひとりの対局で消す→/・カード無し・帯無し・戻す所（#tModosu・[data-undo]）が無い・倉庫の deleted_at が在る
 //     D2 持ち主でない（owner:false）＝箱が無い／リーグの対局＝箱が無い
 //     D3 未送信1組→2段目に「1組も消えます」→消した後に並びの鍵が無い・ホームにカードが無い
-//     D4 mj_reauth→ログインし直す→同じ op_id で送り直し→ホーム
-//     D5 網の失敗→［もう一度］→同じ op_id→ホーム
-//     D6 印が在るまま開き直す→2段目が開いて［もう一度］・自動では送らない・［やめる］は無い
+//     A32（a32_sadame v1.1 §4・司さん 11-29「消す押したらすぐ消せやぼけ」）：［部屋を消す］＝印を書いてすぐホームへ・送りはホームが裏で同じ op_id（js/gamen-home.mjs sendDel）
+//     D4 mj_reauth→ホームで黙る（ログインも字も［もう一度］も無い・印は残る）→ホームを開き直す＝同じ op_id で通る
+//     D5 網の失敗（500）→ホームで黙る→'online'＝同じ op_id で通る
+//     D6 印が在るまま部屋の頁を開く→部屋の頁は送らずホームへ・ホームが印の op_id で送る
 //     D7 他の人の端末（消された後に開く）→帯 #rGone・控えに gone:true・ホームのカードに出ない
 //     D8 持ち主の2台目（控えに owner 無し）→読んだ後に箱が出る
-//     D9 返りが切れた（倉庫では消えた）→開き直す→gone→片付けて / ・控えに deleted_at
+//     D9 返りが切れた（倉庫では消えた）→ホームで黙る→部屋を開き直す→ホームへ→同じ op_id→片付く・控えに deleted_at
 //     D10 2部屋を消す→控えに印2つ→倉庫で1つ戻された（deleted_at を直に null）→ホームの読みでその印だけ外れてカードが戻る
 //     D11 消した後に部屋を開き直す（gone）→控えに gone を足さない→倉庫で戻された→カードが戻る
 //     D12 他の人の端末は gone:true でカードが消える→倉庫で戻された→URL で開いて読めた＝gone が外れる→カードが戻る
-//     D13 ± を送っている最中に消す→並びの鍵は空のまま
+//     D13 ± を送っている最中に消す→ホームで通った後に並びの鍵は無い
 //     D14 closed の返し（roomInfo({closed:true})）を通っても持ち主の箱は残る
 //     V1-V8 消した一覧（p_deleted）の印合わせ：一覧の部屋に deleted_at・一覧に無く 7日−1時間 より新しい印は外す・古い印は gone:true・全頁読めた時だけ・描き直す
 // 壊し（--self）は配る中身の字を1か所ずつ書き換える（作業木は触らない）・壊しごとに効く段だけ回す（only）。
@@ -218,6 +219,10 @@ async function run(br, port) {
   const rulesPage = async (pg) => { await pg.waitForFunction(() => { const r = document.getElementById('barR'); return r && !r.hidden && r.textContent === 'ルール'; }); await pg.click('#barR'); await pg.waitForSelector('#rRules'); await sleep(200); };
   const goHomePage = async (pg) => { await pg.goto(`http://127.0.0.1:${port}/index.html`); return home(pg); };
   const roomReady = async (pg) => { await pg.waitForSelector('#vRoom .r-top'); await sleep(400); };
+  const homeDel = (pg, rid) => waitFor(async () => !!DB.get(rid).deleted_at && (await lsRaw(pg, PDEL('u1', rid))) === null, 6000); // A32：ホームが裏で送って通るまで
+  const settled = async (dev, n) => { const t = await waitFor(async () => delW(dev).filter((x) => x.res !== undefined).length >= n, 5000); await sleep(400); return t >= 0; };
+  const quiet = (pg) => pg.evaluate(() => !/消す途中/.test(document.body.innerText) && !document.querySelector('[data-x="again"], #rDelRetry, .h-xq-p, .h-xq-e'));
+  const loginN = (pg) => pg.evaluate(() => window.__login || 0);
   const delNow = async (pg) => { if (!(await has(pg, '#rRules'))) await rulesPage(pg); await pg.click('#rDelRoom'); await pg.waitForSelector('#rDelGo'); await pg.click('#rDelGo'); };
   const PM = (m, a = 1) => '#vRoom .r-pm[data-m="' + m + '"][data-k="chip"][data-a="' + a + '"]';
   const only = process.env.ONLY || '';
@@ -242,6 +247,7 @@ async function run(br, port) {
       ok('D1 ［やめる］で1段目に戻る', (await has(A.pg, '#rDelRoom')) && !(await has(A.pg, '#rDelQ')));
       await delNow(A.pg); await waitHome(A.pg);
       ok('D1 消すと URL が /', atHome(A.pg), A.pg.url());
+      await homeDel(A.pg, 'd1');
       ok('D1 倉庫の deleted_at が在る', !!DB.get('d1').deleted_at);
       const h = await home(A.pg);
       ok('D1 ホーム＝カードが無い・帯を出さない（A27 §3）', h.hidden === true && h.homeBand === false, h);
@@ -278,6 +284,7 @@ async function run(br, port) {
       ok('D3 2段目に「1組も消えます」', /まだ送れていない点 1組も消えます/.test((await txt(A.pg, '#rDelUnsent')) || ''), await txt(A.pg, '#rDelBox'));
       await A.pg.click('#rDelGo'); await waitHome(A.pg);
       ok('D3 消すと /', atHome(A.pg), A.pg.url());
+      await homeDel(A.pg, 'd3');
       ok('D3 並びの鍵が無い', (await lsRaw(A.pg, OUT('u1', 'd3'))) === null, await lsRaw(A.pg, OUT('u1', 'd3')));
       const h = await home(A.pg);
       ok('D3 ホームにカードが無い（未送信のカードも出ない）・帯も無い', h.hidden === true && h.homeBand === false, h);
@@ -288,14 +295,14 @@ async function run(br, port) {
       const A = await device('A4', 'u1', seedOf('u1', [rowOf('d4', 'u1', 9)]));
       await openR(A.pg, 'd4'); await roomReady(A.pg);
       ctl('A4').force = [{ ok: false, err: 'mj_reauth', within_min: 10 }];
-      await delNow(A.pg);
-      await waitFor(async () => (await A.pg.evaluate(() => window.__login || 0)) > 0, 4000);
-      ok('D4 mj_reauth→ログインし直しを出す・字', (await A.pg.evaluate(() => window.__login || 0)) === 1 && /パスワードでもう一度ログイン/.test((await txt(A.pg, '#rDelMsg')) || ''), await txt(A.pg, '#rDelBox'));
-      ok('D4 印が残る', !!(await lsRaw(A.pg, PDEL('u1', 'd4'))));
-      await A.pg.evaluate(() => window.__loginCb({ id: 'u1' }));
-      await waitHome(A.pg);
+      await delNow(A.pg); await waitHome(A.pg);
+      const s = await settled('A4', 1);
+      const op = await lsRaw(A.pg, PDEL('u1', 'd4')); const h = await home(A.pg);
+      ok('D4 mj_reauth→ホームへ・ログインを出さない・字も［もう一度］も無い・カード無し', s && atHome(A.pg) && (await loginN(A.pg)) === 0 && (await quiet(A.pg)) && !h.cards.includes('d4'), [A.pg.url(), h]);
+      ok('D4 印が残る（送った op_id）', !!op && delW('A4')[0].op_id === op, [op, delW('A4').map((x) => x.op_id)]);
+      await goHomePage(A.pg); await homeDel(A.pg, 'd4');
       const w = delW('A4');
-      ok('D4 入り直したら同じ op_id で送り直し→/', atHome(A.pg) && w.length === 2 && w[0].op_id === w[1].op_id, w.map((x) => x.op_id));
+      ok('D4 ホームを開き直す＝同じ op_id で送り直し→通る', w.length === 2 && w[0].op_id === w[1].op_id && !!DB.get('d4').deleted_at, w.map((x) => x.op_id));
     });
 
     await step('D5', async () => {
@@ -303,25 +310,24 @@ async function run(br, port) {
       const A = await device('A5', 'u1', seedOf('u1', [rowOf('d5', 'u1', 9)]));
       await openR(A.pg, 'd5'); await roomReady(A.pg);
       ctl('A5').force = [{ __http: 500 }];
-      await delNow(A.pg);
-      await A.pg.waitForSelector('#rDelRetry');
-      ok('D5 網の失敗→［もう一度］・［やめる］は無い', (await has(A.pg, '#rDelRetry')) && !(await has(A.pg, '#rDelNo')) && !!(await lsRaw(A.pg, PDEL('u1', 'd5'))));
-      await A.pg.click('#rDelRetry'); await waitHome(A.pg);
+      await delNow(A.pg); await waitHome(A.pg);
+      const s = await settled('A5', 1); const h = await home(A.pg);
+      ok('D5 網の失敗→ホームで黙る（字も［もう一度］も無い）・印が残る・カード無し', s && atHome(A.pg) && (await quiet(A.pg)) && !!(await lsRaw(A.pg, PDEL('u1', 'd5'))) && !h.cards.includes('d5'), h);
+      await A.pg.evaluate(() => window.dispatchEvent(new Event('online')));
+      await homeDel(A.pg, 'd5');
       const w = delW('A5');
-      ok('D5 ［もう一度］は同じ op_id→/', atHome(A.pg) && w.length === 2 && w[0].op_id === w[1].op_id, w.map((x) => x.op_id));
+      ok('D5 online＝同じ op_id で送り直し→通る', w.length === 2 && w[0].op_id === w[1].op_id && !!DB.get('d5').deleted_at, w.map((x) => x.op_id));
     });
 
     await step('D6', async () => {
       mkRoom('d6');
       const A = await device('A6', 'u1', seedOf('u1', [rowOf('d6', 'u1', 9)], { [PDEL('u1', 'd6')]: 'op-d6-held' }));
-      await openR(A.pg, 'd6'); await roomReady(A.pg); await sleep(600);
-      ok('D6 印が在っても部屋の頁には箱を出さない', !(await has(A.pg, '#rDelBox')));
-      await rulesPage(A.pg);
-      ok('D6 印が在る＝ルールの頁で2段目が開いて［もう一度］・［やめる］無し', (await has(A.pg, '#rDelQ')) && (await has(A.pg, '#rDelRetry')) && !(await has(A.pg, '#rDelNo')), await txt(A.pg, '#rDelBox'));
-      ok('D6 自動では送らない', delW('A6').length === 0);
-      await A.pg.click('#rDelRetry'); await waitHome(A.pg);
-      const w = delW('A6');
-      ok('D6 ［もう一度］は印の op_id', atHome(A.pg) && w.length === 1 && w[0].op_id === 'op-d6-held', w.map((x) => x.op_id));
+      await openR(A.pg, 'd6'); await waitHome(A.pg);
+      ok('D6 印が在る＝部屋の頁は開いたらすぐホームへ', atHome(A.pg), A.pg.url());
+      await homeDel(A.pg, 'd6');
+      const w = delW('A6'); const h = await home(A.pg);
+      ok('D6 ホームが印の op_id で1回送る→通る・カード無し', w.length === 1 && w[0].op_id === 'op-d6-held' && !!DB.get('d6').deleted_at && !h.cards.includes('d6'), [w.map((x) => x.op_id), h]);
+      ok('D6 部屋の頁は点も送らない', LOG.filter((x) => x.dev === 'A6' && x.fn === 'mj_write' && !x.ops.includes('room_delete')).length === 0);
     });
 
     await step('D7', async () => {
@@ -357,12 +363,14 @@ async function run(br, port) {
       const A = await device('A9', 'u1', seedOf('u1', [rowOf('d9', 'u1', 9)]));
       await openR(A.pg, 'd9'); await roomReady(A.pg);
       ctl('A9').lose = true;
-      await delNow(A.pg);
-      await A.pg.waitForSelector('#rDelRetry');
-      ok('D9 倉庫では消えた・端末は［もう一度］', !!DB.get('d9').deleted_at && !atHome(A.pg));
+      await delNow(A.pg); await waitHome(A.pg);
+      const s = await settled('A9', 1); const h0 = await home(A.pg);
+      ok('D9 倉庫では消えた・返りが切れた＝ホームで黙る・印は残る・カード無し', s && !!DB.get('d9').deleted_at && atHome(A.pg) && !!(await lsRaw(A.pg, PDEL('u1', 'd9'))) && (await quiet(A.pg)) && !h0.cards.includes('d9'), h0);
       await openR(A.pg, 'd9'); await waitHome(A.pg);
-      ok('D9 開き直す→gone→印が在る＝片付けて /', atHome(A.pg), A.pg.url());
-      ok('D9 印が消えた', (await lsRaw(A.pg, PDEL('u1', 'd9'))) === null);
+      ok('D9 部屋を開き直す→印が在る＝ホームへ', atHome(A.pg), A.pg.url());
+      await homeDel(A.pg, 'd9');
+      const w = delW('A9');
+      ok('D9 ホームが同じ op_id で送り直し→印が消えた', (await lsRaw(A.pg, PDEL('u1', 'd9'))) === null && w.length === 2 && w[0].op_id === w[1].op_id, w.map((x) => x.op_id));
       const h = await home(A.pg);
       ok('D9 カード無し・ホームに帯無し', h.hidden === true && h.homeBand === false, h);
       const r9 = await rowL(A.pg, 'd9');
@@ -374,7 +382,7 @@ async function run(br, port) {
       const A = await device('A9b', 'u1', seedOf('u1', [rowOf('d9b', 'u1', 9)]));
       await openR(A.pg, 'd9b'); await roomReady(A.pg); await rulesPage(A.pg);
       DB.get('d9b').deleted_at = NOW(); // 持ち主の別の端末で先に消した
-      await delNow(A.pg); await waitHome(A.pg);
+      await delNow(A.pg); await waitHome(A.pg); await homeDel(A.pg, 'd9b');
       ok('D9 消す返しが gone＝もう消えている＝通ったと見て /', atHome(A.pg) && delW('A9b').length === 1, [A.pg.url(), await txt(A.pg, '#rDelBox')]);
       if (atHome(A.pg)) { const r = await rowL(A.pg, 'd9b'); const h = await home(A.pg); ok('D9 gone の後も控えに deleted_at・カード無し', !!(r && r.deleted_at) && !h.cards.includes('d9b'), [r, h]); }
     });
@@ -384,9 +392,9 @@ async function run(br, port) {
       const A = await device('A10', 'u1', seedOf('u1', [rowOf('d10a', 'u1', 9), rowOf('d10b', 'u1', 8)]));
       await openR(A.pg, 'd10a'); await roomReady(A.pg); await rulesPage(A.pg);
       ok('D10 shared＝［部屋を消す］は［部屋を終える］の下（頁の一番下）', (await A.pg.evaluate(() => { const c = document.getElementById('rCloseBox'); const d = document.getElementById('rDelBox'); return !!c && !!d && !!(c.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING); })) && (await isLast(A.pg, '#rDelBox')));
-      await delNow(A.pg); await waitHome(A.pg);
+      await delNow(A.pg); await waitHome(A.pg); await homeDel(A.pg, 'd10a');
       await sleep(30);
-      await openR(A.pg, 'd10b'); await roomReady(A.pg); await delNow(A.pg); await waitHome(A.pg);
+      await openR(A.pg, 'd10b'); await roomReady(A.pg); await delNow(A.pg); await waitHome(A.pg); await homeDel(A.pg, 'd10b');
       const h = await home(A.pg);
       ok('D10 ホームにカード無し・帯無し', h.hidden === true && h.homeBand === false, h);
       const ra = await rowL(A.pg, 'd10a'), rb = await rowL(A.pg, 'd10b');
@@ -405,7 +413,7 @@ async function run(br, port) {
     await step('D11', async () => {
       mkRoom('d11', { kind: 'shared' });
       const A = await device('A11', 'u1', seedOf('u1', [rowOf('d11', 'u1', 9)]));
-      await openR(A.pg, 'd11'); await roomReady(A.pg); await delNow(A.pg); await waitHome(A.pg);
+      await openR(A.pg, 'd11'); await roomReady(A.pg); await delNow(A.pg); await waitHome(A.pg); await homeDel(A.pg, 'd11');
       await A.pg.goBack().catch(() => {}); await sleep(300);
       await openR(A.pg, 'd11'); await A.pg.waitForSelector('#rGone');
       const row = ((await ls(A.pg, 'mj-rooms:u1')) || []).find((x) => x.room_id === 'd11');
@@ -441,10 +449,10 @@ async function run(br, port) {
       await sleep(500); // まとめ 0.3秒が流れて送りの最中
       await A.pg.click(PM('m2', 1)); // 2つ目を押してすぐルールの頁で消す（ルールの頁は出す時にまとめを流す＝送りの最中の並びに積まれる）
       await A.pg.click('#barR'); await A.pg.waitForSelector('#rDelRoom'); await A.pg.click('#rDelRoom'); await A.pg.waitForSelector('#rDelGo');
-      await A.pg.click('#rDelGo'); await waitHome(A.pg);
+      await A.pg.click('#rDelGo'); await waitHome(A.pg); await homeDel(A.pg, 'd13');
       await sleep(2000);
       const raw = await lsRaw(A.pg, OUT('u1', 'd13'));
-      ok('D13 送りの最中に消しても並びの鍵は空のまま', raw === null || raw === '[]', raw);
+      ok('D13 送りの最中に消す→ホームで通った後に並びの鍵は無い・倉庫は消えた', (raw === null || raw === '[]') && !!DB.get('d13').deleted_at, raw);
       const h = await home(A.pg);
       ok('D13 ホームにカードが無い', h.hidden === true, h);
     });
@@ -601,17 +609,17 @@ const MUT = [
   // A6（そのまま）
   { file: GR, from: "    if (typeof r.owner === 'boolean' && r.owner !== (room.owner === true)) patch.owner = r.owner;", to: '', name: 'roomInfo が owner を写さない', only: 'D2,D8' },
   { file: GR, from: "function canDel() { return !LG && ", to: 'function canDel() { return ', name: 'リーグの対局にも箱を出す', only: 'D2' },
-  { file: GR, from: "    if (delOn()) { delDone(); return; } // A6", to: '    // 壊し', name: 'goneStop が印を見ない', only: 'D9' },
+  { file: GR, from: "if (delOn()) { stopped = 'deleted'; setTimeout(() => { if (!dead) delLeave(); }, 0); }", to: "if (false) { /* 壊し */ }", name: '印が在る部屋の頁を開いてもホームへ移らない（A32 §4）', only: 'D6,D9' },
+  { file: GR, from: "    delLeave();\n  }\n  /* A32 §4：印が在る", to: "  }\n  /* A32 §4：印が在る", name: '［部屋を消す］でホームへ移らない（A32 §4）', only: 'D1' },
   { file: GR, from: "if (!(row && row.deleted_at) && room.gone !== true)", to: 'if (false)', name: 'gone:true を足さない', only: 'D7,D12' },
   { file: GR, from: "if (!(row && row.deleted_at) && room.gone !== true)", to: 'if (room.gone !== true)', name: '消した端末にも gone を足す（v1.2 の形）', only: 'D11' },
   { file: GR, from: "    if (room.gone === true) { room.gone = false; patchRoom(uid, rid, { gone: false }); } // A6", to: '    // 壊し', name: '読めても gone を外さない', only: 'D12' },
-  { file: GR, from: "localStorage.removeItem(OUTR); localStorage.removeItem(PCLOSE);", to: 'localStorage.removeItem(PCLOSE);', name: '消した後に並びの鍵を消さない', only: 'D3' },
-  { file: GR, from: "const writeBlocked = () => !!room.closed || closingOn() || stopped === 'deleted';", to: 'const writeBlocked = () => !!room.closed || closingOn();', also: [['outbox = []; clearTimeout(mergeTimer); clearTimeout(retryTimer);', 'clearTimeout(mergeTimer); clearTimeout(retryTimer);'], ["    if (!outbox.some((g) => g && g.open)) return;", "    //"]], name: '消した後も積める＋並びを空にしない＋open の守りも外す（P-a：まとめは無くなった＝守りを全部外す）', only: 'D13' },
-  { file: GR, from: "if (!op) { op = uuid(); localStorage.setItem(PDEL, op); } // 送り直しは同じ op_id", to: 'op = uuid(); localStorage.setItem(PDEL, op);', name: '送り直しで op_id を替える', only: 'D4,D5,D6' },
-  { file: GR, from: "let delUi = { open: delOn(), msg: null, retry: delOn() };", to: 'let delUi = { open: false, msg: null, retry: false };', name: '印が在っても1段目で開く', only: 'D6' },
+  { file: GH, from: "localStorage.removeItem(OUTB(uid, rid)); localStorage.removeItem('mj-pending-close:'", to: "localStorage.removeItem('mj-pending-close:'", name: '消した後に並びの鍵を消さない（ホームの送り）', only: 'D3,D13' },
+  { file: GH, from: "  const op = pdelOf(uid, rid);\n", to: "  const op = pdelOf(uid, rid) && uuid();\n", name: '送り直しで op_id を替える（ホームの送り）', only: 'D4,D5,D6,D9' },
+  { file: GH, from: "|| KEEP_DEL.has(e)) return;", to: ") return;", name: '網の失敗・ログイン切れで印を捨てる', only: 'D4,D5' },
+  { file: GH, from: "  resendAll(u.id); // A32 §3", to: "  // 壊し", name: 'ホームを開いた時に送り直さない', only: 'D4,D6' },
+  { file: GH, from: "window.addEventListener('online', () => resendAll(curUid));", to: "// 壊し", name: 'online で送り直さない', only: 'D5' },
   { file: GR, from: "(n ? '<p class=\"setsumei\" id=\"rDelUnsent\">", to: "(false ? '<p class=\"setsumei\" id=\"rDelUnsent\">", name: '未送信の数を出さない', only: 'D3' },
-  { file: GR, from: "    if (e === 'mj_reauth' || e === 'mj_session') { // 印は残す", to: "    if (e === 'mj_session') { // 印は残す", name: 'mj_reauth でログインし直さない', only: 'D4' },
-  { file: GR, from: "if (res.ok === true || e === 'gone') { delDone(); return; }", to: "if (res.ok === true) { delDone(); return; }", name: '消す返しの gone を通ったと見ない', only: 'D9' },
   // ホーム（カードと印）
   { file: GH, from: "const delRow = (x) => !!x.deleted_at || x.gone === true;", to: "const delRow = (x) => x.gone === true;", name: 'ホームが deleted_at を見ない', only: 'D3,V2,V8' },
   { file: GH, from: "const delRow = (x) => !!x.deleted_at || x.gone === true;", to: "const delRow = (x) => !!x.deleted_at;", name: 'ホームが gone を見ない', only: 'D7,D12' },
