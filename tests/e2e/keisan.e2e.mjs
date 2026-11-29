@@ -302,6 +302,7 @@ async function rulesKp() {
   await p.click('[data-yk="true"]'); // A29: やきとりの pt 箱は［あり］の時だけ出る＝開いて数える（rYaki も readonly を見る）
   const bx = await p.locator('#x input.box').evaluateAll((xs) => xs.map((x) => x.readOnly && x.inputMode === 'none'));
   ok('ルール 箱は全部 readonly・inputmode none（8箱以上）', bx.length >= 8 && bx.every(Boolean));
+  await p.click('[data-yk="false"]'); // 戻す＝下の ↓ の並び（ウマ4位→チップ）は やきとり なし の形で見る（CI 46239340377）
   await p.click('[data-uma="1"]');
   for (const k of ['neg', '1', '0']) await p.click(`#x .kp [data-kp="${k}"]`);
   ok('ルール ウマ2位に 入ってすぐ − 1 0 → −10', (await p.inputValue('[data-uma="1"]')) === '−10');
