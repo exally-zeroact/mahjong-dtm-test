@@ -109,6 +109,20 @@ function table(revertPlan, quiet) {
   ok('tobi 半荘が取り消し済み → changed', !r.ok && r.why === 'changed', J(r));
   r = revertPlan(g([tR(70, null, { r: [1] }, 3)]), hT());
   ok('tobi 前の値が形でない → unknown', !r.ok && r.why === 'unknown', J(r));
+  // A29：yaki_set（読みに欄が無い＝[]・版1）
+  const yR = (id, b, a, v) => row(id, 'yaki_set', 'hanchans', { id: H }, 'yaki_r', b, a, v);
+  r = revertPlan(g([yR(71, [], [1, 3], 2)]), hT({ yaki_r: [1, 3], yaki_version: 2 }));
+  ok('yaki_set → 前の yaki_r・版は after_version', r.ok && J(r.ops) === J([{ op: 'yaki_set', hanchan_id: H, yaki_r: [], base_version: 2 }]), J(r));
+  r = revertPlan(g([yR(71, [2], [], 3)]), hT());
+  ok('yaki 欄が無い半荘＝[]・版1 と読む（版3 の行とは違う → changed）', !r.ok && r.why === 'changed', J(r));
+  r = revertPlan(g([yR(71, [1], [2], 2)]), hT({ yaki_r: [3], yaki_version: 2 }));
+  ok('yaki 今の値が after でない → changed', !r.ok && r.why === 'changed', J(r));
+  r = revertPlan(g([yR(71, [1], [2], 2)]), hT({ yaki_r: [2], yaki_version: 3 }));
+  ok('yaki 版が違う → changed', !r.ok && r.why === 'changed', J(r));
+  r = revertPlan(g([yR(71, null, [2], 2)]), hT({ yaki_r: [2], yaki_version: 2 }));
+  ok('yaki 前の値が形でない → unknown', !r.ok && r.why === 'unknown', J(r));
+  r = revertPlan(g([yR(71, [1], [2], 2)]), hT({ yaki_r: [2], yaki_version: 2, voided: true }));
+  ok('yaki 半荘が取り消し済み → changed', !r.ok && r.why === 'changed', J(r));
   r = revertPlan(g([cellR(10, 1, 30000, 25000, 2), tR(70, { r: [1] }, { r: [1] }, 3)]), hT());
   ok('tobi 前と後が同じ → 飛ばす（点だけ戻す）', r.ok && J(r.ops) === J([{ op: 'cell_set', hanchan_id: H, seat: 1, value: 30000, base_version: 2 }]), J(r));
   r = revertPlan(g([kR(80, 0, 2000, 4)]), hT());
@@ -181,6 +195,9 @@ if (self) {
     ['tobi の版が違う', 'tobi_to: first.before_value, base_version: last.after_version', 'tobi_to: first.before_value, base_version: 0'],
     ['供託の版が違う', "op: 'kyotaku_set', hanchan_id: key.id, value: first.before_value, base_version: last.after_version", "op: 'kyotaku_set', hanchan_id: key.id, value: first.before_value, base_version: 0"],
     ['tobi を戻さない', "tail.push({ op: 'tobi_set'", "void ({ op: 'tobi_set'"],
+    ['yaki の今の値を見ない', "canon(yakiR(h)) !== canon(last.after_value) || ", ''],
+    ['yaki の版を見ない', ' || yakiV(h) !== last.after_version', ''],
+    ['yaki を戻さない', "tail.push({ op: 'yaki_set'", "void ({ op: 'yaki_set'"],
   ];
   const dir = mkdtempSync(join(tmpdir(), 'revert-self-'));
   let i = 0;

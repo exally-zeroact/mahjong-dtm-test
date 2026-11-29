@@ -20,7 +20,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const COLS = ['who_plain', 'who_league', 'on_deleted', 'writes_history', 'revert', 'versioned', 're'];
 const o = true, x = false;
 export const FIXED = {
-  count: 38,   // C4：table_rules
+  count: 39,   // C4：table_rules・A29：yaki_set
   /* 種に書いてはいけない v15 の列（倉庫では空だけ＝mj_ops_old_empty） */
   oldEmpty: ['kan', 'nyu', 'needs_secret'],
   rows: {
@@ -42,6 +42,7 @@ export const FIXED = {
     hanchan_unvoid:   ['nyu',          'nyu',             x, o, 'void',          x, 'no'],
     cell_set:         ['nyu',          'nyu',             x, o, 'prev',          o, 'no'],
     tobi_set:         ['nyu',          'nyu',             x, o, 'prev',          o, 'no'],
+    yaki_set:         ['nyu',          'nyu',             x, o, 'prev',          o, 'no'],   // A29
     kyotaku_set:      ['nyu',          'nyu',             x, o, 'prev',          o, 'no'],
     hanchan_order:    ['nyu',          'nyu',             x, o, 'prev',          o, 'no'],
     extra_set:        ['nyu',          'nyu',             x, o, 'prev',          o, 'no'],
@@ -127,7 +128,7 @@ if (DIRECT && process.argv.includes('--self-test')) {
   T('account_remove を持ち主だけに', (c) => { row(c, 'account_remove').who_plain = 'owner'; });
   T('league_owner_set のリーグの日を L に', (c) => { row(c, 'league_owner_set').who_league = 'L'; });
   T('行を1つ消す（36）', (c) => { c.pop(); });
-  T('知らない操作を足す（38）', (c) => { c.push({ ...c[0], name: 'room_merge' }); });
+  T('知らない操作を足す（39）', (c) => { c.push({ ...c[0], name: 'room_merge' }); });
   T('列を1つ書き忘れる（re 抜け）', (c) => { delete row(c, 'member_link').re; });
   T('v15 の kan 列に値を入れる', (c) => { row(c, 'cell_set').kan = true; });
   console.log('\n' + p + ' passed, ' + f + ' failed');

@@ -47,7 +47,7 @@ ok('素点は ±2,000,000,000（A18 機械の限界）', CELL_MAX === 2e9);
 ok('消えた供託は 2,000,000,000 まで（A18）', LOST_MAX === 2e9);
 ok('チップ・祝儀は ±999', EXTRA_MAX === 999);
 ok('1つの組は30個まで', OPS_MAX === 30);
-ok('op は33個（B1 で table_seats を足した・2c-2a2 の直す op 6個・2c-2b の人の op 5個・2c-2c の部屋の op 4個・2c-2d1 のリーグの op 3個・段C の room_share・room_close を足した・2c-3c’ で yakitori_set を外した・C4 で table_rules を足した）', OP_NAMES.length === 34 && J([...OP_NAMES].sort()) === J(['account_remove', 'cell_set', 'extra_add', 'extra_set', 'hanchan_order', 'hanchan_seats', 'hanchan_start', 'hanchan_unvoid', 'hanchan_void', 'kyotaku_set', 'league_create', 'league_owner_set', 'league_save', 'member_active', 'member_add', 'member_link', 'member_relink', 'member_rename', 'member_unlink', 'role_set', 'room_close', 'room_delete', 'room_leave', 'room_secret', 'room_share', 'room_undelete', 'session_add', 'session_edit', 'settle_snap', 'table_add', 'table_edit', 'table_rules', 'table_seats', 'tobi_set']), J(OP_NAMES));
+ok('op は33個（B1 で table_seats を足した・2c-2a2 の直す op 6個・2c-2b の人の op 5個・2c-2c の部屋の op 4個・2c-2d1 のリーグの op 3個・段C の room_share・room_close を足した・2c-3c’ で yakitori_set を外した・C4 で table_rules を足した・A29 で yaki_set を足した）', OP_NAMES.length === 35 && J([...OP_NAMES].sort()) === J(['account_remove', 'cell_set', 'extra_add', 'extra_set', 'hanchan_order', 'hanchan_seats', 'hanchan_start', 'hanchan_unvoid', 'hanchan_void', 'kyotaku_set', 'league_create', 'league_owner_set', 'league_save', 'member_active', 'member_add', 'member_link', 'member_relink', 'member_rename', 'member_unlink', 'role_set', 'room_close', 'room_delete', 'room_leave', 'room_secret', 'room_share', 'room_undelete', 'session_add', 'session_edit', 'settle_snap', 'table_add', 'table_edit', 'table_rules', 'table_seats', 'tobi_set', 'yaki_set']), J(OP_NAMES));
 
 console.log('■ 範囲の端の表（tests/fixtures/write-cases.json＝倉庫の試験と同じ表）');
 {
@@ -238,6 +238,31 @@ console.log('■ 同点の順（ton_order＝member_id の配列）と飛び賞�
   ok('checkEntry：合計が合わない', J(checkEntry(rules, [40000, 30000, 20000, 9000])) === J({ ok: false, why: 'sum', diff: -1000 }));
 }
 
+console.log('■ A29 やきとりの印 yaki_set（tobi_set と同じ形・a29_yaki_sadame §3）');
+{
+  const st = applyOps(base(), [hs('h1', [50000, 30000, 25000, -5000]), hs('h2', [40000, 30000, 20000, 10000], { yaki_r: [1, 3] })]).state;
+  ok('始めに印が無い＝欄を持たない（読みと同じ＝[]・版1）', !('yaki_r' in H(st, 'h1')) && !('yaki_version' in H(st, 'h1')), J(H(st, 'h1')));
+  ok('始めに印を付けた＝欄2つ・版2（倉庫と同じ）', J(H(st, 'h2').yaki_r) === J([1, 3]) && H(st, 'h2').yaki_version === 2, J(H(st, 'h2')));
+  ok('yaki_set 版1 → 2', applyOp(st, { op: 'yaki_set', hanchan_id: 'h1', yaki_r: [2], base_version: 1 }).ok && J(H(st, 'h1').yaki_r) === J([2]) && H(st, 'h1').yaki_version === 2);
+  ok('同じ値は古い版でも ok・版を上げない', applyOp(st, { op: 'yaki_set', hanchan_id: 'h1', yaki_r: [2], base_version: 1 }).ok && H(st, 'h1').yaki_version === 2);
+  const c = applyOp(st, { op: 'yaki_set', hanchan_id: 'h1', yaki_r: [0], base_version: 1 });
+  ok('古い版で違う値は conflict what yaki・cur は今の値と版', c.err === 'conflict' && c.at.what === 'yaki' && J(c.cur.value) === J([2]) && c.cur.version === 2, J(c));
+  ok('[] に戻す＝版3', applyOp(st, { op: 'yaki_set', hanchan_id: 'h1', yaki_r: [], base_version: 2 }).ok && J(H(st, 'h1').yaki_r) === '[]' && H(st, 'h1').yaki_version === 3);
+  for (const [y, why] of [[[2, 1], '逆の順'], [[1, 1], '重なり'], [[4], '席の外'], [[-1], '負'], [[1.5], '整数でない'], [['1'], '字'], [{}, 'object'], [null, 'null']]) {
+    const r = applyOp(clone(st), { op: 'yaki_set', hanchan_id: 'h1', yaki_r: y, base_version: 3 });
+    ok('yaki_set の形が違う（' + why + '）→ bad at yaki_r', r.err === 'bad' && r.at === 'yaki_r', J(r));
+  }
+  const bv = applyOp(clone(st), { op: 'yaki_set', hanchan_id: 'h1', yaki_r: [2], base_version: '3' });
+  ok('base_version の形は同じ値より先（bad at base_version）', bv.err === 'bad' && bv.at === 'base_version', J(bv));
+  const hb = applyOp(clone(st), hs('h9', [50000, 30000, 25000, -5000], { yaki_r: [3, 3] }));
+  ok('hanchan_start の yaki_r が壊れていれば bad at yaki_r', hb.err === 'bad' && hb.at === 'yaki_r', J(hb));
+  const g = (fn) => { const x = clone(st); fn(x); return roomGate(x); };
+  ok('門：欄2つそろって形が正しい＝ok', g(() => {}).mode === 'ok');
+  ok('門：yaki_r だけ＝rules_bad yaki_r', J(g((x) => { delete H(x, 'h2').yaki_version; })) === J({ mode: 'rules_bad', why: 'yaki_r' }));
+  ok('門：版が0＝rules_bad yaki_r', J(g((x) => { H(x, 'h2').yaki_version = 0; })) === J({ mode: 'rules_bad', why: 'yaki_r' }));
+  ok('門：形が壊れている＝rules_bad yaki_r', J(g((x) => { H(x, 'h2').yaki_r = [3, 1]; })) === J({ mode: 'rules_bad', why: 'yaki_r' }));
+  ok('門：知らない半荘の欄は今まで通り newer', g((x) => { H(x, 'h2').yaki_x = 1; }).mode === 'newer');
+}
 console.log('■ §4 の鍵消し（組の初めに飛んでいなかった席が終わりに飛んでいて・鍵が在り・組に tobi_set も hanchan_start も無い時だけ）');
 {
   // h1：席3 は 10000（飛んでいない）だが前の受け取りの鍵 '3':0 が残っている
@@ -583,7 +608,7 @@ console.log('■ ③-0 境目の門（roomGate＝部屋ごとに1回・newer／r
   const bad = clone(st); bad.tables[0].rules.zzz = 1; const keepB = J(bad);
   let all = true;
   for (const name of OP_NAMES) { const r = applyOps(bad, [{ op: name }]); if (r.ok || r.res.err !== 'newer' || r.state !== bad || r.idx !== 0) all = false; }
-  ok('newer の部屋へ ' + OP_NAMES.length + ' の op 全部 → 何も当たらない（{ok:false, idx:0, res:{err:newer}, state}）', all && J(bad) === keepB && OP_NAMES.length === 34);
+  ok('newer の部屋へ ' + OP_NAMES.length + ' の op 全部 → 何も当たらない（{ok:false, idx:0, res:{err:newer}, state}）', all && J(bad) === keepB && OP_NAMES.length === 35);
   ok('opts.roomRules に知らない鍵 → newer で組ごと止まる', applyOps(st, [{ op: 'member_add', member_id: 'm9', name: '新' }], { roomRules: { ...rules, zzz: 1 } }).res.err === 'newer');
   ok('opts に roomRules が無ければ部屋の判じは飛ばす（st.rules の知らない鍵は今の table_add の bad）', (() => { const x = clone(st); x.rules = { ...rules, zzz: 1 }; const r = applyOps(x, [{ op: 'table_add', table_id: 'tz', session_id: 's1', label: '卓9' }]); return !r.ok && r.res.err === 'bad'; })());
   ok('tobiSetOp は opts を applyOps へ渡す（roomRules が newer なら試し当てが当たらない）', (() => { const h = st.hanchans[0]; const ops = [{ op: 'cell_set', hanchan_id: h.hanchan_id, seat: 0, value: h.cells[0] + 100, base_version: h.cell_ver[0] }]; const a = tobiSetOp(st, ops, h.hanchan_id, h.tobi_to); const b = tobiSetOp(st, ops, h.hanchan_id, h.tobi_to, { roomRules: { ...rules, zzz: 1 } }); return a === null && b === null; })());
