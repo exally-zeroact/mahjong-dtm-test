@@ -388,17 +388,31 @@ async function run(d) {
       const seen5 = await busySeen(q);
       ok('u5 ' + pg + ' 取り込み中の札', seen5, seen5 ? '' : JSON.stringify({ st: await q.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return [r.installing && r.installing.state, !!r.active, r.active === r.installing, !!navigator.serviceWorker.controller]; }), reg: await regOf(q), x: st.count[X] - a0[X], sw: swCount(), held: st.held.length, bt: await bt(q), L: await look(q) }));
       if (!seen5) { await q.close(); continue; }
-      const H = await q.evaluate(() => {
+      // 重なりはテストの帯あり（この配信）と帯なし（本番＝env 'prod' の形）の両方で測る（11-29 本番 CI だけ赤：帯ありだけ測っていた）
+      const measure = (noBar) => q.evaluate((noBar) => {
+        if (noBar) {
+          const eb = document.getElementById('mj-envbar');
+          if (eb) eb.remove();
+          document.body.style.paddingTop = '';
+          for (const e of document.querySelectorAll('[data-envbar-top]')) { e.style.top = ''; e.removeAttribute('data-envbar-top'); }
+        }
         const b = document.querySelector('.mj-swband');
         const r = b.getBoundingClientRect();
         const over = [...document.querySelectorAll('button,input,select,textarea,a,[role="button"],.kp')]
           .filter((e) => !b.contains(e))
           .filter((e) => { const s = e.getBoundingClientRect(); return s.width > 0 && s.height > 0 && s.left < r.right && r.left < s.right && s.top < r.bottom && r.top < s.bottom; })
           .map((e) => e.tagName + '.' + e.className + '#' + e.id);
-        return { pe: getComputedStyle(b).pointerEvents, over, top: Math.round(r.top), bottom: Math.round(r.bottom) };
-      });
-      ok('u5 ' + pg + ' 札は押せない（指は下へ通す）', H.pe === 'none', H.pe);
-      ok('u5 ' + pg + ' 札はボタン・入力・鍵盤に重ならない', H.over.length === 0, H.over.join(',') + ' ' + JSON.stringify([H.top, H.bottom]));
+        return { bar: !!document.getElementById('mj-envbar'), pe: getComputedStyle(b).pointerEvents, over, top: Math.round(r.top), bottom: Math.round(r.bottom), vh: innerHeight };
+      }, noBar);
+      for (const noBar of [false, true]) {
+        const H = await measure(noBar);
+        const tag = 'u5 ' + pg + (noBar ? ' 帯なし（本番の形）' : ' 帯あり');
+        if (!noBar) ok(tag + ' テストの帯が出ている', H.bar);
+        else ok(tag + ' テストの帯を外した', !H.bar);
+        ok(tag + ' 札は押せない（指は下へ通す）', H.pe === 'none', H.pe);
+        ok(tag + ' 札はボタン・入力・鍵盤に重ならない', H.over.length === 0, H.over.join(',') + ' ' + JSON.stringify([H.top, H.bottom]));
+        ok(tag + ' 札は画面の中に見える', H.top >= 0 && H.bottom <= H.vh && H.bottom > H.top, JSON.stringify([H.top, H.bottom, H.vh]));
+      }
       ok('u5 ' + pg + ' 止まったままなら MJ_BUSY_MS で「取り込めませんでした」', await bandHas(q, FAIL));
       ok('u5 ' + pg + ' 失敗の帯は押せる', !(await isBusyNow(q)));
       ok('u5 ' + pg + ' 画面の err 0', eq.length === 0, eq.join(' / '));
@@ -613,6 +627,7 @@ const BREAKS = [
   ['取り直さない（1回だけ）', 'sw.js', rep('const TRIES = self.MJ_TRIES || [0, 500, 1500];', 'const TRIES = [0];')],
   ['取り込み中の札を出さない', 'js/sw-reg.js', rep('    maybeBusy(reg, w);\n', '')],
   ['「取り込めませんでした」を出さない', 'js/sw-reg.js', rep("show('新しい版を取り込めませんでした（次に開いた時にもう一度）', '閉じる', hide);", '')],
+  ['札を右上に浮かせる（帯の無い本番で見出しの釦に被る）', 'css/app.css', rep('.mj-swband.is-busy { position: static; display: block; width: fit-content; margin: calc(4px + env(safe-area-inset-top)) 16px 4px auto;', '.mj-swband.is-busy { top: calc(8px + env(safe-area-inset-top)); bottom: auto; left: auto; gap: 0;')],
   ['札の is-busy を外さない（帯が押せないまま）', 'js/sw-reg.js', rep("band.classList.toggle('is-busy', !!busy);", "if (busy) band.classList.add('is-busy');")],
   // u（swupd v1.3.1）
   ['activate が mj-part を作らない', 'sw.js', rep('    await caches.open(PART);           // 次の版', '    // 次の版')],

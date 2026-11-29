@@ -65,6 +65,8 @@
     btn.textContent = label || '';
     btn.onclick = onTap || null;
     band.classList.toggle('is-busy', !!busy);
+    // 札は body の頭に置く（並びの中＝下の物を押し下げる・何にも被さらない）。テストの帯の有無・画面ごとの見出しの形に頼らない（11-29 本番 CI u5：右上に浮かせた札が帯の無い本番で［ログイン］に被った）
+    if (busy && document.body.firstChild !== band) document.body.insertBefore(band, document.body.firstChild);
     if (!busy && busyTimer) { clearTimeout(busyTimer); busyTimer = null; }
     band.hidden = false;
   }
