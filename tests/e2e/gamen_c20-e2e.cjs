@@ -190,6 +190,7 @@ async function run(br, port) {
   const has = async (pg, s) => !!(await pg.$(s));
   const body = (pg) => pg.evaluate(() => document.getElementById('vRoom').textContent);
   const mw = (dev) => LOG.filter((x) => x.dev === dev && x.fn === 'mj_write' && x.ops.some((o) => /^member_(link|unlink)$/.test(o.op)));
+  const candRows = (pg, nm) => pg.evaluate((n) => [...document.querySelectorAll('#pCand button')].filter((b) => { const s = b.querySelector('span'); return s && s.textContent === n; }).length, nm);
   const shape = (w) => w.ops.map((o) => o.op + ':' + o.member_id);
   const reads = (dev) => LOG.filter((x) => x.dev === dev && x.fn === 'mj_read').length;
   const waitFor = async (fn, ms, step = 50) => { const t0 = Date.now(); for (;;) { if (await fn()) return Date.now() - t0; if (Date.now() - t0 > ms) return -1; await sleep(step); } };
@@ -354,12 +355,29 @@ async function run(br, port) {
       await openPick(A.pg, 'r11');
       ok('T11 名簿が空＝帯', await has(A.pg, '#pMeBand'));
       await A.pg.fill('#pNew', '中村'); await A.pg.waitForSelector('[data-new]');
-      ok('T11 候補に（これは私）', /新しい人で足す（これは私）/.test((await txt(A.pg, '[data-newme]')) || '') && /^中村新しい人で足す$/.test((await txt(A.pg, '[data-new]')) || ''), [await txt(A.pg, '[data-newme]'), await txt(A.pg, '[data-new]')]);
-      await A.pg.click('[data-newme]'); await waitFor(async () => (await tags(A.pg)).length === 1, 4000);
+      ok('T11 A34 打った名前の行は1つ（（これは私）の行なし）', (await candRows(A.pg, '中村')) === 1 && !(await has(A.pg, '[data-newme]')) && /^中村新しい人で足す$/.test((await txt(A.pg, '[data-new]')) || ''), [await candRows(A.pg, '中村'), await txt(A.pg, '#pCand')]);
+      await A.pg.click('[data-new]');
+      await waitFor(async () => LOG.some((x) => x.dev === 'T11' && x.fn === 'mj_write' && x.ops.some((o) => o.op === 'member_add')), 4000);
+      await waitFor(() => A.pg.evaluate(() => JSON.parse(localStorage.getItem('mj-outbox:u1:r11') || '[]').length === 0), 4000); await sleep(300);
+      const add = LOG.find((x) => x.dev === 'T11' && x.fn === 'mj_write' && x.ops.some((o) => o.op === 'member_add'));
+      const mid = add ? add.ops.find((o) => o.op === 'member_add').member_id : '';
+      await A.pg.click('#pMeGo'); await A.pg.waitForSelector('#meNewGo');
+      ok('T11 A34 足した名前が［あなたの名前を選ぶ］に出る', !!mid && (await has(A.pg, '#meList [data-me="' + mid + '"]')), [mid, await txt(A.pg, '#meList')]);
+      await A.pg.click('#meList [data-me="' + mid + '"]'); await waitFor(async () => (await tags(A.pg)).length === 1, 4000);
       const w = mw('T11'); const ops = w.length ? w[0].ops : [];
-      ok('T11 [member_add, member_link] 同じ id・印・この半荘に入った', w.length === 1 && ops.length === 2 && ops[0].op === 'member_add' && ops[1].member_id === ops[0].member_id && (await tags(A.pg)).join() === ops[0].member_id && /1／4/.test((await txt(A.pg, '.kon')) || ''), [w.map((x) => x.ops), await txt(A.pg, '.kon')]);
+      ok('T11 [member_link] 足した id・印・この半荘に入った', w.length === 1 && ops.length === 1 && ops[0].op === 'member_link' && ops[0].member_id === mid && (await tags(A.pg)).join() === mid && /1／4/.test((await txt(A.pg, '.kon')) || ''), [w.map((x) => x.ops), await txt(A.pg, '.kon')]);
       await A.pg.fill('#pNew', '松本'); await A.pg.waitForSelector('[data-new]');
-      ok('T11 me が在る＝（これは私）の候補なし', !(await has(A.pg, '[data-newme]')));
+      ok('T11 me が在る＝行は1つ', (await candRows(A.pg, '松本')) === 1 && !(await has(A.pg, '[data-newme]')));
+    });
+    await step('T11b', async () => {
+      mkRoomT('r11b', { names: [] });
+      const A = await device('T11b', 'u1', seedOf('r11b', { 'mj-names:u1': ['中村'] }));
+      await openPick(A.pg, 'r11b');
+      await A.pg.fill('#pNew', '中村'); await A.pg.waitForSelector('#pCand [data-hist]');
+      ok('T11b A34 前に使った名前と同じ字＝行は1つ（［新しい人で足す］なし）', (await candRows(A.pg, '中村')) === 1 && (await has(A.pg, '#pCand [data-hist="中村"]')) && !(await has(A.pg, '[data-new]')), [await candRows(A.pg, '中村'), await txt(A.pg, '#pCand')]);
+      await A.pg.press('#pNew', 'Enter');
+      await waitFor(async () => LOG.some((x) => x.dev === 'T11b' && x.fn === 'mj_write' && x.ops.some((o) => o.op === 'member_add' && o.name === '中村')), 4000);
+      ok('T11b Enter＝その名前を足してこの半荘に入れる', LOG.some((x) => x.dev === 'T11b' && x.fn === 'mj_write' && x.ops.some((o) => o.op === 'member_add' && o.name === '中村')) && /1／4/.test((await txt(A.pg, '.kon')) || ''), [await txt(A.pg, '.kon'), LOG.filter((x) => x.dev === 'T11b' && x.fn === 'mj_write').map((x) => x.ops)]);
     });
     await step('T12', async () => {
       mkRoomT('r12', { links: { m1: 'u1', m3: 'u2' } });
@@ -452,7 +470,9 @@ const MUT = [
   { file: GR, from: 'if (!meOp || meOp.key !== key) meOp =', to: 'if (!meOp) meOp =', name: 'op_id を組に結ばない', only: 'T16' },
   { file: GR, from: "if (s.kind !== 'retry') meOp = null;", to: 'meOp = null;', name: '切れた後に op_id を替える', only: 'T16' },
   { file: GR, from: "(m.me === true ? '<small class=\"r-me-tag\">あなた</small>' : '')", to: "''", name: '印を出さない', only: 'T1' },
-  { file: GR, from: 'if (meOk() && !myMember()) h += \'<button data-newme', to: 'if (meOk()) h += \'<button data-newme', name: '（これは私）を me が在っても出す', only: 'T11' },
+  { file: GR, from: `if (!histSame) h += '<button data-new`, to: `h += '<button data-newme="1"><span>' + esc(typed) + '</span><small>新しい人で足す（これは私）</small></button>'; if (!histSame) h += '<button data-new`, name: 'A34 （これは私）の行を戻す', only: 'T11' },
+  { file: GR, from: 'if (!histSame) h += ', to: 'h += ', name: 'A34 前に使った名前と同じ字でも［新しい人で足す］を出す', only: 'T11b' },
+  { file: GR, from: " || q('[data-hsame]')", to: '', name: 'A34 Enter で前に使った名前を押さない', only: 'T11b' },
   { file: GR, from: "{ op: 'member_link', member_id: id }]), { mid: id", to: "{ op: 'member_link', member_id: uuid() }]), { mid: id", name: 'add と link の id を分ける', only: 'T4' },
   { file: GR, from: 'picking.seats.push(t.mid); // 足した自分', to: 'void 0; // 足した自分', name: '足した自分を半荘に入れない', only: 'T4,T11' },
   { file: GR, from: "if (s.err === 'mj_role') sync();", to: "if (s.err === 'mj_role') sync(); if (s.err === 'full') return say('名乗りがいっぱいです（管に付け替えを頼んでください）');", name: '名簿の full も名乗りの字', only: 'T14' },

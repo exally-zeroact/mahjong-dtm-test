@@ -1764,9 +1764,10 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       const fromHist = histNames().filter((nm) => nameKey(nm).startsWith(key));
       let h = '<p class="sec">候補（押すとその人がこの半荘に入る）</p><div class="r-cand">';
       h += fromRoom.map((m) => '<button data-pick="' + esc(m.member_id) + '"><span>' + esc(m.name) + '</span><small>この部屋の人・半荘 ' + memberStats(m.member_id).count + '回</small></button>').join('');
-      h += fromHist.map((nm) => '<button data-hist="' + esc(nm) + '"><span>' + esc(nm) + '</span><small>この端末で前に使った</small></button>').join('');
-      h += '<button data-new="1"><span>' + esc(typed) + '</span><small>新しい人で足す</small></button>';
-      if (meOk() && !myMember()) h += '<button data-newme="1"' + (meBusy ? ' disabled' : '') + '><span>' + esc(typed) + '</span><small>新しい人で足す（これは私）</small></button>';
+      // A34：打った名前の行は1つだけ（端末の前の名前と同じ字なら［新しい人で足す］は出さない・自分にするのは［あなたの名前を選ぶ］から）
+      const histSame = fromHist.some((nm) => nameKey(nm) === key);
+      h += fromHist.map((nm) => '<button data-hist="' + esc(nm) + '"' + (nameKey(nm) === key ? ' data-hsame="1"' : '') + '><span>' + esc(nm) + '</span><small>この端末で前に使った</small></button>').join('');
+      if (!histSame) h += '<button data-new="1"><span>' + esc(typed) + '</span><small>新しい人で足す</small></button>';
       h += '</div>';
       h += '<p class="r-hint">打った字の頭で探す。</p>';
       box.innerHTML = h;
@@ -2302,7 +2303,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     const inp = q('#pNew');
     inp.addEventListener('input', drawCand);
     inp.addEventListener('compositionend', drawCand);
-    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { const b = q('[data-new]') || q('#pSame'); if (b) b.click(); } });
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { const b = q('[data-new]') || q('#pSame') || q('[data-hsame]'); if (b) b.click(); } });
     if (q('#pMeGo')) q('#pMeGo').onclick = () => { meMsg = null; page = 'me'; render(); };
     mbWire();
     for (const b of q('#pBase').querySelectorAll('[data-pick]')) b.onclick = () => { if (seat(b.dataset.pick)) renderPick(); };
@@ -2335,8 +2336,6 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     for (const b of box.querySelectorAll('[data-hist]')) b.onclick = () => { const r = addMember(b.dataset.hist); pickDone(r.mid || r.dup); };
     const nb = box.querySelector('[data-new]');
     if (nb) nb.onclick = () => { const r = addMember(q('#pNew').value.trim()); if (r.err) { q('#pErr').textContent = r.err; return; } pickDone(r.mid || r.dup); };
-    const nm = box.querySelector('[data-newme]');
-    if (nm) nm.onclick = () => meNew(q('#pNew').value.trim());
     if (q('#pSame')) q('#pSame').onclick = () => pickDone(q('#pSame').dataset.m);
     if (q('#pOther')) q('#pOther').onclick = () => { const i = q('#pNew'); i.value = q('#pOther').dataset.n + '2'; drawCand(); i.focus(); };
   }
