@@ -320,7 +320,10 @@ async function run(br, port) {
       ok('C6 kan には［このルールにする］（主ボタン）', (await txt(A.pg, '#rRuleGo')) === 'このルールにする' && ((await A.pg.getAttribute('#rRuleGo', 'class')) || '').includes('btn-main'));
       ok('C6 人数を押せる（A20・覚えを読んだ後に 4人/3人の押しボタン）', (await waitFor(() => has(A.pg, '#rRules [data-players]'), 8000)) >= 0);
       await A.pg.click('#rRules [data-open="uma"]'); await A.pg.waitForSelector('[data-uma="0"]');
+      const sum0 = await txt(A.pg, '#rRules [data-sum="uma"]');
       for (const [i, v] of [[0, '30'], [1, '10'], [2, '−10'], [3, '−30']]) await kpPut(A.pg, '[data-uma="' + i + '"]', v);
+      const sum1 = await txt(A.pg, '#rRules [data-sum="uma"]');
+      ok('C6 3l F1 鍵盤で打つとすぐ行の頭のウマの字が変わる（他の釦を押す前）', sum0 === '10 − 20' && sum1 === '10 − 30', [sum0, sum1]);
       await A.pg.click('#rRuleGo');
       await waitFor(() => opsOf('A6', 'table_rules').length >= 1, 8000);
       const tr = opsOf('A6', 'table_rules');
@@ -383,6 +386,7 @@ const MUT = [
   { file: G, from: "  const ruleErrText = (r) => (r && r.err === 'bad' && r.at === 'extras' ?", to: '  const ruleErrText = (r) => (false ?', name: 'bad at extras の帯の字を出さない（C7）', only: 'C7' },
   { file: G, from: "const R1 = (t && t.rules) || (entry && entry.R) || R;", to: 'const R1 = R;', name: '前の回を鎖の最後の卓のルールで数える（C2）', only: 'C2' },
   { file: L, from: "const ch = tableChain(st, head.table_id), inChain = new Set(ch);", to: "const ch = [head.table_id], inChain = new Set(ch);", name: 'ホームを鎖で数えない（C2）', only: 'C2' },
+  { file: 'js/gamen-rules.mjs', from: ", sp, onChange: () => { readBoxes(); for (const s of el.querySelectorAll('[data-sum]')) s.innerHTML = sumText(s.dataset.sum); } });", to: ', sp });', name: '3l F1 打っても行の頭の字を描き直さない（C6）', only: 'C6' },
   { file: G, from: "    ruleNote = table.table_id !== was ? ruleChangedText(chainView(st, table.table_id)) : null;", to: '    ruleNote = null;', name: '［ルール］で変えた後に帯を出さない（C6）', only: 'C6' },
 ];
 (async () => {

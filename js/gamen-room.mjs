@@ -1329,10 +1329,12 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   const histNum = (v) => (Number.isSafeInteger(v) ? v.toLocaleString('ja-JP') : '—');
   function histNo(H) {
     const h = st.hanchans.find((x) => x.hanchan_id === H);
-    if (!h) return '?';
-    const r = chainView(st, h.table_id).rows.find((y) => y.hanchan_id === H);
-    return r ? r.no : (h.no ?? '?');
+    if (!h) return null;
+    const cv = chainView(st, h.table_id), r = cv ? cv.rows.find((y) => y.hanchan_id === H) : null;
+    return r ? r.no : (Number.isInteger(h.no) ? h.no : null);
   }
+  // 3l F5：履歴は部屋の全部（リーグの日・古い日）＝この画面の写しに無い半荘は「?回目」でなく「ほかの対局の半荘」
+  const histHan = (H) => { const n = histNo(H); return n === null ? 'ほかの対局の半荘' : n + '回目'; };
   /* K-2 v7.1 §5：飛び賞を受ける人（tobi_to の r＝席）の名前。空・無し＝なし・r の無い前の形＝null（行は「飛び賞 変更」） */
   function tobiWho(H, v) {
     if (v === null || v === undefined) return 'なし';
@@ -1341,6 +1343,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (!Array.isArray(v.r)) return null;
     if (!v.r.length) return 'なし';
     const h = st.hanchans.find((x) => x.hanchan_id === H);
+    if (!h) return null;
     return v.r.map((s) => (h && Number.isInteger(s) && h.seats[s] ? nameOf(h.seats[s]) : '?')).join('・');
   }
   /* A29：やきとりの人（yaki_r＝席の並び）の名前。空・無し＝なし・形が違う＝null（行は「やきとり 変更」） */
@@ -1349,6 +1352,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (!Array.isArray(v)) return null;
     if (!v.length) return 'なし';
     const h = st.hanchans.find((x) => x.hanchan_id === H);
+    if (!h) return null;
     return v.map((s) => (h && Number.isInteger(s) && h.seats[s] ? nameOf(h.seats[s]) : '?')).join('・');
   }
   /* 1組を1行の字にする（最初の1つ＋「ほか k件」）。hanchan_start の組は、その回の点の行を「開始」に含める */
@@ -1360,12 +1364,12 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     for (const r of rows) {
       const k = r.row_key || {};
       if (r.tbl === 'cells' && starts.includes(k.hanchan_id)) continue;
-      if (r.tbl === 'hanchans' && r.op === 'hanchan_start') out.push(histNo(k.id) + '回目 開始');
-      else if (r.tbl === 'hanchans' && r.col === 'voided') out.push(histNo(k.id) + '回目 ' + (r.after_value === true ? '取り消し' : '戻す'));
-      else if (r.tbl === 'hanchans' && r.col === 'tobi_to') { const b = tobiWho(k.id, r.before_value), a = tobiWho(k.id, r.after_value); out.push(histNo(k.id) + '回目 飛び賞' + (b === null || a === null ? ' 変更' : ' ' + b + '→' + a)); } // op は tobi_set か tobi_auto（tbl と col で決める）
-      else if (r.tbl === 'hanchans' && r.col === 'yaki_r') { const b = yakiWho(k.id, r.before_value), a = yakiWho(k.id, r.after_value); out.push(histNo(k.id) + '回目 やきとり' + (b === null || a === null ? ' 変更' : ' ' + b + '→' + a)); } // A29 op yaki_set
-      else if (r.col === 'lost_kyotaku') out.push(histNo(k.id) + '回目 供託 ' + histNum(r.before_value) + '→' + histNum(r.after_value));
-      else if (r.tbl === 'cells') out.push(histNo(k.hanchan_id) + '回目 席' + (Number.isInteger(k.seat) ? k.seat + 1 : '?') + ' ' + histNum(r.before_value) + '→' + histNum(r.after_value));
+      if (r.tbl === 'hanchans' && r.op === 'hanchan_start') out.push(histHan(k.id) + ' 開始');
+      else if (r.tbl === 'hanchans' && r.col === 'voided') out.push(histHan(k.id) + ' ' + (r.after_value === true ? '取り消し' : '戻す'));
+      else if (r.tbl === 'hanchans' && r.col === 'tobi_to') { const b = tobiWho(k.id, r.before_value), a = tobiWho(k.id, r.after_value); out.push(histHan(k.id) + ' 飛び賞' + (b === null || a === null ? ' 変更' : ' ' + b + '→' + a)); } // op は tobi_set か tobi_auto（tbl と col で決める）
+      else if (r.tbl === 'hanchans' && r.col === 'yaki_r') { const b = yakiWho(k.id, r.before_value), a = yakiWho(k.id, r.after_value); out.push(histHan(k.id) + ' やきとり' + (b === null || a === null ? ' 変更' : ' ' + b + '→' + a)); } // A29 op yaki_set
+      else if (r.col === 'lost_kyotaku') out.push(histHan(k.id) + ' 供託 ' + histNum(r.before_value) + '→' + histNum(r.after_value));
+      else if (r.tbl === 'cells') out.push(histHan(k.hanchan_id) + ' 席' + (Number.isInteger(k.seat) ? k.seat + 1 : '?') + ' ' + histNum(r.before_value) + '→' + histNum(r.after_value));
       else if (r.tbl === 'extras') {
         const b = Number.isSafeInteger(r.before_value) ? r.before_value : 0, d = Number.isSafeInteger(r.after_value) ? r.after_value - b : null;
         out.push((KN[k.kind] || k.kind || '') + ' ' + nameOf(k.member_id) + ' ' + (d === null ? '—' : (d > 0 ? '+' : '') + d.toLocaleString('ja-JP')));

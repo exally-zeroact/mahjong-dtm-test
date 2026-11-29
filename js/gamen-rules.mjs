@@ -76,7 +76,7 @@ export function mountRules(el, { rules, readOnly, lockPlayers, labels, onPlayers
   function li(label, right, opts = {}) {
     const tag = opts.key && !readOnly ? 'button type="button" data-open="' + opts.key + '"' : 'div';
     const end = opts.key && !readOnly ? '</button>' : '</div>';
-    return '<' + tag + ' class="li' + (opts.sub ? ' li-sub' : '') + '"><span>' + label + '</span><span class="li-v">' + right + (opts.key && !readOnly ? '<span class="li-ya" aria-hidden="true">›</span>' : '') + '</span>' + end;
+    return '<' + tag + ' class="li' + (opts.sub ? ' li-sub' : '') + '"><span>' + label + '</span><span class="li-v">' + (opts.key ? '<span data-sum="' + opts.key + '">' + right + '</span>' : right) + (opts.key && !readOnly ? '<span class="li-ya" aria-hidden="true">›</span>' : '') + '</span>' + end;
   }
   function mini(name, vals, cur) {
     if (readOnly) return esc((vals.find(([v]) => v === cur) || [, ''])[1]);
@@ -91,6 +91,12 @@ export function mountRules(el, { rules, readOnly, lockPlayers, labels, onPlayers
     return '<button type="button" class="tg" role="switch" id="' + id + '" aria-checked="' + on + '" aria-label="入切"></button>';
   }
 
+  // 3l F1：開いた行の頭の字（持ち点／返し・ウマ・飛び賞）。鍵盤で打つたびに描き直す（前は他の釦を押すまで古い字が残った）
+  function sumText(k) {
+    if (k === 'ps') return n0(r.start_pts) + ' ／ ' + n0(r.return_pts);
+    if (k === 'uma') return esc(umaText(r.uma));
+    return !okInt(r.tobi_pt) ? '—' : r.tobi_pt ? r.tobi_pt + 'pt' : 'なし';
+  }
   function render() {
     const n = r.players;
     let h = '<h3 class="sec">' + esc(LB.sec) + '</h3><div class="list">';
@@ -98,12 +104,12 @@ export function mountRules(el, { rules, readOnly, lockPlayers, labels, onPlayers
     h += li('レート', '1pt ＝ ' + (r.rate === null && readOnly ? '' : box('rRate', r.rate === null ? '' : String(r.rate))) + (r.rate === null && readOnly ? 'なし' : ' 点'));
     if (!readOnly) h += '<div class="li li-sub"><span class="mini">' + RATES.map((v) => '<button type="button" data-rate="' + (v === null ? '' : v) + '" aria-pressed="' + (r.rate === v) + '">' + (v === null ? 'なし' : v) + '</button>').join('') + '</span></div>';
     h += '</div><h3 class="sec">点</h3><div class="list">';
-    h += li('持ち点／返し', n0(r.start_pts) + ' ／ ' + n0(r.return_pts), { key: 'ps' });
+    h += li('持ち点／返し', sumText('ps'), { key: 'ps' });
     if (open.has('ps')) h += '<div class="li li-sub"><span>持ち点</span>' + box('rStart', bv(r.start_pts)) + '</div><div class="li li-sub"><span>返し</span>' + box('rReturn', bv(r.return_pts)) + '</div>';
-    h += li('ウマ', esc(umaText(r.uma)), { key: 'uma' });
+    h += li('ウマ', sumText('uma'), { key: 'uma' });
     if (open.has('uma')) h += '<div class="li li-sub"><span class="uma-row">' + r.uma.map((u, i) => '<label><small>' + (i + 1) + '位</small><input class="box" data-uma="' + i + '" readonly inputmode="none" value="' + bv(u) + '" autocomplete="off"></label>').join('') + '</span></div>';
     h += li('オカ', 'トップ取り');
-    h += li('飛び賞', !okInt(r.tobi_pt) ? '—' : r.tobi_pt ? r.tobi_pt + 'pt' : 'なし', { key: 'tobi' });
+    h += li('飛び賞', sumText('tobi'), { key: 'tobi' });
     if (open.has('tobi')) h += '<div class="li li-sub"><span>飛び賞</span><span class="li-v">' + box('rTobi', bv(r.tobi_pt)) + ' pt</span></div>';
     for (const d of DETAIL) if (!d.hide) h += '<div class="li"><span>' + d.label + '</span><span class="li-v">' + mini('d-' + d.key, d.vals, r[d.key]) + '</span></div>';
     // A29 §5：やきとり（半荘ごとの印・式は lib yakiPt）。true で pt が 1〜999 でない部屋は「数えません」と見せる（黙って「あり」にしない）
@@ -153,7 +159,7 @@ export function mountRules(el, { rules, readOnly, lockPlayers, labels, onPlayers
   const KP_MAX = { rRate: 10, rStart: 10, rReturn: 10, rTobi: 3, rChip: 3, rShugi: 3, rYaki: 3 };
   const kpSpec = (x) => (x.dataset.uma !== undefined ? { neg: true, dec: false, max: 3 } : { neg: false, dec: x.dataset.kpdec !== undefined, max: KP_MAX[x.id] || 6 });
   function wire() {
-    wireKeypad(el, { boxes: () => [...el.querySelectorAll('input.box')], spec: kpSpec, sp });
+    wireKeypad(el, { boxes: () => [...el.querySelectorAll('input.box')], spec: kpSpec, sp, onChange: () => { readBoxes(); for (const s of el.querySelectorAll('[data-sum]')) s.innerHTML = sumText(s.dataset.sum); } });
     el.onclick = (e) => {
       const b = e.target.closest('button'); if (!b || b.closest('.kp')) return; // 鍵盤の鍵は render しない（箱の focus と字を落とさない）
       readBoxes();
