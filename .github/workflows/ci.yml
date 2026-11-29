@@ -198,6 +198,11 @@ jobs:
       - name: 端末の控えを本物の SW で（webkit・初めての claim・ネット無しで開く・/r/・版上げの帯・押した1枚だけ読み直す・入れ替えた直後に進んでも1つの版・start_url は素の道）
         timeout-minutes: 10
         run: node tests/e2e/sw.e2e.mjs
+      - name: 端末の控えを本物の SW で・名札を裏返して（写しの supa-config の env を test⇔prod＝テスト線でも本番の名札・本番でもテストの名札で回す・11-29 本番だけ赤が2回）
+        timeout-minutes: 10
+        run: node tests/e2e/sw.e2e.mjs
+        env:
+          SW_ENV: flip
       # 本物の SW の試験の自己確認は下の job sw-self（3組に割って並べる）
 
       # ★公開 repo に 実在の 字を 戻さない★（正本＝nomiya-app b3dfea3）

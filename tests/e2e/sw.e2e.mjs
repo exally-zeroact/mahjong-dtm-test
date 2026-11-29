@@ -14,6 +14,7 @@
  *   SW 側の knob（MJ_FETCH_MS・MJ_INSTALL_MS）は写しの sw.js の頭に self.MJ_*= を書いてから版を上げる（knobs）
  * 配り方：作業木の写し（tmp）を http で出す。版上げ＝写しの css に1行足して sw-assets と同じ式で sw.js・version.json を書き直す（作業木は触らない）。
  * node tests/e2e/sw.e2e.mjs / --self-test（写しの sw.js・sw-reg.js をわざと壊して、壊し1つごとに赤になるか）
+ * SW_ENV=flip＝写しの js/supa-config.js の名札を裏返す（test⇔prod）。CI は repo の名札のままと裏返しの2回＝テスト線でも本番の名札で回る（11-29 本番 CI だけ赤が2回）
  * playwright は package.json に入れない＝CI は `npm i --no-save playwright@1.60.0`。手元は PW_FROM=<playwright の入った package.json>。
  */
 import http from 'http';
@@ -40,6 +41,14 @@ function copyRoot() {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'mj-swe2e-'));
   for (const f of fs.readdirSync(ROOT)) if (/\.(html|json)$/.test(f) || f === 'sw.js') fs.copyFileSync(path.join(ROOT, f), path.join(d, f));
   for (const sub of ['css', 'js', 'lib', 'vendor', 'icons']) fs.cpSync(path.join(ROOT, sub), path.join(d, sub), { recursive: true });
+  if (process.env.SW_ENV) {
+    if (process.env.SW_ENV !== 'flip') throw new Error('SW_ENV は flip だけ：' + process.env.SW_ENV);
+    const cf = path.join(d, 'js', 'supa-config.js');
+    const s = fs.readFileSync(cf, 'utf8');
+    const m = s.match(/^\s*env:\s*'(test|prod)'/gm);
+    if (!m || m.length !== 1) throw new Error('supa-config の名札が1つでない：' + JSON.stringify(m));
+    fs.writeFileSync(cf, s.replace(/^(\s*)env:\s*'(test|prod)'/m, (_, sp, e) => sp + "env: '" + (e === 'test' ? 'prod' : 'test') + "'"));   // supa-config は sw の名簿に入らない（NOT_LISTED）＝版は変わらない
+  }
   return d;
 }
 const rd = (d, p) => fs.readFileSync(path.join(d, p), 'utf8').replace(/\r\n/g, '\n');
@@ -388,8 +397,12 @@ async function run(d) {
       const seen5 = await busySeen(q);
       ok('u5 ' + pg + ' 取り込み中の札', seen5, seen5 ? '' : JSON.stringify({ st: await q.evaluate(async () => { const r = await navigator.serviceWorker.getRegistration(); return [r.installing && r.installing.state, !!r.active, r.active === r.installing, !!navigator.serviceWorker.controller]; }), reg: await regOf(q), x: st.count[X] - a0[X], sw: swCount(), held: st.held.length, bt: await bt(q), L: await look(q) }));
       if (!seen5) { await q.close(); continue; }
-      // 重なりはテストの帯あり（この配信）と帯なし（本番＝env 'prod' の形）の両方で測る（11-29 本番 CI だけ赤：帯ありだけ測っていた）
+      // 重なりはテストの帯あり・帯なし（本番の形）の両方で測る（11-29 本番 CI だけ赤：帯ありだけ測っていた）。
+      //   帯ありは試験が自分で出す（名札が prod の配信でも測る＝11-29 本番 CI「テストの帯が出ている」赤：repo の名札に頼っていた）
       const measure = (noBar) => q.evaluate((noBar) => {
+        if (!noBar && !document.getElementById('mj-envbar') && window.MjEnvBadge && window.SUPA) {
+          const was = window.SUPA.env; window.SUPA.env = 'test'; window.MjEnvBadge.mount(); window.SUPA.env = was;
+        }
         if (noBar) {
           const eb = document.getElementById('mj-envbar');
           if (eb) eb.remove();
