@@ -150,7 +150,7 @@ async function runA(prefix, paging) {
   try { return { out: JSON.parse(msg.slice(at + 8).split(String.fromCharCode(10))[0]) }; } catch (e) { return { err: '結果が読めない ' + e.message }; }
 }
 
-const KNOWN_H = new Set(['hanchan_id', 'table_id', 'no', 'seats', 'cells', 'cell_ver', 'ton_order', 'order_version', 'lost', 'version', 'tobi_to', 'tobi_version', 'voided', 'yakitori', 'yakitori_version', 'order_cells', 'created_at']);
+const KNOWN_H = new Set(['hanchan_id', 'table_id', 'no', 'seats', 'cells', 'cell_ver', 'ton_order', 'order_version', 'lost', 'version', 'tobi_to', 'tobi_version', 'voided', 'yakitori', 'yakitori_version', 'yaki_r', 'yaki_version', 'order_cells', 'created_at']);
 const sortJ = (a) => J([...(a || [])].sort());
 const myRow = (x, ra) => (x?.rows || []).find((w) => w.room_id === ra);
 const isBad = (x, what) => x?.ok === false && x?.err === 'bad' && x?.what === what;

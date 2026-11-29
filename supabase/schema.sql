@@ -2174,8 +2174,15 @@ begin
   select (select pg_catalog.count(*) from mahjong.rule_sets r where r.rules ->> 'yakitori_to' = 'split')
        + (select pg_catalog.count(*) from mahjong.hanchans h where h.rules_snapshot ->> 'yakitori_to' = 'split')
        + (select pg_catalog.count(*) from mahjong.account_rules a where a.rules ->> 'yakitori_to' = 'split')
+       -- A29 定め v1.1（計算 11-29）：履歴の前・後の値に残る split も数える（戻すで split が蘇らない）
+       + (select pg_catalog.count(*) from mahjong.history y
+           where coalesce(y.before_value @? '$.**.yakitori_to ? (@ == "split")', false)
+              or coalesce(y.after_value @? '$.**.yakitori_to ? (@ == "split")', false))
     into v_n;
   if v_n <> 0 then raise exception 'mj_schema: yakitori_to split が % 行在る（A29 で外す前に始末を決める）', v_n; end if;
+  -- A29 定め v1.1：古い種 'yaki' の 0 でない行が1つでも在れば止める（黙ってお金を消さない・0 の行は数えない）
+  select pg_catalog.count(*) from mahjong.extras e where e.kind = 'yaki' and e.value <> 0 into v_n;
+  if v_n <> 0 then raise exception 'mj_schema: extras の yaki が 0 でない行 % 行（A29 で半荘の印へ移す前に始末を決める）', v_n; end if;
 end $ysp$;
 
 -- ── 下請け（全部 mahjong_private・客は呼べない） ──
