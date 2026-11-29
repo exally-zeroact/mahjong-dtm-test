@@ -114,7 +114,7 @@ const WT_ID_KEYS = ['hanchan_id', 'table_id', 'member_id', 'session_id'];
 const wtId = (rk, v) => (typeof v !== 'string' ? v : /^[a-z]\d+$/.test(v) ? (WT_IDS[rk][v] ||= U()) : U());
 const wtOp = (rk, o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k,
   WT_ID_KEYS.includes(k) ? wtId(rk, v) : (k === 'seats' || k === 'ton_order' || k === 'seen_seats') && Array.isArray(v) ? v.map((x) => wtId(rk, x)) : v]));
-const WT_OK = WT.cases.filter((c) => (c.want_db ?? c.want) === 'ok')
+const WT_OK = WT.cases.filter((c) => (c.want_db ?? c.want) === 'ok' && c.want !== 'direct') // A31：room_delete（want direct・want_db ok）は部屋を消す＝読みの比べに積まない
   .map((c) => ({ ...c, ops: c.ops_repeat ? Array.from({ length: c.ops_repeat.n }, () => c.ops_repeat.op) : c.ops }));
 const withRules = (R) => { const st = emptyState(); st.rules = R; return st; };
 const WT_BASE = {}, WT_BASE_OPS = {};

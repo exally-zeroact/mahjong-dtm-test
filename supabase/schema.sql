@@ -602,7 +602,7 @@ alter table mahjong.mj_ops drop constraint if exists mj_ops_who_ok;
 do $opsdo$ begin
 with up as (
 insert into mahjong.mj_ops (name, who_plain, who_league, on_deleted, writes_history, revert, versioned, re) values
-  ('room_leave',       'self',         'same',            true,  true,  'none',          false, 'owner'),
+  ('room_leave',       'self',         'same',            true,  true,  'none',          false, 'no'),
   ('member_add',       'nyu',          'same',            false, true,  'inactive',      false, 'no'),
   ('member_rename',    'nyu',          'owner_or_sole_L', false, true,  'prev',          false, 'no'),
   ('member_active',    'nyu',          'owner_or_sole_L', false, true,  'prev',          false, 'no'),
@@ -632,14 +632,14 @@ insert into mahjong.mj_ops (name, who_plain, who_league, on_deleted, writes_hist
   ('room_export',      'nyu',          'same',            true,  false, 'none',          false, 'no'),
   ('rules_save',       'kan',          'same',            false, true,  'rules_version', false, 'no'),
   ('rerev_ok',         'kan',          'L',               false, true,  'none',          false, 'no'),
-  ('room_secret',      'kan',          'same',            false, true,  'none',          false, 'yes'),
-  ('room_delete',      'owner',        'same',            false, true,  'none',          false, 'yes'),
+  ('room_secret',      'kan',          'same',            false, true,  'none',          false, 'no'),
+  ('room_delete',      'owner',        'same',            false, true,  'none',          false, 'no'),
   ('room_undelete',    'owner_or_kan', 'same',            true,  true,  'none',          false, 'no'),
   ('room_share',       'owner',        'same',            false, true,  'none',          false, 'no'),    -- 段C v10.1＝部屋なしをみんなで見る部屋に（何も壊さない＝入り直しは求めない）
-  ('room_close',       'owner',        'same',            false, true,  'none',          false, 'yes'),   -- 段C＝［部屋を終える］
-  ('role_set',         'owner',        'same',            false, true,  'prev',          false, 'grant'),
+  ('room_close',       'owner',        'same',            false, true,  'none',          false, 'no'),   -- 段C＝［部屋を終える］
+  ('role_set',         'owner',        'same',            false, true,  'prev',          false, 'no'),
   ('account_remove',   'kan',          'same',            false, true,  'none',          false, 'no'),
-  ('league_owner_set', 'owner',        'owner',           false, true,  'prev',          false, 'yes')
+  ('league_owner_set', 'owner',        'owner',           false, true,  'prev',          false, 'no')
 on conflict (name) do update set
   kan = null, nyu = null, needs_secret = null,
   who_plain = excluded.who_plain, who_league = excluded.who_league, on_deleted = excluded.on_deleted,
@@ -2717,6 +2717,7 @@ begin
   return d;
 end $fn$;
 revoke all on function mahjong_private.mj_w_date(jsonb, text, int) from public, anon, authenticated;
+-- ★A31（11-29）＝どの op も re no なので今は呼ばれない（死んだ道・残す）★
 -- 10分の内に入り直したか（K-6）＝jwt の amr の各 timestamp（数の物だけ）の最大が now() − 10分 以上。jwt が読めない・amr が配列でない・数の timestamp が無い＝false（閉じる側）
 --   ★refresh では amr が変わらない（I-7③）＝refresh だけの token は10分の外になる＝閉じる側★
 create or replace function mahjong_private.mj_w_reauth_ok() returns boolean
@@ -4258,7 +4259,8 @@ begin
       return pg_catalog.jsonb_build_object('ok', false, 'err', 'mj_role', 'i', v_i, 'need', v_need);
     end if;
   end loop;
-  -- ③'' 入り直しの門（K-6・§2）＝役の門の後（役が足りない人に「入り直して」と言わない）・re＝yes いつも／owner 持ち主の時／grant 役を付ける時（role_set の role kan）
+  -- ③'' 入り直しの門（K-6・§2）＝A31（11-29）で全 op の re を no にした＝今は誰も止めない（門と mj_w_reauth_ok は残す・死んだ道・re を yes に戻せばまた効く）
+  --   元の決め：役の門の後（役が足りない人に「入り直して」と言わない）・re＝yes いつも／owner 持ち主の時／grant 役を付ける時（role_set の role kan）
   for v_i in 0 .. v_len - 1 loop
     select m.re into v_re from mahjong.mj_ops m where m.name = p_ops -> v_i ->> 'op';
     if v_re = 'yes' or (v_re = 'owner' and v_role = 'owner')

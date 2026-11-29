@@ -6,7 +6,7 @@
  * 字の読み替え（K-1 → 表）：
  *   who_plain：本人=self／入=nyu／本人か管=self_or_kan／管=kan／持ち主=owner／持ち主か管=owner_or_kan／K-2 の決まり=revert_rule／—=none
  *   who_league：＝=same／L=L／入=nyu／持ち主か唯一の L=owner_or_sole_L／K-2=revert_rule／持ち主=owner
- *   re：×=no／○=yes／持ち主の時=owner／付ける時=grant
+ *   re：×=no／○=yes／持ち主の時=owner／付ける時=grant（A31 11-29＝入り直しの門を外した＝今は全部 ×）
  *
  * 使い方: node tests/mj-ops.test.mjs  /  node tests/mj-ops.test.mjs --self-test
  */
@@ -24,7 +24,7 @@ export const FIXED = {
   /* 種に書いてはいけない v15 の列（倉庫では空だけ＝mj_ops_old_empty） */
   oldEmpty: ['kan', 'nyu', 'needs_secret'],
   rows: {
-    room_leave:       ['self',         'same',            o, o, 'none',          x, 'owner'],
+    room_leave:       ['self',         'same',            o, o, 'none',          x, 'no'],
     member_add:       ['nyu',          'same',            x, o, 'inactive',      x, 'no'],
     member_rename:    ['nyu',          'owner_or_sole_L', x, o, 'prev',          x, 'no'],
     member_active:    ['nyu',          'owner_or_sole_L', x, o, 'prev',          x, 'no'],
@@ -54,14 +54,14 @@ export const FIXED = {
     room_export:      ['nyu',          'same',            o, x, 'none',          x, 'no'],
     rules_save:       ['kan',          'same',            x, o, 'rules_version', x, 'no'],
     rerev_ok:         ['kan',          'L',               x, o, 'none',          x, 'no'],
-    room_secret:      ['kan',          'same',            x, o, 'none',          x, 'yes'],
-    room_delete:      ['owner',        'same',            x, o, 'none',          x, 'yes'],
+    room_secret:      ['kan',          'same',            x, o, 'none',          x, 'no'],
+    room_delete:      ['owner',        'same',            x, o, 'none',          x, 'no'],
     room_undelete:    ['owner_or_kan', 'same',            o, o, 'none',          x, 'no'],
     room_share:       ['owner',        'same',            x, o, 'none',          x, 'no'],    // 段C v10.1
-    room_close:       ['owner',        'same',            x, o, 'none',          x, 'yes'],   // 段C
-    role_set:         ['owner',        'same',            x, o, 'prev',          x, 'grant'],
+    room_close:       ['owner',        'same',            x, o, 'none',          x, 'no'],   // 段C
+    role_set:         ['owner',        'same',            x, o, 'prev',          x, 'no'],
     account_remove:   ['kan',          'same',            x, o, 'none',          x, 'no'],
-    league_owner_set: ['owner',        'owner',           x, o, 'prev',          x, 'yes'],
+    league_owner_set: ['owner',        'owner',           x, o, 'prev',          x, 'no'],
   },
 };
 
@@ -116,8 +116,8 @@ if (DIRECT && process.argv.includes('--self-test')) {
   console.log('\n[mj-ops --self-test] 表をわざと壊して赤になるか');
   if (judge(ops).length) { console.log('  ✗ はじめの表が赤（壊す前から合っていない）'); process.exit(1); }
   T('league_save を入に開ける（who_plain none→nyu）', (c) => { row(c, 'league_save').who_plain = 'nyu'; });
-  T('room_delete の入り直しを外す（re yes→no）', (c) => { row(c, 'room_delete').re = 'no'; });
-  T('role_set の「付ける時」を常に（grant→yes）', (c) => { row(c, 'role_set').re = 'yes'; });
+  T('room_delete に入り直しを戻す（re no→yes）', (c) => { row(c, 'room_delete').re = 'yes'; });
+  T('role_set に「付ける時」の入り直しを戻す（no→grant）', (c) => { row(c, 'role_set').re = 'grant'; });
   T('room_export を履歴に残す', (c) => { row(c, 'room_export').writes_history = true; });
   T('cell_set を消した部屋で通す', (c) => { row(c, 'cell_set').on_deleted = true; });
   T('hanchan_order の版を外す', (c) => { row(c, 'hanchan_order').versioned = false; });

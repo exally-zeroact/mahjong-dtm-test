@@ -859,10 +859,10 @@ console.log('■ 2c-2b 人の op 5つ・役の門・入り直しの門（正本�
     ["③' 役が無い＝nyu に倒す → member_relink は mj_role:kan", [{ op: 'member_relink', member_id: 'p1', user_id: U1 }], { role: undefined }, 'mj_role:kan#0'],
     ["③' 入でも member_link・member_unlink は通る（self・self_or_kan）", [{ op: 'member_link', member_id: 'p1' }, { op: 'member_unlink', member_id: 'p1' }], { role: 'nyu' }, 'ok'],
     ["③' が ③'' より先：入が role_set kan（reauth 無し）→ mj_role", [{ op: 'role_set', user_id: U1, role: 'kan' }], { role: 'nyu', reauthAt: undefined }, 'mj_role:owner#0'],
-    ["③'' role_set kan で reauthAt 無し → mj_reauth#0", [{ op: 'role_set', user_id: U1, role: 'kan' }], { reauthAt: undefined }, 'mj_reauth#0'],
-    ["③'' 601秒前 → mj_reauth#1", [{ op: 'member_link', member_id: 'p1' }, { op: 'role_set', user_id: U1, role: 'kan' }], { reauthAt: NS - 601 }, 'mj_reauth#1'],
+    ["③'' A31：role_set kan で reauthAt 無し → ok（入り直しの門を外した）", [{ op: 'role_set', user_id: U1, role: 'kan' }], { reauthAt: undefined }, 'ok'],
+    ["③'' A31：601秒前 → ok", [{ op: 'member_link', member_id: 'p1' }, { op: 'role_set', user_id: U1, role: 'kan' }], { reauthAt: NS - 601 }, 'ok'],
     ["③'' 600秒前ちょうど → ok", [{ op: 'role_set', user_id: U1, role: 'kan' }], { reauthAt: NS - 600 }, 'ok'],
-    ["③'' が中身より先：role_set kan（reauth 無し）の後ろの op の中身の誤り → mj_reauth", [{ op: 'role_set', user_id: U1, role: 'kan' }, { op: 'member_link', member_id: 'zz' }], { reauthAt: undefined }, 'mj_reauth#0'],
+    ["③'' A31：role_set kan（reauth 無し）の後ろの op の中身の誤り → 中身の誤りが出る", [{ op: 'role_set', user_id: U1, role: 'kan' }, { op: 'member_link', member_id: 'zz' }], { reauthAt: undefined }, 'bad@member_id#1'],
   ];
   for (const [name, ops, o, want] of cases) { const r = D(ops, o); ok(name, E(r) === want && (r.ok ? J(r.state) === keep : r.state === s0) && J(s0) === keep, E(r)); }
   // C2-3 err left（倉庫 schema.sql:2739 と同じ）：出た人（members の left:true）への rename・relink・link・unlink は left・持ち主の unlink だけ通す・left でない人と member_active は今のまま
@@ -894,7 +894,7 @@ console.log('■ 2c-2c 部屋の op 4つ（正本＝408f091 の mj_write ①・m
   const D = (ops, o = {}) => applyOps(s0, ops, { now: NOW, direct: true, role: 'owner', reauthAt: NS, ...o });
   const E = (r) => (r.ok ? 'ok' : r.res.err + (r.res.at ? '@' + r.res.at : '') + (r.res.need ? ':' + r.res.need : '') + '#' + r.res.i);
   const H = 'a'.repeat(64), MA = { op: 'member_add', member_id: 'p9', name: '九' }, RS = (pass, url_token_hash) => ({ op: 'room_secret', pass, url_token_hash });
-  ok('部屋の op 4つは PERSON_OPS に入る・WHO/RE は mj_ops の字', ['room_leave', 'room_delete', 'room_undelete', 'room_secret'].every((n) => PERSON_OPS.includes(n)) && J([WHO.room_leave, WHO.room_secret, WHO.room_delete, WHO.room_undelete]) === J(['self', 'kan', 'owner', 'owner_or_kan']) && J([RE.room_leave, RE.room_secret, RE.room_delete, RE.room_undelete]) === J(['owner', 'yes', 'yes', 'no']));
+  ok('部屋の op 4つは PERSON_OPS に入る・WHO/RE は mj_ops の字', ['room_leave', 'room_delete', 'room_undelete', 'room_secret'].every((n) => PERSON_OPS.includes(n)) && J([WHO.room_leave, WHO.room_secret, WHO.room_delete, WHO.room_undelete]) === J(['self', 'kan', 'owner', 'owner_or_kan']) && J([RE.room_leave, RE.room_secret, RE.room_delete, RE.room_undelete]) === J(['no', 'no', 'no', 'no']));
   const cases = [
     ['① 組に1つ：前の op の知らない鍵が先 → bad@x#0', [{ ...MA, x: 1 }, { op: 'room_leave' }], {}, 'bad@x#0'],
     ['① 組に1つ：[member_add, room_leave] → bad@op#1', [MA, { op: 'room_leave' }], {}, 'bad@op#1'],
@@ -904,15 +904,15 @@ console.log('■ 2c-2c 部屋の op 4つ（正本＝408f091 の mj_write ①・m
     ['room_delete 1つ（owner・入り直し済み）→ ok・状態は変えない', [{ op: 'room_delete' }], {}, 'ok'],
     ['room_delete 知らない鍵 → bad@x', [{ op: 'room_delete', x: 1 }], {}, 'bad@x#0'],
     ["③' room_delete を kan → mj_role:owner", [{ op: 'room_delete' }], { role: 'kan' }, 'mj_role:owner#0'],
-    ["③'' room_delete を owner・reauthAt 無し → mj_reauth", [{ op: 'room_delete' }], { reauthAt: undefined }, 'mj_reauth#0'],
-    ["③'' room_delete 601秒前 → mj_reauth", [{ op: 'room_delete' }], { reauthAt: NS - 601 }, 'mj_reauth#0'],
+    ["③'' A31：room_delete を owner・reauthAt 無し → ok", [{ op: 'room_delete' }], { reauthAt: undefined }, 'ok'],
+    ["③'' A31：room_delete 601秒前 → ok", [{ op: 'room_delete' }], { reauthAt: NS - 601 }, 'ok'],
     ['room_leave を nyu・入り直し無し → ok（re owner は持ち主だけ）', [{ op: 'room_leave' }], { role: 'nyu', reauthAt: undefined }, 'ok'],
     ['room_leave を role 無し（nyu に倒す）→ ok', [{ op: 'room_leave' }], { role: undefined, reauthAt: undefined }, 'ok'],
-    ["③'' room_leave を owner・入り直し無し → mj_reauth", [{ op: 'room_leave' }], { reauthAt: undefined }, 'mj_reauth#0'],
+    ["③'' A31：room_leave を owner・入り直し無し → ok", [{ op: 'room_leave' }], { reauthAt: undefined }, 'ok'],
     ['room_undelete を kan・入り直し無し → ok（re no）', [{ op: 'room_undelete' }], { role: 'kan', reauthAt: undefined }, 'ok'],
     ["③' room_undelete を nyu → mj_role:kan", [{ op: 'room_undelete' }], { role: 'nyu' }, 'mj_role:kan#0'],
     ["③' room_secret を nyu → mj_role:kan", [RS('2741', H)], { role: 'nyu' }, 'mj_role:kan#0'],
-    ["③'' room_secret を kan・入り直し無し → mj_reauth（re yes）", [RS('2741', H)], { role: 'kan', reauthAt: undefined }, 'mj_reauth#0'],
+    ["③'' A31：room_secret を kan・入り直し無し → ok", [RS('2741', H)], { role: 'kan', reauthAt: undefined }, 'ok'],
     ["③' が中身より先：悪い pass を nyu → mj_role", [RS('ab', H)], { role: 'nyu' }, 'mj_role:kan#0'],
     ['room_secret 正しい（kan）→ ok', [RS('2741', H)], { role: 'kan' }, 'ok'],
     ['room_secret pass 全角の数字4つ（NFKC で半角）→ ok', [RS('２７４１', H)], {}, 'ok'],
@@ -934,7 +934,7 @@ console.log('■ 2c-2c 部屋の op 4つ（正本＝408f091 の mj_write ①・m
     ['段C room_share hash 無し → bad@url_token_hash', [{ op: 'room_share', name: '週1の会', pass: '2741' }], {}, 'bad@url_token_hash#0'],
     ['段C ① 組に1つ：[room_share, member_add] → bad@op#0', [{ op: 'room_share', name: '週1の会', pass: '2741', url_token_hash: H }, MA], {}, 'bad@op#0'],
     ['段C room_close（owner・入り直し済み）→ ok', [{ op: 'room_close' }], {}, 'ok'],
-    ["段C ③'' room_close 入り直し無し → mj_reauth（re yes）", [{ op: 'room_close' }], { reauthAt: undefined }, 'mj_reauth#0'],
+    ["段C ③'' A31：room_close 入り直し無し → ok", [{ op: 'room_close' }], { reauthAt: undefined }, 'ok'],
     ["段C ③' room_close を kan → mj_role:owner", [{ op: 'room_close' }], { role: 'kan' }, 'mj_role:owner#0'],
     ['段C ① 組に1つ：[member_add, room_close] → bad@op#1', [MA, { op: 'room_close' }], {}, 'bad@op#1'],
   ];
@@ -953,7 +953,7 @@ console.log("■ 2c-2d1 リーグの op 3つ・③' は who_league が same か 
     J(KEYS_OF('league_create')) === J(['league_id', 'name', 'date_from', 'date_to', 'rank_by', 'min_games', 'players_main', 'rules', 'rules_alt']) &&
     J(KEYS_OF('league_save')) === J(['league_id', 'base_version', 'name', 'date_from', 'date_to', 'rank_by', 'min_games', 'rules', 'rules_alt']) &&
     J(KEYS_OF('league_owner_set')) === J(['league_id']));
-  ok('リーグの op は PERSON_OPS（direct）・WHO＝kan/none/owner・RE＝no/no/yes', LEAGUE_OPS.every((n) => PERSON_OPS.includes(n)) && J(LEAGUE_OPS.map((n) => WHO[n])) === J(['kan', 'none', 'owner']) && J(LEAGUE_OPS.map((n) => RE[n])) === J(['no', 'no', 'yes']));
+  ok('リーグの op は PERSON_OPS（direct）・WHO＝kan/none/owner・RE＝no/no/no（A31）', LEAGUE_OPS.every((n) => PERSON_OPS.includes(n)) && J(LEAGUE_OPS.map((n) => WHO[n])) === J(['kan', 'none', 'owner']) && J(LEAGUE_OPS.map((n) => RE[n])) === J(['no', 'no', 'no']));
   const SKIP = OP_NAMES.filter((n) => !ROLE_AT_GATE(n)).sort();
   ok("③' を飛ばす op＝9つ（session_add・session_edit・table_add・table_edit・table_seats・hanchan_seats・member_rename・member_active・league_save）", J(SKIP) === J(['hanchan_seats', 'league_save', 'member_active', 'member_rename', 'session_add', 'session_edit', 'table_add', 'table_edit', 'table_seats']), J(SKIP));
   const LC = { op: 'league_create', league_id: L1, name: 'リーグ', date_from: '2026-11-01', date_to: null, rank_by: 'pt', min_games: 0, players_main: 4, rules: {}, rules_alt: null };
@@ -963,7 +963,7 @@ console.log("■ 2c-2d1 リーグの op 3つ・③' は who_league が same か 
     ['league_create を nyu → mj_role:kan（who_league same）', [LC], { role: 'nyu' }, 'mj_role:kan#0'],
     ['league_create を kan → ok・状態は変えない', [LC], { role: 'kan' }, 'ok'],
     ['league_owner_set を kan → mj_role:owner', [{ op: 'league_owner_set', league_id: L1 }], { role: 'kan' }, 'mj_role:owner#0'],
-    ["③'' league_owner_set を owner・入り直し無し → mj_reauth（re yes）", [{ op: 'league_owner_set', league_id: L1 }], { reauthAt: undefined }, 'mj_reauth#0'],
+    ["③'' A31：league_owner_set を owner・入り直し無し → ok", [{ op: 'league_owner_set', league_id: L1 }], { reauthAt: undefined }, 'ok'],
     ['league_owner_set 入り直し済み → ok', [{ op: 'league_owner_set', league_id: L1 }], {}, 'ok'],
     ['league_id が uuid でない → bad@league_id', [{ op: 'league_owner_set', league_id: 'L1' }], {}, 'bad@league_id#0'],
     ['league_save の知らない鍵 players_main → bad@players_main', [{ op: 'league_save', league_id: L1, base_version: 1, players_main: 3 }], {}, 'bad@players_main#0'],

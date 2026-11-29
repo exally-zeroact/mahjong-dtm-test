@@ -380,7 +380,7 @@ begin
     ${ROW('xr_nf', NF(P('xr'), 16))} ${ROW('xr_ud', UDn(16))} ${ROW('xr_pass', `select extensions.crypt('2222', pass_hash) = pass_hash from mahjong.rooms where id = ra`)}`)}
   ${undo('xn', `${MKR(10, P('xn'), `'1111'`, 1)} ${MKR(17, P('xn'), `'2222'`, 1)}
     ra := (select id from mahjong.rooms where owner_user_id = us[17] and kind = 'shared');
-    ${asWhoOld(17)} ${T('xn_stale', WR('ra', SEC('3001')))} ${ROW('xn_nf0', NF(P('xn'), 17))}
+    ${undo('xns', `${asWhoOld(17)} ${T('xn_stale', WR('ra', SEC('3001')))}`)} ${ROW('xn_nf0', NF(P('xn'), 17))}   /* A31＝古い amr でも ok・塊で戻すので数えも 0 のまま */
     ${asWho(17)} op := gen_random_uuid(); ${T('xn_ok', WR('ra', SEC('3002'), 'op'))} ${ROW('xn_nf1', NF(P('xn'), 17))}
     ${T('xn_rep', WR('ra', SEC('3002'), 'op'))} ${ROW('xn_nf2', NF(P('xn'), 17))}
     insert into mahjong.limits (kind, key, window_start, count) values ('secret:r1d', ra::text, date_trunc('hour', now()), 3)
@@ -528,8 +528,8 @@ function checkA(o) {
     J([o.xd_1, o.xd_ud1, o.xd_nf1, o.xd_2, o.xd_ud2, o.xd_nf2]));
   ok('v10-§6 塊が戻っても数えは残る（write:ur1m 119 → room_secret busy write:ur1m・nfail +1・ufail1d +1・パスは前のまま）',
     isErr(o.xr_1, 'busy', { what: 'write:ur1m' }) && n(o.xr_nf) === 1 && n(o.xr_ud) === 1 && o.xr_pass === true, J([o.xr_1, o.xr_nf, o.xr_ud, o.xr_pass]));
-  ok('v10-§6 二重に数えない（入り直し → 0・入り直した後 1・送り直し 変わらず・1日3回 busy 変わらず）',
-    isErr(o.xn_stale, 'mj_reauth') && n(o.xn_nf0) === 0 && o.xn_ok?.ok === true && n(o.xn_nf1) === 1 && o.xn_rep?.ok === true && n(o.xn_nf2) === 1
+  ok('v10-§6 二重に数えない（古い amr でも ok＝A31・塊で戻して 0・その後 1・送り直し 変わらず・1日3回 busy 変わらず）',
+    o.xn_stale?.ok === true && n(o.xn_nf0) === 0 && o.xn_ok?.ok === true && n(o.xn_nf1) === 1 && o.xn_rep?.ok === true && n(o.xn_nf2) === 1
     && isErr(o.xn_r1d, 'busy', { what: 'secret' }) && n(o.xn_nf3) === 1, J([o.xn_stale, o.xn_nf0, o.xn_nf1, o.xn_nf2, o.xn_r1d, o.xn_nf3]));
   ok('v10-§6 create の送り直しと url の当たりは数えない', o.xn_c?.ok === true && n(o.xn_nf4) === 2 && same(o.xn_c, o.xn_crep) && n(o.xn_nf5) === 2
     && isErr(o.xn_curl, 'dup', { what: 'url_token_hash' }) && n(o.xn_nf6) === 2, J([o.xn_c, o.xn_nf4, o.xn_crep, o.xn_nf5, o.xn_curl, o.xn_nf6]));

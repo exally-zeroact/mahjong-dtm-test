@@ -942,12 +942,12 @@ const body = `
     ${W('qr3', 3, 'ra', A(rset(2, 'kan')))}
     ${W('qr4', 2, 'ra', A(ma(U(), 'qr4'), ar(5)))}`)}
   ${undo('qa', `${H14('qa')}
-    ${WA('qa1', 1, AMR.old, 'ra', A(rset(2, 'kan')))}
-    ${ST14('qa1_s')}
-    ${W('qa2', 1, 'ra', A(rset(2, 'kan')))}
-    ${WA('qa3', 1, AMR.empty, 'ra', A(rset(2, 'kan')))}
-    ${WA('qa4', 1, AMR.strts, 'ra', A(rset(2, 'kan')))}
-    ${WA('qa5', 1, AMR.str, 'ra', A(rset(2, 'kan')))}
+    ${undo('qa1u', `${WA('qa1', 1, AMR.old, 'ra', A(rset(2, 'kan')))}
+      ${ST14('qa1_s')}`)}   /* A31（11-29）入り直しの門を外した＝古い amr・amr 無し・空・字でも通る＝各々を塊で戻して次へ */
+    ${undo('qa2u', `${W('qa2', 1, 'ra', A(rset(2, 'kan')))}`)}
+    ${undo('qa3u', `${WA('qa3', 1, AMR.empty, 'ra', A(rset(2, 'kan')))}`)}
+    ${undo('qa4u', `${WA('qa4', 1, AMR.strts, 'ra', A(rset(2, 'kan')))}`)}
+    ${undo('qa5u', `${WA('qa5', 1, AMR.str, 'ra', A(rset(2, 'kan')))}`)}
     ${WA('qa6', 1, AMR.fresh, 'ra', A(rset(2, 'kan')))}
     ${ST14('qa6_s')}
     ${W('qa7', 1, 'ra', A(rset(2, 'nyu')))}
@@ -1030,7 +1030,7 @@ const body = `
     ${ROW('zrl1_lv', `select jsonb_build_object('n', (select count(*)::int from mahjong.room_leaves x where x.room_id = ra and x.user_id = us[2]), 'hid', (select bool_and(x.left_hist_id = (select max(h.id) from mahjong.history h where h.room_id = ra and h.op <> 'room_leave')) from mahjong.room_leaves x where x.room_id = ra and x.user_id = us[2]))`)}
     ${W('zrl2', 2, 'ra', A(RL), OPL)}
     ${W('zrl3', 2, 'ra', A(ma(U(), 'zrl3')))}
-    ${WA('zrl4', 1, AMR.old, 'ra', A(RL))}
+    ${undo('zrl4u', `${WA('zrl4', 1, AMR.old, 'ra', A(RL))}`)}   /* A31＝持ち主の古い amr でも抜けられる・塊で戻す */
     ${W('zrl5', 3, 'ra', A(RL, ma(U(), 'zrl5')))}
     ${W('zrl5b', 3, 'ra', A(ma(U(), 'zrl5b'), RD))}
     ${WA('zrl6', 1, AMR.fresh, 'ra', A(RL))}
@@ -1045,7 +1045,7 @@ const body = `
   ${undo('zrd', `${RS}
     ${W('zrd1', 2, 'ra', A(RD))}
     ${W('zrd2', 3, 'ra', A(RD))}
-    ${WA('zrd3', 1, AMR.old, 'ra', A(RD))}
+    ${undo('zrd3u', `${WA('zrd3', 1, AMR.old, 'ra', A(RD))}`)}   /* A31＝持ち主の古い amr でも消せる・塊で戻す */
     ${WAo('zrd4', 1, AMR.fresh, 'ra', A(RD), OPD)}
     ${ST15('zrd4_s')}
     ${WAo('zrd5', 1, AMR.fresh, 'ra', A(RD), OPD)}
@@ -1062,7 +1062,7 @@ const body = `
     ${LG('c', 9)}
     insert into mahjong.room_bans (room_id, user_id) values (ra, us[7]);
     ${W('zsc1', 2, 'ra', A(sec(PASS2, H1)))}
-    ${WA('zsc2', 3, AMR.old, 'ra', A(sec(PASS2, H1)))}
+    ${undo('zsc2u', `${WA('zsc2', 3, AMR.old, 'ra', A(sec(PASS2, H1)))}`)}   /* A31＝管の古い amr でも変えられる・塊で戻す（1日3回の数も戻る） */
     ${WA('zsc3', 3, AMR.fresh, 'ra', A(sec('abc', H1)))}
     ${WA('zsc4', 3, AMR.fresh, 'ra', A(sec(PASS2, 'xyz')))}
     ${WA('zsc5', 3, AMR.fresh, 'ra', A(O('room_secret', { pass: PASS2 })))}
@@ -1645,8 +1645,8 @@ function check(out, lib, say) {
     J([R('qr1'), R('qr2'), d('qr1'), d('qr2')]));
   ok('⑭ 役：管の role_set → mj_role need owner・何も書かない', isErr('qr3', 'mj_role', { i: 0, need: 'owner' }) && has('qr3', none), J([R('qr3'), d('qr3')]));
   ok('⑭ 役：組の2つ目で足りない → mj_role i 1・1つ目も書かない', isErr('qr4', 'mj_role', { i: 1, need: 'kan' }) && has('qr4', none), J([R('qr4'), d('qr4')]));
-  ok('⑭ 入り直し：持ち主 OLD で role_set kan → mj_reauth within_min 10・役は nyu のまま', isErr('qa1', 'mj_reauth', { within_min: 10, i: 0 }) && st('qa1_s').ra[2] === 'nyu' && has('qa1', none), J([R('qa1'), st('qa1_s').ra]));
-  ok('⑭ 入り直し：amr 無し・空・字の timestamp・字の amr → mj_reauth', ['qa2', 'qa3', 'qa4', 'qa5'].every((k) => isErr(k, 'mj_reauth', { within_min: 10, i: 0 })), J(['qa2', 'qa3', 'qa4', 'qa5'].map(R)));
+  ok('⑭ 入り直し（A31 で外した）：持ち主 OLD で role_set kan → ok・kan に・履歴1', isOk('qa1') && st('qa1_s').ra[2] === 'kan' && has('qa1', { hc: 1, h: 1 }), J([R('qa1'), st('qa1_s').ra, d('qa1'), out.qa1u_err]));
+  ok('⑭ 入り直し（A31 で外した）：amr 無し・空・字の timestamp・字の amr → ok・履歴1', ['qa2', 'qa3', 'qa4', 'qa5'].every((k) => isOk(k) && has(k, { hc: 1, h: 1 })), J(['qa2', 'qa3', 'qa4', 'qa5'].map(R)));
   ok('⑭ 入り直し：FRESH（古い otp と新しい password＝max を見る）→ ok・kan に・履歴1', isOk('qa6') && st('qa6_s').ra[2] === 'kan' && has('qa6', { hc: 1, h: 1 }), J([R('qa6'), st('qa6_s').ra, d('qa6')]));
   ok('⑭ 入り直し：amr 無しで nyu へ下げる → ok', isOk('qa7') && st('qa7_s').ra[2] === 'nyu', J([R('qa7'), st('qa7_s').ra]));
   ok('⑭ link：空きへ → ok v2・履歴1', isOk('ql1') && r0('ql1') === JS({ i: 0, v: 2 }) && has('ql1', { hc: 1, h: 1 }), J([R('ql1'), d('ql1')]));
@@ -1689,19 +1689,19 @@ function check(out, lib, say) {
   ok('⑮ room_leave：入が抜ける → ok・行が消え・名簿のつなぎは残り（C2-1 §1a）・自分の名乗りが消え・自分が L のリーグ（取り消した物も）は持ち主へ・履歴2・抜けた印1（left_hist_id＝抜ける前の最大 id）', isOk('zrl1') && has('zrl1', { hc: 2, h: 2, rc: 0 })
     && !raK(s15('zrl1_s')).includes(2) && s15('zrl1_s').lu[0] === 2 && J(s15('zrl1_s').cl) === '[]' && J(s15('zrl1_s').lg) === '[1,1]' && out.zrl1_lv?.n === 1 && out.zrl1_lv?.hid === true, J([R('zrl1'), d('zrl1'), s15('zrl1_s'), out.zrl1_lv]));
   ok('⑮ room_leave：送り直し・抜けた後の書き込み → gone（S5）', isErr('zrl2', 'gone') && isErr('zrl3', 'gone'), J([R('zrl2'), R('zrl3')]));
-  ok('⑮ room_leave：持ち主は amr が古いと mj_reauth', isErr('zrl4', 'mj_reauth', { within_min: 10 }) && has('zrl4', { hc: 0 }), J(R('zrl4')));
+  ok('⑮ room_leave（A31）：持ち主の amr が古くても → ok・継ぐ・履歴3', isOk('zrl4') && has('zrl4', { hc: 3, h: 3 }), J([R('zrl4'), d('zrl4'), out.zrl4u_err]));
   ok('⑮ 組に1つだけ：部屋の op を他の op と混ぜる → bad at op・何も書かない', isErr('zrl5', 'bad', { i: 0, at: 'op' }) && isErr('zrl5b', 'bad', { i: 1, at: 'op' }) && has('zrl5', { hc: 0, m: 0 }) && has('zrl5b', { hc: 0, m: 0 }), J([R('zrl5'), R('zrl5b')]));
   ok('⑮ room_leave：持ち主が抜ける → 一番古い管が継ぐ・持ち主のリーグも継ぐ人へ・履歴3', isOk('zrl6') && has('zrl6', { hc: 3, h: 3 }) && s15('zrl6_s').own === 3
     && !raK(s15('zrl6_s')).includes(1) && s15('zrl6_s').ra[3] === 'kan' && J(s15('zrl6_s').lg) === '[3,3]', J([R('zrl6'), d('zrl6'), s15('zrl6_s')]));
   ok('⑮ room_leave：管が居ない → 一番古い入が継いで kan になる', isOk('zrk1') && s15('zrk1_s').own === 8 && s15('zrk1_s').ra[8] === 'kan' && has('zrk1', { hc: 3 }), J([R('zrk1'), d('zrk1'), s15('zrk1_s')]));
   ok('⑮ room_leave：ほかに誰も居ない持ち主 → bad reason alone・何も書かない', isErr('zrk2', 'bad', { at: 'op', reason: 'alone' }) && has('zrk2', { hc: 0 }), J(R('zrk2')));
-  ok('⑮ room_delete：入・管 → mj_role need owner・持ち主の amr が古い → mj_reauth', isErr('zrd1', 'mj_role', { need: 'owner' }) && isErr('zrd2', 'mj_role', { need: 'owner' }) && isErr('zrd3', 'mj_reauth'), J([R('zrd1'), R('zrd2'), R('zrd3')]));
+  ok('⑮ room_delete：入・管 → mj_role need owner・持ち主の amr が古くても ok（A31）', isErr('zrd1', 'mj_role', { need: 'owner' }) && isErr('zrd2', 'mj_role', { need: 'owner' }) && isOk('zrd3') && has('zrd3', { hc: 1 }), J([R('zrd1'), R('zrd2'), R('zrd3'), out.zrd3u_err]));
   ok('⑮ room_delete：持ち主 → ok・消した印・履歴1', isOk('zrd4') && has('zrd4', { hc: 1 }) && s15('zrd4_s').del === true, J([R('zrd4'), s15('zrd4_s')]));
   ok('⑮ room_delete の後：送り直し・書き込み・入る → gone', isErr('zrd5', 'gone') && isErr('zrd6', 'gone') && R('zrd7').err === 'gone', J([R('zrd5'), R('zrd6'), out.zrd7]));
   ok('⑮ room_undelete：入 → mj_role need kan・管 → ok（入り直し不要）・戻る・二度目は書かない', isErr('zrd8', 'mj_role', { need: 'kan' }) && isOk('zrd9') && has('zrd9', { hc: 1 })
     && s15('zrd9_s').del === false && isOk('zrd10') && has('zrd10', { hc: 0 }), J([R('zrd8'), R('zrd9'), R('zrd10'), s15('zrd9_s')]));
   ok('⑮ room_undelete：7日より前に消した部屋 → gone', isErr('zrd11', 'gone'), J(R('zrd11')));
-  ok('⑮ room_secret：入 → mj_role need kan・管の amr が古い → mj_reauth', isErr('zsc1', 'mj_role', { need: 'kan' }) && isErr('zsc2', 'mj_reauth'), J([R('zsc1'), R('zsc2')]));
+  ok('⑮ room_secret：入 → mj_role need kan・管の amr が古くても ok（A31）', isErr('zsc1', 'mj_role', { need: 'kan' }) && isOk('zsc2'), J([R('zsc1'), R('zsc2'), out.zsc2u_err]));
   ok('⑮ room_secret：形が悪い（短いパス・URL の字・URL が無い）→ bad', isErr('zsc3', 'bad', { at: 'pass' }) && isErr('zsc4', 'bad', { at: 'url_token_hash' }) && isErr('zsc5', 'bad', { at: 'url_token_hash' }), J([R('zsc3'), R('zsc4'), R('zsc5')]));
   ok('⑮ room_secret：1234 でも通る（B0＝よくあるパスの弾きを外した）→ ok', isOk('zsc15'), J(R('zsc15')));
   ok('⑮ room_secret：前と同じパス（大文字でも）→ bad reason same', isErr('zsc7', 'bad', { at: 'pass', reason: 'same' }) && isErr('zsc7b', 'bad', { at: 'pass', reason: 'same' }), J([R('zsc7'), R('zsc7b')]));
@@ -1934,8 +1934,9 @@ const WAZA = [
   /* ⑭ 2c-2b 人の op 5つ（紙 write4_shiken_keikaku.md の13本） */
   ["役の門を外す（kan の case）", 'mahjong_private.mj_w_need', "when p_who in ('kan', 'owner_or_kan') then case when mahjong_private.mj_w_is_kan(p_role) then null else 'kan' end", "when p_who in ('kan', 'owner_or_kan') then null", null, '⑭ 役：入の member_relink・account_remove'],
   ["owner を kan で通す", 'mahjong_private.mj_w_need', "when p_who = 'owner' then case when p_role = 'owner' then null else 'owner' end", "when p_who = 'owner' then case when mahjong_private.mj_w_is_kan(p_role) then null else 'owner' end", null, '⑭ 役：管の role_set'],
-  ["入り直しの門を外す", 'public.mj_write', "if not v_ra then", "if false then", null, '⑭ 入り直し：持ち主 OLD'],
-  ["grant を「いつも」入り直しにする", 'public.mj_write', "(v_re = 'grant' and (p_ops -> v_i ->> 'op') = 'role_set' and (p_ops -> v_i ->> 'role') is not distinct from 'kan')", "v_re = 'grant'", null, '⑭ 入り直し：amr 無しで nyu へ下げる'],
+  /* A31（11-29）入り直しの門を外した＝前の「門を外す」変異は死んだ＝門が戻ったら赤になる変異に替えた */
+  ["入り直しの門をいつも効かせる（A31 の戻り）", 'public.mj_write', "if v_re = 'yes' or (v_re = 'owner' and v_role = 'owner')", "if true or (v_re = 'owner' and v_role = 'owner')", null, '⑭ 入り直し（A31 で外した）：持ち主 OLD'],
+  ["re no を知らない字にする（門が戻る）", 'public.mj_write', "or v_re not in ('no', 'yes', 'owner', 'grant') then", "or v_re not in ('yes', 'owner', 'grant') then", null, '⑮ room_delete：入・管'],
   ["名乗りを残さない", 'mahjong_private.mj_w_op', "insert into mahjong.member_claims (room_id, member_id, user_id) values (p_room, v_id, p_me);", "null;", null, '⑭ link：他人の人'],
   ["linked を外す", 'mahjong_private.mj_w_op', "perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'linked', 'i', p_i, 'member_id', v_id2));", "null;", null, '⑭ link：別の人にもう一人'],
   ["admins の上限 5 を戻す", 'mahjong_private.mj_w_op', "    -- 管の数 5（full admins）はやめた（caps v1.1・司さん 11-27「上限いらん・リリースは課金の塩梅で決める」）\n",
@@ -1950,7 +1951,7 @@ const WAZA = [
   ["account_remove のリーグの持ち主の確かめを外す", 'mahjong_private.mj_w_op', "if exists (select 1 from mahjong.leagues l where l.room_id = p_room and l.owner_user_id = v_u) then", "if false then", null, '⑭ account_remove：リーグの持ち主'],
   ["account_remove で members.user_id を外さない", 'mahjong_private.mj_w_op', "m.user_id = v_u order by m.id for update loop", "m.user_id = v_u and false order by m.id for update loop", null, '⑭ account_remove：管が入を出す'],
   ["account_remove で room_bans を足さない", 'mahjong_private.mj_w_op', "insert into mahjong.room_bans (room_id, user_id) values (p_room, v_u) on conflict (room_id, user_id) do nothing;", "null;", null, '⑭ account_remove：管が入を出す'],
-  ["amr が空・字で通す", 'mahjong_private.mj_w_reauth_ok', "return v_max is not null and v_max >=", "return v_max is null or v_max >=", null, '⑭ 入り直し：amr 無し・空・字'],
+  ["部屋の op にいつも入り直しを求める（A31 の戻り）", 'public.mj_write', "if v_re = 'yes' or (v_re = 'owner' and v_role = 'owner')", "if (p_ops -> v_i ->> 'op') like 'room_%' or v_re = 'yes' or (v_re = 'owner' and v_role = 'owner')", null, '⑮ room_leave（A31）：持ち主の amr が古くても'],
   ["unlink で名乗りを消さない", 'mahjong_private.mj_w_op', "delete from mahjong.member_claims x where x.member_id = v_id;", "null;", null, '⑭ link：[unlink L0, link L1]'],
   ["つながった時に名乗りを消さない", 'mahjong_private.mj_w_op', "delete from mahjong.member_claims x where x.member_id = v_id or (x.room_id = p_room and x.user_id = p_me);", "null;", null, '⑭ link：名乗った人が空きへつながると'],
   /* ⑯ 2c-2d1（write7_league_sadame_v11.md の waza）。人ごと24時間5本と人の鍵は caps v1.1 でやめた＝tests/league-lock.live.mjs は消した */
