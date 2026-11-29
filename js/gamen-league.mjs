@@ -16,7 +16,7 @@
  *   名簿＝人ごとに［名前を直す］［外す］・下に「外した人」［戻す］（A25・member_rename／member_active・何も消さない）。
  * 作らない物：リーグを取り消すボタン・順位表（D3）。
  */
-import { needLogin, showLogin, rpc, errText, sb, $, esc, uuid } from './gamen-core.mjs';
+import { needLogin, showLogin, rpc, errText, sb, $, esc, uuid, namesRename } from './gamen-core.mjs';
 import { rulesOk, defaultRules } from '../lib/rules.mjs';
 import { mountRules, RULE_ERR, umaText } from './gamen-rules.mjs';
 import { keypadHtml, wireKeypad } from './kenban.mjs';
@@ -290,6 +290,7 @@ async function rosterSend(rid, mid, kind, op) {
   if (rooms.get(rid) !== x) return;
   if (res && res.ok === true) {
     x.redit = null;
+    if (kind === 'rename' && typeof ed.old === 'string' && op && op.op === 'member_rename') namesRename(me.id, ed.old, op.name); // A33 §1-1：倉庫が受けた後だけ・この端末で前に使った名前の古い枠を同じ枠で新しい名前に
     const k = await readOne(rid);
     if (k === 'mj_session') relogin(() => loadAll());
     else if (k !== 'ok' && k !== 'gone') listMsg = { text: errText({ err: k }), reread: true };
@@ -323,6 +324,8 @@ function wireRoster() {
     const x = rooms.get(b.dataset.r), i = $('rnIn'), c = nameCheck(i ? i.value : '');
     if (x.redit) x.redit.val = i ? i.value : null;
     if (!c.ok) { x.redit.msg = c.msg; renderList(); return; }
+    const mm = x.read && x.read.st && Array.isArray(x.read.st.members) ? x.read.st.members.find((m) => m && m.member_id === b.dataset.rnok) : null;
+    if (x.redit && (!x.redit.p || typeof x.redit.old !== 'string')) x.redit.old = mm ? mm.name : null; // A33：押した時の名前（送り直しの間に読みで新しい名前になっても古い名前を持つ）
     rosterSend(b.dataset.r, b.dataset.rnok, 'rename', memberOp.rename(b.dataset.rnok, c.name));
   });
   on('[data-offok]', (b) => rosterSend(b.dataset.r, b.dataset.offok, 'off', memberOp.off(b.dataset.offok)));

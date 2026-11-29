@@ -6,6 +6,7 @@
  * - 外から呼ぶのは public.mj_* の RPC だけ。jwt 切れの 401 も {err:'mj_session'} と同じに扱う（K-10）。
  * - 入った部屋は端末に「人（user_id）ごとに」覚える（別の人が同じ端末で入っても前の人の部屋を出さない・K-10）。
  */
+import { histAdd, histRename, histDrop } from '../lib/name-hist.mjs';
 export const APP = '麻雀〜do the math〜';
 /* 11-27 23時 司さん「デフォで入ってる名前ださいから do the math にしろ」＝部屋の名が無い時と、部屋なし（solo）の置き名「対局」（倉庫の行もこの字）の時だけ。見出しの題は変えない */
 export const ROOM_DEFAULT = 'do the math';
@@ -288,6 +289,17 @@ export function patchRoom(uid, roomId, patch) {
 export function forgetRoom(uid, roomId) {
   localStorage.setItem(ROOMS_KEY(uid), JSON.stringify(myRooms(uid).filter((x) => x.room_id !== roomId)));
 }
+
+/* ── この端末で前に使った名前（人ごと・端末の中だけ・A33 a33_sadame v1）＝並べ方は lib/name-hist.mjs。倉庫は触らない ──
+ * 読めない＝空・書けない＝黙って前のまま（画面は描き直す） */
+const NAMES_KEY = (uid) => 'mj-names:' + uid;
+export function namesRead(uid) {
+  try { const a = JSON.parse(localStorage.getItem(NAMES_KEY(uid)) || '[]'); return Array.isArray(a) ? a.filter((x) => typeof x === 'string') : []; } catch { return []; }
+}
+const namesPut = (uid, a) => { try { localStorage.setItem(NAMES_KEY(uid), JSON.stringify(a)); } catch { /* 書けなくても前のまま */ } };
+export function namesAdd(uid, nm) { namesPut(uid, histAdd(namesRead(uid), nm)); }
+export function namesRename(uid, oldNm, newNm) { const a = namesRead(uid), b = histRename(a, oldNm, newNm); if (JSON.stringify(a) !== JSON.stringify(b)) namesPut(uid, b); }
+export function namesDrop(uid, nm) { namesPut(uid, histDrop(namesRead(uid), nm)); }
 
 /* ── 部屋の URL（/r/<token>・設計図 §6） ── */
 export function roomUrl(token) {

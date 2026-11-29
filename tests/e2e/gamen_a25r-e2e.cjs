@@ -485,6 +485,32 @@ async function run(br, port) {
       if (await has(A.pg, '#rAdd:not([disabled])')) { await A.pg.click('#rAdd'); await sleep(500); }
       ok('R14 終えた部屋に［名簿を直す］が無い', !(await has(A.pg, '#mbGo')));
     });
+    // R15 A33（司さん 11-30「りゅつきを直してりゅうきにしたのに消せれんやないか」）：名前を直すと端末の前に使った名前も同じ枠で新しい名・前に使った名前は［名簿を直す］で1つずつ［消す］（端末だけ・倉庫へ送らない）
+    await step('R15', async () => {
+      mkRoomT('r15');
+      const A = await device('R15', 'u1', 'r15');
+      const J = JSON.stringify;
+      await open(A.pg, '#vRoom [data-seats]');
+      await A.pg.evaluate(() => localStorage.setItem('mj-names:u1', JSON.stringify(['けんいち', '佐藤', 'たろう'])));
+      await toPick(A.pg);
+      const hist = () => A.pg.evaluate(() => [...document.querySelectorAll('#pBase [data-hist]')].map((b) => b.dataset.hist));
+      const ls = () => A.pg.evaluate(() => localStorage.getItem('mj-names:u1'));
+      ok('R15 前に使った名前（名簿に居る佐藤は出ない）', J(await hist()) === J(['けんいち', 'たろう']), await hist());
+      await mbOpen(A.pg); await rename(A.pg, 'm3', 'りゅうき');
+      await waitFor(async () => ((await chips(A.pg)).find((c) => c.m === 'm3') || {}).t === 'りゅうき', 5000);
+      ok('R15 直すと端末の並びの佐藤の枠がりゅうき（同じ枠）', (await ls()) === J(['けんいち', 'りゅうき', 'たろう']), await ls());
+      ok('R15 人を選ぶの前に使った名前に古い名（佐藤）が出ない', !(await hist()).includes('佐藤') && !(await hist()).includes('りゅうき'), await hist());
+      await A.pg.waitForSelector('[data-hdel="けんいち"]');
+      ok('R15 ［名簿を直す］に前に使った名前の段と1つずつ［消す］', (await txt(A.pg, '#mbHist')) === 'この端末で前に使った名前' && (await has(A.pg, '[data-hdel="たろう"]')) && !(await has(A.pg, '[data-hdel="りゅうき"]')) && (await txt(A.pg, '#mbHistHint')) === 'この端末の候補から消すだけです（部屋の名簿と点は変わりません）');
+      const nw = LOG.length;
+      await A.pg.click('[data-hdel="けんいち"]');
+      await waitFor(async () => !(await has(A.pg, '[data-hdel="けんいち"]')), 3000);
+      ok('R15 ［消す］＝端末の並びから消える・人を選ぶにも出ない', (await ls()) === J(['りゅうき', 'たろう']) && J(await hist()) === J(['たろう']), [await ls(), await hist()]);
+      await sleep(300);
+      ok('R15 ［消す］は倉庫へ何も書かない', !LOG.slice(nw).some((x) => x.fn === 'mj_write'), LOG.slice(nw).map((x) => x.fn));
+      await open(A.pg, '#vRoom [data-seats]'); await toPick(A.pg);
+      ok('R15 開き直しても消えたまま', J(await hist()) === J(['たろう']), await hist());
+    });
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 6).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
   return { pass, fail, bad };
@@ -503,6 +529,10 @@ const MUT = [
   { file: 'lib/meibo.mjs', from: 'const mm = Array.isArray(roomSt.loaded) ?', to: 'const mm = false ?', name: '部屋の分を st だけで数える', only: 'R3' },
   { file: GR, from: "outbox[0].held && outbox[0].held.at === 'seats' &&", to: 'false &&', name: 'bad seats の帯を出さない', only: 'R10' },
   { file: GR, from: "if (s.err === 'tsunagi') {", to: 'if (false) {', name: 'tsunagi の字を出さない', only: 'R13' },
+  { file: GR, from: "if (o) namesRename(uid, ed.old, o.name); }", to: '}', name: 'A33 直しても前に使った名前を替えない', only: 'R15' },
+  { file: GR, from: '    if (hn.length) {\n', to: '    if (false) {\n', name: 'A33 前に使った名前の［消す］を出さない', only: 'R15' },
+  { file: GR, from: "b.onclick = () => { namesDrop(uid, b.dataset.hdel); meDraw(); };", to: 'b.onclick = () => { meDraw(); };', name: 'A33 ［消す］で並びから消さない', only: 'R15' },
+  { file: 'lib/name-hist.mjs', from: '    if (j === i) out.push(newNm);\n    else if', to: '    if (j === i) {}\n    else if', name: 'A33 同じ枠で置き換えない（消すだけ）', only: 'R15' },
 ];
 
 (async () => {

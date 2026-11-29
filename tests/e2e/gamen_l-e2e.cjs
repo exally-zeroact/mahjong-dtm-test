@@ -319,12 +319,16 @@ async function run(br, port) {
       DB.clear(); mkRoom('ra'); mkLeague('ra', { league_id: LID, name: '金曜リーグ', rules: LR4 });
       const A = await device('A4', 'u1');
       await openList(A.pg);
+      const old1 = DB.get('ra').st.members.find((m) => m.member_id === 'm1').name;
+      await A.pg.evaluate((o) => localStorage.setItem('mj-names:u1', JSON.stringify(['けんいち', o, 'たろう'])), old1); // A33：この端末で前に使った名前
       await A.pg.click('[data-roster="ra"]');
       await A.pg.waitForSelector('[data-rn="m1"]');
       await A.pg.click('[data-rn="m1"]');
       await A.pg.fill('#rnIn', '山田太郎');
       await A.pg.click('[data-rnok="m1"]');
       await waitFor(async () => ((await txt(A.pg, '[data-mem="m1"] .row-name')) || '') === '山田太郎', 5000);
+      const nh = await A.pg.evaluate(() => localStorage.getItem('mj-names:u1'));
+      ok('L4 A33 直すと端末の前に使った名前も同じ枠で新しい名（古い名は残らない）', nh === JSON.stringify(['けんいち', '山田太郎', 'たろう']), [old1, nh]);
       const rn = opsOf('A4', 'member_rename');
       ok('L4 member_rename を1つ送る', rn.length === 1 && rn[0].member_id === 'm1' && rn[0].name === '山田太郎', rn);
       ok('L4 名簿に新しい名', (await txt(A.pg, '[data-mem="m1"] .row-name')) === '山田太郎');
@@ -439,6 +443,7 @@ const MUT = [
   { file: G, from: "const ROOM_DEFAULT = 'do the math';", to: "const ROOM_DEFAULT = '部屋';", name: '名の無い部屋を「部屋」と出す（L3）', only: 'L3' },
   { file: 'css/gamen.css', from: '.lg-heya { font-size: 12px;', to: '.lg-heya { font-size: 18px;', name: '見出しをリーグの名より大きくする（L3）', only: 'L3' },
   { file: G, from: "rosterSend(b.dataset.r, b.dataset.rnok, 'rename', memberOp.rename(b.dataset.rnok, c.name));", to: '', name: '名前を直すを送らない（L4）', only: 'L4' },
+  { file: G, from: "if (kind === 'rename' && typeof ed.old === 'string' && op && op.op === 'member_rename') namesRename(me.id, ed.old, op.name);", to: '', name: 'A33 直しても前に使った名前を替えない（L4）', only: 'L4' },
   { file: 'lib/meibo.mjs', from: "  if (e === 'dup') return MEIBO_ERR.dup;\n", to: '', name: '名の dup に字を出さない（L4）', only: 'L4' },
   { file: 'lib/meibo.mjs', from: "  if (e === 'mj_role') return MEIBO_ERR.role;\n", to: '', name: '役の門の字を出さない（L4）', only: 'L4' },
   { file: 'lib/meibo.mjs', from: "    if (!st) continue;\n    count(st);\n", to: "    if (!st) continue;\n", name: 'リーグの半荘を点の回数に数えない（L5）', only: 'L5' },

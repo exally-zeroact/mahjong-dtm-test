@@ -113,6 +113,10 @@ jobs:
         run: node tests/meibo.test.mjs
       - name: 人の部品の自己確認（lib をわざと壊して赤になるか）
         run: node tests/meibo.test.mjs --self-test
+      - name: この端末で前に使った名前の並べ方（lib/name-hist.mjs・A33）＝期待値（直すは同じ枠・重ねない・古い名が無ければ足さない・key で当てる・消す・30 まで）
+        run: node tests/name-hist.test.mjs
+      - name: 前に使った名前の並べ方の自己確認（lib をわざと壊して赤になるか）
+        run: node tests/name-hist.test.mjs --self-test
       - name: 2b ログイン済みならログインの画面を出さない（gamen-core の authCheck・rpcRaw・currentUser・needLogin・部屋の読み書き・ホームの描き直しの形）
         run: node tests/login2b.test.mjs
       - name: P-e (b) 画面の合図の形（どの管も private:true・画面から送らない・setAuth の後に subscribe・管は部屋とリーグの2か所）
@@ -350,12 +354,12 @@ jobs:
           - { name: e2, script: tests/e2e/gamen_e2-e2e.cjs, yuka: 15 }
           - { name: c20, script: tests/e2e/gamen_c20-e2e.cjs, yuka: 19 }
           - { name: c23, script: tests/e2e/gamen_c23-e2e.cjs, yuka: 17 }
-          - { name: l, script: tests/e2e/gamen_l-e2e.cjs, yuka: 25 }
+          - { name: l, script: tests/e2e/gamen_l-e2e.cjs, yuka: 26 }
           - { name: p1g, script: tests/e2e/gamen_p1g-e2e.cjs, yuka: 5 }
           - { name: a20, script: tests/e2e/gamen_a20-e2e.cjs, yuka: 11 }
           - { name: w2a, script: tests/e2e/gamen_w2a-e2e.cjs, yuka: 4 }
           - { name: l2, script: tests/e2e/gamen_l2-e2e.cjs, yuka: 26 }
-          - { name: a25r, script: tests/e2e/gamen_a25r-e2e.cjs, yuka: 11 }
+          - { name: a25r, script: tests/e2e/gamen_a25r-e2e.cjs, yuka: 15 }  # A33 前に使った名前（a33_sadame v1.1）で +4
           - { name: 2b, script: tests/e2e/gamen_2b-e2e.cjs, yuka: 11 }
           - { name: pa, script: tests/e2e/gamen_pa-e2e.cjs, yuka: 6 }  # P-a ± は押した時に並びへ（pa_sadame v1.2 §3）
           - { name: pb, script: tests/e2e/gamen_pb-e2e.cjs, yuka: 10 }  # P-b 同じ名前の人で止まった時に点を捨てない（pb_sadame v5.1 §3）

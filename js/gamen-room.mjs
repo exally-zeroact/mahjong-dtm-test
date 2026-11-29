@@ -39,7 +39,7 @@ import { nameKey } from '../lib/name-key.mjs';
 import { leagueRank, tableChains, tableRank, completeOf } from '../lib/league-rank.mjs'; // D3（d3_sadame v1.3）：リーグの途中経過
 import { nextSeats, baseSeats, roundCheck } from '../lib/league-round.mjs'; // L A23（l_sadame v1.3 §1 A23）：リーグの日の次の半荘の人（卓の席 t.seats が正・他の卓と重なれば選ぶ）
 import { meiboErr, nameCheck, memberOp, memberUse, offText, pressOp } from '../lib/meibo.mjs'; // 8b A25r（a25r_sadame v2.1）：対局の画面の［名簿を直す］＝リーグの名簿と同じ部品
-import { esc, uuid, sb, patchRoom, rpc, rpcRaw, errText, myRooms, ROOM_DEFAULT } from './gamen-core.mjs'; // 2b：mj_read・mj_write は rpcRaw（ログインの誤りなら鍵を1回引き直す・電波は送り直しの道）
+import { esc, uuid, sb, patchRoom, rpc, rpcRaw, errText, myRooms, ROOM_DEFAULT, namesRead, namesAdd, namesRename, namesDrop } from './gamen-core.mjs'; // 2b：mj_read・mj_write は rpcRaw（ログインの誤りなら鍵を1回引き直す・電波は送り直しの道）
 import { mountRules, RULE_ERR } from './gamen-rules.mjs';
 import { revertPlan } from '../lib/revert.mjs'; // K-2（k2scr_sadame v3.1 §2）：履歴の1組を逆向きの普通の op にする（押した時の写しで作り直す）
 import { pickStart } from './rules-memory.mjs'; // A20 §1-7：途中で人数を押した時の覚え（A14 mj_my_rules・gamen-taikyoku と同じ取り込み）
@@ -83,7 +83,7 @@ export function hasLeagueInfo(uid, lid) { try { return !!localStorage.getItem(LI
 let unmountPrev = null; // 開き直した時に前の部屋の読み・送り・時計を止める
 /* 開いている部屋を閉じる（読み・送り・時計・合図を止める）＝別の部屋へ移る時（gamen-taikyoku の openRoom の頭・2c-2f） */
 export function leaveRoom() { if (unmountPrev) { const u = unmountPrev; unmountPrev = null; u(); } }
-const NAMES = (uid) => 'mj-names:' + uid;
+// この端末で前に使った名前（mj-names:<uid>）の読み書きは gamen-core の namesRead／namesAdd／namesRename／namesDrop だけ（A33 a33_sadame v1）
 // 前の版の卓の人の控え（この端末だけ）。B1（b1_sadame_v2.md v2.1）から卓の席の正本は倉庫の t.seats（op table_seats）＝★もう書かない・開いたら消す★
 const SEATS = (uid, rid) => 'mj-seats:' + uid + ':' + rid;
 
@@ -1497,7 +1497,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     for (const h of hs) { const t = st.tables.find((x) => x.table_id === h.table_id); const s = t && st.sessions.find((x) => x.session_id === t.session_id); if (s && (!last || s.date > last)) last = s.date; }
     return { count: hs.length, last };
   }
-  function histNames() { return load(NAMES(uid), []).filter((nm) => !st.members.some((m) => m.name_key === nameKey(nm))); }
+  function histNames() { return namesRead(uid).filter((nm) => !st.members.some((m) => m.name_key === nameKey(nm))); }
   /* ── C2-0（c20_sadame v2.1）［これは私］＝部屋の名簿の1人を自分のアカウントにつなぐ（op member_link・直送・並びに積まない）──
    * me・taken は倉庫の読み（mj_read の members）が付ける印。押せるのは終えていない部屋で、端末だけの写しでない時だけ */
   const myMember = () => st.members.find((m) => m.me === true && m.active) || null;
@@ -1572,6 +1572,13 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       h += '<p class="sec" id="mbGone">消した人</p>';
       for (const m of gone) h += '<div class="r-mbrow" data-mbg="' + esc(m.member_id) + '"><span class="row-name">' + esc(m.name) + '</span><span class="lg-btns"><button class="btn-s" data-mbon="' + esc(m.member_id) + '"' + (busy ? ' disabled' : '') + '>戻す</button></span></div>' + msg(m);
     }
+    // A33 §1-2（司さん 11-30「消せれんやないか」）：この端末で前に使った名前は1つずつ［消す］＝端末の候補だけ・倉庫へ送らない
+    const hn = histNames();
+    if (hn.length) {
+      h += '<p class="sec" id="mbHist">この端末で前に使った名前</p>';
+      for (const nm of hn) h += '<div class="r-mbrow" data-mbh="' + esc(nm) + '"><span class="row-name">' + esc(nm) + '</span><span class="lg-btns"><button class="btn-s" data-hdel="' + esc(nm) + '">消す</button></span></div>';
+      h += '<p class="r-hint" id="mbHistHint">この端末の候補から消すだけです（部屋の名簿と点は変わりません）</p>';
+    }
     return h + '</div>';
   }
   // §1-4：［消す］を押した時に読む＝部屋（分けた読みなら members[].n）と取り消していない各リーグ。全部 ok まで確かめの［消す］は押せない
@@ -1618,6 +1625,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       const a = applyOps(st, ops, aopts({ direct: true, role: room.role })); // §1-5 v1 止め2：読みが skip でも写しは新しい
       if (a.ok) { st = a.state; save(KEYR, st); }
       if (mb) mb.ed = null;
+      if (kind === 'rename' && typeof ed.old === 'string') { const o = ops.find((x) => x.op === 'member_rename'); if (o) namesRename(uid, ed.old, o.name); } // A33 §1-1：倉庫が受けた後だけ・古い名前の枠を同じ枠で新しい名前に
       sync(); meDraw(); return;
     }
     if (s.kind === 'login') { loginStop(s.err); return; }
@@ -1632,6 +1640,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     const q = (s) => el.querySelector(s), all = (s) => el.querySelectorAll(s);
     if (q('#mbGo')) q('#mbGo').onclick = () => { mb = mb && mb.open ? null : { open: true, ed: null, mm: null }; meDraw(); };
     if (!mb || !mb.open) return;
+    for (const b of all('[data-hdel]')) b.onclick = () => { namesDrop(uid, b.dataset.hdel); meDraw(); }; // A33 §1-2
     if (q('#mbLoad')) q('#mbLoad').onclick = () => { mbLoad(); meDraw(); };
     for (const b of all('[data-mbrn]')) b.onclick = () => { mb.ed = { mid: b.dataset.mbrn, kind: 'rename' }; meDraw(); const i = q('#mbIn'); if (i) i.focus(); };
     for (const b of all('[data-mboff]')) b.onclick = () => { mb.ed = { mid: b.dataset.mboff, kind: 'off' }; mbLoad(); meDraw(); };
@@ -1642,6 +1651,8 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       const i = q('#mbIn'), c = nameCheck(i ? i.value : '');
       mb.ed.val = i ? i.value : null;
       if (!c.ok) { mb.ed.msg = c.msg; meDraw(); return; }
+      const m = st.members.find((x) => x.member_id === mb.ed.mid);
+      if (!mb.ed.p || typeof mb.ed.old !== 'string') mb.ed.old = m ? m.name : null; // A33：押した時の名前（送り直しの間に読みで新しい名前になっても古い名前を持つ）
       mbSend(mb.ed.mid, 'rename', [memberOp.rename(mb.ed.mid, c.name)]);
     };
     if (q('#mbOffOk')) q('#mbOffOk').onclick = () => {
@@ -1762,10 +1773,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     }
     wireCand();
   }
-  function rememberName(nm) {
-    const a = load(NAMES(uid), []).filter((x) => nameKey(x) !== nameKey(nm));
-    a.unshift(nm); save(NAMES(uid), a.slice(0, 30));
-  }
+  function rememberName(nm) { namesAdd(uid, nm); }
   function addMember(nm) {
     const r = commit([{ op: 'member_add', member_id: uuid(), name: nm }]);
     if (!r.ok && r.err === 'dup') return { dup: r.member_id };
