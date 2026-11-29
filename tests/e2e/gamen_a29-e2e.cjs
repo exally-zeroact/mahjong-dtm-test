@@ -167,7 +167,7 @@ async function run(br, port) {
       ok('Y1 絵 v4 の大きさ（釦 30×28・字10・点の箱 74・字17・名前15）', t.w === 30 && t.h === 28 && t.fs === '10px' && t.vw === 74 && t.vfs === '17px' && t.nfs === '15px', t);
       const w = await A.pg.evaluate(() => Math.max(...[...document.querySelectorAll('.r-er')].map((r) => r.scrollWidth - r.clientWidth)));
       ok('Y1 390幅で行がはみ出さない', w <= 0, w);
-      ok('Y1 字「焼鳥＝やきとり・飛賞＝飛び賞。押したら色が変わる（もう1回で外す・何人でも）。」', (await txt(A.pg, '.r-hint')) === '焼鳥＝やきとり・飛賞＝飛び賞。押したら色が変わる（もう1回で外す・何人でも）。', await txt(A.pg, '.r-hint'));
+      ok('Y1 字「焼鳥＝やきとり・飛賞＝飛び賞。押したら色が変わる（もう1回で外す・何人でも）。」', (await txt(A.pg, '#eHint')) === '焼鳥＝やきとり・飛賞＝飛び賞。押したら色が変わる（もう1回で外す・何人でも）。', await txt(A.pg, '#eHint'));
       await press(A.pg, [0]);
       ok('Y1 押すと aria-pressed true', JSON.stringify(await yk(A.pg)) === '[true,false,false,false]', await yk(A.pg));
       await press(A.pg, [0]);
@@ -199,7 +199,7 @@ async function run(br, port) {
       const A = await dev('Y3', 'y3');
       await A.pg.click('#rAdd'); await A.pg.waitForSelector('[data-c="0"]');
       ok('Y3 やきとりなし：［焼鳥］が無い・行は 名前・飛び賞・上家・点', (await shape(A.pg)).every((s) => s === 'NTKV') && !(await has(A.pg, '.r-ent-yk')), await shape(A.pg));
-      ok('Y3 飛び賞の字は「飛び賞」・下の字は今まで通り', (await txt(A.pg, '[data-tobi="0"]')) === '飛び賞' && (await txt(A.pg, '.r-hint')) === 'pt と順位は点から自動で出す。', [await txt(A.pg, '[data-tobi="0"]'), await txt(A.pg, '.r-hint')]);
+      ok('Y3 飛び賞の字は「飛び賞」・下の字は今まで通り', (await txt(A.pg, '[data-tobi="0"]')) === '飛び賞' && (await txt(A.pg, '#eHint')) === 'pt と順位は点から自動で出す。', [await txt(A.pg, '[data-tobi="0"]'), await txt(A.pg, '#eHint')]);
     }
     // Y4 やきとりだけ（飛び賞なし）＝名前・焼鳥・上家・点・行がはみ出さない
     if (want('Y4')) {
@@ -209,7 +209,7 @@ async function run(br, port) {
       ok('Y4 やきとりだけ：名前・焼鳥・上家・点', (await shape(A.pg)).every((s) => s === 'NYKV'), await shape(A.pg));
       const g = await A.pg.evaluate(() => { const r = document.querySelector('.r-er'); const k = r.querySelector('[data-kam]').getBoundingClientRect(), v = r.querySelector('[data-c]').getBoundingClientRect(); return { kw: Math.round(k.width), vw: Math.round(v.width), over: r.scrollWidth - r.clientWidth }; });
       ok('Y4 上家 30・点の箱 74・はみ出さない', g.kw === 30 && g.vw === 74 && g.over <= 0, g);
-      ok('Y4 字「焼鳥＝やきとり。押したら色が変わる（もう1回で外す・何人でも）。」', (await txt(A.pg, '.r-hint')) === '焼鳥＝やきとり。押したら色が変わる（もう1回で外す・何人でも）。', await txt(A.pg, '.r-hint'));
+      ok('Y4 字「焼鳥＝やきとり。押したら色が変わる（もう1回で外す・何人でも）。」', (await txt(A.pg, '#eHint')) === '焼鳥＝やきとり。押したら色が変わる（もう1回で外す・何人でも）。', await txt(A.pg, '#eHint'));
     }
     // Y5 直す：押した人を戻す・点だけ直すなら yaki_set を送らない・変えたら yaki_set（版＝開いた時の版）
     if (want('Y5')) {
@@ -298,8 +298,12 @@ async function run(br, port) {
     if (want('Y10')) {
       mkRoom('y10', [...base(), HS('h1', [40000, 30000, 20000, 10000])], 'yk', (st) => { st.extras.push({ table_id: 't1', member_id: 'm1', kind: 'yaki', value: 1, version: 1 }, { table_id: 't1', member_id: 'm2', kind: 'yaki', value: -1, version: 1 }); });
       const A = await dev('Y10', 'y10');
-      const all = await A.pg.locator('#vRoom').innerText();
-      ok('Y10 字「前の形のやきとりの枚数が残っているので、やきとりを数えられません」', all.includes('前の形のやきとりの枚数が残っているので、やきとりを数えられません'), all.slice(0, 600));
+      const Y10T = '前の形のやきとりの枚数が残っているので、やきとりを数えられません';
+      const ck = await txt(A.pg, '#vRoom .r-check');
+      ok('Y10 部屋の確かめは bad で字（緑の ✓ を出さない）', ck === Y10T && (await has(A.pg, '#vRoom .r-check.bad')), ck);
+      await A.pg.click('#rSeisan'); await A.pg.waitForSelector('#sGo');
+      const sg = await txt(A.pg, '#sGo');
+      ok('Y10 精算は止めて「入っていない物」に字', !!sg && sg.includes(Y10T), sg);
     }
     // M お金（手で数えた値）：4人 [40000,30000,20000,10000]・1枚 10pt・それぞれ。佐藤だけ押す → 差 [+10,+10,−30,+10]pt
     if (want('M')) {
@@ -341,6 +345,7 @@ const MUT = [
   { file: G, from: 'yakiM: e.yakiR.map((i) => e.seats[i]), reN: true', to: 'yakiM: [], reN: true', name: '［人を替える］で印を落とす（Y9）', only: 'Y9' },
   { file: G, from: 'yakiR: seats.map((m, i) => (yakiM.includes(m) ? i : -1)).filter((i) => i >= 0), carry };', to: 'yakiR: [], carry };', name: '人を選んだ後に印を戻さない（Y8・Y9）', only: 'Y8,Y9' },
   { file: G, from: "if (m.what === 'yaki_old') return pre + '前の形のやきとりの枚数が残っているので、やきとりを数えられません';", to: '', name: 'yaki_old の字を出さない（Y10）', only: 'Y10' },
+  { file: G, from: "bad.push('前の形のやきとりの枚数が残っているので、やきとりを数えられません');", to: '', name: '部屋の確かめで yaki_old でも緑の ✓（Y10）', only: 'Y10' },
   { file: G, from: "+ (yk ? '飛賞' : '飛び賞') +", to: "+ '飛び賞' +", name: 'やきとりの卓でも「飛び賞」のまま（Y1）', only: 'Y1' },
   { file: 'css/gamen.css', from: '.r-ent-yk .r-kam { min-width: 0; width: 30px; height: 28px;', to: '.r-ent-yk .r-kam { min-width: 0;', name: '釦を絵の大きさにしない（Y1）', only: 'Y1' },
   { file: 'css/gamen.css', from: '.r-ent-yk1 .r-er { grid-template-columns: minmax(0, 1fr) 30px 30px 74px; }', to: '', name: 'やきとりだけの卓の列を5列のまま（Y4）', only: 'Y4' },

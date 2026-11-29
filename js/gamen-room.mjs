@@ -1133,6 +1133,8 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       if (c.ng) bad.push(c.name + 'の合計が ' + fmtCnt(c.sum) + ' 合いません');
       else if (c.wait) bad.push(c.name + 'はこの版では数えられません');
     }
+    // A29：前の形のやきとりの枚（0 でない行）が残る卓＝精算は止まる（yaki_old）＝緑の ✓ を出さない
+    if ((v.parts || [v]).some((p) => (p.missing || []).some((m) => m.what === 'yaki_old'))) bad.push('前の形のやきとりの枚数が残っているので、やきとりを数えられません');
     // C4 §3b：鎖の前の卓（鍵が違う区切りで残した枚）の合計が合わない＝精算は今の extrasOk の止め（ここは字だけ）
     for (const [i, p] of (v.parts || []).slice(0, -1).entries()) {
       for (const { kind, label } of KINDS) if (p.used[kind] && p[kind + 'Sum'] !== 0) bad.push(v.splits[i].upto + '回目までの' + label + 'の合計が ' + fmtCnt(p[kind + 'Sum']) + ' 合いません');
@@ -1895,7 +1897,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       h += '<div class="r-ent' + (yk ? (tb ? ' r-ent-yk' : ' r-ent-yk r-ent-yk1') : tb ? ' r-ent-tb' : '') + '">' + e.seats.map((m, i) => '<div class="r-er"><span class="r-er-n">' + esc(nameOf(m)) + '</span>' + (yk ? '<button type="button" class="r-kam r-tobi" data-yaki="' + i + '" aria-pressed="' + e.yakiR.includes(i) + '" aria-label="' + esc(nameOf(m)) + 'がやきとり">焼鳥</button>' : '') + (tb ? '<button type="button" class="r-kam r-tobi" data-tobi="' + i + '" aria-pressed="' + e.tobiR.includes(i) + '" aria-label="' + esc(nameOf(m)) + 'が飛び賞をもらう">' + (yk ? '飛賞' : '飛び賞') + '</button>' : '') + '<button type="button" class="r-kam" data-kam="' + i + '" aria-pressed="' + lb[i].on + '" aria-label="' + esc(nameOf(m)) + 'が' + lb[i].text + '">' + lb[i].text + '</button><input class="r-er-v" readonly inputmode="none" data-c="' + i + '" value="' + esc(e.cells[i]) + '" placeholder="' + esc(sugText(c, i)) + '" autocomplete="off" aria-label="' + esc(nameOf(m)) + 'の素点"></div>').join('') + '</div>';
       if (e.note) h += '<p class="r-check mada" id="eNote">' + esc(e.note) + '</p>';
       if (kieru) h += '<label class="r-in"><span>消えた供託</span><input id="eLost" readonly inputmode="none" value="' + esc(e.lost) + '" autocomplete="off"></label>';
-      h += sumLine(c) + '<p class="r-hint">' + (yakiBtnOn() ? (tobiBtnOn() ? '焼鳥＝やきとり・飛賞＝飛び賞。' : '焼鳥＝やきとり。') + '押したら色が変わる（もう1回で外す・何人でも）。' : 'pt と順位は点から自動で出す。') + '</p>';
+      h += sumLine(c) + '<p class="r-hint" id="eHint">' + (yakiBtnOn() ? (tobiBtnOn() ? '焼鳥＝やきとり・飛賞＝飛び賞。' : '焼鳥＝やきとり。') + '押したら色が変わる（もう1回で外す・何人でも）。' : 'pt と順位は点から自動で出す。') + '</p>';
     }
     h += '<p class="err" id="eErr"></p>';
     h += '<button class="btn btn-main" id="eOk">' + (e.hanchan_id ? '直す' : '入れる') + '</button>';
