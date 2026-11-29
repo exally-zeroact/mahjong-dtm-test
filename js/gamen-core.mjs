@@ -6,7 +6,6 @@
  * - 外から呼ぶのは public.mj_* の RPC だけ。jwt 切れの 401 も {err:'mj_session'} と同じに扱う（K-10）。
  * - 入った部屋は端末に「人（user_id）ごとに」覚える（別の人が同じ端末で入っても前の人の部屋を出さない・K-10）。
  */
-import { humanPass } from './gamen-human.mjs';
 export const APP = '麻雀〜do the math〜';
 /* 11-27 23時 司さん「デフォで入ってる名前ださいから do the math にしろ」＝部屋の名が無い時と、部屋なし（solo）の置き名「対局」（倉庫の行もこの字）の時だけ。見出しの題は変えない */
 export const ROOM_DEFAULT = 'do the math';
@@ -84,14 +83,8 @@ async function rpcAuth(fn, args) {
   if (a.kind === 'net') return NET_RES();
   return r;
 }
-/* P10 §4：書きが {ok:false, err:'human'}（この垢はまだ人の確かめを通っていない）なら、確かめを1回出して、通れば同じ呼びを1回だけやり直す
- * （同じ args＝同じ op_id。倉庫は human の門で何も書かずに返している）。通らなければ human の返しのまま＝呼び手が「確認できませんでした」を出す。読みには来ない */
-const humanErr = (r) => !!(r && !r.error && r.data && typeof r.data === 'object' && r.data.ok === false && r.data.err === 'human');
-export const humanCheck = () => humanPass({ sb, authCheck });
+/* P10b（p10b_sadame v2）：Turnstile をやめた＝人の確かめのやり直しは無い（rpcRaw は rpcAuth と同じ） */
 export async function rpcRaw(fn, args) {
-  const r = await rpcAuth(fn, args);
-  if (!humanErr(r)) return r;
-  if (!(await humanCheck())) return r;
   return await rpcAuth(fn, args);
 }
 
@@ -160,7 +153,6 @@ export function errText(res, way) {
   }
   switch (e) {
     case 'mj_session': return 'ログインが切れました。ログインし直してください。';
-    case 'human': return '確認できませんでした。もう一度押してください。'; // P10 §1（［捨てる］は出さない）
     case 'offline': return '電波がありません。つながってからもう一度押してください。';
     case 'net': return 'つながりませんでした。電波を確かめてもう一度押してください。';
     case 'common': return 'よく使われるパスは使えません。別のパスにしてください。';

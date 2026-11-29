@@ -76,8 +76,10 @@ select
  (select count(*) from pg_class c join n on n.oid=c.relnamespace where c.relkind in ('r','v','S')
     and (has_table_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,DELETE') or has_table_privilege('authenticated', c.oid, 'SELECT,INSERT,UPDATE,DELETE'))) as client_table_priv,
  (select count(*) from pg_proc p join n on n.oid=p.pronamespace
-    where has_function_privilege('anon', p.oid, 'EXECUTE') or has_function_privilege('authenticated', p.oid, 'EXECUTE')) as client_private_funcs
-`;
+    where has_function_privilege('anon', p.oid, 'EXECUTE') or has_function_privilege('authenticated', p.oid, 'EXECUTE')) as client_private_funcs,
+ (select count(*) from pg_proc p join n on n.oid=p.pronamespace where p.prosrc like '%human_at%') as human_col,
+ (select count(*) from pg_proc p join n on n.oid=p.pronamespace where p.proname like 'mj\\_human\\_%') as human_funcs
+`;   // P10b：Turnstile の印 human_at を読む書く関数・mj_human_ok/mark は外した＝どちらも0（欄そのものは残す＝列は落とさない）
 const SEED_SQL = `select (select count(*) from mahjong.mj_ops) as ops, (select count(*) from mahjong.mj_caps) as caps,
  (select count(*) from mahjong.totals) as totals_rows, (select count(*) from mahjong.mj_rule_keys) as rule_keys,
  (select count(*) from mahjong.mj_common_pass) as common_pass`;
@@ -123,7 +125,8 @@ async function main() {
     && Number(s.ops) === EXPECT.ops && Number(s.caps) === EXPECT.caps && Number(s.rule_keys) === EXPECT.rule_keys && Number(s.totals_rows) === 1
     && Number(s.common_pass) === EXPECT.common_pass
     && Number(a.public_funcs) === EXPECT.public_funcs && Number(a.public_funcs_ok) === EXPECT.public_funcs && clientOk
-    && Number(a.rt_recv) === EXPECT.rt_recv && Number(a.rt_send) === 0;
+    && Number(a.rt_recv) === EXPECT.rt_recv && Number(a.rt_send) === 0
+    && Number(a.human_col) === 0 && Number(a.human_funcs) === 0;
   console.log(`\nAPPLY RESULT: ${ok ? 'OK' : 'NG'}`
     + `  表=${a.tables}/${EXPECT.tables} RLS=${a.rls_on} 決まり書き=${a.policies} 操作=${s.ops}/${EXPECT.ops}`
     + ` 上限=${s.caps}/${EXPECT.caps} ルールの鍵=${s.rule_keys}/${EXPECT.rule_keys} よくあるパス=${s.common_pass}/${EXPECT.common_pass}`
@@ -131,6 +134,7 @@ async function main() {
   console.log(`  客（anon・authenticated）… 部屋の USAGE=${a.client_usage} 表の権限=${a.client_table_priv} 部屋の関数=${a.client_private_funcs}`
     + `（★全部0★）${clientOk ? '' : ' ← ★ここが NG★'}`);
   console.log(`  合図（P-e）… 受けの決まり mj_rt_recv=${a.rt_recv}/${EXPECT.rt_recv} 送れる決まり（insert・all・update）=${a.rt_send}（★0★）`);
+  console.log(`  P10b … human_at を触る関数=${a.human_col} mj_human_*=${a.human_funcs}（★0★）`);
   process.exit(ok ? 0 : 1);
 }
 

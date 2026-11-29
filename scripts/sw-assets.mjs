@@ -87,7 +87,7 @@ export function collect(root = ROOT) {
 }
 
 /* 他の origin の script を後から読んでよいファイルと、その URL（ここに足すのは1件ずつ・定めの節を書く） */
-const CROSS_ORIGIN_SCRIPT = { '/js/gamen-human.mjs': 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit' }; // P10 §4
+const CROSS_ORIGIN_SCRIPT = {}; // P10b：Turnstile をやめた＝他の origin の script を読むファイルは無い
 
 /** 後から読む道（名簿に入らない取り）を探す。返り＝[言う事] */
 export function lateLoads(root, list) {
@@ -97,7 +97,7 @@ export function lateLoads(root, list) {
       const code = stripJsComments(fs.readFileSync(path.join(root, p.slice(1)), 'utf8'));
       if (/\bimport\s*\(/.test(code)) bad.push(`${p} に import(`);
       if (/\bimportScripts\s*\(/.test(code)) bad.push(`${p} に importScripts(`);
-      // P10 §4：Turnstile の api.js は Cloudflare からしか読めない（名簿に入れられない他の origin・sw.js は他の origin を触らない）＝この1ファイルが、決めた1つの URL だけを読む時に限って通す
+      // 他の origin の script は CROSS_ORIGIN_SCRIPT に名指しした1ファイル・1つの URL だけ通す（P10b で Turnstile をやめ、今は空＝全部止める）
       const xo = CROSS_ORIGIN_SCRIPT[p];
       const xoOk = !!xo && code.includes("const API = '" + xo + "'") && /\.src = API;/.test(code) && (code.match(/\.src\s*=/g) || []).length === 1 && (code.match(/createElement\(\s*['"](?:script|link)['"]/g) || []).length === 1;
       if (/createElement\(\s*['"](?:script|link)['"]/.test(code) && !xoOk) bad.push(`${p} に createElement('script'|'link')`);

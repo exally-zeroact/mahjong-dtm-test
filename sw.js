@@ -8,9 +8,9 @@
  * ★install は続きの置き場を作らない★（swupd_sadame v1.3.1 §1：WebKit は落ちた install だけが触った控えを中身ごと捨て、名前だけ残して以後の put を黙って捨てる＝11-27 測った）。
  * 入れ替え：install で skipWaiting しない。画面の［入れ替える］で SKIP_WAITING が来た時だけ（js/sw-reg.js）。
  */
-const VER = '34e65f0f26fa';
+const VER = 'bc4db9edb305';
 const ASSETS = /*ASSETS-BEGIN*/[
-  ['/css/app.css', 'a6e53f787d1abea30eb68312e845b011a8dd664f5a84dc61a8e6ed05079323ce'],
+  ['/css/app.css', 'e2f9a2d2e2971870ac04a562e8f47187a21b406d3f4e20ed5442cb4a67f7a1d2'],
   ['/css/gamen.css', 'd772a6cae0f2d5f4fe135468a1132b477d51c3d41faeec3ae7bca9a218a2b548'],
   ['/hayami.html', 'c7bc810ac6db0b854f1c390ed4eeaba37c95f4c4685d4ad8f50db8f36d598cc4'],
   ['/icons/apple-touch-icon.png', '21c5521d6542c0ba80efacadf3821ee9a56c499a008619075f75f6c6d9f56ff0'],
@@ -19,11 +19,10 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/index.html', '0dc9aba9ca83990c25df06e7d16b8f2fa3adebfb494d5afda83365595cfc907a'],
   ['/js/env-badge.js', '30640dd937852a701454d15305038370525bb5d836156d910e7691118fc736df'],
   ['/js/exally-login.js', 'fa2b5a3dfbef2889c2c37fc66dfbc8de4b53e770e8aa20fc6e0d6d769c940573'],
-  ['/js/gamen-core.mjs', '634d3cc7d796a87680684d6c2a9f9131d9be7d266c21505d8457cb70f7bfed76'],
+  ['/js/gamen-core.mjs', '76433fa88048c30232dfdcd93bd7aaa24f0303e7d788297cbef14938390de286'],
   ['/js/gamen-home.mjs', '096b1a9f82731eb9ee82613a4226103c19ce54c840187c9db6ec66b2cbe48e73'],
-  ['/js/gamen-human.mjs', 'f32257812d6555e5a937813e8ff2186afdc72e642f4b84bf322dc697a3cfaec7'],
   ['/js/gamen-league.mjs', 'f3fc66645d38c32a4357cffd62cbe5d99a3554b76899e455b936e479db3da997'],
-  ['/js/gamen-room.mjs', 'c2132836dca512f20c6fe429d5106ea52ec98fb9cb33ee493294bc12a4abea55'],
+  ['/js/gamen-room.mjs', '5f98eccd5204fd69c4418e7b05dcfb399c4df000f3e0d95feb7e29083aca1cb4'],
   ['/js/gamen-rules.mjs', '8c60a44d58c4597d25d3b7d1b01054482186a7c1e1c93ded2e2db937cbc7fcde'],
   ['/js/gamen-senseki.mjs', '3c5f9668a3b316049b40f495e742d67fb8c8c22d66ebbb0254a6ddfcf8129105'],
   ['/js/gamen-taikyoku.mjs', 'ad53a6909e5d1482774ce663688455920d2e0c37ad5d9ab691699acc9e3f9dc7'],
@@ -45,7 +44,7 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/lib/my-stats.mjs', 'c69ac0283a7a6d8f45adcf973c746ff10cb538ebc59b21e1d8fdf4ae4b44f4bb'],
   ['/lib/name-key.mjs', '1e5f1c335584fc1b346706ffabc1a446a72496d9834600f4585dcb702f426b43'],
   ['/lib/needs-order.mjs', 'ce391d9728b7d0b7697b40a83452f23395c12277997351ca4396166d95e5f2e2'],
-  ['/lib/outbox.mjs', 'f4ea32f35292c29c0d37c04c40a0749cfbe6c1c980125fb1c8a7b03b9b4fd99e'],
+  ['/lib/outbox.mjs', 'fce5629bc2999d283adc6c25725219affb939e8ec2d226682c27131ce7173dad'],
   ['/lib/revert.mjs', 'f7af8e940d273af45d9abe5b4ebeadb090cefc978b989c8a1b7d761ef31f2172'],
   ['/lib/room-state.mjs', 'ca319a4403b9dfc4b0ec41c743dcdbd02a4a538f5d41ab853f4477b6fd892d79'],
   ['/lib/rules.mjs', 'e389644031b87167e7f9f5fec6b20d997e6d93fee5862e4ba66677856d034f36'],

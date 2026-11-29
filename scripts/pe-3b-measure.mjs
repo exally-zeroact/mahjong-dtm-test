@@ -96,7 +96,7 @@ try {
     if (li.error) throw new Error('パスワードで入れない ' + li.error.message);
     sb.push(c); sess.push(li.data.session);
   }
-  await mq(`insert into mahjong.accounts (user_id, human_at) select x::uuid, now() from unnest(array[${who.map((x) => `'${x}'`).join(', ')}]) x on conflict (user_id) do update set human_at = now(); select 1 as k`);
+  await mq(`insert into mahjong.accounts (user_id) select x::uuid from unnest(array[${who.map((x) => `'${x}'`).join(', ')}]) x on conflict (user_id) do nothing; select 1 as k`);
   const [A, B] = sb;
   const cr = await A.rpc('mj_room_create', { p_op_id: crypto.randomUUID(), p_name: RNAME, p_pass: PASS, p_rules: { players: 4 }, p_secrets: { url_token_hash: crypto.randomBytes(32).toString('hex') } });
   room = cr.data?.room_id || null; ck = cr.data?.channel_key || null;
