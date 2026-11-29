@@ -408,6 +408,7 @@ async function run(br, port) {
       const g = (id, m) => ({ op_id: id, ops: [{ op: 'extra_add', table_id: 't1', member_id: m, kind: 'chip', add: 1, follow: true }] });
       const A = await device('R1A', 'u1', seedOf('u1', [rowOf('r1', 'u1', 9)], { [OUT('u1', 'r1')]: [g('r1g1', 'm1'), g('r1g2', 'm2')] }));
       const [ph, prel] = holdP(); ctl('R1A').ptHold = ph;
+      let cut = false; A.pg.on('requestfailed', (r) => { if ((r.postData() || '').includes('"r1g1"')) cut = true; }); // WebKit は移り始めた頁の送り中の fetch を切る
       const [nh, nrel] = holdP();
       const P2 = await A.ctx.newPage(); await P2.goto(`http://127.0.0.1:${port}/__ls`); // 並びは同じ端末の別の頁から読む（移る途中の頁は触らない）
       await A.pg.goto(`http://127.0.0.1:${port}/taikyoku.html?room=r1`); await roomReady(A.pg);
@@ -416,16 +417,18 @@ async function run(br, port) {
       await rulesPage(A.pg);
       await A.pg.click('#rDelRoom'); await A.pg.waitForSelector('#rDelGo'); NAVHOLD = nh; await A.pg.evaluate(() => { setTimeout(() => document.getElementById('rDelGo').click(), 0); }); await sleep(400); // ホームの返しを止めている＝click の待ちに入れない
       ok('R1 ［部屋を消す］＝印を書く・部屋の頁は消すを送らない', !!(await lsRaw(P2, PDEL('u1', 'r1'))) && delW('R1A').length === 0);
-      prel(); // 1組目の返りが、ホームへ移る前に来る
-      await waitFor(async () => { const o = await ls(P2, OUT('u1', 'r1')); return Array.isArray(o) && o.length === 1; }, 4000); await sleep(300);
+      prel(); // 1組目の返りが、ホームへ移る前に来る（倉庫は返す。WebKit は移り始めた頁の fetch を切る＝返りを受けない）
+      await waitFor(async () => LOG.some((x) => x.dev === 'R1A' && x.fn === 'mj_write' && x.op_id === 'r1g1' && x.res !== undefined), 4000); await sleep(400);
+      // 並びの残り＝頁が返りを受けた（Chromium）なら [r1g2] ちょうど・切られた（WebKit）なら [r1g1(送った印つき＝開いた時に同じ op_id で送り直す), r1g2]。どちらも空にしない・2組目は必ず残る
+      const keep = (o) => Array.isArray(o) && (cut ? (o.length === 2 && o[0].op_id === 'r1g1' && !!o[0].sent_at && o[1].op_id === 'r1g2') : (o.length === 1 && o[0].op_id === 'r1g2'));
       const o1 = await ls(P2, OUT('u1', 'r1'));
-      ok('R1 消すを押した後に来た1組目の返り＝並びの残り（2組目）を空にしない', Array.isArray(o1) && o1.length === 1 && o1[0].op_id === 'r1g2', o1);
+      ok('R1 消すを押した後に来た1組目の返り＝並びの残り（2組目）を空にしない', keep(o1), { cut, o1 });
       ctl('R1A').force = [{ ok: false, err: 'bad', at: 'x' }];
       NAVHOLD = null; nrel();
       await waitFor(async () => delW('R1A').length >= 1 && delW('R1A')[0].res !== undefined, 5000);
       await A.pg.waitForSelector('#btnOut'); await sleep(600);
       const o2 = await ls(A.pg, OUT('u1', 'r1')); const c = cardOf(await view(A.pg), 'r1');
-      ok('R1 ホームで断られた＝カードが戻り字・並びに2組目が残る・倉庫は消えていない', !!c && !!c.e && Array.isArray(o2) && o2.length === 1 && o2[0].op_id === 'r1g2' && !DB.get('r1').deleted_at && (await lsRaw(A.pg, PDEL('u1', 'r1'))) === null, [o2, c]);
+      ok('R1 ホームで断られた＝カードが戻り字・並びに2組目が残る・倉庫は消えていない', !!c && !!c.e && keep(o2) && o2.length === o1.length && !DB.get('r1').deleted_at && (await lsRaw(A.pg, PDEL('u1', 'r1'))) === null, [o2, c]);
     });
 
     await step('T1', async () => {
@@ -531,7 +534,7 @@ const MUT = [
   // 部屋の頁（A32 §4）
   { file: GR, from: "close + delHtml(); // A27 §2", to: "close; // 壊し", name: 'ルールの頁に［部屋を消す］を出さない', only: 'H8' },
   { file: GR, from: "if (delOn()) { stopped = 'deleted'; setTimeout(() => { if (!dead) delLeave(); }, 0); }", to: "if (false) { /* 壊し */ }", name: '部屋の頁を開いた時に印が在ってもホームへ移らない', only: 'H11' },
-  { file: GR, from: "    clearTimeout(mergeTimer); clearTimeout(retryTimer);\n    leaveChan();\n    location.assign('/');", to: "    outbox = []; clearTimeout(mergeTimer); clearTimeout(retryTimer);\n    leaveChan();\n    location.assign('/');", name: 'ホームへ移る時に並びを空にする（v1.1 止め2）', only: 'R1' },
+  { file: GR, from: "    clearTimeout(mergeTimer); clearTimeout(retryTimer);\n    leaveChan();\n    location.assign('/');", to: "    outbox = []; clearTimeout(mergeTimer); clearTimeout(retryTimer);\n    leaveChan();\n    location.assign('/');", name: 'ホームへ移る時に並びを空にする（v1.1 止め2）', only: 'R1', engine: 'chromium' }, // WebKit は送り中の返りを切る＝この壊しは WebKit では起こり得ない（返りが並びを書かない）・Chromium だけで赤を測る
   { file: GR, from: "    delLeave();\n  }\n  /* A32 §4：印が在る", to: "  }\n  /* A32 §4：印が在る", name: '［部屋を消す］でホームへ移らない', only: 'T2' },
 ];
 // --dry：画面を開かず、壊しの字（from と also）が配る中身（改行は LF に揃えた物）にちょうど1つずつ在るかだけ数える
@@ -566,7 +569,9 @@ function dryCheck() {
   } else {
     let red = 0;
     const base = process.env.ONLY;
-    for (const m of MUT) {
+    const MU = MUT.filter((m) => !m.engine || m.engine === (CHROMIUM ? 'chromium' : 'webkit')); // この機械に当たる壊しだけ
+    if (MU.length !== MUT.length) console.log('この機械に当たらない壊し ' + (MUT.length - MU.length) + '（外した）');
+    for (const m of MU) {
       const key = (b) => b.split('  ')[0];
       mutate = null; process.env.ONLY = m.only || '';
       const base0 = new Set((await run(br, port)).bad.map(key));
@@ -577,9 +582,9 @@ function dryCheck() {
       console.log((nb.length ? '赤 ' : '★緑（効いていない）') + m.name + '  新しい赤 ' + nb.length + '（壊す前から赤 ' + base0.size + '）' + (nb.length ? '  例: ' + nb[0].slice(0, 160) : ''));
     }
     mutate = null; process.env.ONLY = base || '';
-    console.log(nm + ' 壊し ' + red + '/' + MUT.length + ' 赤');
-    console.log('KEKKA ' + JSON.stringify({ passed: red, failed: MUT.length - red, mimiso: 0 }));
-    code = red === MUT.length ? 0 : 1;
+    console.log(nm + ' 壊し ' + red + '/' + MU.length + ' 赤');
+    console.log('KEKKA ' + JSON.stringify({ passed: red, failed: MU.length - red, mimiso: 0 }));
+    code = red === MU.length ? 0 : 1;
   }
   await br.close(); srv.close(); process.exit(code);
 })();
