@@ -143,7 +143,7 @@ async function run(br, port) {
     ['read() から yakitori を抜く', 'js/gamen-rules.mjs', "yakitori: r.yakitori === true, yakitori_pt:", "zz: 0, yakitori_ptx:"],
     ['pt 0 の見せ方を「あり」に', 'js/gamen-rules.mjs', "'あり・0 pt＝数えません'", "'<b>0</b> pt'"],
     ['off で NaN を残す', 'js/gamen-rules.mjs', "else if (r.yakitori !== true && !(Number.isInteger(r.yakitori_pt) && r.yakitori_pt >= 1 && r.yakitori_pt <= 999)) r.yakitori_pt = 0;", "else if (false) r.yakitori_pt = 0;"],
-    ['A29 read() が払い方を落とす', 'js/gamen-rules.mjs', "yakitori_to: r.yakitori_to === undefined ? 'each' : r.yakitori_to,", "yakitori_to: 'each',"],
+    ['A29 read() が払い方を落とす', 'js/gamen-rules.mjs', "yakitori_to: r.yakitori_to === undefined ? 'each' : r.yakitori_to };", "yakitori_to: 'each' };"],
     ['作る門を外す', 'js/gamen-taikyoku.mjs', "if (rules.yakitori === true && !(Number.isInteger", "if (false && !(Number.isInteger"],
     ['P-d read() が画面に出ない鍵を落とす（前の形）', 'js/gamen-rules.mjs', '      const out = { ...keep, players: r.players,', '      const out = { players: r.players,'],
     ['P-d 人数を替えても aka を前の人数のまま', 'js/gamen-rules.mjs', 'const x = swapPlayers(r, n, null); for', 'const x = { ...swapPlayers(r, n, null), aka: r.aka }; for'],
