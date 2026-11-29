@@ -91,6 +91,12 @@ jobs:
         run: node tests/rules-memory.test.mjs
       - name: 精算（lib/seisan.mjs）＝正解表（チップ・祝儀・飛び賞・レートの無い卓）＋乱数の卓で合計0と払う回数
         run: node tests/seisan.test.mjs
+      - name: A29 やきとり（lib yakiPt・hanchanView・古い枚の止め）＝手で数えた正解表（a29_yaki_sadame v1.1 §6）
+        run: node tests/a29-yaki.test.mjs
+      - name: A29 やきとりの壊し（--self-test・lib の写しを壊して赤）
+        run: |
+          node tests/a29-yaki.test.mjs --self-test | tee a29-yaki-self.out
+          sh scripts/ci-yuka.sh a29-yaki-self.out 11
       - name: リーグの途中経過（lib/league-rank.mjs・D3）＝期待値（2日・人の入れ替え・チップ込み・取り消しと未入力は入れない・鎖の頭だけ・全部読めた印）
         run: node tests/league-rank.test.mjs
       - name: リーグの途中経過の自己確認（lib をわざと壊して赤になるか）

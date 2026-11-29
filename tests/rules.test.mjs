@@ -86,7 +86,7 @@ ok('4人の既定で埋め、在る鍵はそのまま（kyotaku_end kieru）', d
 /* ④ 2c-3a の3鍵（yakitori_to・yakitori_top_tie・tane_custom）＝表 tests/fixtures/rules-tane-cases.json（倉庫も rules.live が同じ表を通す） */
 ok('既定 yakitori_to each・yakitori_top_tie others・tane_custom []', d4.yakitori_to === 'each' && d4.yakitori_top_tie === 'others' && JSON.stringify(d4.tane_custom) === '[]'
   && d3.yakitori_to === 'each' && d3.yakitori_top_tie === 'others' && JSON.stringify(d3.tane_custom) === '[]');
-for (const [v, good] of [['each', 1], ['split', 1], ['top', 1], ['x', 0], [null, 0], [1, 0]]) { const r = rulesOk({ players: 4, yakitori_to: v }); ok('yakitori_to ' + JSON.stringify(v) + (good ? ' 通る' : ' 弾く'), good ? r.ok : !r.ok && r.err === 'yakitori_to'); }
+for (const [v, good] of [['each', 1], ['split', 0], ['top', 1], ['x', 0], [null, 0], [1, 0]]) { const r = rulesOk({ players: 4, yakitori_to: v }); ok('yakitori_to ' + JSON.stringify(v) + (good ? ' 通る' : ' 弾く'), good ? r.ok : !r.ok && r.err === 'yakitori_to'); }
 for (const [v, good] of [['others', 1], ['all', 1], ['each', 0], [null, 0]]) { const r = rulesOk({ players: 4, yakitori_top_tie: v }); ok('yakitori_top_tie ' + JSON.stringify(v) + (good ? ' 通る' : ' 弾く'), good ? r.ok : !r.ok && r.err === 'yakitori_top_tie'); }
 const TANE = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/rules-tane-cases.json'), 'utf8')).cases;
 ok('tane の表は40行より多い', TANE.length > 40, String(TANE.length));

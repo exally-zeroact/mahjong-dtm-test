@@ -7,6 +7,8 @@
  *   部屋を作る時（打てる）と、対局の右上［ルール］から見る時（readOnly＝見るだけ）の両方で使う。
  *   並び＝人数とレート（人数 4人/3人・1pt＝[ ]点・なし/50/100/200/500）→ 点（持ち点／返し・ウマ・オカ・飛び賞＝行の右に値 ›）
  *        → チップ・祝儀（1枚＝[ ]pt＋入切）（A9＝詳しいルールの節は無い・箱下と0点ちょうどは飛び賞の下）
+ *   A29（a29_yaki_sadame v1.1 §5・司さん 11-29）＝やきとりは「点」の節の 0点ちょうどの下：［あり］［なし］・あり＝pt の箱（1〜999）・
+ *        払い方［それぞれ］［トップ］・トップ＝1位同点の割り方［自分以外］［自分も含む］（yakitori_top_tie others／all）。チップ・祝儀からは外した
  *   対局にリーグ戦の入切は置かない（司さん 11-20「ごちゃごちゃになる」）。
  */
 import { defaultRules, RULE_KEYS } from '../lib/rules.mjs';
@@ -47,6 +49,9 @@ const DETAIL = [
   { key: 'tobi_from', label: '飛び賞を払う先', vals: [['busted', '飛ばした人'], ['all', '全員']], hide: true },
   { key: 'kyotaku_end', label: '終局の供託', vals: [['top', 'トップ'], ['kieru', '消える']], hide: true },
 ];
+// A29 §5：やきとりの払い方（split＝等分は 11-29 司さんが外した）と、トップの1位同点の割り方
+const YAKI_TO = [['each', 'それぞれ'], ['top', 'トップ']];
+const YAKI_TIE = [['others', '自分以外'], ['all', '自分も含む']];
 const toInt = (s) => { const t = String(s).replace(/[,，\s]/g, '').replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/^[−ー－]/, '-'); return /^-?\d+$/.test(t) ? Number(t) : NaN; };
 const toPt10 = (s) => { const t = String(s).trim().replace(/[０-９．]/g, (c) => (c === '．' ? '.' : String.fromCharCode(c.charCodeAt(0) - 0xFEE0))); if (!/^\d+(\.\d)?$/.test(t)) return NaN; return Math.round(Number(t) * 10); };
 // 整数でない値（空・崩れ＝NaN）は表示に NaN を出さない：行の字は「—」・打つ箱は空（司さん 11-21「NaN」）
@@ -102,18 +107,27 @@ export function mountRules(el, { rules, readOnly, lockPlayers, labels, onPlayers
     h += li('飛び賞', !okInt(r.tobi_pt) ? '—' : r.tobi_pt ? r.tobi_pt + 'pt' : 'なし', { key: 'tobi' });
     if (open.has('tobi')) h += '<div class="li li-sub"><span>飛び賞</span><span class="li-v">' + box('rTobi', bv(r.tobi_pt)) + ' pt</span></div>';
     for (const d of DETAIL) if (!d.hide) h += '<div class="li"><span>' + d.label + '</span><span class="li-v">' + mini('d-' + d.key, d.vals, r[d.key]) + '</span></div>';
+    // A29 §5：やきとり（半荘ごとの印・式は lib yakiPt）。true で pt が 1〜999 でない部屋は「数えません」と見せる（黙って「あり」にしない）
+    {
+      const on = r.yakitori === true, p = r.yakitori_pt, okP = Number.isInteger(p) && p >= 1 && p <= 999;
+      if (readOnly) {
+        const to = YAKI_TO.find(([v]) => v === r.yakitori_to), tie = YAKI_TIE.find(([v]) => v === r.yakitori_top_tie);
+        h += li('やきとり', !on ? 'なし' : !okP ? 'あり・0 pt＝数えません' : '<b>' + p + '</b> pt・' + esc(to ? to[1] : '—') + (r.yakitori_to === 'top' ? '（同点＝' + esc(tie ? tie[1] : '—') + '）' : ''));
+      } else {
+        h += '<div class="li"><span>やきとり</span><span class="li-v">' + mini('yk', [[true, 'あり'], [false, 'なし']], on) + '</span></div>';
+        if (on) {
+          h += '<div class="li li-sub"><span>やきとり</span><span class="li-v">' + box('rYaki', okP ? String(p) : '', 'numeric') + ' pt</span></div>';
+          h += '<div class="li li-sub"><span>払い方</span><span class="li-v">' + mini('yto', YAKI_TO, r.yakitori_to) + '</span></div>';
+          if (r.yakitori_to === 'top') h += '<div class="li li-sub"><span>1位が同点</span><span class="li-v">' + mini('ytie', YAKI_TIE, r.yakitori_top_tie) + '</span></div>';
+        }
+      }
+    }
     h += '</div><h3 class="sec">チップ・祝儀</h3><div class="list">';
     for (const [k, label, id] of [['chip_pt10', 'チップ', 'rChip'], ['shugi_pt10', '祝儀', 'rShugi']]) {
       const on = r[k] !== null;
       const v = on ? pt1(r[k]) : (k === 'chip_pt10' ? '2.0' : '1.0');
       if (readOnly) h += li(label, on ? '1枚 ＝ <b>' + v + '</b> pt' : 'なし');
       else h += '<div class="li"><span>' + label + '</span><span class="li-v">1枚 ＝ ' + box(id, v, 'decimal') + ' pt ' + sw(id + 'On', on) + '</span></div>';
-    }
-    // ③-2 やきとり（gamen_32b_sadame.md v1.1）＝チップと同じ ±・合計0・1枚＝yakitori_pt pt（整数）。true で pt 0 の部屋は「数えません」と見せる（黙って「あり」にしない）
-    {
-      const on = r.yakitori === true, p = r.yakitori_pt, okP = Number.isInteger(p) && p >= 1 && p <= 999;
-      if (readOnly) h += li('やきとり', !on ? 'なし' : okP ? '1枚 ＝ <b>' + p + '</b> pt' : 'あり・1枚 0 pt＝数えません');
-      else h += '<div class="li"><span>やきとり</span><span class="li-v">1枚 ＝ ' + box('rYaki', on || okP ? String(p) : '5', 'numeric') + ' pt ' + sw('rYakiOn', on) + '</span></div>';
     }
     h += '</div>';
     if (!readOnly) h += keypadHtml({ sp: !sp });
@@ -132,13 +146,9 @@ export function mountRules(el, { rules, readOnly, lockPlayers, labels, onPlayers
       const on = el.querySelector('#' + id + 'On');
       if (on) r[k] = on.getAttribute('aria-checked') === 'true' ? toPt10(v(id)) : null;
     }
-    // やきとり：on＝打った字のまま（崩れは NaN＝作る時の門で止める）／off＝正しい数ならそれ・他は 0（NaN を残さない）
-    const yOn = el.querySelector('#rYakiOn');
-    if (yOn) {
-      const p = toInt(v('rYaki'));
-      r.yakitori = yOn.getAttribute('aria-checked') === 'true';
-      r.yakitori_pt = r.yakitori ? p : (Number.isInteger(p) && p >= 1 && p <= 999 ? p : 0);
-    }
+    // やきとり（A29）：あり＝箱の字のまま（空・崩れは NaN＝作る時の門で止める）。なし＝箱は無い＝r の値（正しい数ならそれ・他は 0・NaN を残さない）
+    if (r.yakitori === true && v('rYaki') !== null) r.yakitori_pt = toInt(v('rYaki'));
+    else if (r.yakitori !== true && !(Number.isInteger(r.yakitori_pt) && r.yakitori_pt >= 1 && r.yakitori_pt <= 999)) r.yakitori_pt = 0;
   }
   // A8（a8_sadame_v1）＝箱は全部アプリの数字鍵盤。− を打てるのはウマだけ・チップ／祝儀は小数1桁（「.」）
   // P-c（11-28・11-26 司さん「勝手に点数の上限決めるな」）＝レート・持ち点・返しは10桁＝lib の機械の線 2,000,000,000 まで打てる（その外は作る時に RULE_ERR）
@@ -162,6 +172,14 @@ export function mountRules(el, { rules, readOnly, lockPlayers, labels, onPlayers
           if (onPlayers) onPlayers(n);
         }
       } else if (b.dataset.rate !== undefined) r.rate = b.dataset.rate === '' ? null : Number(b.dataset.rate);
+      else if (b.dataset.yk !== undefined) {
+        r.yakitori = JSON.parse(b.dataset.yk) === true;
+        // あり にした時 pt が正しい数でなければ 5（前の入切の既定と同じ・空の箱を出さない）
+        if (r.yakitori && !(Number.isInteger(r.yakitori_pt) && r.yakitori_pt >= 1 && r.yakitori_pt <= 999)) r.yakitori_pt = 5;
+        if (!YAKI_TO.some(([x]) => x === r.yakitori_to)) r.yakitori_to = 'each';
+        if (!YAKI_TIE.some(([x]) => x === r.yakitori_top_tie)) r.yakitori_top_tie = 'others';
+      } else if (b.dataset.yto !== undefined) r.yakitori_to = JSON.parse(b.dataset.yto);
+      else if (b.dataset.ytie !== undefined) r.yakitori_top_tie = JSON.parse(b.dataset.ytie);
       else if (b.classList.contains('tg')) {
         const on = b.getAttribute('aria-checked') !== 'true';
         b.setAttribute('aria-checked', String(on));
@@ -180,7 +198,8 @@ export function mountRules(el, { rules, readOnly, lockPlayers, labels, onPlayers
       const keep = {};
       for (const k of RULE_KEYS) if (Object.prototype.hasOwnProperty.call(r, k.key)) keep[k.key] = JSON.parse(JSON.stringify(r[k.key]));
       const out = { ...keep, players: r.players, rate: r.rate, start_pts: r.start_pts, return_pts: r.return_pts, uma: r.uma.slice(), tobi_pt: r.tobi_pt, chip_pt10: r.chip_pt10, shugi_pt10: r.shugi_pt10,
-        yakitori: r.yakitori === true, yakitori_pt: r.yakitori_pt === undefined ? 0 : r.yakitori_pt };
+        yakitori: r.yakitori === true, yakitori_pt: r.yakitori_pt === undefined ? 0 : r.yakitori_pt,
+        yakitori_to: r.yakitori_to === undefined ? 'each' : r.yakitori_to, yakitori_top_tie: r.yakitori_top_tie === undefined ? 'others' : r.yakitori_top_tie };
       for (const d of DETAIL) out[d.key] = r[d.key];
       return out;
     },

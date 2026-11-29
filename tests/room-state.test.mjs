@@ -688,7 +688,7 @@ console.log('■ canon（終えた時の控えの missing と今の missing を�
 
 console.log('■ 2c-3c’ やきとり（op yakitori_set は外した＝やきとりは extras の種 yaki・write6_yaki_sadame.md v1.1／印は計算に使わない＝③-2 A）');
 {
-  const YR = { ...rules, yakitori: true, yakitori_pt: 1, yakitori_to: 'split' };
+  const YR = { ...rules, yakitori: true, yakitori_pt: 1, yakitori_to: 'each' }; // A29：split は外した
   const C0 = [40000, 30000, 20000, 10000];
   const mk = (R = YR) => applyOps(base(R), [hs('h1', C0)]).state;
   ok('KEYS・OP_NAMES に yakitori_set は無い', KEYS_OF('yakitori_set') === null && !OP_NAMES.includes('yakitori_set'));
@@ -746,34 +746,34 @@ console.log('■ ③-2 やきとり（extras の yaki）・合計0の自由な�
   const plain = mk(rules, []);
   const p0 = tableView(plain, 't1'), s0 = sessionSeisan(plain, 's1');
   const W = (v, m) => v.windows.find((w) => w.member_id === m);
-  const st = mk(R3, [X('m1', 'yaki', 2), X('m4', 'yaki', -2), X('m2', 'c:ko', 3), X('m3', 'c:ko', -3), X('m1', 'c:ba', 1), X('m2', 'c:ba', 2), X('m5', 'c:ba', 1), X('m6', 'yaki', 0)]);
+  // A29 §4：extras の yaki は数えない（0 の行だけなら止めない・m6 は 0 の行＝人に出ない）
+  const st = mk(R3, [X('m2', 'c:ko', 3), X('m3', 'c:ko', -3), X('m1', 'c:ba', 1), X('m2', 'c:ba', 2), X('m5', 'c:ba', 1), X('m6', 'yaki', 0)]);
   const v = tableView(st, 't1');
   const d = (m) => W(v, m).hanPt10 === W(p0, m).hanPt10;
-  ok('窓：半荘の pt は同じ・yaki 枚と pt10（m1 2枚＝40・点 400／m4 −40）', ['m1', 'm2', 'm3', 'm4'].every(d) && W(v, 'm1').yaki === 2 && W(v, 'm1').yakiPt10 === 40 && W(v, 'm1').yakiBig === 400 && W(v, 'm4').yakiPt10 === -40, J(W(v, 'm1')));
-  ok('窓：pt10＝半荘＋やきとり＋コイン（m1 +40・m2 +15・m3 −15・m4 −40）・場代は入らない', W(v, 'm1').pt10 === W(p0, 'm1').pt10 + 40 && W(v, 'm2').pt10 === W(p0, 'm2').pt10 + 15 && W(v, 'm3').pt10 === W(p0, 'm3').pt10 - 15 && W(v, 'm4').pt10 === W(p0, 'm4').pt10 - 40);
+  ok('窓：半荘の pt は同じ・yaki は 0（m1 yaki 0・yakiPt10 0・yakiBig 0）・used.yaki false', ['m1', 'm2', 'm3', 'm4'].every(d) && W(v, 'm1').yaki === 0 && W(v, 'm1').yakiPt10 === 0 && W(v, 'm1').yakiBig === 0 && v.used.yaki === false, J(W(v, 'm1')));
+  ok('窓：pt10＝半荘＋コイン（m1 ±0・m2 +15・m3 −15・m4 ±0）・場代は入らない', W(v, 'm1').pt10 === W(p0, 'm1').pt10 && W(v, 'm2').pt10 === W(p0, 'm2').pt10 + 15 && W(v, 'm3').pt10 === W(p0, 'm3').pt10 - 15 && W(v, 'm4').pt10 === W(p0, 'm4').pt10);
   ok('窓：out10（m1 10・m2 20・席に居ない m5 10＝人に出る）・outBig は点（m2 200）・0 の行の m6 は出ない', W(v, 'm1').out10 === 10 && W(v, 'm2').out10 === 20 && !!W(v, 'm5') && W(v, 'm5').out10 === 10 && W(v, 'm2').outBig === 200 && !W(v, 'm6'));
   ok('★場代の行が在る間は今まで通り not_yet で止める（画面の「払う額」欄まで・v2.1 止め2）★＝custWait・dim・missing は c:ba の1件だけ', v.custWait && v.extrasOk && v.windows.every((w) => w.dim) && J(v.missing.filter((m) => m.what)) === J([{ what: 'c:ba', name: '場代', why: 'not_yet' }]), J(v.missing));
   const s = sessionSeisan(st, 's1');
-  ok('開催の精算：ten は半荘＋やきとり＋コインの点（m1 +400・m2 +150・m3 −150・m4 −400）・合計0', s.ok && s.ten.m1 === s0.ten.m1 + 400 && s.ten.m2 === s0.ten.m2 + 150 && s.ten.m3 === s0.ten.m3 - 150 && s.ten.m4 === s0.ten.m4 - 400 && Object.values(s.ten).reduce((a, b) => a + b, 0) === 0, J(s.ten));
+  ok('開催の精算：ten は半荘＋コインの点（m1 ±0・m2 +150・m3 −150・m4 ±0）・合計0', s.ok && s.ten.m1 === s0.ten.m1 && s.ten.m2 === s0.ten.m2 + 150 && s.ten.m3 === s0.ten.m3 - 150 && s.ten.m4 === s0.ten.m4 && Object.values(s.ten).reduce((a, b) => a + b, 0) === 0, J(s.ten));
   ok('開催の精算：out は場代の点（m1 100・m2 200・m5 100）・ten／pay に m5 は居ない', s.ok && J(s.out) === J({ m1: 100, m2: 200, m5: 100 }) && !('m5' in s.ten) && !s.pay.some((x) => x.from === 'm5' || x.to === 'm5'), J(s.out));
   const bd = sessionBreakdown(st, 's1');
-  ok('内訳：m1 yaki 2・yaki10 40・out10 10／m2 cust10 15・out10 20', bd.by.m1.yaki === 2 && bd.by.m1.yaki10 === 40 && bd.by.m1.out10 === 10 && bd.by.m2.cust10 === 15 && bd.by.m2.out10 === 20 && bd.used.yaki === true, J(bd.by.m1));
-  ok('内訳：Σkei×r/10 ＝ 精算の ten（やきとり・コイン込み・場代は入れない）', Object.keys(s.ten).every((m) => Object.entries(bd.by[m].kei).reduce((a, [r, k]) => a + k * (Number(r) / 10), 0) === s.ten[m]), J(bd.by));
-  const ngSt = mk(R3, [X('m1', 'yaki', 2), X('m4', 'yaki', -1)]);
-  const ng = tableView(ngSt, 't1');
-  ok('やきとりの合計が 0 でない＝extrasOk false・missing {what yaki, diff 1}・額を足さない・dim', !ng.extrasOk && J(ng.missing.filter((m) => m.what)) === J([{ what: 'yaki', diff: 1 }]) && W(ng, 'm1').pt10 === W(p0, 'm1').pt10 && ng.windows.every((w) => w.dim), J(ng.missing));
-  ok('やきとりの合計が 0 でない卓は精算でも数えない（ten は半荘だけ）', (() => { const x = sessionSeisan(ngSt, 's1'); return x.ok && x.ten.m1 === s0.ten.m1; })());
-  const off = tableView(mk({ ...R3, yakitori: false }, [X('m1', 'yaki', 2), X('m5', 'yaki', 1)]), 't1');
-  ok('yakitori が true でない卓の yaki 行は数えない（missing 無し・pt 同じ）が、0 でない行の人は出す（m5）', off.extrasOk && !off.missing.some((m) => m.what) && W(off, 'm1').pt10 === W(p0, 'm1').pt10 && W(off, 'm1').yaki === 0 && !!W(off, 'm5'));
-  const z = tableView(mk({ ...R3, yakitori_pt: 0 }, [X('m1', 'yaki', 2), X('m4', 'yaki', -1)]), 't1');
-  ok('yakitori_pt 0 は使わない種（write6 v1.1 止め1）＝行は数えない（合計も見ない・missing 無し・pt 同じ・yaki 0）', z.extrasOk && !z.used.yaki && !z.missing.some((m) => m.what) && W(z, 'm1').pt10 === W(p0, 'm1').pt10 && W(z, 'm1').yaki === 0 && z.tableForSeisan.yaki_pt10 === null && z.tableForSeisan.yakis === undefined);
+  ok('内訳：m1 yaki 0・yaki10 0・out10 10／m2 cust10 15・out10 20・used.yaki false', bd.by.m1.yaki === 0 && bd.by.m1.yaki10 === 0 && bd.by.m1.out10 === 10 && bd.by.m2.cust10 === 15 && bd.by.m2.out10 === 20 && bd.used.yaki === false, J(bd.by.m1));
+  ok('内訳：Σkei×r/10 ＝ 精算の ten（コイン込み・場代は入れない）', Object.keys(s.ten).every((m) => Object.entries(bd.by[m].kei).reduce((a, [r, k]) => a + k * (Number(r) / 10), 0) === s.ten[m]), J(bd.by));
+  // A29 §4：0 でない古い yaki の行が卓に在る＝合計0でも・やきとりを使わない卓でも止める（missing {what yaki_old}・extrasOk false・額を足さない・dim・黙って0円にしない）
+  for (const [nm, R, xs] of [['合計0', R3, [X('m1', 'yaki', 2), X('m4', 'yaki', -2)]], ['合計0でない', R3, [X('m1', 'yaki', 2), X('m4', 'yaki', -1)]], ['yakitori false', { ...R3, yakitori: false }, [X('m1', 'yaki', 2), X('m5', 'yaki', 1)]], ['pt 0', { ...R3, yakitori_pt: 0 }, [X('m1', 'yaki', 1)]]]) {
+    const ngSt = mk(R, xs), ng = tableView(ngSt, 't1');
+    ok('A29 古い yaki 行（' + nm + '）→ missing [yaki_old] だけ・extrasOk false・pt は半荘だけ・dim・tableForSeisan に yakis 無し', !ng.extrasOk && J(ng.missing.filter((m) => m.what)) === J([{ what: 'yaki_old' }]) && W(ng, 'm1').pt10 === W(p0, 'm1').pt10 && W(ng, 'm1').yaki === 0 && ng.windows.every((w) => w.dim) && ng.tableForSeisan.yakis === undefined, J(ng.missing));
+  }
+  ok('A29 0 の yaki 行だけ＝止めない（extrasOk・missing 無し）', (() => { const x = tableView(mk(R3, [X('m1', 'yaki', 0), X('m4', 'yaki', 0)]), 't1'); return x.extrasOk && !x.missing.some((m) => m.what); })());
+  ok('A29 他の卓の yaki 行は見ない', (() => { const x = mk(R3, [{ ...X('m1', 'yaki', 2), table_id: 't9' }]); const v9 = tableView(x, 't1'); return v9.extrasOk && !v9.missing.some((m) => m.what); })());
   const ky = [
     [{ yakitori: true, yakitori_pt: 2 }, 'sum0'], [{ yakitori: true, yakitori_pt: 1 }, 'sum0'], [{ yakitori: true, yakitori_pt: 0 }, null], [{ yakitori: false, yakitori_pt: 2 }, null],
     [{ yakitori: 'true', yakitori_pt: 2 }, null], [{ yakitori: true, yakitori_pt: '2' }, null], [{ yakitori: true, yakitori_pt: 1.5 }, null], [{ yakitori: true }, null], [{}, null], [null, null], [undefined, null],
   ];
-  ok('kindOf の yaki＝yakitori true かつ pt ≥1 の整数だけ sum0（' + ky.length + ' 通り）・yakiUsed と同じ', ky.every(([r, w]) => kindOf(r, 'yaki') === w && yakiUsed(r) === (w === 'sum0')), J(ky.map(([r, w], i) => (kindOf(r, 'yaki') === w ? null : i)).filter((x) => x !== null)));
+  ok('A29 kindOf の yaki はいつも null（' + ky.length + ' 通り）・yakiUsed は yakitori true かつ pt ≥1 の整数だけ', ky.every(([r, w]) => kindOf(r, 'yaki') === null && yakiUsed(r) === (w === 'sum0')), J(ky.map(([r, w], i) => (kindOf(r, 'yaki') === w ? null : i)).filter((x) => x !== null)));
   const ea = (R, add) => applyOp(applyOps(base(R), [hs('h1', C0)]).state, { op: 'extra_add', table_id: 't1', member_id: 'm1', kind: 'yaki', add });
-  ok('extra_add yaki：使う卓は入る・pt 0／false の卓は bad at kind', ea(R3, 1).ok && ['bad:kind', 'bad:kind'].join() === [ea({ ...R3, yakitori_pt: 0 }, 1), ea({ ...R3, yakitori: false }, 1)].map((r) => r.err + ':' + r.at).join(), J(ea({ ...R3, yakitori_pt: 0 }, 1)));
+  ok('A29 extra_add yaki：どの卓も bad at kind（新しい枚は書かない＝倉庫の mj_w_kind null と同じ）', ['bad:kind', 'bad:kind', 'bad:kind'].join() === [ea(R3, 1), ea({ ...R3, yakitori_pt: 0 }, 1), ea({ ...R3, yakitori: false }, 1)].map((r) => r.err + ':' + r.at).join(), J(ea(R3, 1)));
   ok('門：extras に yaki の行が在っても newer にならない（EXTRA_KINDS に yaki）', (() => { const g = roomGate(st, R3); return g.mode !== 'newer'; })(), J(roomGate(st, R3)));
   const nr = mk(R3, [X('m1', 'c:ba', 3)]);
   nr.tables[0].rate_mode = 'none';

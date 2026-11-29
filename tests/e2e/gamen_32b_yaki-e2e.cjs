@@ -93,7 +93,7 @@ async function run(br, port) {
     ok('+1 だけ：額の札を出さない', (await pg.$$('.r-card')).length === 0);
     await ctx.close(); }
   // 3. on・pt 0 と off
-  for (const [qs, want, nm] of [['y=1&pt=0', 'あり・1枚 0 pt＝数えません', 'on・pt0'], ['y=0&pt=5', 'なし', 'off']]) {
+  for (const [qs, want, nm] of [['y=1&pt=0', 'あり・0 pt＝数えません', 'on・pt0'], ['y=0&pt=5', 'なし', 'off'], ['y=1&pt=5', '5 pt・それぞれ', 'on・pt5（A29 見るだけの字）']]) {
     const { pg, ctx } = await open(qs);
     ok(nm + '：やきとりの行が出ない', (await pg.$$('.r-pm[data-k="yaki"]')).length === 0);
     await ctx.close();
@@ -106,13 +106,22 @@ async function run(br, port) {
   { const { pg, ctx } = await open('y=0&pt=0&mode=rules');
     let r = await pg.evaluate(() => window.ctl.read());
     ok('read()：off の既定＝yakitori false・pt は数', r.yakitori === false && Number.isInteger(r.yakitori_pt), JSON.stringify([r.yakitori, r.yakitori_pt]));
-    await pg.click('#rYakiOn'); await kpPut(pg, '#rYaki', '7');
+    // A29 §5：やきとりは「点」の節の［あり］［なし］（0点ちょうどの下）・あり＝pt の箱と払い方。チップ・祝儀の節には無い
+    ok('A29 なし＝pt の箱・払い方は出ない', (await pg.$$('#rYaki')).length === 0 && (await pg.$$('[data-yto]')).length === 0);
+    const where = await pg.evaluate(() => { const rows = [...document.querySelectorAll('.li')]; const i0 = rows.findIndex((e) => e.textContent.startsWith('0点ちょうど')), iy = rows.findIndex((e) => e.querySelector('[data-yk]')); const secs = [...document.querySelectorAll('h3.sec')].map((h) => h.textContent); const yRow = rows[iy]; let sec = null; for (let p = yRow && yRow.parentElement; p; p = p.previousElementSibling) if (p.matches && p.matches('h3.sec')) { sec = p.textContent; break; } return [i0, iy, sec, secs]; });
+    ok('A29 やきとりの行は「点」の節で 0点ちょうどのすぐ下', where[0] >= 0 && where[1] === where[0] + 1 && where[2] === '点', JSON.stringify(where));
+    await pg.click('[data-yk="true"]');
+    ok('A29 あり＝箱は 5（空にしない）・払い方は［それぞれ］が押されている・同点の選びは出ない', (await pg.$eval('#rYaki', (x) => x.value)) === '5' && (await pg.$eval('[data-yto="\"each\""]', (x) => x.getAttribute('aria-pressed'))) === 'true' && (await pg.$$('[data-ytie]')).length === 0);
+    await kpPut(pg, '#rYaki', '7');
     r = await pg.evaluate(() => window.ctl.read());
-    ok('read()：on・7＝yakitori true・pt 7', r.yakitori === true && r.yakitori_pt === 7, JSON.stringify([r.yakitori, r.yakitori_pt]));
+    ok('read()：あり・7＝yakitori true・pt 7・each・others', r.yakitori === true && r.yakitori_pt === 7 && r.yakitori_to === 'each' && r.yakitori_top_tie === 'others', JSON.stringify([r.yakitori, r.yakitori_pt, r.yakitori_to, r.yakitori_top_tie]));
+    await pg.click('[data-yto="\"top\""]'); await pg.click('[data-ytie="\"all\""]'); r = await pg.evaluate(() => window.ctl.read());
+    ok('A29 read()：［トップ］［自分も含む］＝top・all・pt 7 のまま', r.yakitori_to === 'top' && r.yakitori_top_tie === 'all' && r.yakitori_pt === 7, JSON.stringify([r.yakitori_to, r.yakitori_top_tie, r.yakitori_pt]));
+    ok('A29 払い方の選びは2つだけ（等分は無い）', (await pg.$$eval('[data-yto]', (xs) => xs.map((x) => x.textContent).join('|'))) === 'それぞれ|トップ');
     await kpPut(pg, '#rYaki', '0'); r = await pg.evaluate(() => window.ctl.read());
-    ok('read()：on・0＝pt 0 のまま渡る（作る門で止める）', r.yakitori === true && r.yakitori_pt === 0);
-    await pg.click('#rYakiOn'); await kpPut(pg, '#rYaki', ''); r = await pg.evaluate(() => window.ctl.read());
-    ok('read()：空の箱のまま off＝yakitori false・pt 0（NaN を残さない・A8 で字は打てない）', r.yakitori === false && r.yakitori_pt === 0, JSON.stringify([r.yakitori, r.yakitori_pt]));
+    ok('read()：あり・0＝pt 0 のまま渡る（作る門で止める）', r.yakitori === true && r.yakitori_pt === 0);
+    await kpPut(pg, '#rYaki', ''); await pg.click('[data-yk="false"]'); r = await pg.evaluate(() => window.ctl.read());
+    ok('read()：空の箱のまま なし＝yakitori false・pt 0（NaN を残さない・A8 で字は打てない）', r.yakitori === false && r.yakitori_pt === 0, JSON.stringify([r.yakitori, r.yakitori_pt]));
     // P-c（11-26 司さん「勝手に上限決めるな」）＝レート・持ち点・返しは10桁＝機械の線 20億まで打てる・11桁目は入らない
     await pg.click('[data-open="ps"]'); // 持ち点・返しの箱は［持ち点／返し］の行を開いた時だけ出る（CI 46194123386 で #rStart を待って赤）
     for (const id of ['#rRate', '#rStart', '#rReturn']) await kpPut(pg, id, '2000000000');
@@ -134,7 +143,7 @@ async function run(br, port) {
   { const ctx = await br.newContext({ viewport: { width: 390, height: 844 } }); const pg = await ctx.newPage(); pg.setDefaultTimeout(SELF ? 4000 : 30000);
     await pg.goto(`http://127.0.0.1:${port}/taikyoku.html`); await pg.waitForSelector('#cName', { state: 'visible' });
     await pg.fill('#cName', '試しの会'); await pg.fill('#cPass', '1234'); await pg.click('#goRules');
-    await pg.click('#rYakiOn'); await kpPut(pg, '#rYaki', '0'); await pg.click('#btnCreate'); await pg.waitForTimeout(300);
+    await pg.click('[data-yk="true"]'); await kpPut(pg, '#rYaki', '0'); await pg.click('#btnCreate'); await pg.waitForTimeout(300);
     const e0 = await txt(pg, '#cErr'), n0 = await pg.evaluate(() => (window.__rpc || []).filter((x) => x.fn === 'mj_room_create').length); // A14g：開いた時に mj_my_rules を読む＝作る口だけ数える
     ok('作る門：on・pt 0＝字を出して倉庫へ送らない', e0 === 'やきとり1枚の pt は 1〜999 です（整数）。' && n0 === 0, JSON.stringify([e0, n0]));
     await kpPut(pg, '#rYaki', '7'); await pg.click('#btnCreate'); await pg.waitForFunction(() => (window.__rpc || []).some((x) => x.fn === 'mj_room_create')).catch(() => {});
@@ -168,8 +177,9 @@ async function run(br, port) {
     ['内訳から yaki を抜く', 'js/gamen-room.mjs', "if (d.used.yaki) parts.push(", "if (false) parts.push("],
     ['窓の種から yaki を抜く', 'js/gamen-room.mjs', ", { kind: 'yaki', label: 'やきとり' }]", "]"],
     ['read() から yakitori を抜く', 'js/gamen-rules.mjs', "yakitori: r.yakitori === true, yakitori_pt:", "zz: 0, yakitori_ptx:"],
-    ['pt 0 の見せ方を「あり」に', 'js/gamen-rules.mjs', "'あり・1枚 0 pt＝数えません'", "'1枚 ＝ <b>0</b> pt'"],
-    ['off で NaN を残す', 'js/gamen-rules.mjs', "r.yakitori_pt = r.yakitori ? p : (Number.isInteger(p) && p >= 1 && p <= 999 ? p : 0);", "r.yakitori_pt = p;"],
+    ['pt 0 の見せ方を「あり」に', 'js/gamen-rules.mjs', "'あり・0 pt＝数えません'", "'<b>0</b> pt'"],
+    ['off で NaN を残す', 'js/gamen-rules.mjs', "else if (r.yakitori !== true && !(Number.isInteger(r.yakitori_pt) && r.yakitori_pt >= 1 && r.yakitori_pt <= 999)) r.yakitori_pt = 0;", "else if (false) r.yakitori_pt = 0;"],
+    ['A29 read() が払い方を落とす', 'js/gamen-rules.mjs', "yakitori_to: r.yakitori_to === undefined ? 'each' : r.yakitori_to,", "yakitori_to: 'each',"],
     ['作る門を外す', 'js/gamen-taikyoku.mjs', "if (rules.yakitori === true && !(Number.isInteger", "if (false && !(Number.isInteger"],
     ['missingText で yaki を祝儀と呼ぶ', 'js/gamen-room.mjs', "yaki: 'やきとり', tobi: '飛び賞' };", "yaki: '祝儀', tobi: '飛び賞' };"],
     ['P-d read() が画面に出ない鍵を落とす（前の形）', 'js/gamen-rules.mjs', '      const out = { ...keep, players: r.players,', '      const out = { players: r.players,'],
