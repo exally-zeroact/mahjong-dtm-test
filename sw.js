@@ -8,7 +8,7 @@
  * ★install は続きの置き場を作らない★（swupd_sadame v1.3.1 §1：WebKit は落ちた install だけが触った控えを中身ごと捨て、名前だけ残して以後の put を黙って捨てる＝11-27 測った）。
  * 入れ替え：install で skipWaiting しない。画面の［入れ替える］で SKIP_WAITING が来た時だけ（js/sw-reg.js）。
  */
-const VER = '63e3b68307b4';
+const VER = '602a941c1cf4';
 const ASSETS = /*ASSETS-BEGIN*/[
   ['/css/app.css', '24dba3445444b0d33ba55af9cd11757fb2f04fa8f4b46cce997de1c6e38c986e'],
   ['/css/gamen.css', 'e5b9fbab36d35e43674828d706c9c0ba3ddb24c7f24d71d29dba72961fbcec1e'],
@@ -45,7 +45,7 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/lib/name-key.mjs', '1e5f1c335584fc1b346706ffabc1a446a72496d9834600f4585dcb702f426b43'],
   ['/lib/needs-order.mjs', 'ce391d9728b7d0b7697b40a83452f23395c12277997351ca4396166d95e5f2e2'],
   ['/lib/outbox.mjs', 'fce5629bc2999d283adc6c25725219affb939e8ec2d226682c27131ce7173dad'],
-  ['/lib/revert.mjs', 'f7af8e940d273af45d9abe5b4ebeadb090cefc978b989c8a1b7d761ef31f2172'],
+  ['/lib/revert.mjs', '1c6623caaee14adaa983b574576949aab88e25cac2d0feec223cbe11f4bbc16f'],
   ['/lib/room-state.mjs', 'ca319a4403b9dfc4b0ec41c743dcdbd02a4a538f5d41ab853f4477b6fd892d79'],
   ['/lib/rules.mjs', 'e389644031b87167e7f9f5fec6b20d997e6d93fee5862e4ba66677856d034f36'],
   ['/lib/safe-int.mjs', 'c3d97c57acb9e2308a2e0e827a715a18b39659985877044b8c5b8d4379fb6b83'],

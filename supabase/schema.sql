@@ -4617,7 +4617,7 @@ declare
   v_lv3 boolean := false; v_as uuid; v_at uuid; v_pg jsonb; v_out jsonb; v_cnt boolean := true;
   v_uk text; v_seat int; v_got boolean := false; v_t0 timestamptz; v_ms int;
   v_hb bigint; v_hl int := 50; v_hist jsonb; v_hmore boolean;   -- K-2 small（k2s_sadame v3 §2）履歴の読み
-  c_w constant text[] := array['hanchan_start', 'hanchan_void', 'hanchan_unvoid', 'cell_set', 'extra_set', 'extra_add', 'member_rename'];
+  c_w constant text[] := array['hanchan_start', 'hanchan_void', 'hanchan_unvoid', 'cell_set', 'extra_set', 'extra_add', 'member_rename', 'tobi_set', 'tobi_auto', 'kyotaku_set'];  -- K-2 v7.1（k2_sadame_v7 §1）：飛び賞・供託も戻す＝lib/revert.mjs W と同じ並び
   v_min timestamptz := pg_catalog.date_trunc('minute', pg_catalog.now());
   c_uuid constant text := '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
 begin

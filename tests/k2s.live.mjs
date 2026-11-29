@@ -6,6 +6,9 @@
  *       g9 D の link と抜け（W の外）
  *   hx（K-2 k2scr_sadame v3.1 §2a hidden・塊で戻す）：H4（tobi_to 古い形 {"1":0}）／ht B の cell_set 席1 -5000（飛んだ＝tobi_auto）／hs cell_set＋tobi_set／
  *       hi 持ち主のアカウントを消して B の cell_set（owner_inherit が同じ組）→ 読み hx_r
+ *   hk（K-2 v7.1 k2_sadame_v7 §3・§4：飛び賞・供託も戻す）：T3・H5（tobi_to 古い形 {"3":0}・ルールは供託 kieru）を台に、
+ *       (a) 点＋tobi_set＋kyotaku_set (b) tobi_set だけ (c) kyotaku_set だけ (d) 点で飛んで倉庫が tobi_auto を書いた組 を1つずつ書き、
+ *       履歴に hidden 0 で出る・lib の revertPlan が出す op＝送った逆の op・送ると点・tobi_to・供託・半荘の pt10 が前と同じ、を数える
  * 全部を1つの塊の中で書いて戻す（倉庫に何も残さない・最後に残りを数える）。
  * --waza：倉庫の関数をわざと壊して、狙った行が赤になるか（壊した関数は塊の初めに当てる＝塊ごと戻る）
  * 使い方: node tests/k2s.live.mjs [--waza]
@@ -17,6 +20,8 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { stripJsComments } from '../scripts/apply-schema.mjs';
 import { rulesOk, defaultRules } from '../lib/rules.mjs';
+import { revertPlan } from '../lib/revert.mjs';
+import { hanchanView, canon } from '../lib/room-state.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const src = stripJsComments(fs.readFileSync(path.join(ROOT, 'js/supa-config.js'), 'utf8'));
@@ -64,10 +69,25 @@ const VOID = (key, hid, extra) => W(key, [{ op: 'hanchan_void', hanchan_id: hid,
 const VOIDX = (key, hid, expr) => `${RS} ${T(key, `public.mj_write(ra, gen_random_uuid(), jsonb_build_array(jsonb_build_object('op', 'hanchan_void', 'hanchan_id', '${hid}', 'untouched_after', ${expr})))`)}`;
 const vrow = (key, hid) => ROW(key, `select h.voided from mahjong.hanchans h where h.id = '${hid}'`);
 
-const R4 = (() => { const x = rulesOk({ ...defaultRules(4), rate: 100, chip_pt10: 20 }); if (!x.ok) throw new Error('ルール ' + J(x)); return x.rules; })();
+const R4 = (() => { const x = rulesOk({ ...defaultRules(4), rate: 100, chip_pt10: 20, kyotaku_end: 'kieru' }); /* kieru＝hk の kyotaku_set が通る（他の半荘は供託 0 のまま） */ if (!x.ok) throw new Error('ルール ' + J(x)); return x.rules; })();
 const NAMES = ['山田', '鈴木', '佐藤', '高橋'];
 const M = NAMES.map(() => U());
-const S1 = U(), T1 = U(), H1 = U(), H2 = U(), H3 = U(), H4 = U(), T2 = U();
+const S1 = U(), T1 = U(), H1 = U(), H2 = U(), H3 = U(), H4 = U(), T2 = U(), T3 = U(), H5 = U();
+/* hk（v7.1）：H5 は全部の版 1 から＝書いた後の版は 2。逆の op＝revertPlan が出す並び（点は新しい行から・飛び賞と供託は後ろ） */
+const C5 = [40000, 30000, 20000, 10000], TB0 = { 3: 0 };
+const HK = {
+  a: { ops: [{ op: 'cell_set', hanchan_id: H5, seat: 3, value: -5000, base_version: 1 }, { op: 'cell_set', hanchan_id: H5, seat: 0, value: 54000, base_version: 1 },
+    { op: 'tobi_set', hanchan_id: H5, tobi_to: { r: [0] }, base_version: 1 }, { op: 'kyotaku_set', hanchan_id: H5, value: 1000, base_version: 1 }],
+    kinds: ['cell_set', 'cell_set', 'tobi_set', 'kyotaku_set'],
+    inv: [{ op: 'cell_set', hanchan_id: H5, seat: 0, value: 40000, base_version: 2 }, { op: 'cell_set', hanchan_id: H5, seat: 3, value: 10000, base_version: 2 },
+      { op: 'kyotaku_set', hanchan_id: H5, value: 0, base_version: 2 }, { op: 'tobi_set', hanchan_id: H5, tobi_to: TB0, base_version: 2 }] },
+  b: { ops: [{ op: 'tobi_set', hanchan_id: H5, tobi_to: { r: [2] }, base_version: 1 }], kinds: ['tobi_set'], inv: [{ op: 'tobi_set', hanchan_id: H5, tobi_to: TB0, base_version: 2 }] },
+  c: { ops: [{ op: 'kyotaku_set', hanchan_id: H5, value: 2000, base_version: 1 }], kinds: ['kyotaku_set'], inv: [{ op: 'kyotaku_set', hanchan_id: H5, value: 0, base_version: 2 }] },
+  d: { ops: [{ op: 'cell_set', hanchan_id: H5, seat: 3, value: -5000, base_version: 1 }, { op: 'cell_set', hanchan_id: H5, seat: 0, value: 55000, base_version: 1 }],
+    kinds: ['cell_set', 'cell_set', 'tobi_auto'],
+    inv: [{ op: 'cell_set', hanchan_id: H5, seat: 0, value: 40000, base_version: 2 }, { op: 'cell_set', hanchan_id: H5, seat: 3, value: 10000, base_version: 2 }, { op: 'tobi_set', hanchan_id: H5, tobi_to: TB0, base_version: 2 }] },
+};
+const ROOM = (key) => `${RS} ${T(key, `public.mj_read(ra, 'room', '{}'::jsonb)`)}`;
 const BASE = [
   ...M.map((id, i) => ({ op: 'member_add', member_id: id, name: NAMES[i] })),
   { op: 'session_add', session_id: S1, date: '2026-11-29', rate: 100 },
@@ -124,6 +144,9 @@ begin
       ${W('hi', [{ op: 'cell_set', hanchan_id: H4, seat: 2, value: 21000, base_version: 1 }])}
       ${ROW('hi_inh', `select count(*)::int from mahjong.history h where h.room_id = ra and h.op = 'owner_inherit'`)}
       ${RD('hx_r', `'{}'::jsonb`)}`)}
+    ${undo('hk', `${asWho(1)} ${W('k0', [{ op: 'table_add', table_id: T3, session_id: S1, label: '卓3' }, { op: 'table_seats', table_id: T3, seats: M }, { op: 'hanchan_start', hanchan_id: H5, table_id: T3, seats: M, cells: C5, tobi_to: TB0 }])}
+      ${asWho(2)} ${ROOM('k_st0')}
+      ${Object.entries(HK).map(([x, c]) => undo('k' + x, `${W('k' + x + '_w', c.ops)} ${RD('k' + x + '_r', `'{"limit": 1}'::jsonb`)} ${ROOM('k' + x + '_st')} ${W('k' + x + '_u', c.inv)} ${ROOM('k' + x + '_st2')}`)).join('\n      ')}`)}
     `)}
   raise exception 'MJRESULT%', res::text;
 end ${q('k2s')};`;
@@ -155,15 +178,15 @@ function check(o) {
   ok('§2a 台：H4・ht・hs・hi が ok・tobi_auto の行が1・owner_inherit の行が在る', ['h4', 'ht', 'hs', 'hi'].every((k) => o[k]?.ok === true) && o.ht_auto === 1 && o.hi_inh > 0 && o.hx_r?.ok === true,
     J(['h4', 'ht', 'hs', 'hi', 'ht_auto', 'hi_inh'].map((k) => [k, o[k]])));
   ok('§2a hidden 全部の組に整数で在る（r1・hx_r）', [...groupsOf(o.r1), ...HX].every((g) => Number.isInteger(g.hidden) && g.hidden >= 0), J([...groupsOf(o.r1), ...HX].map((g) => g.hidden)));
-  ok('§2a hidden tobi_auto：点で飛んで古い形の鍵が消えた組＝1', hT?.hidden === 1, J(hT && [hT.hidden, hT.rows.map((w) => w.op)]));
-  ok('§2a hidden tobi_set：cell_set＋tobi_set の組＝1（tobi_set の行は出ない）', hS?.hidden === 1 && !hasOp(hS, 'tobi_set'), J(hS && [hS.hidden, hS.rows.map((w) => w.op)]));
+  ok('§2a hidden tobi_auto：点で飛んで古い形の鍵が消えた組＝0・tobi_auto の行が出る（v7.1 で W）', hT?.hidden === 0 && hasOp(hT, 'tobi_auto'), J(hT && [hT.hidden, hT.rows.map((w) => w.op)]));
+  ok('§2a hidden tobi_set：cell_set＋tobi_set の組＝0・tobi_set の行が出る（v7.1 で W）', hS?.hidden === 0 && hasOp(hS, 'tobi_set'), J(hS && [hS.hidden, hS.rows.map((w) => w.op)]));
   ok('§2a hidden 継ぎ：owner_inherit が同じ組でも 0（cell_set だけ数えない）', hI?.hidden === 0 && !hasOp(hI, 'owner_inherit'), J(hI && [hI.hidden, hI.rows.map((w) => w.op)]));
   ok('§2a hidden W だけの組＝0（g3〜g7）／W の外の行の数＝g1 7（member_add 4・session・table・seats）・H4 の組 2（table_add・table_seats）', hS4?.hidden === 2 && G0.filter((g) => g.max_id !== G0[G0.length - 1].max_id).every((g) => g.hidden === 0) && G0[G0.length - 1].hidden === 7,
     J([hS4?.hidden, G0.map((g) => g.hidden)]));
   ok('台：部屋・書き g1〜g9 が全部 ok', o.made?.room_id && ['g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8', 'g9a', 'g9b'].every((k) => o[k]?.ok === true),
     J(['g1', 'g2', 'g3', 'g4', 'g5', 'g6', 'g7', 'g8', 'g9a', 'g9b'].map((k) => [k, o[k]])));
   const G = groupsOf(o.r1);
-  const W7 = ['hanchan_start', 'hanchan_void', 'hanchan_unvoid', 'cell_set', 'extra_set', 'extra_add', 'member_rename'];
+  const W7 = ['hanchan_start', 'hanchan_void', 'hanchan_unvoid', 'cell_set', 'extra_set', 'extra_add', 'member_rename', 'tobi_set', 'tobi_auto', 'kyotaku_set'];
   ok('§2 入の人が読める（ok・組6＝g1 g3 g4 g5 g6 g7・g2 g8（席替え＝W の外）g9 は出ない・more false）', o.r1?.ok === true && G.length === 6 && o.r1.more === false && o.r1.next_before == null, J(o.r1).slice(0, 600));
   ok('§2 新しい組から（max_id が減る順）・組の中は id の順', G.every((g, k) => k === 0 || G[k - 1].max_id > g.max_id) && G.every((g) => g.rows.every((w, k) => k === 0 || g.rows[k - 1].id < w.id)), J(G.map((g) => g.max_id)));
   ok('§2 S1 W の op の行だけ（member_add・session・table・link・leave の行は op の名も出ない）', G.every((g) => g.rows.every((w) => W7.includes(w.op))), J(G.flatMap((g) => g.rows.map((w) => w.op))));
@@ -199,6 +222,22 @@ function check(o) {
   ok('§2b 形の誤り：字・負＝bad what untouched_after・H2 はそのまま', isErr(o.v4s, 'bad', 'untouched_after') && isErr(o.v4n, 'bad', 'untouched_after') && o.v4_h === false, J([o.v4s, o.v4n, o.v4_h]));
   ok('§2b unvoid は untouched_after を受けない（bad）', o.v6?.ok === false && o.v6?.err === 'bad', J(o.v6));
   ok('§1 逆の書き（ふつうの cell_set before に・base_version＝after_version）→ ok・40000・版 3', o.i1?.ok === true && o.i1_c?.v === 40000 && o.i1_c?.ver === 3, J([o.i1, o.i1_c]));
+  // K-2 v7.1（hk）
+  const H5of = (x) => (x?.ok === true && Array.isArray(x.st?.hanchans) ? x.st.hanchans.find((h) => h.hanchan_id === H5) : null);
+  const T5of = (x) => (x?.ok === true && Array.isArray(x.st?.tables) ? x.st.tables.find((t) => t.table_id === T3) : null);
+  const pt = (x) => { const h = H5of(x), t = T5of(x); if (!h || !t) return null; const v = hanchanView(t.rules, h); return J([v.ok, v.pt10, v.tobiPt10, v.why]); };
+  const h0 = H5of(o.k_st0);
+  ok('K-2 v7.1 台：H5 が書けて読める（古い形 {3:0}・供託 0・版 1）', o.k0?.ok === true && h0 && canon(h0.tobi_to) === canon(TB0) && h0.lost === 0 && h0.version === 1 && h0.tobi_version === 1, J([o.k0, h0]));
+  for (const [x, c] of Object.entries(HK)) {
+    const g = groupsOf(o['k' + x + '_r'])[0];
+    const ops = g ? g.rows.map((w) => w.op) : null;
+    ok(`K-2 v7.1 (${x}) 書けた・履歴に hidden 0 で全部の行が出る`, o['k' + x + '_w']?.ok === true && g?.hidden === 0 && J([...ops].sort()) === J([...c.kinds].sort()), J([o['k' + x + '_w'], g && g.hidden, ops]));
+    const pl = g && o['k' + x + '_st']?.ok ? revertPlan(g, o['k' + x + '_st'].st) : null;
+    ok(`K-2 v7.1 (${x}) revertPlan の op＝送った逆の op`, pl?.ok === true && J(pl.ops) === J(c.inv), J(pl));
+    const h2 = H5of(o['k' + x + '_st2']);
+    ok(`K-2 v7.1 (${x}) 逆を送ると点・tobi_to・供託・pt10 が前と同じ`, o['k' + x + '_u']?.ok === true && h0 && h2 && J(h2.cells) === J(h0.cells) && canon(h2.tobi_to) === canon(h0.tobi_to) && h2.lost === h0.lost && pt(o['k' + x + '_st2']) === pt(o.k_st0) && pt(o['k' + x + '_st']) !== pt(o.k_st0) || (x === 'b' && o['k' + x + '_u']?.ok === true && h2 && canon(h2.tobi_to) === canon(h0.tobi_to) && pt(o['k' + x + '_st2']) === pt(o.k_st0)),
+      J([o['k' + x + '_u'], h2 && [h2.cells, h2.tobi_to, h2.lost], pt(o['k' + x + '_st']), pt(o['k' + x + '_st2']), pt(o.k_st0)]));
+  }
   return L;
 }
 
@@ -224,8 +263,8 @@ const WZ = [
   ['Z3 守りを外す', () => brkFn(...OPF, [["if v_op = 'hanchan_void' and p_o ? 'untouched_after' then\n      v_x", "if false then\n      v_x"]]), ['§2b 守り：席替えだけ']],
   ['Z4 守りが cells だけ見る（席の行を見ない）', () => brkFn(...OPF, [["and ((z.tbl = 'hanchans' and z.row_key ->> 'id' = h.id::text) or (z.tbl = 'cells'", "and ((false) or (z.tbl = 'cells'"]]), ['§2b 守り：席替えだけ']],
   ['Z5 頁の境で組を割る（行の id で切る）', () => brkFn(...RDF, [["'next_before', case when v_hmore then (v_hist -> (pg_catalog.jsonb_array_length(v_hist) - 1) -> 'min_id') end", "'next_before', case when v_hmore then (v_hist -> (pg_catalog.jsonb_array_length(v_hist) - 1) -> 'max_id') end"]]), ['§2 頁']],
-  ['Z6 hidden をいつも 0', () => brkFn(...RDF, [["'hidden', (select pg_catalog.count(*)::int", "'hidden', 0 * (select pg_catalog.count(*)::int"]]), ['§2a hidden tobi']],
-  ['Z7 hidden が tobi_auto を数えない', () => brkFn(...RDF, [["array['owner_inherit', 'league_inherit']", "array['owner_inherit', 'league_inherit', 'tobi_auto']"]]), ['§2a hidden tobi_auto']],
+  ['Z6 hidden をいつも 0', () => brkFn(...RDF, [["'hidden', (select pg_catalog.count(*)::int", "'hidden', 0 * (select pg_catalog.count(*)::int"]]), ['§2a hidden W だけ']],
+  ['Z7 c_w を v7.1 の前（7つ）に戻す', () => brkFn(...RDF, [["'member_rename', 'tobi_set', 'tobi_auto', 'kyotaku_set'];", "'member_rename'];"]]), ['K-2 v7.1', '§2a hidden tobi']],
   ['Z8 hidden が継ぎも数える', () => brkFn(...RDF, [["c_w || array['owner_inherit', 'league_inherit']", "c_w"]]), ['§2a hidden 継ぎ']],
 ];
 
