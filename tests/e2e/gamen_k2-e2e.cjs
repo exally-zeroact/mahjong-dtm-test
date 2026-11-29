@@ -222,6 +222,7 @@ async function run(br, port) {
     const grp = (R, rows, more = {}) => { const ids = rows.map(() => ++HID); const g = { group_id: 'g' + ids[0], min_id: ids[0], max_id: ids[ids.length - 1], at: '2026-11-29T03:04:00Z', actor_role: 'kan', actor_name: '鈴木', rows: rows.map((r, i) => ({ id: ids[i], col: null, ...r })), touched: {}, hidden: 0, ...more }; R.hist.push(g); return g; };
     // 倉庫で op を通し（他の端末の書き）、その行の形を返す
     const dbDo = (rid, ops) => { const R = DB.get(rid); const r = LIB.applyOps(R.st, ops, { roomRules: R.rules, now: NOW(), role: 'kan' }); if (!r.ok) throw new Error('dbDo ' + JSON.stringify(r.res)); R.st = r.state; R.st.rules = R.rules; R.read_ver++; R.lw = LW++; return R.st; };
+    const seatNm = (rid, H, s) => { const R = DB.get(rid), h = R.st.hanchans.find((x) => x.hanchan_id === H); return (R.st.members.find((m) => m.member_id === h.seats[s]) || {}).name; }; // 3m F8：点の行は席の人の名前
     const cellRow = (rid, H, seat, before) => { const h = DB.get(rid).st.hanchans.find((x) => x.hanchan_id === H); return { op: 'cell_set', tbl: 'cells', row_key: { hanchan_id: H, seat }, before_value: before, after_value: h.cells[seat], after_version: h.cell_ver[seat] }; };
     const open = async (rid, dev, { out, pre } = {}) => {
       mkRoom(rid, { kind: 'shared' });
@@ -258,7 +259,7 @@ async function run(br, port) {
       const A = await open('k2r', 'K2', { pre: (R) => { const v = R.st.hanchans[0].cell_ver[1]; dbDo('k2r', [{ op: 'cell_set', hanchan_id: 'h1', seat: 1, value: 25000, base_version: v }]); g = grp(R, [cellRow('k2r', 'h1', 1, 30000)]); } });
       await histPage(A.pg);
       let r = await rowsNow(A.pg);
-      ok('K2 行の字（1回目 席2 30,000→25,000）・［取り消す］が在る', r.length === 1 && r[0].t.includes('1回目 席2 30,000→25,000') && r[0].rv, r);
+      ok('K2 行の字（1回目 席2の人の名前 30,000→25,000＝3m F8）・［取り消す］が在る', r.length === 1 && r[0].t.includes('1回目 ' + seatNm('k2r', 'h1', 1) + ' 30,000→25,000') && !r[0].t.includes('席2') && r[0].rv, r);
       const hb = await A.pg.evaluate(() => { const b = document.querySelector('[data-rv]'); return { h: b.getBoundingClientRect().height, f: getComputedStyle(b).fontSize }; });
       ok('K2［取り消す］は 14px→36', hb.f === '14px' && Math.round(hb.h) === 36, hb);
       await A.pg.click('[data-rv="0"]');
@@ -297,7 +298,7 @@ async function run(br, port) {
       await histPage(A.pg);
       const r = await rowsNow(A.pg);
       ok('K4 2組とも出る', r.length === 2, r);
-      ok('K4 hidden 1 の点の直し（上）に［取り消す］は無い', r.length === 2 && r[0].t.includes('席1') && !r[0].rv, r);
+      ok('K4 hidden 1 の点の直し（上）に［取り消す］は無い', r.length === 2 && r[0].t.includes(seatNm('k4r', 'h1', 0)) && !r[0].rv, r);
       ok('K4 touched の開始（下）に［取り消す］は無い', r.length === 2 && r[1].t.includes('2回目 開始') && !r[1].rv, r);
     });
     await step('K5', async () => {
@@ -346,7 +347,7 @@ async function run(br, port) {
       // 3l F5：mj_read history は部屋の全部＝写しに無い半荘 'hx'（開始・点・飛び賞）。回目は分からない＝「ほかの対局の半荘」・飛び賞の人は分からない＝「変更」
       const A = await open('k8r', 'K8', { pre: (R) => {
         grp(R, [{ op: 'hanchan_start', tbl: 'hanchans', row_key: { id: 'hx' }, before_value: null, after_value: null, after_version: 1 }, ...[0, 1, 2, 3].map((i) => ({ op: 'hanchan_start', tbl: 'cells', row_key: { hanchan_id: 'hx', seat: i }, before_value: null, after_value: 25000, after_version: 1 }))]);
-        grp(R, [{ op: 'cell_set', tbl: 'cells', row_key: { hanchan_id: 'hx', seat: 1 }, before_value: 25000, after_value: 30000, after_version: 2 }]);
+        grp(R, [{ op: 'cell_set', tbl: 'cells', row_key: { hanchan_id: 'hx', seat: 1 }, before_value: 25000, after_value: 30000, after_version: 2 }], { actor_name: null });
         grp(R, [{ op: 'tobi_set', tbl: 'hanchans', row_key: { id: 'hx' }, col: 'tobi_to', before_value: { r: [] }, after_value: { r: [0] }, after_version: 3 }]);
       } });
       await histPage(A.pg); await waitFor(async () => (await rowsNow(A.pg)).length === 3, 6000);
@@ -354,6 +355,7 @@ async function run(br, port) {
       ok('K8 開始＝ほかの対局の半荘 開始', r[2] && r[2].t.includes('ほかの対局の半荘 開始'), r.map((x) => x.t));
       ok('K8 点＝ほかの対局の半荘 席2 25,000→30,000', r[1] && r[1].t.includes('ほかの対局の半荘 席2 25,000→30,000'), r[1]);
       ok('K8 飛び賞＝ほかの対局の半荘 飛び賞 変更（人は分からない）', r[0] && r[0].t.includes('ほかの対局の半荘 飛び賞 変更'), r[0]);
+      ok('K8 名前を選ぶ前の人が直した組の「誰」＝名前なし（3m F8）', r[1] && r[1].t.includes('名前なし'), r[1]);
       ok('K8 一覧に ? も null も無い', !/[?？]|null|undefined/.test(all), all.slice(0, 200));
     });
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 4).join(' | ')); }
@@ -373,6 +375,8 @@ const MUT = [
   { file: GR, from: "if (!v.r.length) return 'なし';", to: "", name: '空の r を なし にしない', only: 'K7' },
   { file: GR, from: "const histHan = (H) => { const n = histNo(H); return n === null ? 'ほかの対局の半荘' : n + '回目'; };", to: "const histHan = (H) => histNo(H) + '回目';", name: '写しに無い半荘も n回目（?回目・null回目）', only: 'K8' },
   { file: GR, from: "if (!h) return null;\n    return v.r.map(", to: "return v.r.map(", name: '写しに無い半荘の飛び賞の人を ? で出す', only: 'K8' },
+  { file: GR, from: "return h && Number.isInteger(s) && h.seats[s] ? nameOf(h.seats[s]) : '席'", to: "return '席'", name: '3m F8 点の行を席の番号で出す', only: 'K2' },
+  { file: GR, from: "g.actor_name : '名前なし')", to: "g.actor_name : '—')", name: '3m F8 誰が無い組を — で出す', only: 'K8' },
   { file: GR, from: `'<div id="rHist">' + rows`, to: `'<div id="rHist"><p>押すと取り消します</p>' + rows`, name: '(台の確かめ) 説明の字を #rHist に足す', only: 'K6' },
 ];
 (async () => {

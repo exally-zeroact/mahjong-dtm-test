@@ -201,6 +201,19 @@ async function run(br, port) {
       ok('Y3 やきとりなし：［焼鳥］が無い・行は 名前・飛び賞・上家・点', (await shape(A.pg)).every((s) => s === 'NTKV') && !(await has(A.pg, '.r-ent-yk')), await shape(A.pg));
       ok('Y3 飛び賞の字は「飛び賞」・下の字は今まで通り', (await txt(A.pg, '[data-tobi="0"]')) === '飛び賞' && (await txt(A.pg, '#eHint')) === 'pt と順位は点から自動で出す。', [await txt(A.pg, '[data-tobi="0"]'), await txt(A.pg, '#eHint')]);
     }
+    // Y11（3m）同じ点で止まった後に［上家］を押す＝赤い字は消えても場所は残る（下の［入れる］［人を替える］が跳ねない）
+    if (want('Y11')) {
+      mkRoom('y11', base(), 'off');
+      const A = await dev('Y11', 'y11');
+      await A.pg.click('#rAdd'); await A.pg.waitForSelector('[data-c="0"]');
+      await fill(A.pg, { 0: 30000, 1: 30000, 2: 25000, 3: 15000 }); await A.pg.click('#eOk'); await sleep(200);
+      const top = () => A.pg.evaluate(() => ['#eOk', '#ePeople'].map((s) => Math.round(document.querySelector(s).getBoundingClientRect().top)));
+      const e0 = await txt(A.pg, '#eErr'), t0 = await top();
+      await A.pg.click('[data-kam="0"]'); await sleep(200);
+      const t1 = await top(), vis = await A.pg.evaluate(() => getComputedStyle(document.querySelector('#eErr')).visibility);
+      ok('Y11 止まった字＝同じ点の人の［上家］を押してください。', e0 === '同じ点の人の［上家］を押してください。', e0);
+      ok('Y11 ［上家］の後＝字は見えない・［入れる］［人を替える］の高さは同じ', vis === 'hidden' && JSON.stringify(t0) === JSON.stringify(t1), [vis, t0, t1]);
+    }
     // Y4 やきとりだけ（飛び賞なし）＝名前・焼鳥・上家・点・行がはみ出さない
     if (want('Y4')) {
       mkRoom('y4', base(), 'ykt');
@@ -327,6 +340,7 @@ async function run(br, port) {
 }
 const G = 'js/gamen-room.mjs';
 const MUT = [
+  { file: G, from: "if (er && er.textContent) er.style.visibility = 'hidden';", to: "if (er) er.textContent = '';", name: '3m ［上家］で字を消して場所も詰める（Y11）', only: 'Y11' },
   { file: G, from: 'function yakiBtnOn() { return yakiUsed(eRules().R); }', to: 'function yakiBtnOn() { return false; }', name: '［焼鳥］を出さない（Y1・Y4）', only: 'Y1,Y4' },
   { file: G, from: 'function yakiBtnOn() { return yakiUsed(eRules().R); }', to: 'function yakiBtnOn() { return true; }', name: 'やきとりなしの卓にも出す（Y3）', only: 'Y3' },
   { file: G, from: 'entry.yakiR = entry.yakiR.includes(i) ? entry.yakiR.filter((x) => x !== i) : [...entry.yakiR, i];', to: 'entry.yakiR = [...new Set([...entry.yakiR, i])];', name: 'もう1回で外さない（Y1）', only: 'Y1' },

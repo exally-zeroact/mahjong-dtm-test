@@ -229,6 +229,7 @@ async function run(br, port) {
       const cs = opsOf('A6', 'cell_set');
       ok('T6 入れる＝cell_set 席2・20000・版0', cs.length === 1 && cs[0].seat === 2 && cs[0].value === 20000 && cs[0].base_version === 0, cs);
       ok('T6 倉庫の h1＝[40000,25000,20000,null]・回は1つ', DB.get('p6').st.hanchans.length === 1 && JSON.stringify(DB.get('p6').st.hanchans[0].cells) === '[40000,25000,20000,null]', DB.get('p6').st.hanchans);
+      ok('T6 3m F6 1回目が途中＝釦は「1回目の点を入れる」（押すと開く回）', (await txt(A.pg, '#rAdd')) === '1回目の点を入れる', await txt(A.pg, '#rAdd'));
     }
     // T7 始めがぶつかる（知らない回が増えた＝new）＝新しい回として打った数を残して開く
     if (want('T7')) {
@@ -275,6 +276,7 @@ async function run(br, port) {
 
 const G = 'js/gamen-room.mjs';
 const MUT = [
+  { file: 'js/gamen-room.mjs', from: 'return r ? r.no : v.nextNo;', to: 'return v.nextNo;', name: '3m F6 釦は途中の回でなく次の番号', only: 'T6' },
   { file: G, from: "if (blank.every(Boolean) || cells.some((x, i) => Number.isNaN(x) && !blank[i])) return err(", to: "if (cells.some((x) => Number.isNaN(x))) return err(", name: '1人だけでは入れられない（T1）', only: 'T1' },
   { file: G, from: "if (blank.every(Boolean) || cells.some(", to: "if (cells.some(", name: '全部空でも止めない（T2）', only: 'T2' },
   { file: G, from: "if (r.why === 'cells') return r.no + '回目＝点がまだ' + cellsWho(r.hanchan_id, r.seats);", to: '', name: '一覧の「点がまだ」の字を出さない（T1）', only: 'T1' },

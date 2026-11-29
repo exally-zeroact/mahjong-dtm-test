@@ -346,8 +346,10 @@ async function run(br, port) {
       await A.pg.evaluate(() => window.__aizu('ch-r10b'));
       await waitFor(async () => reads('T10b') > r0, 4000);
       await A.pg.click('#meList [data-me="m3"]'); await sleep(200);
-      ok('T10b 読み中＝送らず字', mw('T10b').length === 0 && /読み込み中です。少し待ってもう一度押してください/.test(await meTxt(A.pg)), [reads('T10b') - r0, await meTxt(A.pg)]);
+      ok('T10b 読み中＝まだ送らず「読めたらそのまま進みます」（3m F9）', mw('T10b').length === 0 && /読み込み中です。読めたらそのまま進みます/.test(await meTxt(A.pg)), [reads('T10b') - r0, await meTxt(A.pg)]);
       ctl('T10b').holdRead = false;
+      await waitFor(async () => mw('T10b').length >= 1, 6000); await sleep(300);
+      ok('T10b 読めたら押し直さずに1回だけ送る（3m F9）', mw('T10b').length === 1 && mw('T10b')[0].ops.some((o) => o.op === 'member_link' && o.member_id === 'm3') && !/読み込み中/.test(await meTxt(A.pg)), [mw('T10b').map((w) => w.ops), await meTxt(A.pg)]);
     });
     await step('T11', async () => {
       mkRoomT('r11', { names: [] });
@@ -466,7 +468,7 @@ const MUT = [
   { file: GR, from: "if (outbox.length) { kick(); return say('前に入れた点を送っています。送れたら、もう一度押してください。'); }\n    if (offline()) return say('電波がつながってから選べます。');", to: "if (false) { kick(); return say('前に入れた点を送っています。送れたら、もう一度押してください。'); }\n    if (offline()) return say('電波がつながってから選べます。');", name: '並びの門を抜く', only: 'T6' }, // meSend だけ（8b の mbSend にも同じ門が在る＝次の行で1つに絞る）
   { file: GR, from: "if (offline()) return say('電波がつながってから選べます。');", to: '', name: '電波の門を抜く', only: 'T7' },
   { file: GR, from: 'if (meBusy || dead) return;', to: 'if (dead) return;', name: '送り中の門を抜く', only: 'T10' },
-  { file: GR, from: "if (lane) return say('読み込み中です。少し待ってもう一度押してください。');\n    const key = JSON.stringify(ops);", to: 'if (lane) return;\n    const key = JSON.stringify(ops);', name: '読み中を黙って返す', only: 'T10b' }, // meSend だけ（mbSend にも同じ字）
+  { file: GR, from: "if (lane) { meBusy = true; say(LANE_WAIT); const ok = await laneFree(); meBusy = false; if (dead) return; if (!ok) return say('読み込み中です。少し待ってもう一度押してください。'); meMsg = null; return sendMe(ops, t); }", to: 'if (lane) return;', name: '読み中を黙って返す（3m F9 待たない）', only: 'T10b' },
   { file: GR, from: 'if (!meOp || meOp.key !== key) meOp =', to: 'if (!meOp) meOp =', name: 'op_id を組に結ばない', only: 'T16' },
   { file: GR, from: "if (s.kind !== 'retry') meOp = null;", to: 'meOp = null;', name: '切れた後に op_id を替える', only: 'T16' },
   { file: GR, from: "(m.me === true ? '<small class=\"r-me-tag\">あなた</small>' : '')", to: "''", name: '印を出さない', only: 'T1' },
