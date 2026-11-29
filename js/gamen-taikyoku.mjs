@@ -183,6 +183,7 @@ function joined(res, token) {
   // 入れるのは shared だけ（部屋なしは倉庫が潰す）＝kind 'shared'。番号は控えに持たない
   // 終えた部屋に入っていた人＝{ok:true, again:true, closed:true}＝控えに closed を足して読み専で開く（B3b-1 §3）
   const closed = res.again === true && res.closed === true ? { closed: true } : {};
+  try { localStorage.removeItem('mj-pending-leave:' + me.id + ':' + res.room_id); } catch { /* 残っても後の gone をホームへ倒すだけ */ } // F7 v4 M1：入り直した＝前の出るの印は要らない
   rememberRoom(me.id, { room_id: res.room_id, kind: 'shared', name: res.name, role: res.role, channel_key: res.channel_key, token: token || (old && old.token) || undefined, ...closed });
   openRoom(res.room_id);
 }
