@@ -10,9 +10,12 @@
  *     ／名前ごと5回で止め（join・create・room_share から）・当たっても戻らない／room_secret 4回目 busy・塊が戻っても数えは残る・他の部屋と同じパスは dup
  *     ／消した部屋の組（★実装で紙と違えた所＝消した印の7日の部屋も組を持つ・room_undelete は比べない★）／ambiguous は数えない
  *     ／閉じた部屋は入っている人 again closed・他は closed・書きは bad closed／room_share・room_secret の送り直しは今の channel_key
+ *   v10-§6（nlock_sadame v6.1）：他の部屋が在る名前は試し1つに1つ数える（create・room_share・room_secret・当たり外れによらず）・n=0 は数えない・塊が戻っても残る
+ *     ／入り直し・送り直し・1日3回・url の当たりは数えない・ufail1d 50 で止め・数えていない bf はしない（us 9〜18）
  * B＝同時（1つの取引では並べられない＝ここだけ倉庫に書いて finally で消す）：同じ組で create×create・room_share×create・room_secret×create・
- *   create×room_share・create×room_secret を2本の接続で走らせ、開いた部屋がちょうど1つか（1本目は書いた後 3秒寝てから閉じる）。
- * --waza：9つ壊して狙った試験が赤になるか（1〜7・9 は A の塊の初めに壊した関数を当てる＝塊ごと戻る／8 は B＝壊した関数を当てて回し finally で当て直す）。
+ *   create×room_share・create×room_secret を2本の接続で走らせ、開いた部屋がちょうど1つか（1本目は書いた後 3秒寝てから閉じる・書く側は dup か busy retry）。
+ *   v10-§6：外れ12本同時（wrong 5・locked 7）・url の取り合い（2つの順）・掃除の取り合い（送り直しの行が消えても 6' で読み直す）。
+ * --waza：壊して狙った試験が赤になるか（1〜7・9〜11・13〜17 は A の塊の初めに壊した関数を当てる＝塊ごと戻る／8・12 は B＝壊した関数を当てて回し finally で当て直す）。
  * 使い方: node tests/heya.live.mjs [--waza]
  */
 import fs from 'node:fs';
@@ -52,7 +55,7 @@ const lit = (s) => q('v') + s + q('v');
 const MAIL = 'mj-heya.invalid';
 const NB = 'hy' + crypto.randomBytes(3).toString('hex');      // 回りごとの名前の頭（khaw の他の部屋と当たらない）
 const P = (s) => NB + 'の' + s;
-const N_U = 8;
+const N_U = 20;
 const EP = `floor(extract(epoch from now()))`;
 const AMRF = `jsonb_build_array(jsonb_build_object('method', 'password', 'timestamp', ${EP} - 5))`;
 const asWho = (i) => `perform set_config('request.jwt.claims', jsonb_build_object('sub', us[${i}], 'session_id', ss[${i}], 'role', 'authenticated', 'amr', ${AMRF})::text, true);`;
@@ -73,6 +76,18 @@ const T0 = (key, expr) => `begin r := ${expr}; exception when others then r := j
     res := res || jsonb_build_object('${key}', r);`;
 const T = (key, expr) => `${Z} ${T0(key, expr)}`;
 const ROW = (key, sql) => `res := res || jsonb_build_object('${key}', (${sql}));`;
+/* v10-§6 の数えを読む（名前×人の nfail1h・人の ufail1d・人の ubf1m）／入り直しの古い人／直に n 部屋（数えに入れない支度・totals +n） */
+const NF = (name, i) => `select coalesce(sum(count), 0) from mahjong.limits where kind = 'join:nfail1h' and key = mahjong_private.mj_name_key(${lit(name)}) || ':' || us[${i}]::text`;
+const UDn = (i) => `select coalesce(sum(count), 0) from mahjong.limits where kind = 'join:ufail1d' and key = us[${i}]::text`;
+const UBn = (i) => `select coalesce(sum(count), 0) from mahjong.limits where kind = 'join:ubf1m' and key = us[${i}]::text`;
+const asWhoOld = (i) => `perform set_config('request.jwt.claims', jsonb_build_object('sub', us[${i}], 'session_id', ss[${i}], 'role', 'authenticated', 'amr', jsonb_build_array(jsonb_build_object('method', 'password', 'timestamp', ${EP} - 3600)))::text, true);`;
+const MKR = (o, name, passExpr, n) => `insert into mahjong.rooms (id, name, room_no, pass_hash, url_token_hash, owner_user_id, channel_key, kind, name_key)
+      select gen_random_uuid(), ${lit(name)}, lpad((floor(random() * 100000000))::bigint::text, 8, '0'), extensions.crypt(${passExpr}, extensions.gen_salt('bf', 4)),
+             ${URLH}, us[${o}], md5(random()::text), 'shared', mahjong_private.mj_name_key(${lit(name)}) from generate_series(1, ${n}) k;
+    insert into mahjong.room_accounts (room_id, user_id, role, joined_via) select x.id, us[${o}], 'kan', 'create' from mahjong.rooms x
+      where x.owner_user_id = us[${o}] and x.name_key = mahjong_private.mj_name_key(${lit(name)}) on conflict do nothing;
+    update mahjong.totals set rooms_all = rooms_all + ${n} where id = 1;`;
+const URLX = crypto.randomBytes(32).toString('hex');   // v10-§6：url の当たりの試し
 const CNT = `jsonb_build_object('rooms', (select count(*) from mahjong.rooms), 'totals', (select rooms_all from mahjong.totals where id = 1),
   'c1m', (select coalesce(sum(count), 0) from mahjong.limits where kind = 'create:1m'), 'c1d', (select coalesce(sum(count), 0) from mahjong.limits where kind = 'create:1d'),
   'u1d', (select coalesce(sum(count), 0) from mahjong.limits where kind = 'create:u1d'), 'nf', (select coalesce(sum(count), 0) from mahjong.limits where kind = 'join:nfail1h'),
@@ -95,7 +110,7 @@ const TOK_X = newToken();                                     // どの部屋に
 
 /* ── A：1つの取引の塊 ── */
 const mkSql = (prefix = '') => `do ${q('hy')} declare res jsonb := '{}'; r jsonb; c0 jsonb; c1 jsonb; i int; a0 int; ck text; ghost text;
-  us uuid[] := '{}'; ss uuid[] := '{}'; s1 uuid; s2 uuid; ra uuid; rb uuid; rc uuid; op uuid; op2 uuid;
+  us uuid[] := '{}'; ss uuid[] := '{}'; sa uuid[]; s1 uuid; s2 uuid; ra uuid; rb uuid; rc uuid; op uuid; op2 uuid;
 begin
   ${prefix}
   for i in 1..50 loop perform mahjong_private.mj_sweep(1000000); end loop;
@@ -334,6 +349,52 @@ begin
       on conflict (kind, key, window_start) do update set count = 5;
     ${T0('um_sh', WR('s2', SH(P('um'), '2741')))}
     ${ROW('um_kind', `select kind from mahjong.rooms where id = s2`)}`)}
+  /* ── v10-§6（nlock_sadame v6.1）：試し1つに1つ数える（create・room_share・room_secret）・各々新しい人と新しい名前（us 9〜18）── */
+  ${undo('xc', `${asWho(10)} ${T('xc_b', C(P('xc'), '1111'))}
+    ${asWho(9)} ${[1, 2, 3, 4, 5, 6].map((k) => T('xc_' + k, C(P('xc'), String(2000 + k)))).join(' ')}
+    ${ROW('xc_nf', NF(P('xc'), 9))} ${ROW('xc_ud', UDn(9))}`)}
+  ${undo('xs', `${asWho(10)} ${T('xs_b', C(P('xs'), '1111'))}
+    ${asWho(11)} sa := '{}'; for i in 1..6 loop r := ${C(null, null)}; sa := sa || (r->>'room_id')::uuid; end loop;
+    ${[1, 2, 3, 4, 5, 6].map((k) => T('xs_' + k, WR(`sa[${k}]`, SH(P('xs'), String(2000 + k))))).join(' ')}
+    ${ROW('xs_nf', NF(P('xs'), 11))} ${ROW('xs_ud', UDn(11))}`)}
+  ${undo('xk', `${MKR(12, P('xk'), `lpad(k::text, 4, '0')`, 5)}
+    sa := array(select id from mahjong.rooms where owner_user_id = us[12] and kind = 'shared' order by id);
+    ${asWho(12)} ${[1, 2, 3, 4, 5].map((k) => T('xk_' + k, WR(`sa[${k}]`, SEC(String(3000 + k))))).join(' ')}
+    ${T('xk_6', WR('sa[1]', SEC('3010')))}
+    ${ROW('xk_nf', NF(P('xk'), 12))} ${ROW('xk_ud', UDn(12))}`)}
+  ${undo('xh', `${asWho(10)} ${T('xh_b', C(P('xh'), '1111'))}
+    ${asWho(13)} ${T('xh_c', C(P('xh'), '1111'))} ${ROW('xh_nf', NF(P('xh'), 13))} ${ROW('xh_ud', UDn(13))}`)}
+  ${undo('x0', `${asWho(14)} ${[1, 2, 3, 4, 5, 6].map((k) => T('x0_' + k, C(P('x0'), String(4000 + k)))
+      + ` if (r->>'ok') = 'true' then update mahjong.rooms set closed_at = now(), name_key = null where id = (r->>'room_id')::uuid; update mahjong.totals set rooms_all = rooms_all - 1 where id = 1; end if;`).join(' ')}
+    ${ROW('x0_nf', NF(P('x0'), 14))} ${ROW('x0_ud', UDn(14))}`)}
+  ${undo('xd', `${asWho(10)} ${T('xd_b', C(P('xd'), '1111'))}
+    ${asWho(15)} sa := '{}'; for i in 1..2 loop r := ${C(null, null)}; sa := sa || (r->>'room_id')::uuid; end loop;
+    insert into mahjong.limits (kind, key, window_start, count) values ('join:ufail1d', us[15]::text, date_trunc('hour', now()) - interval '2 hours', 49);
+    ${T('xd_1', WR('sa[1]', SH(P('xd'), '2001')))} ${ROW('xd_ud1', UDn(15))} ${ROW('xd_nf1', NF(P('xd'), 15))}
+    ${T('xd_2', WR('sa[2]', SH(P('xd'), '2002')))} ${ROW('xd_ud2', UDn(15))} ${ROW('xd_nf2', NF(P('xd'), 15))}`)}
+  ${undo('xr', `${MKR(10, P('xr'), `'1111'`, 1)} ${MKR(16, P('xr'), `'2222'`, 1)}
+    ra := (select id from mahjong.rooms where owner_user_id = us[16] and kind = 'shared');
+    insert into mahjong.limits (kind, key, window_start, count) values ('write:ur1m', ra::text || ':' || us[16]::text, date_trunc('minute', now()), 119)
+      on conflict (kind, key, window_start) do update set count = 119;
+    ${asWho(16)} ${T('xr_1', WR('ra', SEC('3333')))}
+    ${ROW('xr_nf', NF(P('xr'), 16))} ${ROW('xr_ud', UDn(16))} ${ROW('xr_pass', `select extensions.crypt('2222', pass_hash) = pass_hash from mahjong.rooms where id = ra`)}`)}
+  ${undo('xn', `${MKR(10, P('xn'), `'1111'`, 1)} ${MKR(17, P('xn'), `'2222'`, 1)}
+    ra := (select id from mahjong.rooms where owner_user_id = us[17] and kind = 'shared');
+    ${asWhoOld(17)} ${T('xn_stale', WR('ra', SEC('3001')))} ${ROW('xn_nf0', NF(P('xn'), 17))}
+    ${asWho(17)} op := gen_random_uuid(); ${T('xn_ok', WR('ra', SEC('3002'), 'op'))} ${ROW('xn_nf1', NF(P('xn'), 17))}
+    ${T('xn_rep', WR('ra', SEC('3002'), 'op'))} ${ROW('xn_nf2', NF(P('xn'), 17))}
+    insert into mahjong.limits (kind, key, window_start, count) values ('secret:r1d', ra::text, date_trunc('hour', now()), 3)
+      on conflict (kind, key, window_start) do update set count = 3;
+    ${T('xn_r1d', WR('ra', SEC('3003')))} ${ROW('xn_nf3', NF(P('xn'), 17))}
+    op2 := gen_random_uuid(); ${T('xn_c', C(P('xn'), '4001', lit(URLX), 'op2'))} ${ROW('xn_nf4', NF(P('xn'), 17))}
+    ${T('xn_crep', C(P('xn'), '4001', lit(URLX), 'op2'))} ${ROW('xn_nf5', NF(P('xn'), 17))}
+    ${T('xn_curl', C(P('xn'), '4002', lit(URLX)))} ${ROW('xn_nf6', NF(P('xn'), 17))}`)}
+  ${undo('xb', `${MKR(10, P('xb'), `lpad(k::text, 4, '0')`, 20)}
+    ${asWho(18)} ${T('xb_s', C(null, null))} s2 := (r->>'room_id')::uuid;
+    ${T('xb_sh', WR('s2', SH(P('xb'), '2741')))} ${ROW('xb_nf', NF(P('xb'), 18))} ${ROW('xb_ud', UDn(18))}
+    ${MKR(10, P('xu'), `'1111'`, 1)}
+    ${Z} ${ROW('xu_r', `select mahjong_private.mj_pair_bf(mahjong_private.mj_name_key(${lit(P('xu'))}), '1234', null, '{}'::jsonb, us[18], 'counted', false)`)} ${ROW('xu_ub', UBn(18))}
+    ${ROW('xu_r2', `select mahjong_private.mj_pair_bf(mahjong_private.mj_name_key(${lit(P('xu'))}), '1234', null, '{}'::jsonb, us[18], 'counted', true)`)} ${ROW('xu_ub2', UBn(18))}`)}
   raise exception 'MJRESULT%', res::text;
 end ${q('hy')};`;
 
@@ -452,6 +513,30 @@ function checkA(o) {
   ok('P3：同じ名前の部屋20＝名前の道の1回で bf 20（wrong）・同じ分の次は busy user_min で何も増えない・他の人は入れる', isErr(o.ub_1, 'wrong') && Number(o.ub_n) === 20 && isErr(o.ub_2, 'busy', { what: 'user_min' })
     && Number(o.ub_n2) === 20 && same(o.ub_c0, o.ub_c1) && o.ub_other?.ok === true, J([o.ub_1, o.ub_n, o.ub_2, o.ub_n2, o.ub_other]));
   ok('caps v1.1：room_share は前の人ごと1分5の窓が5でも shared になる', o.um_sh?.ok === true && o.um_kind === 'shared', J([o.um_sh, o.um_kind]));
+  /* v10-§6 */
+  const n = (x) => Number(x);
+  ok('v10-§6 create：他の部屋が在る名前は試し1つに1つ（当たり・外れによらず）＝5回目まで ok で比べ・6回目 locked・nfail 5・ufail1d 5',
+    [1, 2, 3, 4, 5].every((k) => o['xc_' + k]?.ok === true) && isErr(o.xc_6, 'locked') && n(o.xc_nf) === 5 && n(o.xc_ud) === 5, J([o.xc_5, o.xc_6, o.xc_nf, o.xc_ud]));
+  ok('v10-§6 room_share：5回目まで ok・6回目 locked・nfail 5・ufail1d 5',
+    [1, 2, 3, 4, 5].every((k) => o['xs_' + k]?.ok === true) && isErr(o.xs_6, 'locked') && n(o.xs_nf) === 5 && n(o.xs_ud) === 5, J([o.xs_5, o.xs_6, o.xs_nf, o.xs_ud]));
+  ok('v10-§6 room_secret：5部屋で1回ずつ ok・6回目 locked・nfail 5',
+    [1, 2, 3, 4, 5].every((k) => o['xk_' + k]?.ok === true) && isErr(o.xk_6, 'locked') && n(o.xk_nf) === 5 && n(o.xk_ud) === 5, J([o.xk_5, o.xk_6, o.xk_nf, o.xk_ud]));
+  ok('v10-§6 当たりの create は dup で nfail +1（2 でない）・ufail1d +1', isErr(o.xh_c, 'dup', { what: 'name_pass' }) && n(o.xh_nf) === 1 && n(o.xh_ud) === 1, J([o.xh_c, o.xh_nf, o.xh_ud]));
+  ok('v10-§6 他の部屋が無い名前（n=0）は数えない＝作って閉じる6回とも ok・nfail 0', [1, 2, 3, 4, 5, 6].every((k) => o['x0_' + k]?.ok === true) && n(o.x0_nf) === 0 && n(o.x0_ud) === 0, J([o.x0_6, o.x0_nf, o.x0_ud]));
+  ok('v10-§6 ufail1d 49 → 次の room_share は比べて数える（50）・その次は busy user_day で数えない',
+    o.xd_1?.ok === true && n(o.xd_ud1) === 50 && n(o.xd_nf1) === 1 && isErr(o.xd_2, 'busy', { what: 'user_day' }) && !!o.xd_2?.until && n(o.xd_ud2) === 50 && n(o.xd_nf2) === 1,
+    J([o.xd_1, o.xd_ud1, o.xd_nf1, o.xd_2, o.xd_ud2, o.xd_nf2]));
+  ok('v10-§6 塊が戻っても数えは残る（write:ur1m 119 → room_secret busy write:ur1m・nfail +1・ufail1d +1・パスは前のまま）',
+    isErr(o.xr_1, 'busy', { what: 'write:ur1m' }) && n(o.xr_nf) === 1 && n(o.xr_ud) === 1 && o.xr_pass === true, J([o.xr_1, o.xr_nf, o.xr_ud, o.xr_pass]));
+  ok('v10-§6 二重に数えない（入り直し → 0・入り直した後 1・送り直し 変わらず・1日3回 busy 変わらず）',
+    isErr(o.xn_stale, 'mj_reauth') && n(o.xn_nf0) === 0 && o.xn_ok?.ok === true && n(o.xn_nf1) === 1 && o.xn_rep?.ok === true && n(o.xn_nf2) === 1
+    && isErr(o.xn_r1d, 'busy', { what: 'secret' }) && n(o.xn_nf3) === 1, J([o.xn_stale, o.xn_nf0, o.xn_nf1, o.xn_nf2, o.xn_r1d, o.xn_nf3]));
+  ok('v10-§6 create の送り直しと url の当たりは数えない', o.xn_c?.ok === true && n(o.xn_nf4) === 2 && same(o.xn_c, o.xn_crep) && n(o.xn_nf5) === 2
+    && isErr(o.xn_curl, 'dup', { what: 'url_token_hash' }) && n(o.xn_nf6) === 2, J([o.xn_c, o.xn_nf4, o.xn_crep, o.xn_nf5, o.xn_curl, o.xn_nf6]));
+  ok('v10-§6 20部屋の名前に room_share → busy name・数えない', isErr(o.xb_sh, 'busy', { what: 'name' }) && n(o.xb_nf) === 0 && n(o.xb_ud) === 0, J([o.xb_sh, o.xb_nf, o.xb_ud]));
+  ok('v10-§6 数えていない bf はしない（mode counted・false・n>0 → busy retry・ubf1m 0）／数えた時は bf する',
+    o.xu_r?.busy === true && o.xu_r?.what === 'retry' && n(o.xu_ub) === 0 && o.xu_r2?.busy === false && o.xu_r2?.hit === false && n(o.xu_ub2) === 1,
+    J([o.xu_r, o.xu_ub, o.xu_r2, o.xu_ub2]));
   return L;
 }
 
@@ -502,7 +587,8 @@ async function race(i, label, make) {
     const dup = [A, B].filter((x) => x && x.ok === false && x.err === 'dup' && (x.what === 'name_pass' || x.at === 'name_pass')).length;
     const okN = [A, B].filter((x) => x && x.ok === true).length;
     console.log(`  （${label}：1本目 ${ta}ms・2本目 ${tb}ms で返った・同じ組の開いた部屋 ${n}）`);
-    res = { n, good: n === 1 && okN === 1 && dup === 1, info: J({ a: A, b: B, n }), w };
+    const retry = [A, B].filter((x) => x && x.ok === false && x.err === 'busy' && x.what === 'retry').length;   // v10-§6：数えていない名前の書きは busy retry（外の送りが自動で送り直す＝次は数えて比べる）
+    res = { n, good: n === 1 && okN === 1 && dup + retry === 1, info: J({ a: A, b: B, n }), w };
   } catch (e) {
     res = { n: -1, good: false, err: true, info: '回らなかった — ' + String(e.message || e).slice(0, 400) };
   } finally {
@@ -537,11 +623,12 @@ const brk = (fn, pairs) => {
   for (const [from, to] of pairs) { if (!t.includes(from)) throw new Error(`壊す字が無い（${fn}）: ${from.slice(0, 80)}`); t = t.split(from).join(to); }
   return t + (fn.startsWith('mahjong_private.') ? `\nrevoke all on function ${fn.replace(/\(.*$/, '')}${fnSig(fn)} from public, anon, authenticated;` : '');
 };
-const SIG = { 'mahjong_private.mj_w_op': '(uuid, uuid, text, uuid, int, jsonb)', 'mahjong_private.mj_pair_bf': '(text, text, uuid, jsonb, uuid)' };
+const SIG = { 'mahjong_private.mj_w_op': '(uuid, uuid, text, uuid, int, jsonb)', 'mahjong_private.mj_pair_bf': '(text, text, uuid, jsonb, uuid, text, boolean)' };
 const fnSig = (fn) => SIG[fn] || '';
-const CREATE_RECHECK = "v_pair := mahjong_private.mj_pair_bf(v_nk, v_key, null, coalesce(v_pre -> 'seen', '{}'::jsonb), v_me);   -- ★引き直し★";
-const SHARE_RECHECK = "v_j := mahjong_private.mj_pair_bf(v_rk, v_key, p_room, case when p_o -> '_pre' ->> 'nk' = v_rk then p_o -> '_pre' -> 'seen' else '{}'::jsonb end, p_me);   -- ★引き直し★";
-const SECRET_PAIR = "v_j := mahjong_private.mj_pair_bf(s.name_key, v_key, p_room, case when p_o -> '_pre' ->> 'nk' = s.name_key then p_o -> '_pre' -> 'seen' else '{}'::jsonb end, p_me);   -- ★room_secret の比べ★";
+const CREATE_RECHECK = "v_pair := mahjong_private.mj_pair_bf(v_nk, v_key, null, coalesce(v_pre -> 'seen', '{}'::jsonb), v_me, 'count', null);   -- ★引き直し★";
+const SHARE_RECHECK = "v_j := mahjong_private.mj_pair_bf(v_rk, v_key, p_room, case when p_o -> '_pre' ->> 'nk' = v_rk then p_o -> '_pre' -> 'seen' else '{}'::jsonb end, p_me, 'counted', (p_o ->> '_cnk') = v_rk);   -- ★引き直し★";
+const SECRET_PAIR = "v_j := mahjong_private.mj_pair_bf(s.name_key, v_key, p_room, case when p_o -> '_pre' ->> 'nk' = s.name_key then p_o -> '_pre' -> 'seen' else '{}'::jsonb end, p_me, 'counted', (p_o ->> '_cnk') = s.name_key);   -- ★room_secret の比べ★";
+const TOTALS_LOCK = "    select tt.rooms_all into v_n from mahjong.totals tt where tt.id = 1 for update;";
 const WZ = [
   ['W1 名前の道がパス・locked・1人の外れ24時間50 を見ない', () => brk('public.mj_room_join', [
     ["v_until := mahjong_private.mj_day_until('join:ufail1d', v_me::text, 50);   -- ★人の24時間50★", 'v_until := null;'],
@@ -555,26 +642,114 @@ const WZ = [
     ['名前で入れる（joined_via name）']],
   ['W3 比べが閉じた部屋を見る', () => brk('mahjong_private.mj_pair_bf', [["where r.name_key = p_nk and r.kind = 'shared' and r.closed_at is null", "where mahjong_private.mj_name_key(r.name) = p_nk and r.kind = 'shared'"]]),
     ['終えた後は同じ組で作れ']],
-  ['W4 dup を数えない', () => brk('public.mj_room_create', [['      perform mahjong_private.mj_nfail_add(v_nk, v_me);   -- ★dup の数え★（名前ごとの止め・当たっても戻さない）', '      null;']])
-    + '\n' + brk('public.mj_write', [["    perform mahjong_private.mj_nfail_add(nullif(mahjong_private.mj_name_key(pg_catalog.btrim(p_ops -> 0 ->> 'name', ' ' || chr(9) || chr(10) || chr(13) || chr(12288))), ''), v_me);   -- ★room_share の dup の数え★", '    null;']]),
-    ['create の dup 5回で止め', 'room_share の dup 5回で止め']],
+  ['W4 dup を数えない（v10-§6：room_share・room_secret の数えは mj_write の ④（塊の外））', () => brk('public.mj_write', [['          perform mahjong_private.mj_nfail_add(v_nk0, v_me);', '          null;']]),
+    ['room_share の dup 5回で止め', 'v10-§6 room_share']],
   ['W5 当たりで数えを戻す', () => brk('public.mj_room_join', [['      v_found := true; v_ok := true;   -- ★名前の道の当たり★',
     "      v_found := true; v_ok := true; delete from mahjong.limits l where l.kind = 'join:nfail1h' and l.key = v_nk || ':' || v_me::text;"]]),
     ['当たっても戻らない']],
   ['W6 room_secret が比べを通らない', () => brk('mahjong_private.mj_w_op', [[SECRET_PAIR, "v_j := '{\"busy\": false, \"hit\": false}'::jsonb;"]]),
     ['room_secret で他の部屋と同じ組 → dup']],
-  ['W7 caps v1.1：room_share の人ごと1分5の門を戻す', () => brk('mahjong_private.mj_w_op', [["    if mahjong_private.mj_day_until('join:ufail1d', p_me::text, 50) is not null then",
-    "    if (select coalesce(pg_catalog.sum(l.count), 0) from mahjong.limits l where l.kind = 'create:u1m' and l.key = p_me::text and l.window_start = pg_catalog.date_trunc('minute', pg_catalog.now())) + 1 > 5 then\n      perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'busy', 'i', p_i, 'what', 'user_min'));\n    end if;\n    if mahjong_private.mj_day_until('join:ufail1d', p_me::text, 50) is not null then"]]),
+  ['W7 caps v1.1：room_share の人ごと1分5の門を戻す', () => brk('mahjong_private.mj_w_op', [[TOTALS_LOCK,
+    "    if (select coalesce(pg_catalog.sum(l.count), 0) from mahjong.limits l where l.kind = 'create:u1m' and l.key = p_me::text and l.window_start = pg_catalog.date_trunc('minute', pg_catalog.now())) + 1 > 5 then\n      perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'busy', 'i', p_i, 'what', 'user_min'));\n    end if;\n" + TOTALS_LOCK]]),
     ['caps v1.1：room_share は前の人ごと1分5の窓が5でも']],
   ['W9 部屋なし潰しを外す', () => brk('public.mj_room_join', [["  if v_found and v_kind = 'solo' then v_found := false; end if;   -- ★部屋なし潰し★", '  null;']]),
     ['番号・url で部屋なしと無い部屋の返しが同じ']],
   ['W10 P4 room_secret の1日3回を4回に', () => brk('public.mj_write', [["interval '24 hours') >= 3 then", "interval '24 hours') >= 4 then"]]),
     ['room_secret 4回目は busy what secret']],
+  ['W13 v10-§6 create が比べの後に数える（mode count を外す）', () => brk('mahjong_private.mj_pair_bf', [["if p_mode = 'count' and v_n > 0 then", "if p_mode = 'count' and v_n > 0 and false then"]]),
+    ['v10-§6 create：']],
+  ['W14 v10-§6 当たりの create の dup にもう1つ数える（前の dup の数えを戻す）', () => brk('public.mj_room_create', [["      return pg_catalog.jsonb_build_object('ok', false, 'err', 'dup', 'what', 'name_pass');",
+    "      perform mahjong_private.mj_nfail_add(v_nk, v_me);\n      return pg_catalog.jsonb_build_object('ok', false, 'err', 'dup', 'what', 'name_pass');"]]),
+    ['v10-§6 当たりの create']],
+  ['W15 v10-§6 room_share の名前の門を塊の中に戻す（自分の数えを読む）', () => brk('mahjong_private.mj_w_op', [[TOTALS_LOCK,
+    "    if mahjong_private.mj_nfail_until(v_rk, p_me) is not null then perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'locked', 'i', p_i)); end if;\n" + TOTALS_LOCK]]),
+    ['v10-§6 room_share']],
+  ['W16 v10-§6 数えていない名前でも bf する（p_counted を見ない）', () => brk('mahjong_private.mj_pair_bf', [['and p_counted is not true then', 'and false then']]),
+    ['v10-§6 数えていない bf']],
+  ['W17 v10-§6 create の数えを下見へ（url の当たりも数える）', () => brk('public.mj_room_create', [
+    ["v_pre := mahjong_private.mj_pair_bf(v_nk, v_key, null, '{}'::jsonb, v_me, 'free', null);", "v_pre := mahjong_private.mj_pair_bf(v_nk, v_key, null, '{}'::jsonb, v_me, 'count', null);"],
+    ["coalesce(v_pre -> 'seen', '{}'::jsonb), v_me, 'count', null);", "coalesce(v_pre -> 'seen', '{}'::jsonb), v_me, 'free', null);"]]),
+    ['v10-§6 create の送り直し']],
 ];
-const W8 = () => [brk('public.mj_room_create', [[CREATE_RECHECK, "v_pair := coalesce(v_pre, mahjong_private.mj_pair_bf(v_nk, v_key, null, '{}'::jsonb, v_me));"]]),
-  brk('mahjong_private.mj_w_op', [[SHARE_RECHECK, "v_j := coalesce(p_o -> '_pre', mahjong_private.mj_pair_bf(v_rk, v_key, p_room, '{}'::jsonb, p_me));"],
-    [SECRET_PAIR, "v_j := coalesce(p_o -> '_pre', mahjong_private.mj_pair_bf(s.name_key, v_key, p_room, '{}'::jsonb, p_me));"]])].join('\n');
+const W8 = () => [brk('public.mj_room_create', [[CREATE_RECHECK, "v_pair := coalesce(v_pre, mahjong_private.mj_pair_bf(v_nk, v_key, null, '{}'::jsonb, v_me, 'count', null));"]]),
+  brk('mahjong_private.mj_w_op', [[SHARE_RECHECK, "v_j := coalesce(p_o -> '_pre', mahjong_private.mj_pair_bf(v_rk, v_key, p_room, '{}'::jsonb, p_me, 'counted', true));"],
+    [SECRET_PAIR, "v_j := coalesce(p_o -> '_pre', mahjong_private.mj_pair_bf(s.name_key, v_key, p_room, '{}'::jsonb, p_me, 'counted', true));"]])].join('\n');
 const W8_RESTORE = () => fnText('public.mj_room_create') + '\n' + fnText('mahjong_private.mj_w_op') + '\nrevoke all on function mahjong_private.mj_w_op(uuid, uuid, text, uuid, int, jsonb) from public, anon, authenticated;';
+/* ── v10-§6 の同時（倉庫に書いて finally で消す）── */
+const mkUsers = async (n) => {
+  const u = Array.from({ length: n }, () => [crypto.randomUUID(), crypto.randomUUID()]);
+  await rows(`insert into auth.users (id, email, aud, role, is_anonymous) values ${u.map(([a]) => `('${a}', '${a}@${MAIL}', 'authenticated', 'authenticated', false)`).join(', ')};
+    insert into mahjong.accounts (user_id, human_at) values ${u.map(([a]) => `('${a}', now())`).join(', ')} on conflict (user_id) do update set human_at = now();
+    insert into auth.sessions (id, user_id) values ${u.map(([a, s]) => `('${s}', '${a}')`).join(', ')}; select 1 as k`);
+  return u;
+};
+const cleanUsers = async (u, names) => {
+  const ids = u.map(([a]) => `'${a}'`).join(', ');
+  const nk = names.map((nm) => `key like mahjong_private.mj_name_key(${lit(nm)}) || ':%'`).join(' or ') || 'false';
+  await rows(`with d as (delete from mahjong.rooms where owner_user_id in (${ids}) returning kind, closed_at)
+      update mahjong.totals set rooms_all = greatest(rooms_all - (select count(*) from d where kind = 'shared' and closed_at is null), 0) where id = 1;
+    delete from mahjong.creates where user_id in (${ids});
+    delete from mahjong.limits where key in (${ids}) or ${nk} or kind like 'write:%';
+    delete from auth.users where id in (${ids}); select 1 as k`);
+};
+const nfOf = async (nm, a) => (await rows(`select coalesce(sum(count), 0)::int as n from mahjong.limits where kind = 'join:nfail1h' and key = mahjong_private.mj_name_key(${lit(nm)}) || ':' || '${a}'`))[0].n;
+const rCreateU = (u, s, name, pass, url, sleep, op = 'gen_random_uuid()') => wrapSleep(`public.mj_room_create(${op}, ${lit(name)}, ${lit(pass)}, '{"players":4}'::jsonb, jsonb_build_object('url_token_hash', ${url}))`, u, s, sleep);
+const rSecretU = (u, s, room, pass, url, sleep) => wrapSleep(`public.mj_write('${room}'::uuid, gen_random_uuid(), ${OPS('room_secret', { pass: lit(pass), url_token_hash: url })})`, u, s, sleep);
+const two = async (qa, qb) => {
+  const pa = rows(qa); await new Promise((r) => setTimeout(r, 800)); const pb = rows(qb);
+  const st = await Promise.allSettled([pa, pb]); const bad = st.find((s) => s.status === 'rejected'); if (bad) throw bad.reason;
+  return st.map((s) => s.value[0]?.r);
+};
+/* K 本の外れの名前の道（1人・1つの名前）＝外れは5まで・残りは locked・nfail 5（15分の窓の切れ目の30秒前からは待つ） */
+async function raceJoinK(K = 12) {
+  const u = await mkUsers(2); const nm = `${NB}-nk`; const rid = crypto.randomUUID();
+  try {
+    const left = (await rows(`select extract(epoch from (date_bin('15 minutes', now(), timestamptz '2000-01-01 00:00:00+00') + interval '15 minutes' - now()))::float8 as s`))[0].s;
+    if (left < 30) { console.log(`  （窓の切れ目まで ${Math.round(left)} 秒＝過ぎるまで待つ）`); await new Promise((r) => setTimeout(r, (left + 2) * 1000)); }
+    await rows(mkRoomSql(rid, u[1][0], 'shared', nm, '1111') + ' select 1 as k');
+    const J1 = (pass) => `select r, pg_catalog.pg_sleep(0.3) as z from (select public.mj_room_join('name', null, null, ${lit(pass)}, ${lit(nm)}) as r from (select set_config('request.jwt.claims', ${claims(u[0][0], u[0][1])}, true)) c offset 0) y`;
+    const st = await Promise.allSettled(Array.from({ length: K }, (_, i) => rows(J1(String(2000 + i)))));
+    const t = {}; for (const x of st) { const r = x.status === 'fulfilled' ? x.value[0].r : { err: 'raised', msg: String(x.reason?.message || x.reason).slice(0, 200) }; const k = r.ok ? 'ok' : r.err; t[k] = (t[k] || 0) + 1; if (r.msg) (t.msgs ||= []).push(r.msg); }
+    const nf = await nfOf(nm, u[0][0]);
+    return { good: t.wrong === 5 && t.locked === K - 5 && nf === 5, info: J({ K, t, nf }) };
+  } catch (e) { return { good: false, info: '回らなかった — ' + String(e.message || e).slice(0, 300) }; }
+  finally { await cleanUsers(u, [nm]); }
+}
+/* url の取り合い（room_secret の url X と create の url X・両方の順）＝bad url_token_hash／ok／dup で internal にならない・X の部屋はちょうど1つ */
+async function raceUrl() {
+  const out = [];
+  for (const order of ['secret→create', 'create→secret']) {
+    const u = await mkUsers(2); const nm = `${NB}-nu`; const rid = crypto.randomUUID(); const X = lit(crypto.randomBytes(32).toString('hex'));
+    try {
+      await rows(mkRoomSql(rid, u[0][0], 'shared', nm, '1111') + ' select 1 as k');
+      const qs = rSecretU(u[0][0], u[0][1], rid, '2222', X, order === 'secret→create' ? 3 : 0);
+      const qc = rCreateU(u[1][0], u[1][1], `${NB}-nu2`, '3333', X, order === 'secret→create' ? 0 : 3);
+      const [A, B] = order === 'secret→create' ? await two(qs, qc) : await two(qc, qs);
+      const n = (await rows(`select count(*)::int as n from mahjong.rooms where url_token_hash = ${X}`))[0].n;
+      const fine = (x) => x && (x.ok === true || (x.ok === false && ((x.err === 'bad' && x.at === 'url_token_hash') || (x.err === 'dup' && x.what === 'url_token_hash'))));
+      out.push([order, { good: fine(A) && fine(B) && [A, B].filter((x) => x.ok === true).length === 1 && n === 1, info: J({ A, B, n }) }]);
+    } catch (e) { out.push([order, { good: false, info: '回らなかった — ' + String(e.message || e).slice(0, 300) }]); }
+    finally { await cleanUsers(u, [nm, `${NB}-nu2`]); }
+  }
+  return out;
+}
+/* 掃除の取り合い：A の creates の行（3日前）を、B が totals を押さえて掃く間に A が同じ op_id で shared を送る（A は ufail1d 50）＝busy user_day・nfail 0 */
+async function raceSweep() {
+  const u = await mkUsers(2); const nm = `${NB}-nw`; const OP = crypto.randomUUID(); const sid = crypto.randomUUID();
+  try {
+    await rows(mkRoomSql(crypto.randomUUID(), u[1][0], 'shared', nm, '1111') + mkRoomSql(sid, u[0][0], 'solo')
+      + ` insert into mahjong.creates (op_id, room_id, user_id, at) values ('${OP}', '${sid}', '${u[0][0]}', now() - interval '3 days');
+      insert into mahjong.limits (kind, key, window_start, count) values ('join:ufail1d', '${u[0][0]}', date_trunc('hour', now()) - interval '2 hours', 50); select 1 as k`);
+    const hold = `do ${q('sw')} begin perform 1 from mahjong.totals where id = 1 for update; perform mahjong_private.mj_sweep(1000000); perform pg_sleep(3); end ${q('sw')}; select '{}'::jsonb as r`;
+    const [, A] = await two(hold, rCreateU(u[0][0], u[0][1], nm, '2222', URLH, 0, `'${OP}'::uuid`));
+    const gone = (await rows(`select count(*)::int as n from mahjong.creates where op_id = '${OP}' and room_id = '${sid}'`))[0].n === 0;   // 古い行（部屋なし sid）が掃除で消えた（壊すと A が同じ op_id で新しい行を入れる）
+    const nf = await nfOf(nm, u[0][0]);
+    return { good: gone && isErr(A, 'busy', { what: 'user_day' }) && nf === 0, red: gone && (!isErr(A, 'busy', { what: 'user_day' }) || nf !== 0), info: J({ A, gone, nf }) };
+  } catch (e) { return { good: false, err: true, info: '回らなかった — ' + String(e.message || e).slice(0, 300) }; }
+  finally { await cleanUsers(u, [nm]); }
+}
+const W12 = () => brk('public.mj_room_create', [["    v_until := mahjong_private.mj_day_until('join:ufail1d', v_me::text, 50);   -- ★6' の 1人の外れ★", '    v_until := null;']]);
+const W12_RESTORE = () => fnText('public.mj_room_create');
 
 let pass = 0, fail = 0, exit = 0;
 const say = (name, c, info) => { if (c) { pass++; console.log('  ✓ ' + name); } else { fail++; console.log('  ✗ ' + name + (info ? ' — ' + String(info).slice(0, 600) : '')); } };
@@ -591,7 +766,10 @@ if (!WAZA) {
   if (a.err) { say('A の塊が回った', false, a.err); }
   else for (const [n, c, info] of checkA(a.out)) say(n, c, info);
   console.log('■ B（2本の接続で同時・書いて finally で消す）');
-  for (const [label, r] of await runB()) say(`同じ組を同時に ${label} → 開いた部屋はちょうど1つ（片方 ok・片方 dup name_pass）`, r.good, r.info);
+  for (const [label, r] of await runB()) say(`同じ組を同時に ${label} → 開いた部屋はちょうど1つ（片方 ok・片方 dup name_pass か busy retry）`, r.good, r.info);
+  { const r = await raceJoinK(); say('v10-§6 同時：1人が1つの名前に外れを12本同時 → wrong 5・locked 7・nfail 5', r.good, r.info); }
+  for (const [order, r] of await raceUrl()) say(`v10-§6 同時：url の取り合い（${order}）→ internal にならず X の部屋はちょうど1つ`, r.good, r.info);
+  { const r = await raceSweep(); say("v10-§6 同時：送り直しの creates の行が掃除で消えても 6' で読み直す（busy user_day・nfail 0）", r.good, r.info); }
   await leftCheck();
   console.log(`\nheya: ${pass} passed, ${fail} failed`);
   process.exitCode = fail ? 1 : 0;
@@ -636,7 +814,21 @@ if (!WAZA) {
       }
       await leftCheck();
     }
+    /* W12：create の 6' の1人の外れの読み直しを外す＝掃除の取り合いが赤（壊した関数を当てて回し、finally で当て直す） */
+    let broke12 = false;
+    try {
+      await rows(W12() + '\nselect 1 as k'); broke12 = true;
+      const r = await raceSweep();
+      if (r.red) { red++; console.log("  ✓ W12 6' の1人の外れを外すと掃除の取り合いが赤"); } else { console.log('  ✗ W12 外しても赤にならない — ' + r.info); exit = 1; }
+    } catch (e) { console.log('  ✗ W12 回らなかった — ' + String(e.message || e).slice(0, 400)); exit = 1; }
+    finally {
+      if (broke12) {
+        try { await rows(W12_RESTORE() + '\nselect 1 as k'); console.log('  （本当の mj_room_create を当て直した）'); }
+        catch (e) { console.log('★中止★ 当て直せない＝今すぐ npm run db:apply — ' + String(e.message).slice(0, 300)); exit = 1; }
+      }
+      await leftCheck();
+    }
   }
-  console.log(`\nheya --waza: ${red}/${WZ.length + 1} 狙いが赤になった`);
-  process.exitCode = red === WZ.length + 1 && !exit && !fail ? 0 : 1;
+  console.log(`\nheya --waza: ${red}/${WZ.length + 2} 狙いが赤になった`);
+  process.exitCode = red === WZ.length + 2 && !exit && !fail ? 0 : 1;
 }

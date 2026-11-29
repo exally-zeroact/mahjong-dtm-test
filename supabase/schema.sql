@@ -1056,7 +1056,8 @@ revoke all on function mahjong_private.mj_human_mark(uuid) from public, anon, au
 -- P3（pbundle_sadame v2.1 §2）：全体の窓（create:1m・create:1d・join:fail1m の 'all'）はやめた＝残りの行は mj_sweep の 3 古い行（1m＝10分・1d＝2日）で消える（関数の外に delete を置かない＝sql-guard ④）
 
 -- ── 段C §3 名前ごとの止め（kind 'join:nfail1h'・P3 [S2]：key＝name_key || ':' || user_id＝名前×人・15分の窓＝date_bin）──
---   足す＝名前の道の外れ・create shared と room_share の dup（当たっても戻さない）。5 に着いたらその人はその名前を窓の終わりまで止め（読みは押さえない＝§6）
+--   足す＝名前の道の外れ（当たっても戻さない）／v10-§6（nlock_sadame v6.1）：create shared・room_share・room_secret は「他の部屋がその名前を使っている（n>0）試し」を
+--   比べ（bf）の前に1つ数える＝当たり・外れによらない（bf は数えた試しだけ＝mj_pair_bf の mode）。5 に着いたらその人はその名前を窓の終わりまで止め（読みは押さえない＝§6）
 --   他の人の外れでは止まらない（垢を足して客を止められない）。1人の当て推量の上限は join:ufail1d（24時間50）
 drop function if exists mahjong_private.mj_nfail_until(text);
 drop function if exists mahjong_private.mj_nfail_add(text);
@@ -1121,17 +1122,24 @@ revoke all on function mahjong_private.mj_ubf_take(uuid, int) from public, anon,
 --   ★実装で紙と違えた所（v10.3 で叩く）★：相手に「消した印の7日の shared」も入れる＝消した部屋と同じ組は7日の間作れない。
 --     訳＝room_undelete は平文のパスを持たない（塩つき bf どうしは比べられない）＝紙 §3 の「room_undelete の比べ」は作れない。
 --     消した部屋の組を空けないでおけば、戻した時に同じ組が2つ開く事が起きない（room_undelete は比べずに通す）。
+--   v10-§6（nlock_sadame v6.1）p_mode：'free'＝数えない（下見）／'count'＝相手が居れば（n>0）bf の前に名前の止め＋1人の外れ24時間50 を1つ足す（mj_room_create の引き直し）
+--     ／'counted'＝呼んだ側が塊の外で数えた時（p_counted）だけ bf・数えていなくて相手が居れば bf も ubf の数えもせず busy retry（もう一度押す＝その時は数える）
 drop function if exists mahjong_private.mj_pair_bf(text, text, uuid, jsonb);
-create or replace function mahjong_private.mj_pair_bf(p_nk text, p_pk text, p_self uuid, p_seen jsonb, p_me uuid) returns jsonb
+drop function if exists mahjong_private.mj_pair_bf(text, text, uuid, jsonb, uuid);
+create or replace function mahjong_private.mj_pair_bf(p_nk text, p_pk text, p_self uuid, p_seen jsonb, p_me uuid, p_mode text, p_counted boolean) returns jsonb
 language plpgsql set search_path = '' as $fn$
 declare
   v_seen jsonb := '{}'::jsonb; v_n int; v_need int; v_hit boolean := false; v_h boolean; v_s text; v_old jsonb; x record;
 begin
+  if p_mode is null or p_mode not in ('free', 'count', 'counted') then raise exception 'mj_pair_bf mode %', p_mode; end if;
   select pg_catalog.count(*) into v_n from mahjong.rooms r
    where r.name_key = p_nk and r.kind = 'shared' and r.closed_at is null
      and (r.deleted_at is null or r.deleted_at >= pg_catalog.now() - interval '7 days') and r.id is distinct from p_self;
   if v_n >= 20 then
     return pg_catalog.jsonb_build_object('busy', true, 'what', 'name', 'hit', false, 'n', v_n, 'nk', p_nk, 'seen', '{}'::jsonb);
+  end if;
+  if p_mode = 'counted' and v_n > 0 and p_counted is not true then   -- ★数えていない bf はしない★
+    return pg_catalog.jsonb_build_object('busy', true, 'what', 'retry', 'hit', false, 'n', v_n, 'nk', p_nk, 'seen', '{}'::jsonb);
   end if;
   -- P3 [S3] bf の前に数える＝下見で bf していない・変わった部屋の数（p_me が null＝数えない）
   select pg_catalog.count(*) into v_need from mahjong.rooms r
@@ -1140,6 +1148,10 @@ begin
      and (coalesce(p_seen, '{}'::jsonb) -> (r.id::text) ->> 's') is distinct from (r.pass_hash || '|' || coalesce(r.deleted_at::text, '') || '|' || coalesce(r.closed_at::text, ''));
   if not mahjong_private.mj_ubf_take(p_me, v_need) then
     return pg_catalog.jsonb_build_object('busy', true, 'what', 'user_min', 'hit', false, 'n', v_n, 'nk', p_nk, 'seen', '{}'::jsonb);
+  end if;
+  if p_mode = 'count' and v_n > 0 then   -- ★create の数え★（ubf を通った後・bf の前＝当たり・外れによらず1つ）
+    perform mahjong_private.mj_nfail_add(p_nk, p_me);
+    perform mahjong_private.mj_lim_add('join:ufail1d', p_me::text, pg_catalog.date_trunc('hour', pg_catalog.now()), pg_catalog.now() - interval '24 hours', 1);
   end if;
   for x in select r.id, r.pass_hash, r.deleted_at, r.closed_at from mahjong.rooms r
             where r.name_key = p_nk and r.kind = 'shared' and r.closed_at is null
@@ -1157,7 +1169,7 @@ begin
   end loop;
   return pg_catalog.jsonb_build_object('busy', false, 'hit', v_hit, 'n', v_n, 'nk', p_nk, 'seen', v_seen);
 end $fn$;
-revoke all on function mahjong_private.mj_pair_bf(text, text, uuid, jsonb, uuid) from public, anon, authenticated;
+revoke all on function mahjong_private.mj_pair_bf(text, text, uuid, jsonb, uuid, text, boolean) from public, anon, authenticated;
 
 -- mj_write の room_share・room_secret の下見（★押さえの外★＝② の部屋の行を押さえる前に bf を済ませる）。
 --   持ち主か管でない・形が違う・部屋なし／shared の取り違え・止め中は null（下見なし＝押さえた後に全部 bf）。平文のパスは返さない。
@@ -1180,13 +1192,14 @@ begin
   if (p_o ->> 'op') = 'room_share' then
     if x.kind <> 'solo' or pg_catalog.jsonb_typeof(p_o -> 'name') is distinct from 'string' then return null; end if;
     v_nk := nullif(mahjong_private.mj_name_key(pg_catalog.btrim(p_o ->> 'name', c_trim)), '');
-    if v_nk is null or mahjong_private.mj_nfail_until(v_nk, p_me) is not null then return null; end if;
   elsif (p_o ->> 'op') = 'room_secret' then
     if x.kind <> 'shared' then return null; end if;
     v_nk := x.name_key;
   end if;
   if v_nk is null then return null; end if;
-  return mahjong_private.mj_pair_bf(v_nk, v_pk, p_room, '{}'::jsonb, p_me);
+  -- 止め中は bf しない（mj_write の ④'' の門が locked・busy user_day を返す）
+  if mahjong_private.mj_nfail_until(v_nk, p_me) is not null or mahjong_private.mj_day_until('join:ufail1d', p_me::text, 50) is not null then return null; end if;
+  return mahjong_private.mj_pair_bf(v_nk, v_pk, p_room, '{}'::jsonb, p_me, 'free', null);
 end $fn$;
 revoke all on function mahjong_private.mj_pair_pre(uuid, uuid, jsonb) from public, anon, authenticated;
 
@@ -1536,7 +1549,7 @@ select cron.schedule('mj-wwatch', '*/5 * * * *', 'select mahjong_private.mj_wwat
 --   'gone'｜'mismatch'｜'dup', what(…｜name_pass)｜'busy', what(user_min｜solo_day（until）｜user｜user_day（until）｜room_no｜name)｜'locked', until}。
 --   段C：名前もパスも null＝部屋なし（solo）＝R・人ごとの数え・組の比べを見ない。
 --   ★ok でない返しは creates・totals・部屋に何も残さない★（S1・N2）＝残るのは mj_me の accounts の行と、
---   ★dup name_pass の時の名前ごとの止めの数え（join:nfail1h）・1人の外れ（join:ufail1d）と bf の数え（join:ubf1m＝下見で足した分）だけ★（段C §3・P3）
+--   ★他の部屋が同じ名前を使う時（n>0）の名前ごとの止めの数え（join:nfail1h）・1人の外れ（join:ufail1d）＝⑧' の引き直しで1つ（v10-§6）と bf の数え（join:ubf1m＝下見で足した分）だけ★（段C §3・P3）
 -- 順（S1）：人 → 形 → ルール → よくあるパス → totals を for update（作るを全体で1列に並べる＝同じ op_id の2本目はここで待つ）
 --   → creates に在れば送り直しの返し（N1・別の人なら mj_op_other_user＝K-7）→ 一意の当たりを bf の前に見る → full（R−20）
 --   → busy（全体 1分20・24時間200 → 人ごと24時間5部屋＝足す前に cap を見る）→ 部屋番号 → 書く（unique_violation は塊ごと戻して dup）。
@@ -1602,7 +1615,7 @@ begin
     -- P3 [S2] 1人の当て推量の24時間50（dup も数える）
     v_until := mahjong_private.mj_day_until('join:ufail1d', v_me::text, 50);
     if v_until is not null then return pg_catalog.jsonb_build_object('ok', false, 'err', 'busy', 'what', 'user_day', 'until', v_until); end if;
-    v_pre := mahjong_private.mj_pair_bf(v_nk, v_key, null, '{}'::jsonb, v_me);
+    v_pre := mahjong_private.mj_pair_bf(v_nk, v_key, null, '{}'::jsonb, v_me, 'free', null);   -- 下見は数えない
     if (v_pre ->> 'what') = 'user_min' then return pg_catalog.jsonb_build_object('ok', false, 'err', 'busy', 'what', 'user_min'); end if;
   end if;
 
@@ -1630,21 +1643,23 @@ begin
   end if;
 
   if v_kind = 'shared' then
-    -- ⑥' 名前の止め（押さえた後にもう一度・読みは押さえない）
+    -- ⑥' 名前の止め・1人の外れ24時間50（押さえた後にもう一度・読みは押さえない）
+    --   v10-§6 S1：③ を飛ばした送り直し（creates の行が在った）でも、その行が ④ までに掃除で消えればここに来る＝両方の門をここで読み直す
     v_until := mahjong_private.mj_nfail_until(v_nk, v_me);
     if v_until is not null then return pg_catalog.jsonb_build_object('ok', false, 'err', 'locked', 'until', v_until); end if;
+    v_until := mahjong_private.mj_day_until('join:ufail1d', v_me::text, 50);   -- ★6' の 1人の外れ★
+    if v_until is not null then return pg_catalog.jsonb_build_object('ok', false, 'err', 'busy', 'what', 'user_day', 'until', v_until); end if;
     -- ⑦ P3：R（mj_caps rooms/all＝開いた shared の数の上限）はやめた（pbundle_sadame v2.1 §2.2・rooms_all は数えだけ＝見張り wwatch の alert 5000）
   end if;
 
   -- ⑧ 作るの数え（create:u1m 1分5・create:su1d 24時間100・create:u1d 24時間5）はやめた（caps v1.1・司さん 11-27「上限いらん・リリースは課金の塩梅で決める」）。パスの総当たりの守り（ubf・ufail1d・nfail）は残す
 
   -- ⑧' 段C §3 組の比べ（totals を押さえた後に同じ name_key の集まりを丸ごと引き直し、下見で bf していない・変わった部屋だけ bf）
+  --   v10-§6：mode 'count'＝相手が居れば bf の前に1つ数える（送り直し⑤・url の当たり⑥ は数えない＝ここまで来ない）
   if v_kind = 'shared' then
-    v_pair := mahjong_private.mj_pair_bf(v_nk, v_key, null, coalesce(v_pre -> 'seen', '{}'::jsonb), v_me);   -- ★引き直し★
+    v_pair := mahjong_private.mj_pair_bf(v_nk, v_key, null, coalesce(v_pre -> 'seen', '{}'::jsonb), v_me, 'count', null);   -- ★引き直し★
     if (v_pair ->> 'busy')::boolean then return pg_catalog.jsonb_build_object('ok', false, 'err', 'busy', 'what', coalesce(v_pair ->> 'what', 'name')); end if;
     if (v_pair ->> 'hit')::boolean then
-      perform mahjong_private.mj_nfail_add(v_nk, v_me);   -- ★dup の数え★（名前ごとの止め・当たっても戻さない）
-      perform mahjong_private.mj_lim_add('join:ufail1d', v_me::text, v_hour, pg_catalog.now() - interval '24 hours', 1);   -- P3 [S2]：dup も1人の当て推量の24時間50に数える
       return pg_catalog.jsonb_build_object('ok', false, 'err', 'dup', 'what', 'name_pass');
     end if;
   end if;
@@ -3874,10 +3889,12 @@ begin
     if v_s = s.url_token_hash then
       perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'i', p_i, 'at', 'url_token_hash', 'reason', 'same'));
     end if;
-    if exists (select 1 from mahjong.rooms x where x.url_token_hash = v_s and x.id <> p_room) then perform mahjong_private.mj_w_bad(p_i, 'url_token_hash'); end if;
     -- 段C §3 組の比べ（部屋の行 → totals を押さえて引き直し・下見で bf していない／変わった部屋だけ bf）
     perform 1 from mahjong.totals tt where tt.id = 1 for update;
-    v_j := mahjong_private.mj_pair_bf(s.name_key, v_key, p_room, case when p_o -> '_pre' ->> 'nk' = s.name_key then p_o -> '_pre' -> 'seen' else '{}'::jsonb end, p_me);   -- ★room_secret の比べ★
+    -- v10-§6 C：他の部屋と同じ URL は totals を押さえた後に見る（作るの url と並ぶ＝internal にしない）
+    if exists (select 1 from mahjong.rooms x where x.url_token_hash = v_s and x.id <> p_room) then perform mahjong_private.mj_w_bad(p_i, 'url_token_hash'); end if;
+    -- v10-§6 B：数えは mj_write の ④''（塊の外）＝ここは mode 'counted'（数えた名前の時だけ bf）
+    v_j := mahjong_private.mj_pair_bf(s.name_key, v_key, p_room, case when p_o -> '_pre' ->> 'nk' = s.name_key then p_o -> '_pre' -> 'seen' else '{}'::jsonb end, p_me, 'counted', (p_o ->> '_cnk') = s.name_key);   -- ★room_secret の比べ★
     if (v_j ->> 'busy')::boolean then perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'busy', 'i', p_i, 'what', coalesce(v_j ->> 'what', 'name'))); end if;
     if (v_j ->> 'hit')::boolean then perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'dup', 'i', p_i, 'at', 'name_pass')); end if;
     v_kd := pg_catalog.encode(extensions.gen_random_bytes(16), 'hex');
@@ -3901,7 +3918,7 @@ begin
 
   -- ── 段C の部屋の op 2つ（heya_mirutoki_sadame.md §4・v10.1 決まらない3）──
   elsif v_op = 'room_share' then
-    -- 順＝kind（開いた部屋なしだけ）→ 形 → url（今と同じ・他の部屋と同じ）→ 名前の止め → totals を押さえて R−20・作るの数え 3つ → 組の比べ
+    -- 順＝kind（開いた部屋なしだけ）→ 形 → url（今と同じ）→ totals を押さえて url（他の部屋と同じ）→ 組の比べ（名前の止め・1人の外れ・数え＝mj_write の ④''・v10-§6）
     select x.kind, x.url_token_hash into s from mahjong.rooms x where x.id = p_room;
     if s.kind <> 'solo' then perform mahjong_private.mj_w_bad(p_i, 'kind'); end if;
     if pg_catalog.jsonb_typeof(p_o -> 'name') is distinct from 'string' then perform mahjong_private.mj_w_bad(p_i, 'name'); end if;
@@ -3917,17 +3934,12 @@ begin
     if v_kd = s.url_token_hash then
       perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'i', p_i, 'at', 'url_token_hash', 'reason', 'same'));
     end if;
-    if exists (select 1 from mahjong.rooms x where x.url_token_hash = v_kd and x.id <> p_room) then perform mahjong_private.mj_w_bad(p_i, 'url_token_hash'); end if;
-    if mahjong_private.mj_nfail_until(v_rk, p_me) is not null then
-      perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'locked', 'i', p_i, 'until', mahjong_private.mj_nfail_until(v_rk, p_me)));
-    end if;
-    -- 部屋の行 → totals（★新しく押さえる★）・1人の外れ24時間50（パスの守り＝残す）。作るの数え（1分5・24時間5）はやめた（caps v1.1・司さん 11-27「上限いらん・リリースは課金の塩梅で決める」）
+    -- 部屋の行 → totals（★新しく押さえる★）。作るの数え（1分5・24時間5）はやめた（caps v1.1・司さん 11-27「上限いらん・リリースは課金の塩梅で決める」）
+    --   v10-§6：名前の止め・1人の外れ24時間50 の門はここに置かない（同じ取引の中で自分の数えを読む＝S1）＝mj_write の ④''（塊の外）
     select tt.rooms_all into v_n from mahjong.totals tt where tt.id = 1 for update;
-    if mahjong_private.mj_day_until('join:ufail1d', p_me::text, 50) is not null then
-      perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'busy', 'i', p_i, 'what', 'user_day', 'until', mahjong_private.mj_day_until('join:ufail1d', p_me::text, 50)));
-    end if;
-    -- 組の比べ（押さえた後の引き直し）
-    v_j := mahjong_private.mj_pair_bf(v_rk, v_key, p_room, case when p_o -> '_pre' ->> 'nk' = v_rk then p_o -> '_pre' -> 'seen' else '{}'::jsonb end, p_me);   -- ★引き直し★
+    if exists (select 1 from mahjong.rooms x where x.url_token_hash = v_kd and x.id <> p_room) then perform mahjong_private.mj_w_bad(p_i, 'url_token_hash'); end if;   -- v10-§6 C
+    -- 組の比べ（押さえた後の引き直し・mode 'counted'）
+    v_j := mahjong_private.mj_pair_bf(v_rk, v_key, p_room, case when p_o -> '_pre' ->> 'nk' = v_rk then p_o -> '_pre' -> 'seen' else '{}'::jsonb end, p_me, 'counted', (p_o ->> '_cnk') = v_rk);   -- ★引き直し★
     if (v_j ->> 'busy')::boolean then perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'busy', 'i', p_i, 'what', coalesce(v_j ->> 'what', 'name'))); end if;
     if (v_j ->> 'hit')::boolean then perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'dup', 'i', p_i, 'at', 'name_pass')); end if;
     v_s2 := pg_catalog.encode(extensions.gen_random_bytes(16), 'hex');
@@ -4143,7 +4155,7 @@ declare
   v_cap int; v_c bigint; v_hid text;
   v_ei jsonb := '{}'::jsonb; v_f0 boolean; v_mk boolean; e record; v_ch uuid[];
   v_who text; v_re text; v_need text; v_ra boolean; v_wl text; v_lg record;
-  v_pre jsonb; v_op0 text;
+  v_pre jsonb; v_op0 text; v_nk0 text; v_cnk text; v_until timestamptz;   -- v10-§6：④'' の名前・数えた名前
   v_rv bigint; v_ch0 text; v_ch1 text;   -- 2c-2f：送る版・組の頭の合図の名・ok の後の合図の名
   v_w int := 0;   -- P9 §1.2：窓に足す重み（戻った組は 0）
   r record;
@@ -4298,6 +4310,42 @@ begin
     return pg_catalog.jsonb_build_object('ok', false, 'err', 'busy', 'what', v_k);
   end if;
 
+  -- ④'' v10-§6（nlock_sadame v6.1 B）room_share・room_secret の名前の門と数え＝★塊の外の1か所だけ★（塊が戻っても残る・同じ人は mj_me の押さえで1本ずつ）
+  --   名前＝share は送られた名前・secret はこの部屋の name_key（null＝門も数えもしない＝op が bad を返す）
+  --   門（名前の止め → 1人の外れ24時間50）→ 下見の busy → 下見で他の部屋が在れば（n>0）1つ数えて、塊の比べは mode 'counted'（_cnk）
+  --   下見が無い（例外）・下見の後に同じ名前の部屋が増えた時は、塊の比べが busy retry（bf しない・次に押した時は数える）
+  if v_op0 in ('room_share', 'room_secret') then
+    if v_op0 = 'room_share' then
+      v_nk0 := case when pg_catalog.jsonb_typeof(p_ops -> 0 -> 'name') = 'string'
+                    then nullif(mahjong_private.mj_name_key(pg_catalog.btrim(p_ops -> 0 ->> 'name', ' ' || chr(9) || chr(10) || chr(13) || chr(12288))), '') end;
+    elsif r.kind = 'shared' then
+      select x.name_key into v_nk0 from mahjong.rooms x where x.id = p_room_id;
+    end if;
+    if v_nk0 is not null then
+      v_until := mahjong_private.mj_nfail_until(v_nk0, v_me);
+      if v_until is not null then
+        perform mahjong_private.mj_w_count(p_room_id, v_me, v_role, 0);
+        return pg_catalog.jsonb_build_object('ok', false, 'err', 'locked', 'i', 0, 'until', v_until);
+      end if;
+      v_until := mahjong_private.mj_day_until('join:ufail1d', v_me::text, 50);
+      if v_until is not null then
+        perform mahjong_private.mj_w_count(p_room_id, v_me, v_role, 0);
+        return pg_catalog.jsonb_build_object('ok', false, 'err', 'busy', 'i', 0, 'what', 'user_day', 'until', v_until);
+      end if;
+      if v_pre is not null and (v_pre ->> 'nk') = v_nk0 then
+        if (v_pre ->> 'busy')::boolean then   -- 下見の busy（name＝20部屋・user_min＝bf 1分20）＝比べないで返す（数えない）
+          perform mahjong_private.mj_w_count(p_room_id, v_me, v_role, 0);
+          return pg_catalog.jsonb_build_object('ok', false, 'err', 'busy', 'i', 0, 'what', coalesce(v_pre ->> 'what', 'name'));
+        end if;
+        if (v_pre ->> 'n')::int > 0 then   -- ★room_share・room_secret の数え★
+          perform mahjong_private.mj_nfail_add(v_nk0, v_me);
+          perform mahjong_private.mj_lim_add('join:ufail1d', v_me::text, pg_catalog.date_trunc('hour', pg_catalog.now()), pg_catalog.now() - interval '24 hours', 1);
+          v_cnk := v_nk0;
+        end if;
+      end if;
+    end if;
+  end if;
+
   -- ⑤ 塊（副取引）
   begin
     select x.channel_key into v_ch0 from mahjong.rooms x where x.id = p_room_id;   -- 2c-2f：組の頭の合図の名（room_secret・room_share で変わる）
@@ -4309,6 +4357,7 @@ begin
     for v_i in 0 .. v_len - 1 loop
       v_o := p_ops -> v_i;
       if v_i = 0 and v_pre is not null then v_o := v_o || pg_catalog.jsonb_build_object('_pre', v_pre); end if;   -- 下見の答え（倉庫の中だけ・① の鍵の門の後）
+      if v_i = 0 and v_cnk is not null then v_o := v_o || pg_catalog.jsonb_build_object('_cnk', v_cnk); end if;   -- v10-§6：④'' で数えた名前（① の鍵の門が客の _cnk を弾く）
       -- 組の初めの飛んだ席（その半荘を初めて触る前に取る）
       v_hid := v_o ->> 'hanchan_id';
       if v_hid is not null and v_hid ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
@@ -4450,12 +4499,9 @@ begin
       v_ret := pg_catalog.jsonb_build_object('ok', false, 'err', 'internal'); v_n := 0; v_w := 0;
   end;
 
-  -- ⑥ 数え（塊の外＝戻らない・limits は一番最後・(kind,key) の字の順＝join:nfail1h → secret:r1d → write:*）
-  --   段C §3：room_share の dup name_pass＝名前の止め +1／room_secret の ok と dup name_pass＝secret:r1d +1（塊が戻っても残る）
-  if v_op0 = 'room_share' and (v_ret ->> 'err') = 'dup' and (v_ret ->> 'at') = 'name_pass' then
-    perform mahjong_private.mj_nfail_add(nullif(mahjong_private.mj_name_key(pg_catalog.btrim(p_ops -> 0 ->> 'name', ' ' || chr(9) || chr(10) || chr(13) || chr(12288))), ''), v_me);   -- ★room_share の dup の数え★
-    perform mahjong_private.mj_lim_add('join:ufail1d', v_me::text, pg_catalog.date_trunc('hour', pg_catalog.now()), pg_catalog.now() - interval '24 hours', 1);   -- P3 [S2]：dup も1人の当て推量の24時間50に数える
-  end if;
+  -- ⑥ 数え（塊の外＝戻らない・limits は一番最後・(kind,key) の字の順＝secret:r1d → write:*）
+  --   段C §3：room_secret の ok と dup name_pass＝secret:r1d +1（塊が戻っても残る）
+  --   v10-§6：名前の止め・1人の外れ（join:nfail1h・join:ufail1d）は ④'' で塊の前に足した＝ここでは足さない（順は nfail → ufail1d → 塊 → secret:r1d → write:*・どれも同じ人の key＝mj_me で1本ずつ＝害なし）
   if v_op0 = 'room_secret' and ((v_ret ->> 'ok') = 'true' or ((v_ret ->> 'err') = 'dup' and (v_ret ->> 'at') = 'name_pass')) then
     delete from mahjong.limits l where l.kind = 'secret:r1d' and l.key = p_room_id::text and l.window_start <= pg_catalog.now() - interval '24 hours';
     insert into mahjong.limits (kind, key, window_start, count) values ('secret:r1d', p_room_id::text, pg_catalog.date_trunc('hour', pg_catalog.now()), 1)
