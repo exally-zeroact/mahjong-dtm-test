@@ -93,7 +93,8 @@ const fmt = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n).toLocaleStri
 const fmtPt = (pt10) => (pt10 > 0 ? '+' : pt10 < 0 ? '−' : '') + (Math.abs(pt10) / 10).toFixed(1);
 const fmtCnt = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n);
 // 3n：鎖の区切りの1つの部分の名（半荘が0の部分＝「0回目」「回なし」と言わない）。from＝その部分の最初の回の番・upto＝最後の回の番（半荘0なら from−1）
-const partName = (from, upto) => (upto >= from ? null : from === 1 ? 'ルールを変える前' : (from - 1) + '回目の後');
+// 3o：半荘0の部分が2つ以上でも名が重ならない＝i（鎖の何番目の部分か）で「n度目のルール変更の後」（回＝半荘の番と混ぜない）
+const partName = (i, from, upto) => (upto >= from ? null : i === 0 ? 'ルールを変える前' : i + '度目のルール変更の後');
 const sign = (n) => (n > 0 ? 'plus' : n < 0 ? 'minus' : 'zero');
 const BIG_TEXT = '数が大きすぎて計算できません'; // A18 §2：safe の外の額は出さない（窓・精算）
 const md = (d) => (d ? Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10)) : '');
@@ -1148,7 +1149,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if ((v.parts || [v]).some((p) => (p.missing || []).some((m) => m.what === 'yaki_old'))) bad.push('前の形のやきとりの枚数が残っているので、やきとりを数えられません');
     // C4 §3b：鎖の前の卓（鍵が違う区切りで残した枚）の合計が合わない＝精算は今の extrasOk の止め（ここは字だけ）
     for (const [i, p] of (v.parts || []).slice(0, -1).entries()) {
-      const pf = (partName(i === 0 ? 1 : v.splits[i - 1].upto + 1, v.splits[i].upto) || v.splits[i].upto + '回目まで') + 'の'; // 3n：半荘0の部分は「0回目までの」にしない
+      const pf = (partName(i, i === 0 ? 1 : v.splits[i - 1].upto + 1, v.splits[i].upto) || v.splits[i].upto + '回目まで') + 'の'; // 3n：半荘0の部分は「0回目までの」にしない
       for (const { kind, label } of KINDS) if (p.used[kind] && p[kind + 'Sum'] !== 0) bad.push(pf + label + 'の合計が ' + fmtCnt(p[kind + 'Sum']) + ' 合いません');
       for (const c of p.cust || []) if (c.ng) bad.push(pf + c.name + 'の合計が ' + fmtCnt(c.sum) + ' 合いません');
     }
@@ -2240,7 +2241,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       if (v.parts.length < 2) continue;
       v.parts.forEach((p, i) => {
         const from = i === 0 ? 1 : v.splits[i - 1].upto + 1, upto = i < v.splits.length ? v.splits[i].upto : v.rows.length;
-        const range = i === v.parts.length - 1 ? from + '回目から' : from === upto ? from + '回目' : upto < from ? partName(from, upto) + '（半荘なし）' : from + '〜' + upto + '回目'; // 3n
+        const range = i === v.parts.length - 1 ? from + '回目から' : from === upto ? from + '回目' : upto < from ? partName(i, from, upto) + '（半荘なし）' : from + '〜' + upto + '回目'; // 3n
         const fix = i < v.splits.length && !v.splits[i].same && st.extras.some((e) => e.table_id === p.table_id);
         h += '<p class="sec" data-part="' + i + '">' + esc(range) + '</p><div class="list" data-part-t="' + esc(p.table_id) + '">';
         for (const w of p.windows) {
