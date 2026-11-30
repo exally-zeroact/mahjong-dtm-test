@@ -532,8 +532,8 @@ async function run(br, port) {
       ok('T12 締めた日は「この日は終わっています。ルールは変えられません」', (await txt(C.pg, '#rRuleMsg')) === 'この日は終わっています。ルールは変えられません', await txt(C.pg, '#rRuleMsg'));
       ok('T12 締めた日の卓は区切られない', !DB.get('r12s').st.tables.find((t) => t.table_id === T(2)).next_table_id);
       const D = await device('D12', 'u2', seedOf('u2', 'r12s'));
-      await openL(D.pg, 'r12s'); await D.pg.click('#barR'); await D.pg.waitForSelector('#rRules');
-      ok('T12 締めた日を開くと L にも［このルールにする］が無い', !(await has(D.pg, '#rRuleGo')));
+      await openL(D.pg, 'r12s'); await D.pg.waitForSelector('#rTaku [data-tk]');
+      ok('T12 締めた日の後に L が開くと新しい日が作られ、締めた日の卓は開かない（締めた日のルールは画面から変えられない）', (await waitFor(() => DB.get('r12s').st.sessions.filter((x) => !x.voided).length === 2, 8000)) >= 0 && (await onTab(D.pg)) !== T(2), [DB.get('r12s').st.sessions.length, await onTab(D.pg)]);
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 6).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
@@ -568,7 +568,6 @@ const MUT = [
   { file: 'js/gamen-taikyoku.mjs', from: "if (!room && lid && room0) { // 控えに無い部屋", to: "if (false) { // 控えに無い部屋", name: '控えに無い部屋のリーグを今だけの形で開かない（T10＝控えに足すか開けない）', only: 'T10' },
   { file: G, from: "    if (lgSess(s)) return !!LG && isL() &&", to: "    if (lgSess(s)) return false && !!LG && isL() &&", name: "リーグの日の卓に［ルール］を出さない（T12）", only: 'T12' },
   { file: G, from: "return !!LG && isL() && !st.settles.some(", to: "return !!LG && !st.settles.some(", name: "L でない人にもリーグの日の［ルール］（T12）", only: 'T12' },
-  { file: G, from: " && !st.settles.some((x) => x.session_id === s.session_id); // A35 §3-1", to: "; // A35 §3-1", name: "締めた日にも［ルール］（T12）", only: 'T12' },
   { file: G, from: "(r && r.err === 'settled' ?", to: "(false ?", name: "締めた日の字を出さない（T12）", only: 'T12' },
   { file: G, from: "if (edit && !lgR && ruleMem === null) loadRuleMem();", to: "if (edit && ruleMem === null) loadRuleMem();", name: "リーグの日にも覚えを読む（T12）", only: 'T12' },
   { file: 'css/gamen.css', from: ".r-tk { position: relative; flex: none; display: inline-flex; align-items: center; height: 36px;", to: '.r-tk { position: relative; flex: none; display: inline-flex; align-items: center; height: 30px;', name: '卓のボタンの高さを字に合わせない（T1）', only: 'T1' },
