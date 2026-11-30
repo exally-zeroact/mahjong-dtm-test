@@ -62,7 +62,7 @@ const LID = U(900), LID_ALT = U(901), LID_TERM = U(902);
 const roleOf = (R, uid) => (uid === R.owner ? 'owner' : R.roles[uid] || null);
 const lgOfSession = (R, sid) => { const s = R.st.sessions.find((x) => x.session_id === sid); return s && s.league_id ? R.leagues.find((l) => l.league_id === s.league_id) || null : null; };
 const lgOfTable = (R, tid) => { const t = R.st.tables.find((x) => x.table_id === tid); return t ? lgOfSession(R, t.session_id) : null; };
-const L_OPS = new Set(['session_add', 'session_edit', 'table_add', 'table_edit', 'table_seats', 'hanchan_seats']); // WHO_LEAGUE 'L'（d2 §0）
+const L_OPS = new Set(['session_add', 'session_edit', 'table_add', 'table_edit', 'table_seats', 'hanchan_seats', 'table_rules']); // WHO_LEAGUE 'L'（d2 §0・A35 §2-1 table_rules）
 /* ops を1つずつ当てる（門→lib→台が日・卓のルールを付ける）。返し＝{ ok, st } か 返し */
 function fakeApply(R, ops, uid) {
   let st = clone(R.st); st.rules = R.rules;
@@ -172,7 +172,7 @@ const srv = http.createServer(async (q, r) => {
     if (fn === 'mj_read') { LOG.push({ dev, fn, what: args.p_what, args: clone(args.p_args || {}) }); send(mjRead(uid, args)); return; }
     if (fn === 'mj_write') { const e = { dev, fn, op_id: args.p_op_id, ops: clone(args.p_ops) }; LOG.push(e); e.res = await mjWrite(dev, uid, args); send(e.res); return; }
     if (fn === 'mj_my_rooms') { send(myRooms(uid)); return; }
-    send({ ok: false, err: 'stub' }); return;
+    LOG.push({ dev, fn }); send({ ok: false, err: 'stub' }); return; // T12：覚え（mj_my_rules）を読んだかを数える
   }
   if (u === '/js/gamen-core.mjs') { r.writeHead(200, { 'content-type': MT['.mjs'] }); r.end(STUB); return; }
   if (u === '/js/__core_real.mjs') u = '/js/gamen-core.mjs';
@@ -219,6 +219,7 @@ async function run(br, port) {
   const opsOf = (dev, name) => writes(dev).flatMap((w) => w.ops).filter((o) => o.op === name);
   const reads = (dev) => LOG.filter((x) => x.dev === dev && x.fn === 'mj_read').length;
   const waitFor = async (fn, ms, step = 100) => { const t0 = Date.now(); for (;;) { if (await fn()) return Date.now() - t0; if (Date.now() - t0 > ms) return -1; await sleep(step); } };
+  const kpPut = async (pg, sel, v) => { const K = (k) => pg.click('.kp:not([hidden]) [data-kp="' + k + '"]'); await pg.click(sel); for (let j = 0; j < 8; j++) await K('bs'); for (const ch of String(v)) await K(ch === '-' || ch === '−' ? 'neg' : ch === '.' ? 'dot' : ch); };
   const kpk = (pg, k) => pg.click('#eKp [data-kp="' + k + '"]');
   const put = async (pg, i, v) => { await pg.locator('[data-c="' + i + '"]').click(); for (let j = 0; j < 9; j++) await kpk(pg, 'bs'); for (const ch of String(v)) await kpk(pg, ch === '-' ? 'neg' : ch); };
   const fill = async (pg, cells) => { await pg.waitForSelector('[data-c="0"]'); for (let i = 0; i < cells.length; i++) await put(pg, i, cells[i]); await kpk(pg, 'ok'); await pg.click('#eOk'); };
@@ -485,6 +486,55 @@ async function run(br, port) {
       ok('T11 ふつうの部屋の読みは room だけ', LOG.filter((x) => x.dev === 'A11' && x.fn === 'mj_read').every((x) => x.what === 'room'));
       ok('T11 ‹ ホーム・題は対局のまま', ((await txt(A.pg, '#barBack')) || '').includes('ホーム') && (await title(A.pg)) === '対局');
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
+    // T12（A35 §3-1／§3-2・3p）リーグの日の卓の［ルール］＝L だけ・締めていない日だけ・覚え（mj_my_rules）は読まない・変えると卓が区切られチップは前の卓に残る（鍵違い）
+    if (want('T12')) try { NM = 'T12';
+      const SN = U(12);
+      mkRoom('r12'); mkLeague('r12', { league_id: LID, rules: LR4, l_uid: 'u2' }); // L は部屋では入（nyu）の u2＝役 kan でなくても L は変えられる
+      seed('r12', [day(S1), tb(T(1), S1, '卓1'), seats(T(1), M.slice(0, 4)), H(U(1201), T(1), M.slice(0, 4), [40000, 30000, 20000, 10000]),
+        { op: 'extra_add', table_id: T(1), member_id: 'm1', kind: 'chip', add: 2 }, { op: 'extra_add', table_id: T(1), member_id: 'm2', kind: 'chip', add: -2 }]);
+      const A = await device('A12', 'u2', seedOf('u2', 'r12'));
+      await openL(A.pg, 'r12'); await A.pg.waitForSelector('#rTaku [data-tk]');
+      await A.pg.click('#barR'); await A.pg.waitForSelector('#rRules');
+      ok('T12 L にはリーグの日の卓で［このルールにする］', (await txt(A.pg, '#rRuleGo')) === 'このルールにする');
+      await sleep(300);
+      ok('T12 リーグの日は覚え（mj_my_rules）を読まない', !LOG.some((x) => x.dev === 'A12' && x.fn === 'mj_my_rules'), LOG.filter((x) => x.dev === 'A12').map((x) => x.fn));
+      await A.pg.click('#rRules [data-open="uma"]'); await A.pg.waitForSelector('[data-uma="0"]');
+      for (const [i, v] of [[0, '30'], [1, '10'], [2, '−10'], [3, '−30']]) await kpPut(A.pg, '[data-uma="' + i + '"]', v);
+      await kpPut(A.pg, '#rChip', '3.0');
+      await A.pg.click('#rRuleGo');
+      await waitFor(() => opsOf('A12', 'table_rules').length >= 1, 8000);
+      const tr = opsOf('A12', 'table_rules');
+      ok('T12 table_rules が1つ（卓1・ウマ 30-10・チップ 3.0・4人）', tr.length === 1 && tr[0].table_id === T(1) && JSON.stringify(tr[0].rules.uma) === '[30,10,-10,-30]' && tr[0].rules.chip_pt10 === 30 && tr[0].rules.players === 4, tr);
+      await waitFor(() => writes('A12').some((x) => x.res && x.ops.some((o) => o.op === 'table_rules')), 5000);
+      const w = writes('A12').find((x) => x.ops.some((o) => o.op === 'table_rules'));
+      ok('T12 倉庫が通した', !!w && !!w.res && w.res.ok === true, w && w.res);
+      const R12 = DB.get('r12'), t1 = R12.st.tables.find((t) => t.table_id === T(1)), nt = t1 && R12.st.tables.find((t) => t.table_id === t1.next_table_id);
+      ok('T12 卓が区切られ続きの卓は新しいルール', !!nt && JSON.stringify(nt.rules.uma) === '[30,10,-10,-30]' && nt.rules.chip_pt10 === 30 && nt.session_id === S1, nt);
+      const ch = (tid) => R12.st.extras.filter((x) => x.table_id === tid && x.kind === 'chip').map((x) => x.member_id + ':' + x.value).sort().join(',');
+      ok('T12 チップは前の卓に残る（m1 +2・m2 −2）・続きの卓には無い', ch(T(1)) === 'm1:2,m2:-2' && !!nt && ch(nt.table_id) === '', [ch(T(1)), nt && ch(nt.table_id), R12.st.extras]);
+      ok('T12 画面は区切った後の帯', (await waitFor(() => has(A.pg, '#rRuleNote'), 5000)) >= 0, await txt(A.pg, '#rRuleMsg'));
+      ok('T12 間違いの字は出ない', !(await has(A.pg, '#rRuleMsg')), await txt(A.pg, '#rRuleMsg'));
+      await shot(A.pg, 'lg_rule');
+      // L でない人（部屋の持ち主 u1）＝読むだけ
+      const B = await device('B12', 'u1', seedOf('u1', 'r12'));
+      await openL(B.pg, 'r12'); await B.pg.click('#barR'); await B.pg.waitForSelector('#rRules');
+      ok('T12 L でない人（部屋の持ち主でも）には［このルールにする］が無い', !(await has(B.pg, '#rRuleGo')));
+      // 締めた日：開いている間に締められた→押すと倉庫が settled＝字
+      mkRoom('r12s'); mkLeague('r12s', { league_id: LID, rules: LR4, l_uid: 'u2' });
+      seed('r12s', [day(SN), tb(T(2), SN, '卓1'), seats(T(2), M.slice(0, 4))]);
+      const C = await device('C12', 'u2', seedOf('u2', 'r12s'));
+      await openL(C.pg, 'r12s'); await C.pg.click('#barR'); await C.pg.waitForSelector('#rRuleGo');
+      seedAs('r12s', 'u2', [{ op: 'settle_snap', session_id: SN, rev: 1, content: { ten: {} }, used: {}, missing: [] }]);
+      await C.pg.click('#rRules [data-open="uma"]'); await C.pg.waitForSelector('[data-uma="0"]');
+      for (const [i, v] of [[0, '30'], [1, '10'], [2, '−10'], [3, '−30']]) await kpPut(C.pg, '[data-uma="' + i + '"]', v);
+      await C.pg.click('#rRuleGo');
+      await waitFor(async () => !!(await txt(C.pg, '#rRuleMsg')), 8000);
+      ok('T12 締めた日は「この日は終わっています。ルールは変えられません」', (await txt(C.pg, '#rRuleMsg')) === 'この日は終わっています。ルールは変えられません', await txt(C.pg, '#rRuleMsg'));
+      ok('T12 締めた日の卓は区切られない', !DB.get('r12s').st.tables.find((t) => t.table_id === T(2)).next_table_id);
+      const D = await device('D12', 'u2', seedOf('u2', 'r12s'));
+      await openL(D.pg, 'r12s'); await D.pg.click('#barR'); await D.pg.waitForSelector('#rRules');
+      ok('T12 締めた日を開くと L にも［このルールにする］が無い', !(await has(D.pg, '#rRuleGo')));
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 6).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
   return { pass, fail, bad, hold };
@@ -516,6 +566,11 @@ const MUT = [
   { file: 'js/gamen-core.mjs', from: "if (at === 'alt') return 'この日はもう一方の卓を作れません';", to: "if (at === 'alt') return 'x';", name: 'bad alt の字を変える（T9）', only: 'T9' },
   { file: 'js/gamen-core.mjs', from: "if (e === 'dup' && at === 'session') return '';", to: '', name: 'リーグの日の dup に字を出す（T9）', only: 'T9' },
   { file: 'js/gamen-taikyoku.mjs', from: "if (!room && lid && room0) { // 控えに無い部屋", to: "if (false) { // 控えに無い部屋", name: '控えに無い部屋のリーグを今だけの形で開かない（T10＝控えに足すか開けない）', only: 'T10' },
+  { file: G, from: "    if (lgSess(s)) return !!LG && isL() &&", to: "    if (lgSess(s)) return false && !!LG && isL() &&", name: "リーグの日の卓に［ルール］を出さない（T12）", only: 'T12' },
+  { file: G, from: "return !!LG && isL() && !st.settles.some(", to: "return !!LG && !st.settles.some(", name: "L でない人にもリーグの日の［ルール］（T12）", only: 'T12' },
+  { file: G, from: " && !st.settles.some((x) => x.session_id === s.session_id); // A35 §3-1", to: "; // A35 §3-1", name: "締めた日にも［ルール］（T12）", only: 'T12' },
+  { file: G, from: "(r && r.err === 'settled' ?", to: "(false ?", name: "締めた日の字を出さない（T12）", only: 'T12' },
+  { file: G, from: "if (edit && !lgR && ruleMem === null) loadRuleMem();", to: "if (edit && ruleMem === null) loadRuleMem();", name: "リーグの日にも覚えを読む（T12）", only: 'T12' },
   { file: 'css/gamen.css', from: ".r-tk { position: relative; flex: none; display: inline-flex; align-items: center; height: 36px;", to: '.r-tk { position: relative; flex: none; display: inline-flex; align-items: center; height: 30px;', name: '卓のボタンの高さを字に合わせない（T1）', only: 'T1' },
 ];
 (async () => {

@@ -1164,17 +1164,27 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   function canRule() {
     if (room.closed || !table || table.voided || stopped) return false;
     const s = st.sessions.find((x) => x.session_id === table.session_id);
-    if (!s || s.voided || lgSess(s)) return false;
+    if (!s || s.voided) return false;
+    if (lgSess(s)) return !!LG && isL() && !st.settles.some((x) => x.session_id === s.session_id); // A35 §3-1（3p）：リーグの日＝リーグの対局の頁で L だけ・締めていない日だけ（部屋の頁からは出さない）
     return needOf(WHO.table_rules, room.role) === null;
   }
+  // A35 §3-2（3p）：リーグの日の卓は人の覚え（A14）を使わない＝人数を替えた時の始まりはその日のルール（rules／rules_alt）・無い人数は既定
+  const lgRuleDay = () => { const s = table && st.sessions.find((x) => x.session_id === table.session_id); return !!s && lgSess(s); };
+  const lgDayMem = () => {
+    const d = table ? dayOf(table.session_id) : null;
+    const lg = lgInfo && lgInfo.league;
+    const pick = (k) => [d && d.rules, d && d.rules_alt, lg && lg.rules, lg && lg.rules_alt].find((r) => r && typeof r === 'object' && r.players === k) || null;
+    return { 3: pick(3), 4: pick(4) };
+  };
   function renderRules() {
     bar({ back: '対局', onBack: toRoom, title: 'ルール' });
     const close = closeHtml(); // ★数える前に flushMerge(true)（1回目＝頁を出す時）★＝札の数も流した後の数
     shownTag = tagKey();
     const edit = canRule();
     const cur = { ...R, rate: table ? tableView(st, table.table_id).rate : room.rules.rate ?? null };
-    if (edit && ruleMem === null) loadRuleMem(); // A20 §1-7：人数を押す前に覚えを読む（読み中は人数を押せない）
-    const memOk = edit && ruleMem && ruleMem !== 'loading';
+    const lgR = edit && lgRuleDay(); // A35 §3-2：リーグの日は覚えを読まない（その日のルールから）
+    if (edit && !lgR && ruleMem === null) loadRuleMem(); // A20 §1-7：人数を押す前に覚えを読む（読み中は人数を押せない）
+    const memOk = edit && (lgR || (ruleMem && ruleMem !== 'loading'));
     const draft = edit && ruleCtl ? { ...cur, ...ruleCtl.full() } : cur; // 読み直しで描き直しても打ちかけを残す（full＝人数で替えた aka・kita も）
     el.innerHTML = (ruleMsg ? '<div class="r-red" id="rRuleMsg"><b>' + esc(ruleMsg) + '</b></div>' : '') +
       (edit ? '<div class="obi obi-warn" id="rMemo"' + (ruleMemo ? '' : ' hidden') + '>前のルールが読めないので、いつものルールで出しています。</div>' : '') + '<div id="rRules"></div>' +
@@ -1182,7 +1192,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       (showShare ? '<button class="btn btn-line" id="rShare">部屋名と URL</button>' : '') + (canHist() ? '<button class="btn btn-s btn-sub" id="rHistGo">変更履歴</button>' : '') + close + delHtml() + leaveHtml(); // F7：［この部屋を出る］は［部屋を消す］の下 ／ A27 §2：［部屋を消す］は［部屋を終える］の下 ／ K-2 §1：［変更履歴］は［部屋を消す］の上：［部屋を消す］は［部屋を終える］の下
     el.insertAdjacentHTML('beforeend', '<div class="kp-sp" id="rKpSp" hidden></div>'); // KPSP：鍵盤の下の空きは釦（［部屋を消す］まで）より下
     const onBad = () => { ruleMemo = true; const b = el.querySelector('#rMemo'); if (b) b.hidden = false; }; // A14g と同じ帯（黙らない）
-    ruleCtl = mountRules(el.querySelector('#rRules'), { rules: draft, readOnly: !edit, lockPlayers: !memOk, midGame: true, memory: memOk ? ruleMem.memory : undefined, onBad, sp: el.querySelector('#rKpSp') });
+    ruleCtl = mountRules(el.querySelector('#rRules'), { rules: draft, readOnly: !edit, lockPlayers: !memOk, midGame: true, memory: lgR ? lgDayMem() : memOk ? ruleMem.memory : undefined, onBad, sp: el.querySelector('#rKpSp') });
     if (!edit) ruleCtl = null;
     if (showShare) el.querySelector('#rShare').onclick = showShare;
     if (edit) el.querySelector('#rRuleGo').onclick = () => {
@@ -1216,7 +1226,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (ruleBusy || dead || stopped || writeBlocked() || !canRule()) return;
     flushMerge(true, true);
     const op0 = { op: 'table_rules', table_id: table.table_id, rules };
-    const opts = () => ({ direct: true, role: room.role, roomRules: room.rules, now: new Date().toISOString() });
+    const opts = () => aopts({ direct: true, role: room.role }); // A35 §3-2：リーグの日は scope を付ける（lib の役と締めの門）・roomRules と now は aopts が入れる
     if (st.needs_upload) { // 端末だけの写し（2e まで送らない）＝写しにだけ当てる（lib は倉庫と同じ答え）
       const a = applyOps(st, [{ ...op0, new_table_id: uuid() }], opts());
       if (!a.ok) { ruleMsg = ruleErrText(a.res); render(); return; }
@@ -1251,7 +1261,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       : s.kind === 'retry' ? 'つながりませんでした。電波を確かめてもう一度押してください。' : ruleErrText(d || { err: s.err });
     rerender(); kick();
   }
-  const ruleErrText = (r) => 'ルールを変えられません（' + (HELD_WHY[r && r.err] || (r && r.err) || '?') + '）'; // A35 §7-4：倉庫・lib はルール変えをチップ等で止めない（bad at extras の字は無い）
+  const ruleErrText = (r) => (r && r.err === 'settled' ? 'この日は終わっています。ルールは変えられません' : 'ルールを変えられません（' + (HELD_WHY[r && r.err] || (r && r.err) || '?') + '）'); // A35 2-4：締めた日の字 // A35 §7-4：倉庫・lib はルール変えをチップ等で止めない（bad at extras の字は無い）
   function ruleDone(next) {
     const was = table.table_id;
     st = next; save(KEYR, st);
