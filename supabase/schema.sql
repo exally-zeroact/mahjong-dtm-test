@@ -2863,7 +2863,7 @@ revoke all on function mahjong_private.mj_w_inherit(uuid, uuid, text, uuid, text
 -- 1つの op を当てる（§3）。返し＝{r:{i, v?}, made, hist, h?, t?, fresh?, cap?:{tbl, id}}
 -- A35 §6（a35_sadame v1.6 6-9）：卓を区切る（まとめて1回・table_rules は1卓・league_save は開催日の全部）。p_old＝前の卓（呼ぶ側が押さえ済み・並び＝履歴の並び）
 --   p_new＝続きの卓の id・p_rid/p_rv＝続きの卓のルール（もう在る rule_sets の行）・p_ss_rate＝開催日の今のレート・返し＝書いた履歴の行の数
---   枚の鍵が違い前の卓の種の合計が0でない＝bad at extras（i・kind・table_id＝並びで最初の卓・種は C の順で最初）
+--   A35 §7 v2.1：枚の鍵が違っても止めない（前は合計0でないと bad at extras）＝鍵が違えば枚は前の卓に残る
 --   v1.7（6-11a・b）：鍵が同じ時の枚の行はその場で続きの卓へ移す（写して消すをやめた・版は1）・p_xh＝枚の履歴の行を書く（table_rules＝true・league_save＝false＝卓の2行で分かる）
 drop function if exists mahjong_private.mj_w_split(uuid, uuid, text, uuid, text, int, mahjong.tables, int, jsonb, jsonb, uuid);
 drop function if exists mahjong_private.mj_w_split(uuid, uuid, text, uuid, text, int, uuid[], uuid[], uuid[], int[], int);
@@ -2871,7 +2871,7 @@ create or replace function mahjong_private.mj_w_split(p_room uuid, p_gid uuid, p
   p_old uuid[], p_new uuid[], p_rid uuid[], p_rv int[], p_ss_rate int, p_xh boolean) returns int
 language plpgsql set search_path = '' set plan_cache_mode = force_custom_plan as $fn$
 declare
-  v_b boolean[]; v_mode text[]; v_rate int[]; v_tid uuid; v_kd text; v_n int;
+  v_b boolean[]; v_mode text[]; v_rate int[]; v_n int;
 begin
   if pg_catalog.cardinality(p_old) is distinct from pg_catalog.cardinality(p_new) or pg_catalog.cardinality(p_old) is distinct from pg_catalog.cardinality(p_rid)
      or pg_catalog.cardinality(p_old) is distinct from pg_catalog.cardinality(p_rv) then
@@ -2892,14 +2892,7 @@ begin
             cross join lateral (select case when pg_catalog.jsonb_typeof(rn.rules -> 'rate') = 'number' then (rn.rules ->> 'rate')::int end) y0(r)
             cross join lateral (select case when y0.r is null then 'none' when y0.r = p_ss_rate then 'session' else 'num' end, y0.r) y(m, r)) z;
   if pg_catalog.cardinality(v_b) is distinct from pg_catalog.cardinality(p_old) then raise exception 'mj_write: 区切りの卓かルールが無い'; end if;
-  -- 鍵が違う＝前の卓の種ごとの合計が全部0でなければ bad at extras（kind・table_id を添える）
-  select e.table_id, e.kind into v_tid, v_kd
-    from rows from (pg_catalog.unnest(p_old), pg_catalog.unnest(v_b)) with ordinality u(id, b, o) join mahjong.extras e on e.table_id = u.id
-   where not u.b group by u.o, e.table_id, e.kind having pg_catalog.sum(e.value) <> 0
-   order by u.o, e.kind collate "C" limit 1;
-  if found then
-      perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'i', p_i, 'at', 'extras', 'kind', v_kd, 'table_id', v_tid));
-  end if;
+  -- A35 §7（a35_sadame v2.1・司さん 11-30）：鍵が違っても枚の合計で止めない＝枚の行は前の卓に残る（前の単価・誰が何枚はそのまま）。合わない卓は精算の所で警告だけ
   insert into mahjong.tables (id, room_id, session_id, label, players, rule_set_id, rule_version, rate_mode, rate, extra_state, chip_state, shugi_state, seats, created_at, chain_head, chain_no)
     select u.nid, p_room, t.session_id, t.label, (rn.rules ->> 'players')::smallint, u.rid, u.rv, u.m, case when u.m = 'num' then u.r end,
            'ok', 'unused', 'unused', case when (rn.rules ->> 'players')::int = t.players::int then t.seats else '[]'::jsonb end,

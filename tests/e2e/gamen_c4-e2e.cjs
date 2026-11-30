@@ -340,16 +340,43 @@ async function run(br, port) {
       ok('C6 次の回は新しいルールで数える', (await cellBig(A.pg, 1, 0)) === fmtPt(ptOf(umaR([30, 10, -10, -30]), [40000, 30000, 20000, 10000], 0)) && (await cellBig(A.pg, 0, 0)) === pt0, [await cellBig(A.pg, 1, 0), await cellBig(A.pg, 0, 0)]);
     }
 
-    // C7 bad at extras（鍵が違う変え方で前の卓のチップの合計が0でない）＝帯だけ・ルールは変えない
+    // C7（A35 §7）鍵が違う変え方で前の卓のチップの合計が0でなくても止めない＝区切る・枚は前の卓に残る・帯の止めの字は無い
     if (want('C7')) {
       mkRoom('g1', [...base(), H1, { op: 'extra_add', table_id: 't1', member_id: 'm1', kind: 'chip', add: 1 }]);
       const A = await device('A7', 'u1', seedOf('u1', 'g1'));
       await openR(A.pg, 'g1'); await sleep(300);
       await A.pg.click('#barR'); await A.pg.waitForSelector('#rRuleGo');
       await kpPut(A.pg, '#rChip', '3.0'); await A.pg.click('#rRuleGo');
-      await waitFor(() => has(A.pg, '#rRuleMsg'), 8000);
-      ok('C7 帯「前のルールのチップ等を合計0にしてから変えてください」', (await txt(A.pg, '#rRuleMsg')) === '前のルールのチップ等を合計0にしてから変えてください', await txt(A.pg, '#rRuleMsg'));
-      ok('C7 倉庫は区切らない', DB.get('g1').st.tables.length === 1 && opsOf('A7', 'table_rules').length === 1, DB.get('g1').st.tables.length);
+      await waitFor(() => DB.get('g1').st.tables.length === 2, 8000);
+      const g1 = DB.get('g1').st, nt7 = (g1.tables.find((t) => t.table_id === 't1') || {}).next_table_id;
+      ok('C7 区切った（table_rules 1つ・新しい卓）', g1.tables.length === 2 && opsOf('A7', 'table_rules').length === 1 && !!nt7, g1.tables.length);
+      ok('C7 枚は前の卓に残る（m1 チップ +1）・新しい卓は0行', g1.extras.some((x) => x.table_id === 't1' && x.member_id === 'm1' && x.kind === 'chip' && x.value === 1) && !g1.extras.some((x) => x.table_id === nt7), g1.extras);
+      ok('C7 止めの帯は出ない', !(await has(A.pg, '#rRuleMsg')), await txt(A.pg, '#rRuleMsg'));
+    }
+
+    // C3c（A35 §7-4b）合計0の自由な項目（c:*）が片側だけの前の卓＝［直す］が出る・直すと合計0＝前の卓の止めが消える
+    if (want('C3')) {
+      const TC = [{ id: 'ab12', name: '花', pt10: 10, sum0: true }];
+      const cuR = RL.rulesOk({ ...RULES, tane_custom: TC }).rules, cuR2 = RL.rulesOk({ ...RULES, chip_pt10: 30, tane_custom: TC }).rules;
+      const T3 = '00000000-0000-4000-8000-000000000003';
+      mkRoom('c3c', [...base(), split(cuR), { op: 'hanchan_start', hanchan_id: 'h1', table_id: T2, seats: M4, cells: [40000, 30000, 20000, 10000] },
+        { op: 'extra_add', table_id: T2, member_id: 'm1', kind: 'c:ab12', add: 1 }, split(cuR2, T2, T3)]);
+      ok('C3c 台：c:ab12 +1 片側のまま鍵が違う区切りが通る・枚は前の卓', DB.get('c3c').st.tables.find((t) => t.table_id === T2).next_table_id === T3 && DB.get('c3c').st.extras.every((x) => x.table_id === T2));
+      const D = await device('C3c', 'u1', seedOf('u1', 'c3c'));
+      await openR(D.pg, 'c3c'); await sleep(300);
+      await D.pg.click('#rSeisan'); await D.pg.waitForSelector('[data-fix]');
+      const F1 = '[data-fixrow="' + T2 + '|m1|c:ab12"]', F2 = '[data-fixrow="' + T2 + '|m2|c:ab12"]';
+      ok('C3c 前の卓の m1 花の欄に +1 と［直す］・名は 花', (await txt(D.pg, F1 + ' .r-fixv')) === '+1' && await has(D.pg, F1 + ' [data-fix]') && ((await txt(D.pg, F1)) || '').startsWith('花'), await txt(D.pg, F1));
+      ok('C3c 前の卓の m2 花の欄は 0 と［直す］', (await txt(D.pg, F2 + ' .r-fixv')) === '0' && await has(D.pg, F2 + ' [data-fix]'), await txt(D.pg, F2));
+      ok('C3c 直す前は前の卓の合計が合わない（lib extrasOk false）', LIB.chainView(DB.get('c3c').st, T3).parts.find((p) => p.table_id === T2).extrasOk === false);
+      await D.pg.click(F2 + ' [data-fix]'); await D.pg.waitForSelector('#sFixV');
+      await D.pg.fill('#sFixV', '-1'); await D.pg.click('#sFixGo');
+      await waitFor(() => DB.get('c3c').st.extras.some((x) => x.table_id === T2 && x.member_id === 'm2' && x.kind === 'c:ab12' && x.value === -1), 8000);
+      const xs3 = opsOf('C3c', 'extra_set');
+      ok('C3c extra_set は前の卓・kind c:ab12・-1・行が無い＝base_version 0', xs3.length === 1 && xs3[0].table_id === T2 && xs3[0].kind === 'c:ab12' && xs3[0].value === -1 && xs3[0].base_version === 0, xs3);
+      ok('C3c 直すと前の卓の合計0（lib extrasOk true）', LIB.chainView(DB.get('c3c').st, T3).parts.find((p) => p.table_id === T2).extrasOk === true);
+      await waitFor(async () => (await txt(D.pg, F2 + ' .r-fixv')) === '−1', 4000);
+      ok('C3c 内訳の値が変わる（−1）・花の合わないの字が無い', (await txt(D.pg, F2 + ' .r-fixv')) === '−1' && !((await D.pg.evaluate(() => document.body.innerText)) || '').includes('花の合計'), await txt(D.pg, F2));
     }
 
     // C8 kan でない人（nyu）には打てる形が出ない（見るだけ）
@@ -383,7 +410,7 @@ const MUT = [
   { file: G, from: "      else if (hi.why === 'bad' && outbox[0].held.at === 'table_id' && outbox[0].ops.some((o) => o.op === 'extra_add')) h +=", to: '      else if (false) h +=', name: 'bad at table_id の帯を出さない（C5）', only: 'C5' },
   { file: G, from: "    return needOf(WHO.table_rules, room.role) === null;", to: '    return true;', name: 'nyu にも打てる形を出す（C8）', only: 'C8' },
   { file: G, from: "{ rules: draft, readOnly: !edit, lockPlayers: !memOk,", to: '{ rules: draft, readOnly: !edit, lockPlayers: true,', name: '人数を押せない（C6）', only: 'C6' },
-  { file: G, from: "  const ruleErrText = (r) => (r && r.err === 'bad' && r.at === 'extras' ?", to: '  const ruleErrText = (r) => (false ?', name: 'bad at extras の帯の字を出さない（C7）', only: 'C7' },
+  { file: G, from: ".concat((p.cust || []).filter((c) => c.sum0)", to: '.concat([].filter((c) => c.sum0)', name: 'A35 §7-4b 前の卓の［直す］に自由な項目を出さない（C3c）', only: 'C3' },
   { file: G, from: "const R1 = (t && t.rules) || (entry && entry.R) || R;", to: 'const R1 = R;', name: '前の回を鎖の最後の卓のルールで数える（C2）', only: 'C2' },
   { file: L, from: "const ch = tableChain(st, head.table_id), inChain = new Set(ch);", to: "const ch = [head.table_id], inChain = new Set(ch);", name: 'ホームを鎖で数えない（C2）', only: 'C2' },
   { file: 'js/gamen-rules.mjs', from: ", sp, onChange: () => { readBoxes(); for (const s of el.querySelectorAll('[data-sum]')) s.innerHTML = sumText(s.dataset.sum); } });", to: ', sp });', name: '3l F1 打っても行の頭の字を描き直さない（C6）', only: 'C6' },

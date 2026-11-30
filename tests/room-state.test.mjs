@@ -1093,7 +1093,26 @@ console.log('■ C4 途中でルールを変える（c4_sadame v3.3 §2・§3・
   ok('C4 T1 num の卓（50）→ rules.rate 100（session）＝実際のレートが違う＝移さず残す', (() => { const r = applyOps(n50, [tr(R2)], K); return r.ok && Tb(r.state, 't1').split_same === false && X(r.state, 't1', 'm1').value === 3; })());
   // 鍵違い・合計0でない
   const odd = run(st0, [ea('m3', 2)]);
-  ok('C4 鍵違い（チップ単価）で合計≠0 → bad at extras・kind chip・table_id t1（A35 §6 d＝DB と同じ形）', (() => { const r = applyOps(odd, [tr({ ...rules, uma: [30, 10, -10, -30], chip_pt10: 10 })], K); return err(r) === 'bad@extras' && r.res.kind === 'chip' && r.res.table_id === 't1'; })());
+  // A35 §7-5（v2.1）：合計≠0 でも止めない・枚は前の卓（t1）に残る・新しい卓は0行・split_same false・鎖は前の卓が合わない（extrasOk false）→ t1 を extra_set で直すと合う
+  const oddR = { ...rules, uma: [30, 10, -10, -30], chip_pt10: 10 };
+  const od = applyOps(odd, [tr(oddR)], K);
+  const nX = (x, t) => x.extras.filter((e) => e.table_id === t);
+  const sumX = (x, t, k) => nX(x, t).filter((e) => e.kind === k).reduce((a, e) => a + e.value, 0);
+  ok('C4 鍵違い（チップ単価）で合計≠0 → ok（A35 §7 合計0の門なし）・t1 の枚は n 3・合計 +2 のまま・新しい卓は0行・split_same false', od.ok && nX(od.state, 't1').length === 3 && sumX(od.state, 't1', 'chip') === 2 && nX(od.state, T2).length === 0 && Tb(od.state, 't1').split_same === false && Tb(od.state, 't1').next_table_id === T2, J(od.res));
+  const ocv = od.ok ? chainView(od.state, T2) : null;
+  ok('C4 鍵違い合計≠0 の後：chainView extrasOk false・parts[0]（t1）chipSum 2・新しい卓 parts[1] は合う', ocv && ocv.extrasOk === false && ocv.parts[0].table_id === 't1' && ocv.parts[0].chipSum === 2 && ocv.parts[1].extrasOk === true, ocv && J([ocv.extrasOk, ocv.parts.map((v) => [v.table_id, v.chipSum, v.extrasOk])]));
+  const ofix = od.ok ? applyOps(od.state, [{ op: 'extra_set', table_id: 't1', member_id: 'm3', kind: 'chip', value: 0, base_version: X(od.state, 't1', 'm3').version }]) : null;
+  ok('C4 前の卓 t1 を extra_set で 0 に直す → ok・chainView extrasOk true（A35 §7-2）', ofix && ofix.ok && chainView(ofix.state, T2).extrasOk === true, ofix && J(ofix.res));
+  // 同じ形を合計0の自由な項目（c:ko）で：片方だけ +1 → 鍵違いの区切り ok・t1 に残る・合わない → t1 を直すと合う
+  const KO = [{ id: 'ko', name: 'コイン', pt10: 5, sum0: true }];
+  const cR = { ...umaR([30, 10, -10, -30]), tane_custom: KO };
+  const cst = run(base(cR), [hs('h1', [40000, 30000, 20000, 10000]), ea('m1', 3), ea('m2', -3), { op: 'extra_add', table_id: 't1', member_id: 'm1', kind: 'c:ko', add: 1 }]);
+  const cd = applyOps(cst, [tr({ ...cR, chip_pt10: 10 })], K);
+  ok('C4 c:ko 片方だけ +1 で鍵違い → ok・c:ko の行は t1 に残る（+1）・新しい卓は0行・split_same false', cd.ok && sumX(cd.state, 't1', 'c:ko') === 1 && nX(cd.state, T2).length === 0 && Tb(cd.state, 't1').split_same === false, J(cd.res));
+  const ccv = cd.ok ? chainView(cd.state, T2) : null;
+  ok('C4 c:ko の後：chainView extrasOk false（t1 の c:ko が合わない）', ccv && ccv.extrasOk === false && ccv.parts[0].extrasOk === false, ccv && J(ccv.parts.map((v) => [v.table_id, v.extrasOk])));
+  const cfix = cd.ok ? applyOps(cd.state, [{ op: 'extra_set', table_id: 't1', member_id: 'm1', kind: 'c:ko', value: 0, base_version: X(cd.state, 't1', 'm1', 'c:ko').version }]) : null;
+  ok('C4 t1 の c:ko を extra_set で 0 → ok・chainView extrasOk true', cfix && cfix.ok && chainView(cfix.state, T2).extrasOk === true, cfix && J(cfix.res));
   ok('C4 鍵同じなら合計≠0 でも区切れる（移すだけ・お金は変わらない）', applyOps(odd, [tr(R2)], K).ok);
   // follow
   ok('C4 follow 無しの hanchan_start が区切られた卓 → bad at table_id', err(applyOps(a.state, [hs('h2', [10000, 20000, 30000, 40000])])) === 'bad@table_id');

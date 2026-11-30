@@ -1247,8 +1247,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       : s.kind === 'retry' ? 'つながりませんでした。電波を確かめてもう一度押してください。' : ruleErrText(d || { err: s.err });
     rerender(); kick();
   }
-  const ruleErrText = (r) => (r && r.err === 'bad' && r.at === 'extras' ? '前のルールのチップ等を合計0にしてから変えてください'
-    : 'ルールを変えられません（' + (HELD_WHY[r && r.err] || (r && r.err) || '?') + '）');
+  const ruleErrText = (r) => 'ルールを変えられません（' + (HELD_WHY[r && r.err] || (r && r.err) || '?') + '）'; // A35 §7-4：倉庫・lib はルール変えをチップ等で止めない（bad at extras の字は無い）
   function ruleDone(next) {
     const was = table.table_id;
     st = next; save(KEYR, st);
@@ -2247,13 +2246,15 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
           for (const { kind, label } of KINDS) if (p.used[kind] && !fix) bits.push(label + ' ' + fmtCnt(w[kind]) + '枚');
           h += '<div class="li"><span class="b">' + esc(w.name) + '</span><span class="li-v">' + esc(bits.join('・')) + '</span></div>';
           if (!fix || room.closed) continue;
-          for (const { kind, label } of KINDS) {
-            if (!p.used[kind]) continue;
+          // A35 §7-4b：前の卓の［直す］＝チップ・祝儀（使う物）＋合計0の自由な項目（c:<id>・外へ払う種は出さない）。値は窓の枚／種の by
+          const fk = KINDS.filter(({ kind }) => p.used[kind]).map(({ kind, label }) => ({ kind, label, n: w[kind] }))
+            .concat((p.cust || []).filter((c) => c.sum0).map((c) => ({ kind: c.kind, label: c.name, n: c.by[w.member_id] || 0 })));
+          for (const { kind, label, n } of fk) {
             const on = fixing && fixing.t === p.table_id && fixing.m === w.member_id && fixing.kind === kind;
             const key = esc(p.table_id + '|' + w.member_id + '|' + kind);
-            h += '<div class="li li-sub" data-fixrow="' + key + '"><span>' + label + '</span><span class="li-v">' + (on
-              ? '<input class="box" id="sFixV" inputmode="numeric" value="' + esc(fmtCnt(w[kind])) + '" autocomplete="off" aria-label="' + esc(w.name) + 'の' + label + 'の枚"><button type="button" class="btn-s" id="sFixNeg" aria-label="＋−を替える">±</button><button type="button" class="btn-s" id="sFixGo">入れる</button>'
-              : '<b class="r-fixv">' + fmtCnt(w[kind]) + '</b>枚<button type="button" class="btn-s" data-fix="' + key + '"' + (closingOn() || goHome ? ' disabled' : '') + '>直す</button>') + '</span></div>';
+            h += '<div class="li li-sub" data-fixrow="' + key + '"><span>' + esc(label) + '</span><span class="li-v">' + (on
+              ? '<input class="box" id="sFixV" inputmode="numeric" value="' + esc(fmtCnt(n)) + '" autocomplete="off" aria-label="' + esc(w.name) + 'の' + label + 'の枚"><button type="button" class="btn-s" id="sFixNeg" aria-label="＋−を替える">±</button><button type="button" class="btn-s" id="sFixGo">入れる</button>'
+              : '<b class="r-fixv">' + fmtCnt(n) + '</b>枚<button type="button" class="btn-s" data-fix="' + key + '"' + (closingOn() || goHome ? ' disabled' : '') + '>直す</button>') + '</span></div>';
           }
         }
         h += '</div>';

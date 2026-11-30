@@ -445,9 +445,8 @@ async function run(br, port) {
       const A2 = await device('A9b', 'u1', seedOf('u1', 'r9b'));
       await openL(A2.pg, 'r9b'); await waitFor(() => has(A2.pg, '#rStartMsg'), 5000);
       ok('T9 倉庫の bad rate の字', (await txt(A2.pg, '#rStartMsg')) === '倉庫で止まりました。もう一度押しても同じです。', await txt(A2.pg, '#rStartMsg'));
-      const et = await A2.pg.evaluate(async () => { const m = await import('/js/gamen-core.mjs'); const f = (r) => m.errText(r, 'league'); return [f({ ok: false, err: 'bad', what: 'date' }), f({ ok: false, err: 'bad', what: 'alt' }), f({ ok: false, err: 'bad', what: 'rate' }), f({ ok: false, err: 'mj_role', need: 'L' }), f({ ok: false, err: 'dup', what: 'session', session_id: 'x' }), f({ ok: false, err: 'mj_role' }), f({ ok: false, err: 'bad', at: 'extras', table_id: 't1', kind: 'chip' })]; });
+      const et = await A2.pg.evaluate(async () => { const m = await import('/js/gamen-core.mjs'); const f = (r) => m.errText(r, 'league'); return [f({ ok: false, err: 'bad', what: 'date' }), f({ ok: false, err: 'bad', what: 'alt' }), f({ ok: false, err: 'bad', what: 'rate' }), f({ ok: false, err: 'mj_role', need: 'L' }), f({ ok: false, err: 'dup', what: 'session', session_id: 'x' }), f({ ok: false, err: 'mj_role' })]; });
       ok('T9 errText way league の5つの字（dup は空）', JSON.stringify(et.slice(0, 5)) === JSON.stringify(['今日はこのリーグの期間の外です', 'この日はもう一方の卓を作れません', '倉庫で止まりました。もう一度押しても同じです。', '卓と日を足せるのはリーグの L だけです', '']), et);
-      ok('T9 A35 league_save の bad extras の字', et[6] === 'チップなどが入っている卓があります。0 にしてから変えてください', et[6]);
       ok('T9 need の無い mj_role は D1 の字のまま', et[5] === 'この操作は管か持ち主だけです（リーグの設定はそのリーグの L だけ）。', et[5]);
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
@@ -493,7 +492,6 @@ async function run(br, port) {
 
 const G = 'js/gamen-room.mjs';
 const MUT = [
-  { file: 'js/gamen-core.mjs', from: "      if (at === 'extras') return 'チップなどが入っている卓があります。0 にしてから変えてください';", to: '', name: 'A35 league_save の bad extras を字にしない（T9）', only: 'T9' },
   { file: G, from: "      if (cur && cur.session_id === sid && !cur.voided) { setTable(cur); return; }\n", to: '', name: '読み直しで選んだ卓を残さない（T2・T8）', only: 'T2,T8' },
   { file: G, from: "table_id: e.tid, seats: e.seats,", to: 'table_id: table.table_id, seats: e.seats,', name: '保存を開いた時の卓でなく今の卓へ（T8）', only: 'T8' },
   { file: G, from: "outbox = outbox.map((g) => (g && g.open ? closeOpen(g) : g));", to: "outbox = outbox.map((g) => (g && g.open ? { ...closeOpen(g), ops: g.ops.map((o) => (o.op === 'extra_add' ? { ...o, table_id: table.table_id } : o)) } : g));", name: '± を流す時に今の卓へ（T3）', only: 'T3' },

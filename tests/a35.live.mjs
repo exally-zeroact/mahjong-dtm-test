@@ -184,9 +184,14 @@ begin
     ${ROW('e3_t10', TT(ID(T10)))} ${ROW('e3_ss5', SS6(S5))} ${ROW('e3_h2', HU(H2))}
     -- e4 alt を外す＝3人の卓は触らない
     ${W('e4', [lsv6(4, { rules_alt: null })])} ${ROW('e4_t8', TT(ID(T8)))} ${ROW('e4_ss', SS6(S6))}
-    -- e5 合計0でないチップ＋チップの鍵を替える＝bad at extras（table_id）・何も書かない
+    -- e5（§7 v2.1）合計0でないチップ＋チップの鍵を替える＝止めない・枚は前の卓に残る（移さない・履歴0）・前の卓は extra_set で直せる（undo＝後の段は前の状態のまま）
     ${ROW('y_id', CL(T7))} ${XA('x2', 'y_id', [[M6[2], 1]])} ${ROW('e5_nt0', NT(S6))}
-    ${W('e5', [lsv6(5, { rules: R4d })])} ${ROW('e5_nt', NT(S6))} ${ROW('e5_ss', SS6(S6))}
+    ${undo('e5u', `${ROW('e5_x0', XV("(res ->> 'y_id')::uuid"))}
+      ${W('e5', [lsv6(5, { rules: R4d })])} ${ROW('e5_nt', NT(S6))} ${ROW('e5_t', TT("(res ->> 'y_id')::uuid"))} ${ROW('e5_old', XV("(res ->> 'y_id')::uuid"))} ${ROW('e5_new', XV(CL(T7)))}
+      ${ROW('e5_h', XH('league_save', "(res ->> 'y_id')::uuid", CL(T7)))}
+      ${RS} ${T('e5f', `public.mj_write(ra, gen_random_uuid(), jsonb_build_array(jsonb_build_object('op', 'extra_set', 'table_id', res ->> 'y_id', 'member_id', '${M6[2]}', 'kind', 'chip', 'value', 0,
+        'base_version', (select e.version from mahjong.extras e where e.table_id = (res ->> 'y_id')::uuid and e.member_id = '${M6[2]}' and e.kind = 'chip'))))`)} ${ROW('e5f_old', XV("(res ->> 'y_id')::uuid"))}`)}
+    ${ROW('e5_nt9', NT(S6))}
     -- ⑨ v1.9：table_rules（鍵同じ）＝枚をその場で移す・版1・枚の履歴あり／league_save（鍵同じ）＝移す・枚の履歴なし／trigger
     ${undo('v19', `${ROW('z_id', CL(T7))} ${XA('z1', 'z_id', [[M6[2], 1], [M6[3], -2]])} ${ROW('z0', XV("(res ->> 'z_id')::uuid"))}
       ${RS} ${T('z2', `public.mj_write(ra, '${GZ1}', jsonb_build_array(jsonb_build_object('op', 'table_rules', 'table_id', res ->> 'z_id', 'new_table_id', '${Z1}', 'rules', ${jb(R4e)})))`)}
@@ -296,8 +301,10 @@ function check6(o, bigs = true) {
   ok('⑥ レートだけ替えて7つの鍵が同じ＋チップ合計0＝区切りは split_same 偽・チップは前の卓に残る', okW(o.x1) && o.x1_cl?.nx === 2 && o.e3_x?.next != null && o.e3_x?.same === false
     && o.e3_x?.nx === 2 && o.e3_cl?.nx === 0 && o.e3_cl?.id !== o.x_id, J([o.x1, o.x1_cl, o.e3_x, o.e3_cl]));
   ok('⑥ alt を外す＝3人の卓は触らない・開催日の alt も外れる', okW(o.e4) && o.e4_t8?.next == null && o.e4_ss?.alt === false && o.e4_ss?.rva == null, J([o.e4, o.e4_t8, o.e4_ss]));
-  ok('⑥ 合計0でないチップ＋チップの鍵を替える＝bad at extras（kind chip・table_id）・何も書かない', okW(o.x2) && o.e5?.ok === false && o.e5?.err === 'bad' && o.e5?.at === 'extras'
-    && o.e5?.kind === 'chip' && o.e5?.i === 0 && o.e5?.table_id === o.y_id && o.e5_nt === o.e5_nt0 && o.e5_ss?.gv === o.e4_ss?.gv, J([o.x2, o.e5, o.y_id, o.e5_nt0, o.e5_nt, o.e5_ss?.gv, o.e4_ss?.gv]));
+  ok('⑥ 合計0でないチップ＋チップの鍵を替える＝止めない（§7）・枚は前の卓に残る（行・合計そのまま）・新しい卓は0行・枚の履歴0・前の卓は extra_set で直せる', okW(o.x2) && okW(o.e5) && o.e5u_err === undefined
+    && o.e5_nt > o.e5_nt0 && o.e5_t?.next != null && o.e5_t?.same === false && o.e5_old?.n === o.e5_x0?.n && o.e5_old?.sum === o.e5_x0?.sum && o.e5_x0?.sum !== 0
+    && o.e5_new?.n === 0 && o.e5_h === 0 && okW(o.e5f) && o.e5f_old?.sum === o.e5_x0?.sum - 1 && o.e5_nt9 === o.e5_nt0,
+    J([o.x2, o.e5, o.e5u_err, o.e5_nt0, o.e5_nt, o.e5_nt9, o.e5_t, o.e5_x0, o.e5_old, o.e5_new, o.e5_h, o.e5f, o.e5f_old]));
   ok('⑥ 重み：12卓（chip・shugi）の日＝全部区切る・league_save は枚の履歴を書かない（v1.7 6-11b）＝side 1＋2×12＝25・ur1m 1＋ceil(25/10)＝4', okW(o.k12) && o.k12_n === 12 && o.k12_ur === 4, J([o.k12, o.k12_n, o.k12_ur, o.k12_ms]));
   ok('⑥ 重み：150卓の日＝ok（busy にならない）・side 1＋2×150＝301・ur1m 1＋ceil(301/10)＝32', okW(o.k150) && o.k150_n === 150 && o.k150_ur === 32, J([o.k150, o.k150_n, o.k150_ur, o.k150_ms]));
   if (bigs) ok('⑥ 時間：1000卓（chip・shugi）の日の league_save＜3秒', okW(o.k1000) && o.k1000_n === 1000 && o.k1000_ms < 3000, J([o.k1000, o.k1000_n, o.k1000_ur, o.k1000_ms]));
@@ -346,7 +353,7 @@ const WZ = [
   ['Z8 side の coalesce を外す', () => brkF('public.mj_write', [["coalesce((v_x ->> 'side')::int, 0)", "(v_x ->> 'side')::int"]]), ['⑥ 重み：ふつうの組'], '6'],
   ['Z9 least(100) を外す', () => brkF('public.mj_write', [['least(100, pg_catalog.ceil(v_side / 10.0)::int)', 'pg_catalog.ceil(v_side / 10.0)::int']]), ['⑥ 重み：1000卓'], '6', true],
   ['Z10 重みを素の v_n に戻す', () => brkF('public.mj_write', [['greatest(0, v_n - v_side) + least(100, pg_catalog.ceil(v_side / 10.0)::int)', 'v_n']]), ['⑥ 重み：12卓', '⑥ 重み：区切り1卓'], '6'],
-  ['Z11 区切りの extras の門を外す', () => brkF('mahjong_private.mj_w_split', [["  if found then\n      perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'i', p_i, 'at', 'extras'", "  if false then\n      perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'i', p_i, 'at', 'extras'"]]), ['⑥ 合計0でないチップ'], '6'],
+  ['Z11 区切りの extras の門を戻す（§7 の前の形）', () => brkF('mahjong_private.mj_w_split', [["  insert into mahjong.tables (id, room_id, session_id, label, players, rule_set_id, rule_version, rate_mode", "  if exists (select 1 from rows from (pg_catalog.unnest(p_old), pg_catalog.unnest(v_b)) u(id, b) join mahjong.extras e on e.table_id = u.id where not u.b group by e.table_id, e.kind having pg_catalog.sum(e.value) <> 0) then\n    perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'i', p_i, 'at', 'extras'));\n  end if;\n  insert into mahjong.tables (id, room_id, session_id, label, players, rule_set_id, rule_version, rate_mode"]]), ['⑥ 合計0でないチップ'], '6'],
   ['Z13 league_save も枚の履歴を書く（p_xh true）', () => brk([['v_ao, v_an, v_ar, v_av, v_nr, false);', 'v_ao, v_an, v_ar, v_av, v_nr, true);']]), ['⑥ 重み：12卓', '⑨ league_save は枚の履歴'], '6'],
   ['Z14 table_rules が枚の履歴を書かない（p_xh false）', () => brk([['array[v_rv], v_ss.rate, true);', 'array[v_rv], v_ss.rate, false);']]), ['⑨ table_rules の区切り'], '6'],
   ['Z15 移す時に版を1にしない', () => brkF('mahjong_private.mj_w_split', [['set table_id = u.nid, version = 1,', 'set table_id = u.nid,']]), ['⑨ 移した枚の版は1'], '6'],

@@ -150,7 +150,6 @@ export function errText(res, way) {
       if (at === 'date') return '今日はこのリーグの期間の外です'; // D2：session_add の期間の門
       if (at === 'alt') return 'この日はもう一方の卓を作れません';  // D2：table_add の alt
       if (at === 'rate') return '倉庫で止まりました。もう一度押しても同じです。'; // D2：リーグの日の rate
-      if (at === 'extras') return 'チップなどが入っている卓があります。0 にしてから変えてください'; // A35 6-6：league_save のルール変えでチップ等が残る開いた卓（倉庫は何も書かない）
     }
   }
   switch (e) {
