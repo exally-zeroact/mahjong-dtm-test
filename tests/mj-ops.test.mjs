@@ -47,7 +47,7 @@ export const FIXED = {
     hanchan_order:    ['nyu',          'nyu',             x, o, 'prev',          o, 'no'],
     extra_set:        ['nyu',          'nyu',             x, o, 'prev',          o, 'no'],
     extra_add:        ['nyu',          'nyu',             x, o, 'neg',           x, 'no'],
-    table_rules:      ['kan',          'same',            x, o, 'none',          x, 'no'],   // C4 途中でルールを変える（c4_sadame v3.3 §2）
+    table_rules:      ['kan',          'L',               x, o, 'none',          x, 'no'],   // C4 途中でルールを変える（c4_sadame v3.3 §2）・A35（a35_sadame §1）リーグの日は L
     history_revert:   ['revert_rule',  'revert_rule',     x, o, 'prev',          x, 'no'],
     settle_snap:      ['nyu',          'nyu',             x, o, 'none',          x, 'no'],
     league_create:    ['kan',          'same',            x, o, 'void',          x, 'no'],
