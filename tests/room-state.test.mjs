@@ -1093,7 +1093,7 @@ console.log('■ C4 途中でルールを変える（c4_sadame v3.3 §2・§3・
   ok('C4 T1 num の卓（50）→ rules.rate 100（session）＝実際のレートが違う＝移さず残す', (() => { const r = applyOps(n50, [tr(R2)], K); return r.ok && Tb(r.state, 't1').split_same === false && X(r.state, 't1', 'm1').value === 3; })());
   // 鍵違い・合計0でない
   const odd = run(st0, [ea('m3', 2)]);
-  ok('C4 鍵違い（チップ単価）で合計≠0 → bad at extras・kind chip', (() => { const r = applyOps(odd, [tr({ ...rules, uma: [30, 10, -10, -30], chip_pt10: 10 })], K); return err(r) === 'bad@extras' && r.res.kind === 'chip'; })());
+  ok('C4 鍵違い（チップ単価）で合計≠0 → bad at extras・kind chip・table_id t1（A35 §6 d＝DB と同じ形）', (() => { const r = applyOps(odd, [tr({ ...rules, uma: [30, 10, -10, -30], chip_pt10: 10 })], K); return err(r) === 'bad@extras' && r.res.kind === 'chip' && r.res.table_id === 't1'; })());
   ok('C4 鍵同じなら合計≠0 でも区切れる（移すだけ・お金は変わらない）', applyOps(odd, [tr(R2)], K).ok);
   // follow
   ok('C4 follow 無しの hanchan_start が区切られた卓 → bad at table_id', err(applyOps(a.state, [hs('h2', [10000, 20000, 30000, 40000])])) === 'bad@table_id');
