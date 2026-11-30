@@ -231,7 +231,7 @@ async function run(br, port) {
   try {
     const DELQ = '部屋を消すと、入っていた人も誰も開けなくなります。消した部屋は戻せません。'; // a28_sadame §3（a27 §2 の「7日の間は…戻せます」を替えた）
     // 一番下＝見える物の一番下（KPSP の鍵盤の下の空き .kp-sp は釦より下に置く・鍵盤を閉じている間は hidden＝数えない）
-    const isLast = (pg, sel) => pg.evaluate((s) => { const b = document.querySelector(s); if (!b) return false; let l = b.parentElement.lastElementChild; while (l && l !== b && l.classList.contains('kp-sp') && l.hidden) l = l.previousElementSibling; return l === b; }, sel);
+    const isLast = (pg, sel) => pg.evaluate((s) => { const b = document.querySelector(s); if (!b) return false; let l = b.parentElement.lastElementChild; while (l && l !== b && ((l.classList.contains('kp-sp') && l.hidden) || l.id === 'rLeaveBox')) l = l.previousElementSibling; return l === b; }, sel); // F7 v4：［この部屋を出る］だけは［部屋を消す］の下
     await step('D1', async () => {
       mkRoom('d1');
       const A = await device('A1', 'u1', seedOf('u1', [rowOf('d1', 'u1', 9)]));
@@ -597,7 +597,7 @@ async function run(br, port) {
 const GR = 'js/gamen-room.mjs', GH = 'js/gamen-home.mjs', HM = 'js/heya-modosu.mjs', TK = 'taikyoku.html';
 const MUT = [
   // A27 §1-2（置き場）
-  { file: GR, from: "close + delHtml(); // A27 §2", to: "close; // 壊し", name: 'ルールの頁に箱を出さない', only: 'D1,D8,D14' },
+  { file: GR, from: "close + delHtml() + leaveHtml(); // F7", to: "close + leaveHtml(); // 壊し", name: 'ルールの頁に箱を出さない', only: 'D1,D8,D14' },
   { file: GR, from: "    el.innerHTML = h;\n    const wrap", to: "    h += delHtml();\n    el.innerHTML = h;\n    const wrap", name: '部屋の頁にも箱を出す（A6 の形）', only: 'D1,D6' },
   { file: GR, from: "h += '<button class=\"btn btn-main\" id=\"rEnd\"'", to: "h += '<button class=\"btn btn-main\" id=\"rEndX\"'", name: '部屋の頁に［対局終了］を出さない', only: 'D1,E1' },
   { file: GR, from: "if (table && !room.closed && !st.settles.some((x) => x.session_id === sid)) {", to: "if (table && !st.settles.some((x) => x.session_id === sid)) {", name: '終えた部屋にも［対局終了］を出す', only: 'D14' },

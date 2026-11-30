@@ -532,7 +532,7 @@ const MUT = [
   // §2.2（A32 §1.1）
   { file: GH, from: "if (!pdelOf(uid, rid)) { ui.set(rid, { open: false, msg: 'この端末に書けないため消せません' }); repaint(); return; }", to: "if (false) { /* 壊し */ }", name: '印を書けない時に字を出さない', only: 'S1' },
   // 部屋の頁（A32 §4）
-  { file: GR, from: "close + delHtml(); // A27 §2", to: "close; // 壊し", name: 'ルールの頁に［部屋を消す］を出さない', only: 'H8' },
+  { file: GR, from: "close + delHtml() + leaveHtml(); // F7", to: "close + leaveHtml(); // 壊し", name: 'ルールの頁に［部屋を消す］を出さない', only: 'H8' },
   { file: GR, from: "if (delOn()) { stopped = 'deleted'; setTimeout(() => { if (!dead) delLeave(); }, 0); }", to: "if (false) { /* 壊し */ }", name: '部屋の頁を開いた時に印が在ってもホームへ移らない', only: 'H11' },
   { file: GR, from: "    clearTimeout(mergeTimer); clearTimeout(retryTimer);\n    leaveChan();\n    location.assign('/');", to: "    outbox = []; clearTimeout(mergeTimer); clearTimeout(retryTimer);\n    leaveChan();\n    location.assign('/');", name: 'ホームへ移る時に並びを空にする（v1.1 止め2）', only: 'R1', engine: 'chromium' }, // WebKit は送り中の返りを切る＝この壊しは WebKit では起こり得ない（返りが並びを書かない）・Chromium だけで赤を測る
   { file: GR, from: "    delLeave();\n  }\n  /* A32 §4：印が在る", to: "  }\n  /* A32 §4：印が在る", name: '［部屋を消す］でホームへ移らない', only: 'T2' },
