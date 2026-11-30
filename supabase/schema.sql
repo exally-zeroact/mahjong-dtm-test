@@ -337,6 +337,41 @@ begin
 end $exck$;
 alter table mahjong.extras drop constraint if exists extras_kind_ok;
 alter table mahjong.extras add constraint extras_kind_ok check (kind in ('chip', 'shugi', 'yaki', 'tobi') or kind ~ '^c:[a-z0-9]{1,8}$');  -- 2c-3c'：やきとり 'yaki'・B2：飛び賞 'tobi' を足した
+-- A35 v1.9（a35_sadame 6-12e・6-14・6-15）：extras.table_id の FK（行ごとの検査＝3.6 万行の移しで 2.3 秒）をやめ、文ごとの trigger 3つにする
+--   ・入れた／直した extras の table_id が tables に無い＝23503 'extras.table_id'（mj_write は when others＝今の FK の時と同じ 'internal'）
+--   ・検査は FK と同じ FOR KEY SHARE で卓の行を押さえる（6-15 N1：押さえないと卓を消すのと競って宙に浮いた行が残る＝2席で測った）
+--   ・卓を消した＝その卓の extras を消す（FK の on delete cascade の代わり・sessions／rooms から連鎖で消えた卓でも走る）
+--   ・FK は名でなく pg_constraint から引いて落とす（create table の中の無名の FK）
+do $xfk$
+declare r record;
+begin
+  for r in select c.conname from pg_catalog.pg_constraint c
+            where c.contype = 'f' and c.conrelid = 'mahjong.extras'::regclass and c.confrelid = 'mahjong.tables'::regclass loop
+    execute pg_catalog.format('alter table mahjong.extras drop constraint %I', r.conname);
+  end loop;
+end $xfk$;
+create or replace function mahjong_private.mj_x_tbl_chk() returns trigger
+language plpgsql security definer set search_path = '' as $fn$
+begin
+  if exists (select 1 from nt where not exists (select 1 from mahjong.tables t where t.id = nt.table_id for key share)) then
+    raise foreign_key_violation using message = 'extras.table_id';
+  end if;
+  return null;
+end $fn$;
+create or replace function mahjong_private.mj_t_del_x() returns trigger
+language plpgsql security definer set search_path = '' as $fn$
+begin
+  delete from mahjong.extras e where e.table_id in (select ot.id from ot);
+  return null;
+end $fn$;
+revoke all on function mahjong_private.mj_x_tbl_chk() from public, anon, authenticated;
+revoke all on function mahjong_private.mj_t_del_x() from public, anon, authenticated;
+drop trigger if exists mj_x_tbl_ins on mahjong.extras;
+create trigger mj_x_tbl_ins after insert on mahjong.extras referencing new table as nt for each statement execute function mahjong_private.mj_x_tbl_chk();
+drop trigger if exists mj_x_tbl_upd on mahjong.extras;
+create trigger mj_x_tbl_upd after update on mahjong.extras referencing new table as nt for each statement execute function mahjong_private.mj_x_tbl_chk();
+drop trigger if exists mj_t_del_x on mahjong.tables;
+create trigger mj_t_del_x after delete on mahjong.tables referencing old table as ot for each statement execute function mahjong_private.mj_t_del_x();
 
 -- ── 飛び賞の受け取り（receiver＝席 0〜3・−1＝全員から＝飛んだ人が他の全員に tobi_pt ずつ・分けない＝v15.9） ──
 create table if not exists mahjong.tobi (
@@ -625,7 +660,7 @@ insert into mahjong.mj_ops (name, who_plain, who_league, on_deleted, writes_hist
   ('hanchan_order',    'nyu',          'nyu',             false, true,  'prev',          true,  'no'),
   ('extra_set',        'nyu',          'nyu',             false, true,  'prev',          true,  'no'),
   ('extra_add',        'nyu',          'nyu',             false, true,  'neg',           false, 'no'),
-  ('table_rules',      'kan',          'same',            false, true,  'none',          false, 'no'),    -- C4 途中でルールを変える
+  ('table_rules',      'kan',          'L',               false, true,  'none',          false, 'no'),    -- C4 途中でルールを変える・A35 リーグの日は L（mj_w_t の mj_w_role）
   ('history_revert',   'revert_rule',  'revert_rule',     false, true,  'prev',          false, 'no'),
   ('settle_snap',      'nyu',          'nyu',             false, true,  'none',          false, 'no'),
   ('league_create',    'kan',          'same',            false, true,  'void',          false, 'no'),
@@ -2826,6 +2861,83 @@ end $fn$;
 revoke all on function mahjong_private.mj_w_inherit(uuid, uuid, text, uuid, text, uuid) from public, anon, authenticated;
 
 -- 1つの op を当てる（§3）。返し＝{r:{i, v?}, made, hist, h?, t?, fresh?, cap?:{tbl, id}}
+-- A35 §6（a35_sadame v1.6 6-9）：卓を区切る（まとめて1回・table_rules は1卓・league_save は開催日の全部）。p_old＝前の卓（呼ぶ側が押さえ済み・並び＝履歴の並び）
+--   p_new＝続きの卓の id・p_rid/p_rv＝続きの卓のルール（もう在る rule_sets の行）・p_ss_rate＝開催日の今のレート・返し＝書いた履歴の行の数
+--   枚の鍵が違い前の卓の種の合計が0でない＝bad at extras（i・kind・table_id＝並びで最初の卓・種は C の順で最初）
+--   v1.7（6-11a・b）：鍵が同じ時の枚の行はその場で続きの卓へ移す（写して消すをやめた・版は1）・p_xh＝枚の履歴の行を書く（table_rules＝true・league_save＝false＝卓の2行で分かる）
+drop function if exists mahjong_private.mj_w_split(uuid, uuid, text, uuid, text, int, mahjong.tables, int, jsonb, jsonb, uuid);
+drop function if exists mahjong_private.mj_w_split(uuid, uuid, text, uuid, text, int, uuid[], uuid[], uuid[], int[], int);
+create or replace function mahjong_private.mj_w_split(p_room uuid, p_gid uuid, p_op text, p_me uuid, p_role text, p_i int,
+  p_old uuid[], p_new uuid[], p_rid uuid[], p_rv int[], p_ss_rate int, p_xh boolean) returns int
+language plpgsql set search_path = '' set plan_cache_mode = force_custom_plan as $fn$
+declare
+  v_b boolean[]; v_mode text[]; v_rate int[]; v_tid uuid; v_kd text; v_n int;
+begin
+  if pg_catalog.cardinality(p_old) is distinct from pg_catalog.cardinality(p_new) or pg_catalog.cardinality(p_old) is distinct from pg_catalog.cardinality(p_rid)
+     or pg_catalog.cardinality(p_old) is distinct from pg_catalog.cardinality(p_rv) then
+    raise exception 'mj_write: 区切りの配列の長さが違う';
+  end if;
+  if coalesce(pg_catalog.cardinality(p_old), 0) = 0 then return 0; end if;
+  -- 新しい卓のレート：rules.rate が null→none／開催日と同じ→session／違う→num。枚の値に効く鍵（§2-8・T1＝レートは両方の卓の実際のレート）
+  select pg_catalog.array_agg(z.b order by z.o), pg_catalog.array_agg(z.m order by z.o), pg_catalog.array_agg(z.r order by z.o)
+    into v_b, v_mode, v_rate
+    from (select u.o, y.m, y.r,
+                 (case t.rate_mode when 'num' then t.rate when 'none' then null else p_ss_rate end) is not distinct from y.r
+                 and not exists (select 1 from pg_catalog.unnest(array['chip_pt10', 'shugi_pt10', 'yakitori', 'yakitori_pt', 'tobi', 'tobi_pt', 'tane_custom']) q(k)
+                                 where coalesce(ro.rules -> q.k, 'null'::jsonb) <> coalesce(rn.rules -> q.k, 'null'::jsonb)) as b
+            from rows from (pg_catalog.unnest(p_old), pg_catalog.unnest(p_rid), pg_catalog.unnest(p_rv)) with ordinality u(id, rid, rv, o)
+            join mahjong.tables t on t.id = u.id
+            join mahjong.rule_sets ro on ro.id = t.rule_set_id and ro.version = t.rule_version
+            join mahjong.rule_sets rn on rn.id = u.rid and rn.version = u.rv
+            cross join lateral (select case when pg_catalog.jsonb_typeof(rn.rules -> 'rate') = 'number' then (rn.rules ->> 'rate')::int end) y0(r)
+            cross join lateral (select case when y0.r is null then 'none' when y0.r = p_ss_rate then 'session' else 'num' end, y0.r) y(m, r)) z;
+  if pg_catalog.cardinality(v_b) is distinct from pg_catalog.cardinality(p_old) then raise exception 'mj_write: 区切りの卓かルールが無い'; end if;
+  -- 鍵が違う＝前の卓の種ごとの合計が全部0でなければ bad at extras（kind・table_id を添える）
+  select e.table_id, e.kind into v_tid, v_kd
+    from rows from (pg_catalog.unnest(p_old), pg_catalog.unnest(v_b)) with ordinality u(id, b, o) join mahjong.extras e on e.table_id = u.id
+   where not u.b group by u.o, e.table_id, e.kind having pg_catalog.sum(e.value) <> 0
+   order by u.o, e.kind collate "C" limit 1;
+  if found then
+      perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'i', p_i, 'at', 'extras', 'kind', v_kd, 'table_id', v_tid));
+  end if;
+  insert into mahjong.tables (id, room_id, session_id, label, players, rule_set_id, rule_version, rate_mode, rate, extra_state, chip_state, shugi_state, seats, created_at, chain_head, chain_no)
+    select u.nid, p_room, t.session_id, t.label, (rn.rules ->> 'players')::smallint, u.rid, u.rv, u.m, case when u.m = 'num' then u.r end,
+           'ok', 'unused', 'unused', case when (rn.rules ->> 'players')::int = t.players::int then t.seats else '[]'::jsonb end,
+           pg_catalog.clock_timestamp(), coalesce(t.chain_head, t.id), t.chain_no + 1   -- P8：鎖の印
+      from rows from (pg_catalog.unnest(p_old), pg_catalog.unnest(p_new), pg_catalog.unnest(p_rid), pg_catalog.unnest(p_rv), pg_catalog.unnest(v_mode), pg_catalog.unnest(v_rate)) with ordinality u(id, nid, rid, rv, m, r, o)
+      join mahjong.tables t on t.id = u.id join mahjong.rule_sets rn on rn.id = u.rid and rn.version = u.rv
+     order by u.o;
+  -- 履歴：卓ごとに［続きの卓・前の卓・枚（入れた→消した）×行］＝1卓ずつ書いた時と同じ並び
+  insert into mahjong.history (room_id, group_id, op, tbl, row_key, col, before_value, after_value, after_version, actor_user_id, actor_role)
+    select p_room, p_gid, p_op, h.tbl, h.k, h.c, h.bv, h.av, h.ver, p_me, p_role from (
+      select u.o, 0 as s, 0::bigint as s2, 'tables' as tbl, pg_catalog.jsonb_build_object('id', u.nid) as k, null::text as c, null::jsonb as bv,
+             pg_catalog.jsonb_build_object('session_id', t.session_id, 'label', t.label, 'from_table_id', t.id, 'rule_version', u.rv) as av, 1 as ver
+        from rows from (pg_catalog.unnest(p_old), pg_catalog.unnest(p_new), pg_catalog.unnest(p_rv)) with ordinality u(id, nid, rv, o) join mahjong.tables t on t.id = u.id
+      union all
+      select u.o, 1, 0, 'tables', pg_catalog.jsonb_build_object('id', t.id), 'next_table_id', null,
+             pg_catalog.jsonb_build_object('next_table_id', u.nid, 'split_same', u.b), t.version + 1
+        from rows from (pg_catalog.unnest(p_old), pg_catalog.unnest(p_new), pg_catalog.unnest(v_b)) with ordinality u(id, nid, b, o) join mahjong.tables t on t.id = u.id
+      union all
+      select u.o, 2, 2 * e.n, 'extras', pg_catalog.jsonb_build_object('table_id', u.nid, 'member_id', e.member_id, 'kind', e.kind), 'value', null, pg_catalog.to_jsonb(e.value), 1
+        from rows from (pg_catalog.unnest(p_old), pg_catalog.unnest(p_new), pg_catalog.unnest(v_b)) with ordinality u(id, nid, b, o)
+        cross join lateral (select x.*, pg_catalog.row_number() over (order by x.member_id, x.kind collate "C") n from mahjong.extras x where x.table_id = u.id) e
+       where u.b and p_xh
+      union all
+      select u.o, 2, 2 * e.n + 1, 'extras', pg_catalog.jsonb_build_object('table_id', u.id, 'member_id', e.member_id, 'kind', e.kind), 'value', pg_catalog.to_jsonb(e.value), null, e.version + 1
+        from rows from (pg_catalog.unnest(p_old), pg_catalog.unnest(v_b)) with ordinality u(id, b, o)
+        cross join lateral (select x.*, pg_catalog.row_number() over (order by x.member_id, x.kind collate "C") n from mahjong.extras x where x.table_id = u.id) e
+       where u.b and p_xh
+    ) h order by h.o, h.s, h.s2;
+  get diagnostics v_n = row_count;
+  update mahjong.tables x set next_table_id = u.nid, split_same = u.b, version = x.version + 1
+    from rows from (pg_catalog.unnest(p_old), pg_catalog.unnest(p_new), pg_catalog.unnest(v_b)) u(id, nid, b) where x.id = u.id;
+  -- 鍵が同じ＝枚の行をその場で続きの卓へ移す（履歴は上で前の卓の行から書いた＝6-14f・版は1＝lib room-state.mjs と同じ）
+  update mahjong.extras e set table_id = u.nid, version = 1, updated_by_user = p_me, updated_at = pg_catalog.now()
+    from rows from (pg_catalog.unnest(p_old), pg_catalog.unnest(p_new), pg_catalog.unnest(v_b)) u(id, nid, b) where u.b and e.table_id = u.id;
+  return v_n;
+end $fn$;
+revoke all on function mahjong_private.mj_w_split(uuid, uuid, text, uuid, text, int, uuid[], uuid[], uuid[], int[], int, boolean) from public, anon, authenticated;
+
 create or replace function mahjong_private.mj_w_op(p_room uuid, p_me uuid, p_role text, p_gid uuid, p_i int, p_o jsonb) returns jsonb
 language plpgsql set search_path = '' as $fn$
 declare
@@ -2839,6 +2951,7 @@ declare
   v_u uuid; v_own uuid; v_m2 mahjong.members; v_cap2 int; v_us uuid[]; v_ids uuid[];
   v_hid bigint;   -- C2-1 §1a room_leave の left_hist_id
   g mahjong.leagues; v_ra jsonb; v_d2 date; v_ida uuid; v_rv int; v_rva int; v_alt boolean; v_rk text; v_s2 text;
+  v_side int; v_sp int; v_nr int; v_j4 jsonb; v_ao uuid[]; v_an uuid[]; v_ar uuid[]; v_av int[];   -- A35 §6：開催日へ届けた履歴の行・区切った卓・新しいレート・新しいもう一方のルール
 begin
   -- C2-1 §1a：抜けた人の名（user_id が在り・その人の room_accounts が無く・持ち主でない）への rename・relink・link・unlink＝left（持ち主の unlink だけ通す）
   if v_op in ('member_rename', 'member_relink', 'member_link', 'member_unlink') and not (v_op = 'member_unlink' and p_role = 'owner') then
@@ -3698,8 +3811,12 @@ begin
       if v_r <> p_room or t.next_table_id is distinct from v_id then perform mahjong_private.mj_w_bad(p_i, 'new_table_id'); end if;
       return pg_catalog.jsonb_build_object('r', pg_catalog.jsonb_build_object('i', p_i, 'v', 1), 'made', 0, 'hist', 0);
     end if;
-    select x.* into v_ss from mahjong.sessions x where x.id = t.session_id;
-    if t.voided or v_ss.voided or v_ss.league_id is not null then perform mahjong_private.mj_w_bad(p_i, 'table_id'); end if;
+    -- A35（a35_sadame v1.1 §1）：リーグの日も変えられる（役は mj_w_t の mj_w_role＝L）・締めた日（settle_snap）は settled
+    select x.* into v_ss from mahjong.sessions x where x.id = t.session_id for share;
+    if t.voided or v_ss.voided then perform mahjong_private.mj_w_bad(p_i, 'table_id'); end if;
+    if v_ss.league_id is not null and exists (select 1 from mahjong.settle_snaps z where z.session_id = t.session_id) then
+      perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'settled', 'i', p_i, 'table_id', t.id, 'session_id', t.session_id));
+    end if;
     v_rules := mahjong_private.mj_w_rules(p_o -> 'rules', 'rules', p_i);
     -- A20 §6：人数の門は外した（途中で3人⇔4人）。続きの卓の人数＝新しい rules の players・席は人数が同じなら写し違えば []
     if t.next_table_id is not null then
@@ -3710,48 +3827,15 @@ begin
     if v_rules = v_j then
       return pg_catalog.jsonb_build_object('r', pg_catalog.jsonb_build_object('i', p_i, 'v', 1), 'made', 0, 'hist', 0);
     end if;
-    -- 新しい卓のレート：rules.rate が null→none／開催日と同じ→session／違う→num
-    v_rate := case when pg_catalog.jsonb_typeof(v_rules -> 'rate') = 'number' then (v_rules ->> 'rate')::int end;
-    v_mode := case when v_rate is null then 'none' when v_rate = v_ss.rate then 'session' else 'num' end;
-    -- 枚の値に効く鍵（§2-8・T1＝レートは両方の卓の実際のレート）
-    v_b := (case t.rate_mode when 'num' then t.rate when 'none' then null else v_ss.rate end)
-             is not distinct from (case v_mode when 'num' then v_rate when 'none' then null else v_ss.rate end)
-           and not exists (select 1 from pg_catalog.unnest(array['chip_pt10', 'shugi_pt10', 'yakitori', 'yakitori_pt', 'tobi', 'tobi_pt', 'tane_custom']) q(k)
-                            where coalesce(v_j -> q.k, 'null'::jsonb) <> coalesce(v_rules -> q.k, 'null'::jsonb));
-    if not v_b then
-      -- 鍵が違う＝前の卓の種ごとの合計が全部0でなければ bad at extras（kind を添える）
-      select e.kind into v_kd from mahjong.extras e where e.table_id = t.id group by e.kind having pg_catalog.sum(e.value) <> 0
-       order by e.kind collate "C" limit 1;
-      if found then
-        perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'i', p_i, 'at', 'extras', 'kind', v_kd));
-      end if;
-    end if;
+    -- A35 §6（v1.6 6-9）：卓の新しいルールの版（同じ id の次）を入れて、区切りは mj_w_split（league_save も同じ物を呼ぶ）
     select pg_catalog.max(r.version) + 1 into v_rv from mahjong.rule_sets r where r.id = t.rule_set_id;
     insert into mahjong.rule_sets (id, version, room_id, rules) values (t.rule_set_id, v_rv, p_room, v_rules);
+    v_n := mahjong_private.mj_w_split(p_room, p_gid, v_op, p_me, p_role, p_i, array[t.id], array[v_id], array[t.rule_set_id], array[v_rv], v_ss.rate, true);
     -- A14 §2.2：新しい規則の行を入れた時だけ・書いた本人に覚える（送り直し・同じルールの道では覚えない）・落ちたら呑まない（internal）
-    insert into mahjong.account_rules (user_id, players, rules, updated_at) values (p_me, (v_rules ->> 'players')::smallint, v_rules, pg_catalog.clock_timestamp())
-      on conflict (user_id, players) do update set rules = excluded.rules, updated_at = excluded.updated_at;
-    insert into mahjong.tables (id, room_id, session_id, label, players, rule_set_id, rule_version, rate_mode, rate, extra_state, chip_state, shugi_state, seats, created_at, chain_head, chain_no)
-      values (v_id, p_room, t.session_id, t.label, (v_rules ->> 'players')::smallint, t.rule_set_id, v_rv, v_mode, case when v_mode = 'num' then v_rate end,
-              'ok', 'unused', 'unused', case when (v_rules ->> 'players')::int = t.players::int then t.seats else '[]'::jsonb end,
-              pg_catalog.clock_timestamp(), coalesce(t.chain_head, t.id), t.chain_no + 1);   -- P8：鎖の印
-    perform mahjong_private.mj_w_hist(p_room, p_gid, v_op, p_me, p_role, 'tables', pg_catalog.jsonb_build_object('id', v_id), null, null,
-      pg_catalog.jsonb_build_object('session_id', t.session_id, 'label', t.label, 'from_table_id', t.id, 'rule_version', v_rv), 1);
-    update mahjong.tables x set next_table_id = v_id, split_same = v_b, version = x.version + 1 where x.id = t.id;
-    perform mahjong_private.mj_w_hist(p_room, p_gid, v_op, p_me, p_role, 'tables', pg_catalog.jsonb_build_object('id', t.id),
-      'next_table_id', null, pg_catalog.jsonb_build_object('next_table_id', v_id, 'split_same', v_b), t.version + 1);
-    v_n := 2;
-    if v_b then
-      -- 鍵が同じ＝枚の行を続きの卓へ移す（同じ値・前の卓は行0）
-      for c in select e.member_id, e.kind, e.value, e.version from mahjong.extras e where e.table_id = t.id order by e.member_id, e.kind collate "C" loop
-        insert into mahjong.extras (table_id, member_id, kind, value, updated_by_user) values (v_id, c.member_id, c.kind, c.value, p_me);
-        perform mahjong_private.mj_w_hist(p_room, p_gid, v_op, p_me, p_role, 'extras',
-          pg_catalog.jsonb_build_object('table_id', v_id, 'member_id', c.member_id, 'kind', c.kind), 'value', null, pg_catalog.to_jsonb(c.value), 1);
-        delete from mahjong.extras e where e.table_id = t.id and e.member_id = c.member_id and e.kind = c.kind;
-        perform mahjong_private.mj_w_hist(p_room, p_gid, v_op, p_me, p_role, 'extras',
-          pg_catalog.jsonb_build_object('table_id', t.id, 'member_id', c.member_id, 'kind', c.kind), 'value', pg_catalog.to_jsonb(c.value), null, c.version + 1);
-        v_n := v_n + 2;
-      end loop;
+    --   A35 §1-4：リーグの日は覚えない（リーグのルールは本人のルールでない）
+    if v_ss.league_id is null then
+      insert into mahjong.account_rules (user_id, players, rules, updated_at) values (p_me, (v_rules ->> 'players')::smallint, v_rules, pg_catalog.clock_timestamp())
+        on conflict (user_id, players) do update set rules = excluded.rules, updated_at = excluded.updated_at;
     end if;
     return pg_catalog.jsonb_build_object('r', pg_catalog.jsonb_build_object('i', p_i, 'v', 1), 'made', 2, 'hist', v_n, 't', v_id, 't2', t.id);
 
@@ -4152,12 +4236,70 @@ begin
     v_j2 := pg_catalog.jsonb_build_object('name', v_s, 'date_from', v_d, 'date_to', v_d2, 'rank_by', v_rk, 'min_games', v_x,
       'rule_version', v_rv, 'rule_set_id_alt', v_ida, 'rule_version_alt', v_rva);
     if v_j = v_j2 then
-      return pg_catalog.jsonb_build_object('r', pg_catalog.jsonb_build_object('i', p_i, 'v', g.version), 'made', 0, 'hist', 0);
+      return pg_catalog.jsonb_build_object('r', pg_catalog.jsonb_build_object('i', p_i, 'v', g.version), 'made', 0, 'hist', 0, 'side', 0);
     end if;
     update mahjong.leagues x set name = v_s, date_from = v_d, date_to = v_d2, rank_by = v_rk, min_games = v_x,
       rule_version = v_rv, rule_set_id_alt = v_ida, rule_version_alt = v_rva, version = x.version + 1 where x.id = v_id;
     perform mahjong_private.mj_w_hist(p_room, p_gid, v_op, p_me, p_role, 'leagues', pg_catalog.jsonb_build_object('id', v_id), null, v_j, v_j2, g.version + 1);
-    return pg_catalog.jsonb_build_object('r', pg_catalog.jsonb_build_object('i', p_i, 'v', g.version + 1), 'made', v_n, 'hist', 1);
+    -- A35 §6（a35_sadame v1.5）：ルールの版が変わった＝締めていない・取り消していない開催日に次の半荘から届ける（終わった半荘は rules_snapshot・お金は変えない）
+    v_side := 0; v_sp := 0;
+    if v_rv is distinct from g.rule_version or (v_ida, v_rva) is distinct from (g.rule_set_id_alt, g.rule_version_alt) then
+      select r.rules into v_rules from mahjong.rule_sets r where r.id = g.rule_set_id and r.version = v_rv;
+      v_j4 := case when v_ida is null then null else (select r.rules from mahjong.rule_sets r where r.id = v_ida and r.version = v_rva) end;
+      v_nr := case when pg_catalog.jsonb_typeof(v_rules -> 'rate') = 'number' then (v_rules ->> 'rate')::int end;
+      for v_ss in select x.* from mahjong.sessions x where x.league_id = v_id and x.room_id = p_room and not x.voided
+                    and not exists (select 1 from mahjong.settle_snaps z where z.session_id = x.id)
+                  order by x.created_at, x.id for update loop
+        -- a) レートが変わる＝その日の session の卓を前のレートに留める（全ての鎖・取り消した卓も）＝終わった半荘のお金は同じ
+        if v_ss.rate is distinct from v_nr then
+          -- v1.6 6-9：まとめて1回（押さえは id の順・履歴は id の順に rate_mode→rate）
+          perform 1 from mahjong.tables x where x.session_id = v_ss.id and x.rate_mode = 'session' order by x.id for update;
+          with u as (
+            update mahjong.tables x set rate_mode = case when v_ss.rate is null then 'none' else 'num' end, rate = v_ss.rate, version = x.version + 1
+             where x.session_id = v_ss.id and x.rate_mode = 'session' returning x.id, x.version)
+          insert into mahjong.history (room_id, group_id, op, tbl, row_key, col, before_value, after_value, after_version, actor_user_id, actor_role)
+            select p_room, p_gid, v_op, 'tables', pg_catalog.jsonb_build_object('id', u.id), q.c, q.bv, q.av, u.version, p_me, p_role
+              from u cross join lateral (values (1, 'rate_mode', pg_catalog.to_jsonb('session'::text), pg_catalog.to_jsonb(case when v_ss.rate is null then 'none' else 'num' end)),
+                                                (2, 'rate', null::jsonb, pg_catalog.to_jsonb(v_ss.rate))) q(o, c, bv, av)
+             where q.o = 1 or v_ss.rate is not null
+             order by u.id, q.o;
+          get diagnostics v_rc = row_count;
+          v_side := v_side + v_rc;
+        end if;
+        -- b) 開催日のレートと版＝この後の table_add も新しいルール
+        v_j := pg_catalog.jsonb_build_object('rate', pg_catalog.to_jsonb(v_ss.rate), 'rule_version', pg_catalog.to_jsonb(v_ss.rule_version),
+          'rule_set_id_alt', pg_catalog.to_jsonb(v_ss.rule_set_id_alt), 'rule_version_alt', pg_catalog.to_jsonb(v_ss.rule_version_alt));
+        v_j2 := pg_catalog.jsonb_build_object('rate', pg_catalog.to_jsonb(v_nr), 'rule_version', pg_catalog.to_jsonb(v_rv),
+          'rule_set_id_alt', pg_catalog.to_jsonb(v_ida), 'rule_version_alt', pg_catalog.to_jsonb(v_rva));
+        update mahjong.sessions x set rate = v_nr, rule_version = v_rv, rule_set_id_alt = v_ida, rule_version_alt = v_rva, version = x.version + 1 where x.id = v_ss.id;
+        for v_key in select t2.k from pg_catalog.jsonb_object_keys(v_j) t2(k) order by t2.k loop
+          if (v_j -> v_key) is distinct from (v_j2 -> v_key) then
+            perform mahjong_private.mj_w_hist(p_room, p_gid, v_op, p_me, p_role, 'sessions', pg_catalog.jsonb_build_object('id', v_ss.id),
+              v_key, v_j -> v_key, v_j2 -> v_key, v_ss.version + 1);
+            v_side := v_side + 1;
+          end if;
+        end loop;
+        -- c) 取り消していない鎖の最後の卓＝人数で主／もう一方の新しいルールへ区切る（a の後に押さえて読む・新しいレートを渡す）
+        --   v1.6 6-9：続きの卓はリーグの新しいルールの行（主＝rule_set_id・v_rv／もう一方＝v_ida・v_rva）をそのまま指す＝卓ごとに rule_sets を作らない・開催日の全部を1回で区切る
+        perform 1 from mahjong.tables x where x.session_id = v_ss.id and not x.voided and x.next_table_id is null order by x.created_at, x.id for update;
+        select pg_catalog.array_agg(x.id order by x.created_at, x.id), pg_catalog.array_agg(pg_catalog.gen_random_uuid() order by x.created_at, x.id),
+               pg_catalog.array_agg(w.rid order by x.created_at, x.id), pg_catalog.array_agg(w.rv order by x.created_at, x.id)
+          into v_ao, v_an, v_ar, v_av
+          from mahjong.tables x
+          join mahjong.rule_sets r on r.id = x.rule_set_id and r.version = x.rule_version
+          cross join lateral (select case when x.players = g.players_main and v_rv is distinct from g.rule_version then 'm'
+                                          when x.players = 7 - g.players_main and v_j4 is not null and (v_ida, v_rva) is distinct from (g.rule_set_id_alt, g.rule_version_alt) then 'a' end) w0(k)
+          cross join lateral (select case w0.k when 'm' then g.rule_set_id when 'a' then v_ida end, case w0.k when 'm' then v_rv when 'a' then v_rva end,
+                                     case w0.k when 'm' then v_rules when 'a' then v_j4 end) w(rid, rv, rules)
+         where x.session_id = v_ss.id and not x.voided and x.next_table_id is null and w0.k is not null and r.rules <> w.rules;
+        if v_ao is not null then
+          v_side := v_side + mahjong_private.mj_w_split(p_room, p_gid, v_op, p_me, p_role, p_i, v_ao, v_an, v_ar, v_av, v_nr, false);
+          v_sp := v_sp + pg_catalog.cardinality(v_ao);
+        end if;
+      end loop;
+    end if;
+    -- hist＝leagues の1行＋開催日へ届けた行（side ⊆ hist・mj_write の重みは side を 1/10・上は 100＝v1.5 §6-8）
+    return pg_catalog.jsonb_build_object('r', pg_catalog.jsonb_build_object('i', p_i, 'v', g.version + 1), 'made', v_n + 2 * v_sp, 'hist', 1 + v_side, 'side', v_side);
 
   elsif v_op = 'league_owner_set' then
     -- 押せるのは部屋の持ち主（③'・入り直し10分）＝L を自分に。もう自分＝書かない
@@ -4227,6 +4369,8 @@ declare
   v_pre jsonb; v_op0 text; v_nk0 text; v_cnk text; v_until timestamptz;   -- v10-§6：④'' の名前・数えた名前
   v_rv bigint; v_ch0 text; v_ch1 text;   -- 2c-2f：送る版・組の頭の合図の名・ok の後の合図の名
   v_w int := 0;   -- P9 §1.2：窓に足す重み（戻った組は 0）
+  v_dsid uuid[];   -- A35 v1.6 6-10：組が触った日
+  v_side int := 0;   -- A35 §6-8：league_save が開催日へ届けた履歴の行（重みは 1/10・上は 100）
   r record;
 begin
   -- ⓪ 人（数えない）
@@ -4439,6 +4583,7 @@ begin
       v_items := v_items || pg_catalog.jsonb_build_array(v_x -> 'r');
       v_made := v_made + (v_x ->> 'made')::int;
       v_n := v_n + (v_x ->> 'hist')::int;
+      v_side := v_side + coalesce((v_x ->> 'side')::int, 0);   -- A35 §6-8：'side' の無い op は 0（null にしない＝窓が開かない）
       if v_x ? 'h' then v_hs := v_hs || pg_catalog.jsonb_build_object(v_x ->> 'h', true); end if;
       if v_x ? 'fresh' then v_fresh := v_fresh || pg_catalog.jsonb_build_object(v_x ->> 'h', true); end if;
       if v_x ? 't' then v_ts := v_ts || pg_catalog.jsonb_build_object(v_x ->> 't', true); end if;
@@ -4510,7 +4655,8 @@ begin
     -- P9 §1.2（p2p9 §3.2）重み＝max(この組の history の行, ceil(大きさ ÷ 1,024))。大きさ＝行の before・after の字の長さ、締めの行は content・used・missing の長さ
     --   （締めの門の 32,768 と同じ量り＝32KB の締め 1つ＝32）。正直な組（数行・数百B）は行の数のまま
     if v_n > 0 then
-      select greatest(v_n, pg_catalog.ceil(coalesce(pg_catalog.sum(case when h.tbl = 'settle_snaps' then
+      -- A35 §6-8：league_save が開催日へ届けた行（op league_save・leagues でない）は数を 1/10（上 100）・大きさから外す
+      select greatest(greatest(0, v_n - v_side) + least(100, pg_catalog.ceil(v_side / 10.0)::int), pg_catalog.ceil(coalesce(pg_catalog.sum(case when h.op = 'league_save' and h.tbl <> 'leagues' then 0 when h.tbl = 'settle_snaps' then
                coalesce((select pg_catalog.octet_length(z.content::text) + pg_catalog.octet_length(z.used::text) + pg_catalog.octet_length(z.missing::text)
                            from mahjong.settle_snaps z where z.session_id = (h.row_key ->> 'session_id')::uuid and z.rev = (h.row_key ->> 'rev')::int), 0)
              else coalesce(pg_catalog.octet_length(h.before_value::text), 0) + coalesce(pg_catalog.octet_length(h.after_value::text), 0) end), 0) / 1024.0)::int)
@@ -4531,8 +4677,8 @@ begin
      where x.id = p_room_id returning x.read_ver, x.channel_key into v_rv, v_ch1;
     -- P2 §1.1：この組の履歴の行が触った日（開催）の day_ver＝新しい read_ver（同じ塊＝弾かれた組は戻る）
     --   開催の引き方＝sessions・settle_snaps は鍵そのもの／tables・extras は卓から／hanchans・cells は半荘の卓から（他の tbl は日を持たない）
-    update mahjong.sessions s set day_ver = v_rv
-     where s.room_id = p_room_id and s.id in (
+    --   A35 v1.6 6-10：日の id は先に1回だけ集める（in (副問い合わせ) は段取りによって日の行ごとに履歴を読み直す＝1000卓の league_save で 15.8 秒を測った）
+    select pg_catalog.array_agg(distinct q.sid) into v_dsid from (
        select case h.tbl
                 when 'sessions'     then (h.row_key ->> 'id')::uuid
                 when 'settle_snaps' then (h.row_key ->> 'session_id')::uuid
@@ -4540,9 +4686,11 @@ begin
                 when 'extras'       then (select t.session_id from mahjong.tables t where t.id = (h.row_key ->> 'table_id')::uuid)
                 when 'hanchans'     then (select t.session_id from mahjong.hanchans z join mahjong.tables t on t.id = z.table_id where z.id = (h.row_key ->> 'id')::uuid)
                 when 'cells'        then (select t.session_id from mahjong.hanchans z join mahjong.tables t on t.id = z.table_id where z.id = (h.row_key ->> 'hanchan_id')::uuid)
-              end
+              end as sid
          from mahjong.history h
-        where h.group_id = v_gid and h.room_id = p_room_id and h.tbl in ('sessions', 'settle_snaps', 'tables', 'extras', 'hanchans', 'cells'));
+        where h.group_id = v_gid and h.room_id = p_room_id and h.tbl in ('sessions', 'settle_snaps', 'tables', 'extras', 'hanchans', 'cells')) q
+     where q.sid is not null;
+    update mahjong.sessions s set day_ver = v_rv where s.room_id = p_room_id and s.id = any (v_dsid);
     v_ret := v_ret || pg_catalog.jsonb_build_object('read_ver', v_rv);   -- 2c-2f v1.2：書いた端末が合図に載せる版
     perform mahjong_private.mj_w_signal(v_ch0, v_rv);   -- 2c-2f §1 控えの送り（塊の中＝組が戻れば合図も出ない）
     if v_ch1 is distinct from v_ch0 then perform mahjong_private.mj_w_signal(v_ch1, v_rv); end if;   -- room_secret・room_share＝古い名と新しい名の両方

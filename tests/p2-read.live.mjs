@@ -610,7 +610,7 @@ const WZ = [
   ['W4 gone も数える', () => brk('public.mj_read', [["v_out := pg_catalog.jsonb_build_object('ok', false, 'err', 'gone'); v_cnt := false; exit body; end if;\n    if r.owner_user_id", "v_out := pg_catalog.jsonb_build_object('ok', false, 'err', 'gone'); exit body; end if;\n    if r.owner_user_id"],
     ["if v_role is null then v_out := pg_catalog.jsonb_build_object('ok', false, 'err', 'gone'); v_cnt := false; exit body; end if;", "if v_role is null then v_out := pg_catalog.jsonb_build_object('ok', false, 'err', 'gone'); exit body; end if;"]]), ['§3.1 数え gone']],
   ['W5 day_ver が extras を見ない', () => brk('public.mj_write', [["when 'extras'       then (select t.session_id from mahjong.tables t where t.id = (h.row_key ->> 'table_id')::uuid)\n", '']]), [' extra_add：', ' extra_set：']],
-  ['W6 day_ver が cells を見ない', () => brk('public.mj_write', [["'hanchans', 'cells'));", "'hanchans'));"]]), [' cell_set 2つ：']],
+  ['W6 day_ver が cells を見ない', () => brk('public.mj_write', [["'hanchans', 'cells')) q", "'hanchans')) q"]]), [' cell_set 2つ：']],
   ['W7 day_ver が締めを見ない', () => brk('public.mj_write', [["h.tbl in ('sessions', 'settle_snaps',", "h.tbl in ('sessions',"]]), [' 締め rev1：', ' 締め rev2：']],
   ['W8 v3 の卓の rules を抜く', () => brk('mahjong_private.mj_r_league3', [["'rules', (select q.rules from mahjong.rule_sets q where q.id = t.rule_set_id and q.version = t.rule_version), 'seats', t.seats)", "'seats', t.seats)"]]),
     ['§3.2 継いだ st が roomGate']],

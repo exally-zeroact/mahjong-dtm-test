@@ -1148,6 +1148,9 @@ const body = `
     ${W('g1n', 1, 'ra', A(lsv(GA, { rules_alt: null })))}
     ${ROW('g1n_r', LGR(GA))}
     ${ROW('g1n_rs', `select count(*) from mahjong.rule_sets where room_id = ra`)}
+    ${ROW('g1n_h', `select jsonb_agg(h.tbl || '.' || coalesce(h.col, '') order by h.tbl, h.col) from mahjong.history h where h.group_id = (select x.group_id from mahjong.history x where x.room_id = ra and x.op = 'league_save' order by x.id desc limit 1)`)}
+    ${ROW('g1n_s', `select jsonb_build_object('alt', rule_set_id_alt is not null, 'rva', rule_version_alt) from mahjong.sessions where id = '${GS4}'`)}
+    ${ROW('g1n_t', `select count(*) from mahjong.tables where session_id = '${GS4}'`)}
     ${W('g1n2', 1, 'ra', A(lsv(GA, { rules: R4b })))}
     update mahjong.leagues set voided = true where id = '${GA}';
     ${W('g1l', 1, 'ra', A(sad(GS6, GA)))}
@@ -1203,6 +1206,10 @@ const body = `
     ${ROW('g8b_s', SLD(DS1, DL1))} ${ROW('g8b_t1', TRD(DT1, DS1))} ${ROW('g8b_t2', TRD(DT2, DS1))}
     ${W('g8c', 1, 'ra', A(lsv(DL1, { rules_alt: R3b })))}
     ${ROW('g8c_s', SLD(DS1, DL1))}
+    ${ROW('g8c_t', `select jsonb_build_object('t1', (select next_table_id is not null from mahjong.tables where id = '${DT1}'), 't2', (select next_table_id is null from mahjong.tables where id = '${DT2}'),
+      'nw', (select jsonb_build_object('p', n.players, 'sa', rn.rules = ra2.rules, 'old', rn.rules = ro.rules) from mahjong.tables o join mahjong.tables n on n.id = o.next_table_id join mahjong.sessions s on s.id = n.session_id
+        join mahjong.rule_sets rn on (rn.id, rn.version) = (n.rule_set_id, n.rule_version) join mahjong.rule_sets ro on (ro.id, ro.version) = (o.rule_set_id, o.rule_version)
+        join mahjong.rule_sets ra2 on (ra2.id, ra2.version) = (s.rule_set_id_alt, s.rule_version_alt) where o.id = '${DT1}'))`)}
     ${W('g8d', 1, 'ra', A(tadA(DT3, DS1, true)))}
     ${ROW('g8d_t', TRD(DT3, DS1))}
     ${W('g8e', 1, 'ra', A(sadD(DS2, DL1)))}
@@ -1220,7 +1227,7 @@ const body = `
     insert into mahjong.tables (id, room_id, session_id, label, players, rule_set_id, rule_version)
       select x.id, ra, '${DS1}', 'd2', 4, s.rule_set_id, s.rule_version from mahjong.sessions s, unnest(array[${DT7.map((id) => `'${id}'::uuid`).join(', ')}]) x(id) where s.id = '${DS1}';
     ${W('g8l', 1, 'ra', A(tadA(DT11, DS1, false)))}
-    ${ROW('g8l_n', `select count(*) from mahjong.tables where session_id = '${DS1}'`)}
+    ${ROW('g8l_n', `select count(*) from mahjong.tables where session_id = '${DS1}' and next_table_id is null`)}
     insert into mahjong.settle_snaps (room_id, session_id, rev, content, used, missing) values (ra, '${DS1}', 1, '{}', '{}', '[]');
     ${W('g8m', 1, 'ra', A(sadD(DS2, DL1), tadA(DT4, DS2, true)))}
     ${ROW('g8m_s', SLD(DS2, DL1))} ${ROW('g8m_t', TRD(DT4, DS2))}`)}
@@ -1739,17 +1746,18 @@ function check(out, lib, say) {
     && g('g1b_r').own === u[0] && g('g1b_r').by === u[0] && g('g1b_r').rv === 1 && g('g1b_r').rva === 1 && g('g1b_r').alt === true, J([R('g1b'), d('g1b'), g('g1b_r')]));
   ok('⑯ league_save：L でない管 → mj_role need L（何も書かない）', isErr('g1c', 'mj_role', { need: 'L', i: 0 }) && has('g1c', none), J([R('g1c'), d('g1c')]));
   ok('⑯ league_save：L は通る・版2・履歴1', isOk('g1d') && R('g1d').results?.[0]?.v === 2 && has('g1d', { hc: 1, rc: 0 }), J([R('g1d'), d('g1d')]));
-  ok('⑯ league_save でルールを替えた後：新しい開催日は新しい版（リーグの主・rooms の版でない）・前の開催日は前の版・卓は開催日の版', isOk('g1s1') && isOk('g1e') && isOk('g1s2')
-    && g('g1e_r').rv === 2 && g('g1v1').lg === true && g('g1v1').room === false && g('g1v1').rv === 1 && g('g1v2').lg === true && g('g1v2').rv === 2 && out.g1vt === 2
-    && has('g1e', { rc: 1, hc: 1 }), J([R('g1s1'), R('g1e'), d('g1e'), R('g1s2'), g('g1e_r'), g('g1v1'), g('g1v2'), out.g1vt]));
+  ok('⑯ league_save でルールを替えた後：新しい開催日は新しい版（リーグの主・rooms の版でない）・開いている前の開催日も新しい版（A35 §6）・卓は開催日の版', isOk('g1s1') && isOk('g1e') && isOk('g1s2')
+    && g('g1e_r').rv === 2 && g('g1v1').lg === true && g('g1v1').room === false && g('g1v1').rv === 2 && g('g1v2').lg === true && g('g1v2').rv === 2 && out.g1vt === 2
+    && has('g1e', { rc: 1, hc: 2 }) && R('g1e').results?.[0]?.v != null, J([R('g1s1'), R('g1e'), d('g1e'), R('g1s2'), g('g1e_r'), g('g1v1'), g('g1v2'), out.g1vt]));
   ok('⑯ 同じ組の session_add(league_id)→table_add：L でない管 → mj_role need L i 0・何も書かない', isErr('g1f', 'mj_role', { need: 'L', i: 0 }) && has('g1f', none), J([R('g1f'), d('g1f')]));
   ok('⑯ 同じ組の session_add(league_id)→table_add：L の入は通る・L でない入 → mj_role need L i 0', isOk('g1g') && has('g1g', { rc: 2, hc: 2 }) && isErr('g1g2', 'mj_role', { need: 'L', i: 0 }) && has('g1g2', none),
     J([R('g1g'), d('g1g'), R('g1g2'), d('g1g2')]));
   ok('⑯ league_create：rules の players が players_main と違う → bad at rules・alt が同じ players → bad at rules_alt', isErr('g1h', 'bad', { at: 'rules' }) && isErr('g1i', 'bad', { at: 'rules_alt' })
     && has('g1h', { rc: 0, hc: 0 }) && has('g1i', { rc: 0, hc: 0 }), J([R('g1h'), R('g1i')]));
   ok('⑯ league_save：players_main は替えられない（bad at players_main）・rules の players 違い → bad at rules', isErr('g1j', 'bad', { at: 'players_main' }) && isErr('g1k', 'bad', { at: 'rules' }), J([R('g1j'), R('g1k')]));
-  ok('⑯ league_save：rules_alt null → alt を外す（rule_sets の行は残す）・同じ rules をもう一度 → 版を足さない', isOk('g1n') && g('g1n_r').alt === false && g('g1n_r').rva === null && has('g1n', { rc: 0, hc: 1 })
-    && isOk('g1n2') && has('g1n2', { rc: 0 }) && g('g1n_r').rv === 2, J([R('g1n'), d('g1n'), g('g1n_r'), out.g1n_rs, R('g1n2'), d('g1n2')]));
+  ok('⑯ league_save：rules_alt null → alt を外す（rule_sets の行は残す）・開いている開催日の alt も外れる（A35 §6・履歴は leagues 1＋sessions 2）・主の卓は区切らない・同じ rules をもう一度 → 版を足さない', isOk('g1n') && g('g1n_r').alt === false && g('g1n_r').rva === null && has('g1n', { rc: 0, hc: 3 })
+    && J(g('g1n_h')) === J(['leagues.', 'sessions.rule_set_id_alt', 'sessions.rule_version_alt']) && g('g1n_s').alt === false && g('g1n_s').rva === null && Number(out.g1n_t) === 1
+    && isOk('g1n2') && has('g1n2', { rc: 0 }) && g('g1n_r').rv === 2, J([R('g1n'), d('g1n'), g('g1n_r'), out.g1n_rs, g('g1n_h'), g('g1n_s'), out.g1n_t, R('g1n2'), d('g1n2')]));
   ok('⑯ 取り消したリーグ：session_add → bad at league_id・league_save → bad at league', isErr('g1l', 'bad', { at: 'league_id' }) && isErr('g1m', 'bad', { at: 'league' }), J([R('g1l'), R('g1m')]));
   ok("⑯ H1' leagues：50本の部屋で league_create → ok（51本目・full にならない）", isOk('g2a') && Number(out.g2a_n) >= 51, J([R('g2a'), out.g2a_n, out.g2_err]));
   ok("⑯ H1' rule_sets：500 の部屋で作って 501・もう1本・league_save で版を足す → 全部 ok・名だけの save も ok", isOk('g3a') && Number(out.g3a_n) === 501
@@ -1765,8 +1773,9 @@ function check(out, lib, say) {
   ok('⑯ D2 alt の卓：ルールは開催日の alt の版・3人／alt 偽は主の版・4人・rate は主の rules の 100', isOk('g8a') && isOk('g8b')
     && g('g8b_s').rate === 100 && g('g8b_s').alt === true && g('g8b_s').same === true && g('g8b_s').main === true
     && J(g('g8b_t1')) === J({ p: 3, sa: true, sm: false }) && J(g('g8b_t2')) === J({ p: 4, sa: false, sm: true }), J([R('g8a'), R('g8b'), g('g8b_s'), g('g8b_t1'), g('g8b_t2'), out.g8_err]));
-  ok('⑯ D2 日の途中の league_save で alt を替えても開催日の alt の版は変わらない・後の alt の卓も開催日の版', isOk('g8c') && g('g8c_s').same === false && g('g8c_s').alt === true
-    && isOk('g8d') && J(g('g8d_t')) === J({ p: 3, sa: true, sm: false }), J([R('g8c'), g('g8c_s'), R('g8d'), g('g8d_t')]));
+  ok('⑯ D2 日の途中の league_save で alt を替えると開いている開催日の alt も新しい版（A35 §6）・3人の卓は新しい alt へ区切る・4人の卓は触らない・後の alt の卓も開催日の版', isOk('g8c') && g('g8c_s').same === true && g('g8c_s').alt === true
+    && g('g8c_t').t1 === true && g('g8c_t').t2 === true && J(g('g8c_t').nw) === J({ p: 3, sa: true, old: false })
+    && isOk('g8d') && J(g('g8d_t')) === J({ p: 3, sa: true, sm: false }), J([R('g8c'), g('g8c_s'), g('g8c_t'), R('g8d'), g('g8d_t')]));
   ok('⑯ D2 締めの無い日が在るリーグの2日目 → dup what session（前の日の id）・何も書かない', isErr('g8e', 'dup', { what: 'session', session_id: DS1 }) && has('g8e', none), J([R('g8e'), d('g8e')]));
   ok('⑯ D2 alt 1（bool でない）→ bad at alt', isErr('g8f', 'bad', { at: 'alt' }) && has('g8f', none), J([R('g8f'), d('g8f')]));
   ok('⑯ D2 ふつうの日で alt → bad at alt', isErr('g8g', 'bad', { at: 'alt' }) && has('g8g', none), J([R('g8g'), d('g8g')]));
@@ -1774,7 +1783,7 @@ function check(out, lib, say) {
   ok('⑯ D2 主の rules と違う rate → bad at rate・同じ rate は ok', isErr('g8i', 'bad', { at: 'rate' }) && has('g8i', none) && isOk('g8j') && g('g8j_s').rate === 100 && g('g8j_s').alt === false,
     J([R('g8i'), R('g8j'), g('g8j_s')]));
   ok('⑯ D2 主だけのリーグで alt → bad at alt', isErr('g8k', 'bad', { at: 'alt' }) && has('g8k', none), J([R('g8k'), d('g8k')]));
-  ok('⑯ D2 卓 11 本目も ok', isOk('g8l') && Number(g('g8l_n')) === 11, J([R('g8l'), out.g8l_n]));
+  ok('⑯ D2 卓 11 本目も ok（鎖の最後の卓で数える・A35 §6 で区切った DT1 の前の部分は数えない）', isOk('g8l') && Number(g('g8l_n')) === 11, J([R('g8l'), out.g8l_n]));
   ok('⑯ D2 1日目を締めた後の2日目は ok・alt の版は今のリーグの版', isOk('g8m') && g('g8m_s').same === true && g('g8m_s').alt === true && J(g('g8m_t')) === J({ p: 3, sa: true, sm: false }),
     J([R('g8m'), g('g8m_s'), g('g8m_t')]));
   /* ⑩ 範囲の端の表（write-cases.json） */
@@ -1975,7 +1984,7 @@ const WAZA = [
   ["owner_or_sole_L で他の L を見ない", 'mahjong_private.mj_w_role', "elsif not exists (select 1 from mahjong.leagues l where l.id = any(v_ls) and l.owner_user_id is distinct from p_me) then v_need := null;", "elsif true then v_need := null;", null, '⑯ owner_or_sole_L'],
   /* ⑯' D2（d2_sadame v1.1 §4） */
   ["D2 リーグの日の重なりの門を外す", 'mahjong_private.mj_w_op', "select x.id into v_ida from mahjong.sessions x where x.league_id = v_id2 and not x.voided", "select x.id into v_ida from mahjong.sessions x where false and x.league_id = v_id2 and not x.voided", null, '⑯ D2 締めの無い日が在るリーグの2日目'],
-  ["D2 alt の卓を今のリーグの版にする", 'mahjong_private.mj_w_op', "v_ida := s.rule_set_id_alt; v_rv := s.rule_version_alt;", "select l.rule_set_id_alt, l.rule_version_alt into v_ida, v_rv from mahjong.leagues l where l.id = s.league_id;", null, '⑯ D2 日の途中の league_save'],
+  ["A35 §6-2b 開いている開催日の alt を替えない", 'mahjong_private.mj_w_op', "rule_set_id_alt = v_ida, rule_version_alt = v_rva, version = x.version + 1 where x.id = v_ss.id;", "version = x.version + 1 where x.id = v_ss.id;", null, '⑯ D2 日の途中の league_save'],
   ["D2 期間の門を外す", 'mahjong_private.mj_w_op', "if (g.date_from is not null and v_d < g.date_from)", "if false and (g.date_from is not null and v_d < g.date_from)", null, '⑯ D2 期間の外'],
   ["D2 違う rate の門を外す", 'mahjong_private.mj_w_op', "if v_rate is not null and v_rate is distinct from v_x then perform mahjong_private.mj_w_bad(p_i, 'rate'); end if;", "null;", null, '⑯ D2 主の rules と違う rate'],
   ["D2 rate を主の rules から写さない", 'mahjong_private.mj_w_op', "      v_rate := v_x;", "      null;", null, '⑯ D2 alt の卓'],
