@@ -294,7 +294,7 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .r-me-tag { margin-left: 4px; padding: 0 4px; font-size: 11px; font-weight: 700; border: 1px solid currentColor; border-radius: 4px; }
 .r-me { display: flex; align-items: center; gap: 8px; margin: 4px 4px 8px; font-size: 14px; white-space: nowrap; }
 .r-me b { white-space: nowrap; }
-.r-me .btn-s { flex: none; margin-left: auto; padding: 0 10px; } /* 3l F3：390px で「あなた＝名前」が折れない・名前は全部出す */
+.r-me .btn-s { flex: none; width: auto; margin-left: auto; padding: 0 10px; } /* 3l F3（.view .btn の幅100%を消す＝釦は字の幅・3l 再触りで 350px にはみ出た）：390px で「あなた＝名前」が折れない・名前は全部出す */
 .r-cand button:disabled { color: var(--c-ji-usui); }
 /* C2-3 戦績（c2_sadame v9.4 §3・絵 v158 ①②） */
 .s-view { gap: 0; }

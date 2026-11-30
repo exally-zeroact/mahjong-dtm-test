@@ -216,6 +216,8 @@ async function run(br, port) {
       const B = await device('T1b', 'u1', seedOf('r1b'));
       await openPick(B.pg, 'r1b');
       ok('T1 me＝「あなた＝鈴木」＋［変える］', /あなた＝鈴木/.test((await txt(B.pg, '#pMeLine')) || '') && (await txt(B.pg, '#pMeGo')) === '変える' && !(await has(B.pg, '#pMeBand')), await txt(B.pg, '#pMeLine'));
+      const meW = await B.pg.evaluate(() => { const g = document.querySelector('#pMeGo'); return { sw: document.documentElement.scrollWidth, iw: window.innerWidth, bw: g ? Math.round(g.getBoundingClientRect().width) : -1 }; });
+      ok('T1 390px で［変える］は字の幅・横にはみ出さない（3l 再触り）', meW.bw > 0 && meW.bw < 120 && meW.sw <= meW.iw, meW);
       ok('T1 印は自分の名前だけ（taken には付けない）', (await tags(B.pg)).join() === 'm2', await tags(B.pg));
     });
     await step('T2', async () => {
@@ -471,6 +473,7 @@ const MUT = [
   { file: GR, from: "if (lane) { meBusy = true; say(LANE_WAIT); const ok = await laneFree(); meBusy = false; if (dead) return; if (!ok) return say('読み込み中です。少し待ってもう一度押してください。'); meMsg = null; return sendMe(ops, t); }", to: 'if (lane) return;', name: '読み中を黙って返す（3m F9 待たない）', only: 'T10b' },
   { file: GR, from: 'if (!meOp || meOp.key !== key) meOp =', to: 'if (!meOp) meOp =', name: 'op_id を組に結ばない', only: 'T16' },
   { file: GR, from: "if (s.kind !== 'retry') meOp = null;", to: 'meOp = null;', name: '切れた後に op_id を替える', only: 'T16' },
+  { file: 'css/gamen.css', from: '.r-me .btn-s { flex: none; width: auto;', to: '.r-me .btn-s { flex: none;', name: '［変える］を幅100%に戻す（3l 再触り）', only: 'T1' },
   { file: GR, from: "(m.me === true ? '<small class=\"r-me-tag\">あなた</small>' : '')", to: "''", name: '印を出さない', only: 'T1' },
   { file: GR, from: `if (!histSame) h += '<button data-new`, to: `h += '<button data-newme="1"><span>' + esc(typed) + '</span><small>新しい人で足す（これは私）</small></button>'; if (!histSame) h += '<button data-new`, name: 'A34 （これは私）の行を戻す', only: 'T11' },
   { file: GR, from: 'if (!histSame) h += ', to: 'h += ', name: 'A34 前に使った名前と同じ字でも［新しい人で足す］を出す', only: 'T11b' },
