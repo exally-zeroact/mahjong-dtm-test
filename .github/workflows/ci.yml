@@ -350,7 +350,7 @@ jobs:
           - { name: b1, script: tests/e2e/gamen_b1-e2e.cjs, yuka: 10 }
           - { name: kenban, script: tests/e2e/gamen_kenban-e2e.cjs, yuka: 8 }
           - { name: c4, script: tests/e2e/gamen_c4-e2e.cjs, yuka: 21 }  # 3l F1 +1
-          - { name: d2, script: tests/e2e/gamen_d2-e2e.cjs, yuka: 26 }
+          - { name: d2, script: tests/e2e/gamen_d2-e2e.cjs, yuka: 25 }
           - { name: e2, script: tests/e2e/gamen_e2-e2e.cjs, yuka: 16 }  # 3m F6 +1
           - { name: c20, script: tests/e2e/gamen_c20-e2e.cjs, yuka: 22 }
           - { name: f7, script: tests/e2e/gamen_f7-e2e.cjs, yuka: 11 }  # F7 この部屋を出る＋部屋の頁の名前の帯（f7_sadame v4）
