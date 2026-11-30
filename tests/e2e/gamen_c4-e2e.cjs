@@ -354,6 +354,18 @@ async function run(br, port) {
       ok('C7 止めの帯は出ない', !(await has(A.pg, '#rRuleMsg')), await txt(A.pg, '#rRuleMsg'));
     }
 
+    // C3d（3n）半荘0のまま鍵が違う区切り・前の卓にチップ +1＝内訳は「ルールを変える前（半荘なし）」・止めの字は「ルールを変える前のチップの合計が…」（「0回目」「回なし」と言わない）
+    if (want('C3')) {
+      mkRoom('c3d', [...base(), { op: 'extra_add', table_id: 't1', member_id: 'm1', kind: 'chip', add: 1 }, split(chipR(30))]);
+      const E = await device('C3d', 'u1', seedOf('u1', 'c3d'));
+      await openR(E.pg, 'c3d'); await sleep(300);
+      await waitFor(() => has(E.pg, '.r-check.bad'), 8000);
+      const ck = (await E.pg.evaluate(() => [...document.querySelectorAll('.r-check.bad')].map((x) => x.textContent).join('|'))) || '';
+      ok('C3d 止めの字「ルールを変える前のチップの合計が +1 合いません」・0回目と言わない', ck.includes('ルールを変える前のチップの合計が +1 合いません') && !ck.includes('0回目'), ck);
+      await E.pg.click('#rSeisan'); await E.pg.waitForSelector('[data-part="1"]');
+      ok('C3d 内訳の前の部分は「ルールを変える前（半荘なし）」・次は「1回目から」', (await txt(E.pg, '[data-part="0"]')) === 'ルールを変える前（半荘なし）' && (await txt(E.pg, '[data-part="1"]')) === '1回目から', [await txt(E.pg, '[data-part="0"]'), await txt(E.pg, '[data-part="1"]')]);
+    }
+
     // C3c（A35 §7-4b）合計0の自由な項目（c:*）が片側だけの前の卓＝［直す］が出る・直すと合計0＝前の卓の止めが消える
     if (want('C3')) {
       const TC = [{ id: 'ab12', name: '花', pt10: 10, sum0: true }];
@@ -410,6 +422,8 @@ const MUT = [
   { file: G, from: "      else if (hi.why === 'bad' && outbox[0].held.at === 'table_id' && outbox[0].ops.some((o) => o.op === 'extra_add')) h +=", to: '      else if (false) h +=', name: 'bad at table_id の帯を出さない（C5）', only: 'C5' },
   { file: G, from: "    return needOf(WHO.table_rules, room.role) === null;", to: '    return true;', name: 'nyu にも打てる形を出す（C8）', only: 'C8' },
   { file: G, from: "{ rules: draft, readOnly: !edit, lockPlayers: !memOk,", to: '{ rules: draft, readOnly: !edit, lockPlayers: true,', name: '人数を押せない（C6）', only: 'C6' },
+  { file: G, from: "upto < from ? partName(from, upto) + '（半荘なし）'", to: "upto < from ? '回なし'", name: '3n 半荘0の部分を「回なし」にする（C3d）', only: 'C3' },
+  { file: G, from: "const pf = (partName(i === 0 ? 1 : v.splits[i - 1].upto + 1, v.splits[i].upto) || ", to: 'const pf = (', name: '3n 半荘0の部分を「0回目までの」にする（C3d）', only: 'C3' },
   { file: G, from: ".concat((p.cust || []).filter((c) => c.sum0)", to: '.concat([].filter((c) => c.sum0)', name: 'A35 §7-4b 前の卓の［直す］に自由な項目を出さない（C3c）', only: 'C3' },
   { file: G, from: "const R1 = (t && t.rules) || (entry && entry.R) || R;", to: 'const R1 = R;', name: '前の回を鎖の最後の卓のルールで数える（C2）', only: 'C2' },
   { file: L, from: "const ch = tableChain(st, head.table_id), inChain = new Set(ch);", to: "const ch = [head.table_id], inChain = new Set(ch);", name: 'ホームを鎖で数えない（C2）', only: 'C2' },
