@@ -372,7 +372,7 @@ const MUT = [
   { file: GR, from: "else if (r.col === 'lost_kyotaku') out.push(", to: "else if (false) out.push(", name: '供託の枝を外す', only: 'K7' },
   { file: GR, from: "if (!v.r.length) return 'なし';", to: "", name: '空の r を なし にしない', only: 'K7' },
   { file: GR, from: "const histHan = (H) => { const n = histNo(H); return n === null ? 'ほかの対局の半荘' : n + '回目'; };", to: "const histHan = (H) => histNo(H) + '回目';", name: '写しに無い半荘も n回目（?回目・null回目）', only: 'K8' },
-  { file: GR, from: "if (!h) return null;\r\n    return v.r.map(", to: "return v.r.map(", name: '写しに無い半荘の飛び賞の人を ? で出す', only: 'K8' },
+  { file: GR, from: "if (!h) return null;\n    return v.r.map(", to: "return v.r.map(", name: '写しに無い半荘の飛び賞の人を ? で出す', only: 'K8' },
   { file: GR, from: `'<div id="rHist">' + rows`, to: `'<div id="rHist"><p>押すと取り消します</p>' + rows`, name: '(台の確かめ) 説明の字を #rHist に足す', only: 'K6' },
 ];
 (async () => {
