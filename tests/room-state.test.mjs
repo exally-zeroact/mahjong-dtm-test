@@ -636,6 +636,25 @@ console.log('■ S2 卓のレート・取り消した卓・終えた後の比べ
   ok('④前：卓ごとの点＝t2 の人は pt10×50/10', s.ten.m5 === s.pt10.m5 * 5 && s.ten.m1 === s.pt10.m1 * 10);
   ok('止め4：全員 Σ kei[r]×r/10 ＝ 精算の点', Object.keys(s.ten).every((m) => Object.entries(bd.by[m].kei).reduce((a, [r, v]) => a + v * Number(r) / 10, 0) === s.ten[m]), J(bd.by));
   ok('止め4：rates は数えた卓のレート（小さい順）・回数は3卓とも', J(bd.rates) === J([50, 100]) && bd.count === 3 && bd.tables === 3);
+  // 3n：数える物が無い開催の頭＝次に入れる卓（鎖の最後・取り消していない）のレート・none は入れない
+  {
+    const e0 = base();
+    ok('3n 半荘0回・枚なし → rates は卓のレート [100]（「レートなし」と出さない）', J(sessionBreakdown(e0, 's1').rates) === J([100]), J(sessionBreakdown(e0, 's1').rates));
+    const ez = applyOps(e0, [{ op: 'extra_add', table_id: 't1', member_id: 'm1', kind: 'chip', add: 1 }, { op: 'extra_add', table_id: 't1', member_id: 'm1', kind: 'chip', add: -1 }]).state;
+    ok('3n 枚を打って 0 に戻した卓（値0の行だけ）→ [100]', J(sessionBreakdown(ez, 's1').rates) === J([100]), J(sessionBreakdown(ez, 's1').rates));
+    const TN = '00000000-0000-4000-8000-00000000003a', TM = '00000000-0000-4000-8000-00000000003b';
+    const R0 = T(e0, 't1').rules;
+    const sp = applyOps(ez, [{ op: 'table_rules', table_id: 't1', new_table_id: TN, rules: { ...R0, rate: 100, uma: [30, 10, -10, -30] } }], { direct: true, role: 'kan' });
+    ok('3n ルール変更で分けた後・半荘0回 → [100]（新しい卓は session）', sp.ok && J(sessionBreakdown(sp.state, 's1').rates) === J([100]), sp.ok ? J(sessionBreakdown(sp.state, 's1').rates) : J(sp.res));
+    const sp2 = applyOps(ez, [{ op: 'table_rules', table_id: 't1', new_table_id: TM, rules: { ...R0, rate: 200 } }], { direct: true, role: 'kan' });
+    ok('3n 分けてレート 200 にした後・半荘0回 → [200]（前の卓 100 は鎖の最後でないので入れない）', sp2.ok && J(sessionBreakdown(sp2.state, 's1').rates) === J([200]), sp2.ok ? J(sessionBreakdown(sp2.state, 's1').rates) : J(sp2.res));
+    const sh = sp.ok ? applyOps(sp.state, [{ op: 'hanchan_start', hanchan_id: 'h1', table_id: TN, seats: SEATS, cells: C }]) : null;
+    ok('3n 分けた後に半荘を入れた → [100]・回数1', sh && sh.ok && J(sessionBreakdown(sh.state, 's1').rates) === J([100]) && sessionBreakdown(sh.state, 's1').count === 1, sh && J(sh.res));
+    const nn = clone(e0); T(nn, 't1').rate_mode = 'none';
+    ok('3n レートなしの卓だけ・半荘0回 → []（頭は「レートなし」のまま）', J(sessionBreakdown(nn, 's1').rates) === '[]');
+    const vv = applyOps(e0, [{ op: 'table_edit', table_id: 't1', voided: true }]).state;
+    ok('3n 取り消した卓は入れない → []', J(sessionBreakdown(vv, 's1').rates) === '[]', J(sessionBreakdown(vv, 's1').rates));
+  }
   // ④取り消した卓は精算・未入力・レートなしに入らず、番号はずれない（卓1＝取り消した卓・卓2＝未入力の卓）
   const sv = mk([hsT('h2b', 't2', S2, [40000, 30000, 20000, 9000])]);
   T(sv, 't1').voided = true; T(sv, 't3').rate_mode = 'none'; T(sv, 't3').voided = true;
