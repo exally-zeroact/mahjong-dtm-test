@@ -1339,6 +1339,8 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   function histNo(H) {
     const h = st.hanchans.find((x) => x.hanchan_id === H);
     if (!h) return null;
+    const ht = st.tables.find((t) => t.table_id === h.table_id); // 3l F5 再触り：開いている日（session）と違う日の半荘も「ほかの対局の半荘」（リーグの2日目に1日目の半荘が「1回目」と出た）
+    if (table && ht && ht.session_id !== table.session_id) return null;
     const cv = chainView(st, h.table_id), r = cv ? cv.rows.find((y) => y.hanchan_id === H) : null;
     return r ? r.no : (Number.isInteger(h.no) ? h.no : null);
   }
