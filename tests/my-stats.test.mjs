@@ -222,7 +222,7 @@ if (!self) {
     ['4人と3人を混ぜる', 'const g = G(key);', "const g = G('4');"],
     ['4人3打ちを4人と混ぜる（players で組む）', 'const key = comboOf(v.rules);', 'const key = String(v.rules.players);'],
     ['players 4 の絞りに 4y を入れる', "if (players !== 'all' && key !== String(players)) continue;", "if (players !== 'all' && n !== (players === '4y' ? 4 : players)) continue;"],
-    ['rate なしの卓を ten に入れる', "if (mode === 'ten' && v.rate === null) { noRate++; continue; }", ''],
+    ['rate なしの卓を ten に入れる', "if (mode === 'ten' && v.rate === null) {", 'if (false) {'],
     ['自分の居ない卓も見る', 'if (!v.people.some((p) => me.has(p.member_id))) continue;', ''],
     ['ok でない半荘を skipped に出さない', "skipped.push({ what: 'hanchan'", "[].push({ what: 'hanchan'"],
     ['afterLeave に al.h をそのまま数える', 'for (const gm of counted) if (alH.has(gm.hanchan_id))', 'for (const gm of row.al.h.map((h) => ({ hanchan_id: h }))) if (true)'],

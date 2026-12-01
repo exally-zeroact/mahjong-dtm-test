@@ -335,3 +335,16 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .r-hist-at { color: var(--c-ji-usui); font-variant-numeric: tabular-nums; }
 .r-hist-what { flex: 1 1 12em; min-width: 0; }
 .r-hist-rv { margin-left: auto; }
+/* mochi v4.7 §4（絵 mochi-e5／e7）：対局前の得点＝点の表の右上の小さい字の［▾］・開くと名簿の人ごとの欄。14px の字の釦は高さ 36（押す所 44 は ::after） */
+.r-mochi-bar { display: flex; justify-content: flex-end; margin: 0 4px 2px; }
+.r-mochi-tg { position: relative; min-height: 36px; padding: 0 4px; font: inherit; font-size: 14px; color: var(--c-ji-usui); background: none; border: 0; }
+.r-mochi-tg::after { content: ""; position: absolute; inset: -4px 0; }
+.r-mochi-head { display: flex; justify-content: space-between; align-items: center; color: var(--c-ji); }
+.r-mochi-li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--c-sen); color: var(--c-ji); }
+.r-mochi-li .box { text-align: right; }
+.r-mochi-li small { margin-left: 4px; font-weight: 400; color: var(--c-ji-usui); }
+.r-mochi-rate { margin-top: 6px; }
+.r-mochi-add { align-self: flex-start; margin-top: 6px; }
+.r-mochi-p .btn-main { margin-top: 6px; }
+.r-hyou .r-mochi small { display: block; font-size: 11px; font-weight: 400; color: var(--c-ji-usui); }
+.r-w-mochi span { margin-left: 6px; }

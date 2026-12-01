@@ -91,6 +91,8 @@ jobs:
         run: node tests/rules-memory.test.mjs
       - name: 精算（lib/seisan.mjs）＝正解表（チップ・祝儀・飛び賞・レートの無い卓）＋乱数の卓で合計0と払う回数
         run: node tests/seisan.test.mjs
+      - name: mochi 対局前の得点と紙のレート（窓・鎖・精算・内訳・戦績・門）＝手で出した期待値（mochi_sadame v4.7 §2）
+        run: node tests/mochi.test.mjs
       - name: A29 やきとり（lib yakiPt・hanchanView・古い枚の止め）＝手で数えた正解表（a29_yaki_sadame v1.1 §6）
         run: node tests/a29-yaki.test.mjs
       - name: A29 やきとりの壊し（--self-test・lib の写しを壊して赤）
@@ -366,6 +368,7 @@ jobs:
           - { name: pb, script: tests/e2e/gamen_pb-e2e.cjs, yuka: 10 }  # P-b 同じ名前の人で止まった時に点を捨てない（pb_sadame v5.1 §3）
           - { name: k2, script: tests/e2e/gamen_k2-e2e.cjs, yuka: 11 }  # K-2 変更履歴から取り消す（k2scr_sadame v3.1 §5）・3l F5 K8 で +2・3m F8 で +2・3l F5 再触り K8b で +1
           - { name: a30, script: tests/e2e/gamen_a30-e2e.cjs, yuka: 10 }  # A30 欄の字は全部 16px 以上（iPhone の拡大・司さん 11-29）
+          - { name: mochi, script: tests/e2e/gamen_mochi-e2e.cjs, yuka: 8 }  # mochi v4.7 §4 対局前の得点の［▾］・欄・入れた後の3か所
     name: 画面 ${{ matrix.name }}（webkit）
     steps:
       - uses: actions/checkout@v4

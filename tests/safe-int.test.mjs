@@ -62,7 +62,7 @@ console.log('■ 窓の印 bigNg（tableView・chainView・sessionBreakdown・se
   };
   // 1回のトップ pt10＝(1,999,999,400−5億)/100 − Σ他（他＝(300−5億)/100+100 ほか）＝15,000,194 前後 → ×2億＝約 3e15（safe）
   const s1 = mk(1, 0), v1 = tableView(s1, 't1');
-  ok('1回は safe＝bigNg false・窓の数に null 0個', v1.bigNg === false && v1.windows.every((w) => Object.values(w).every((x) => x !== null)), J(v1.windows[0]));
+  ok('1回は safe＝bigNg false・窓の数に null 0個（mochiRate の null＝レートなし・mochi v4.7 §7-2 は数でない）', v1.bigNg === false && v1.windows.every((w) => Object.entries(w).every(([k, x]) => x !== null || k === 'mochiRate')), J(v1.windows[0]));
   ok('1回のトップの額＝pt10×2億（手の式と同じ）', v1.windows.find((w) => w.member_id === 'm1').big === v1.windows.find((w) => w.member_id === 'm1').pt10 * 200000000);
   const s4 = mk(4, 0), v4 = tableView(s4, 't1');
   ok('4回（トップ pt10 約6e7×2億＝1.2e16）＝bigNg true', v4.bigNg === true, J(v4.windows[0]));
