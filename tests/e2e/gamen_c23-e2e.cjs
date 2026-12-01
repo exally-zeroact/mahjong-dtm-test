@@ -218,6 +218,28 @@ async function run(br, port) {
       const d = (await pg.evaluate(() => [...document.querySelectorAll('.s-hist .s-open .s-dt')].map((e) => e.textContent.replace(/\s+/g, ' ').trim()))).join('・');
       ok('T10 履歴を押すと半荘ごと＝2回目 1位 40,000 +50.0・3回目 2位 30,000 +10.0', d === '2回目 1位 40,000 +50.0・3回目 2位 30,000 +10.0', d);
     });
+    // T12（3s・12-01 司さん「日付と時間で管理できるやろ」）同じ名のリーグ2つ＝札は名＋作った日時（端末の時刻 M/D H:MM）で別・絞りは league_id ごと（2つの半荘を足すと全部の6）・作った日時が無い／読めない時は名だけ
+    await step('T12', async () => {
+      const d = clone(FX.ra), row = d.rows[0], [sa, sb] = row.st.sessions;
+      const LA = '00000000-0000-4000-8000-00000000a001', LB = '00000000-0000-4000-8000-00000000a002';
+      sa.league_id = LA; sb.league_id = LB;
+      row.leagues = [{ league_id: LA, name: '金曜リーグ', date_from: null, date_to: null, created_at: '2026-11-20T01:05:00Z' }, { league_id: LB, name: '金曜リーグ', date_from: null, date_to: null, created_at: '2026-11-21T12:30:00Z' },
+        { league_id: '00000000-0000-4000-8000-00000000a003', name: '古い倉庫', date_from: null, date_to: null }, { league_id: '00000000-0000-4000-8000-00000000a004', name: '読めない', date_from: null, date_to: null, created_at: 'x' }];
+      const pg = await open('T12', [d]);
+      const loc = (iso) => pg.evaluate((s) => { const t = new Date(s); return (t.getMonth() + 1) + '/' + t.getDate() + ' ' + t.getHours() + ':' + String(t.getMinutes()).padStart(2, '0'); }, iso);
+      const wa = '金曜リーグ（作った ' + (await loc('2026-11-20T01:05:00Z')) + '）', wb = '金曜リーグ（作った ' + (await loc('2026-11-21T12:30:00Z')) + '）';
+      await pg.click('#sDims [data-dim="league"]');
+      const lbs = await pg.evaluate(() => [...document.querySelectorAll('#sPick button')].map((b) => b.textContent));
+      ok('T12 リーグの札＝同じ名の2つは作った日時で別・無い／読めない時は名だけ', lbs.includes(wa) && lbs.includes(wb) && wa !== wb && lbs.includes('古い倉庫') && lbs.includes('読めない'), [lbs, wa, wb]);
+      const nOf = async () => { const m = /（(\d+)半荘）$/.exec((await txt(pg, '.s-grp[data-pl="4"] .sec-h')) || ''); return m ? Number(m[1]) : -1; };
+      await pg.click('#sPick button:text-is("' + wa + '")');
+      const na = await nOf();
+      ok('T12 1つ目で絞る＝絞りの釦に1つ目の札', (await txt(pg, '#sDims [data-dim="league"]')) === wa + ' ▾', await txt(pg, '#sDims [data-dim="league"]'));
+      await pg.click('#sDims [data-dim="league"]');
+      await pg.click('#sPick button:text-is("' + wb + '")');
+      const nb = await nOf();
+      ok('T12 2つ目で絞る＝釦に2つ目の札・半荘は1つ目と別（足すと全部の6）', (await txt(pg, '#sDims [data-dim="league"]')) === wb + ' ▾' && na > 0 && nb > 0 && na + nb === 6, [na, nb, await txt(pg, '#sDims [data-dim="league"]')]);
+    });
     await step('T11', async () => {
       const d = clone(FX.ra); for (const row of d.rows) row.st.v = 99;
       const pg = await open('T11', [d]);
@@ -229,6 +251,8 @@ async function run(br, port) {
 
 const GS = 'js/gamen-senseki.mjs';
 const MUT = [
+  { file: GS, from: "leagues.set(l.league_id, leagueLabel(l));", to: "leagues.set(l.league_id, l.name || '?');", name: 'リーグの札に作った日時を付けない（3s）', only: 'T12' },
+  { file: GS, from: "return at ? nm + '（作った ' + at + '）' : nm;", to: "return nm + '（作った ' + at + '）';", name: '作った日時が無い／読めない時も（作った ）を付ける（3s）', only: 'T12' },
   { file: GS, from: "return (v > 0 ? '+' : minus) + s;", to: "return (v > 0 ? '' : minus) + s;", name: '＋の印を落とす', only: 'T1' },
   { file: GS, from: "const s = m === 'ten' ? a.toLocaleString('ja-JP') : (a / 10).toFixed(1);", to: "const s = (a / 10).toFixed(1);", name: '点も10で割る', only: 'T2' },
   { file: GS, from: 'b.onclick = () => { mode = b.dataset.v; draw({}); };', to: 'b.onclick = () => { draw({}); };', name: 'pt・枚・点の切り替えが効かない', only: 'T2' },

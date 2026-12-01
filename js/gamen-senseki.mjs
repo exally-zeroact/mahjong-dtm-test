@@ -62,12 +62,19 @@ async function loadAll() {
   draw({});
 }
 
+/* 3s（12-01 司さん「日付と時間で管理できるやろ」）：リーグの札＝名＋作った日時（リーグの一覧 A24 と同じ M/D H:MM・端末の時刻）。絞りの値は league_id のまま。created_at が無い・読めない時は名だけ */
+const mdhm = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : (d.getMonth() + 1) + '/' + d.getDate() + ' ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); };
+function leagueLabel(l) {
+  const nm = l.name || '?', at = typeof l.created_at === 'string' ? mdhm(l.created_at) : '';
+  return at ? nm + '（作った ' + at + '）' : nm;
+}
+
 /* ── 絞りの候補（頁の中の開催と卓から拾うだけ） ── */
 function choices() {
   const leagues = new Map(), rates = new Set(), months = new Set(), places = new Set();
   let noLeague = false;
   for (const pg of pages) for (const row of pg.data.rows) {
-    for (const l of row.leagues || []) if (l && l.league_id) leagues.set(l.league_id, l.name || '?');
+    for (const l of row.leagues || []) if (l && l.league_id) leagues.set(l.league_id, leagueLabel(l));
     const ses = new Map((row.st.sessions || []).map((s) => [s.session_id, s]));
     for (const s of row.st.sessions || []) {
       if (s.voided) continue;
