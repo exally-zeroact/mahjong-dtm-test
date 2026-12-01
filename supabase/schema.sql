@@ -445,6 +445,21 @@ create table if not exists mahjong.account_rules (
   updated_at timestamptz not null default now(),
   primary key (user_id, players)
 );
+-- yon3 v1.1 §4 止め4：4人3打ちの覚えは4人打ちと別の行（style＝''|'yon3'・倉庫が rules の yon3 から決める）・主キー (user_id, players, style)
+alter table mahjong.account_rules add column if not exists style text not null default '';
+alter table mahjong.account_rules drop constraint if exists account_rules_style_ok;
+alter table mahjong.account_rules add constraint account_rules_style_ok check (
+  style in ('', 'yon3')
+  and (style <> 'yon3' or (players = 4 and (rules -> 'yon3') = 'true'::jsonb))
+  and (style <> '' or (rules -> 'yon3') is distinct from 'true'::jsonb));
+do $arpk$
+begin
+  if (select pg_catalog.array_length(i.indkey::int2[], 1) from pg_catalog.pg_index i
+       where i.indrelid = 'mahjong.account_rules'::regclass and i.indisprimary) <> 3 then
+    alter table mahjong.account_rules drop constraint account_rules_pkey;
+    alter table mahjong.account_rules add constraint account_rules_pkey primary key (user_id, players, style);
+  end if;
+end $arpk$;
 -- 段C：入り方に 'name'（部屋名＋パス）を足す＝create table の中の check は名前が倉庫の付けた名＝pg_constraint で引いて落としてから付け直す
 do $jvdo$
 declare v_c text;
@@ -808,7 +823,8 @@ declare seed jsonb := $rk$[
   {"key":"west","kind":"bool","min":null,"max":null,"step":null,"vals":null,"nullable":false,"def4":true,"def3":true,"need":false},
   {"key":"yakitori","kind":"bool","min":null,"max":null,"step":null,"vals":null,"nullable":false,"def4":false,"def3":false,"need":false},
   {"key":"yakitori_pt","kind":"int","min":0,"max":999,"step":1,"vals":null,"nullable":false,"def4":0,"def3":0,"need":false},
-  {"key":"yakitori_to","kind":"enum","min":null,"max":null,"step":null,"vals":["each","top"],"nullable":false,"def4":"each","def3":"each","need":false}
+  {"key":"yakitori_to","kind":"enum","min":null,"max":null,"step":null,"vals":["each","top"],"nullable":false,"def4":"each","def3":"each","need":false},
+  {"key":"yon3","kind":"bool","min":null,"max":null,"step":null,"vals":null,"nullable":false,"def4":false,"def3":false,"need":false}
 ]$rk$;
 begin
   with up as (
@@ -917,6 +933,10 @@ begin
     o := o || pg_catalog.jsonb_build_object(k.key, v);
   end loop;
   if (o ->> 'return_pts')::numeric < (o ->> 'start_pts')::numeric then raise exception 'mj_range:return_pts'; end if;
+  -- yon3 v1.1 §4 止め1・§1-1（lib/rules.mjs の rulesOk と同じ順）：3人打ちに4人3打ちは無い／true の時だけ鍵を置く（false・無いは消す＝埋めない
+  --   ＝古い rule_sets・rules_snapshot・account_rules と比べが変わらない）
+  if (o -> 'yon3') = 'true'::jsonb and n <> 4 then raise exception 'mj_range:yon3'; end if;
+  if (o -> 'yon3') is distinct from 'true'::jsonb then o := o - 'yon3'; end if;
   return o;
 end $fn$;
 revoke all on function mahjong_private.mj_rules_ok(jsonb) from public, anon, authenticated;
@@ -1710,8 +1730,8 @@ begin
                   when 'creates_pkey' then 'op_id' else 'other' end);
   end;
   -- A14 §2.1：新しい部屋と rule_sets を入れた道だけで覚える（送り直しの道⑤では覚えない）・落ちたら呑まない（server）
-  insert into mahjong.account_rules (user_id, players, rules, updated_at) values (v_me, (v_rules ->> 'players')::smallint, v_rules, pg_catalog.clock_timestamp())
-    on conflict (user_id, players) do update set rules = excluded.rules, updated_at = excluded.updated_at;   -- 時刻は clock（last の比べ＝同じ取引でも前後が付く）
+  insert into mahjong.account_rules (user_id, players, style, rules, updated_at) values (v_me, (v_rules ->> 'players')::smallint, case when (v_rules -> 'yon3') = 'true'::jsonb then 'yon3' else '' end, v_rules, pg_catalog.clock_timestamp())
+    on conflict (user_id, players, style) do update set rules = excluded.rules, updated_at = excluded.updated_at;   -- 時刻は clock（last の比べ＝同じ取引でも前後が付く）
   begin perform mahjong_private.mj_sweep(); exception when others then raise log 'mj_sweep %', sqlstate; end;   -- 2b-2 ついでの掃除（ok の返しの直前だけ）
   if v_kind = 'solo' then
     return pg_catalog.jsonb_build_object('ok', true, 'room_id', v_room, 'kind', v_kind, 'channel_key', v_ch);
@@ -2031,7 +2051,7 @@ end $fn$;
 revoke all on function public.mj_my_rooms(timestamptz, uuid, int, boolean, boolean) from public, anon, authenticated;
 grant execute on function public.mj_my_rooms(timestamptz, uuid, int, boolean, boolean) to authenticated;
 
--- ── A14 §3：覚えたルールを読む＝{ok:true, rules:{"3": obj|null, "4": obj|null}, last: 3|4|null（updated_at が新しい方・同じなら 4）}（本人の行だけ・中身は確かめ直さない＝画面が既定に戻して帯）──
+-- ── A14 §3：覚えたルールを読む＝{ok:true, rules:{"3": obj|null, "4": obj|null, "4y": obj|null}, last: '3'|'4'|'4y'|null（yon3 v1.1・updated_at が新しい方・同じなら 4y→4→3）}（本人の行だけ・中身は確かめ直さない＝画面が既定に戻して帯）──
 --   mj_me_read（押さえない）・session 無しは mj_session・読むだけ（数えない）
 create or replace function public.mj_my_rules()
 returns jsonb
@@ -2042,9 +2062,12 @@ begin
   v_me := mahjong_private.mj_me_read();
   if v_me is null then return pg_catalog.jsonb_build_object('ok', false, 'err', 'mj_session'); end if;
   return pg_catalog.jsonb_build_object('ok', true, 'rules', pg_catalog.jsonb_build_object(
-    '3', (select a.rules from mahjong.account_rules a where a.user_id = v_me and a.players = 3),
-    '4', (select a.rules from mahjong.account_rules a where a.user_id = v_me and a.players = 4)),
-    'last', (select a.players from mahjong.account_rules a where a.user_id = v_me order by a.updated_at desc, a.players desc limit 1));
+    '3', (select a.rules from mahjong.account_rules a where a.user_id = v_me and a.players = 3 and a.style = ''),
+    '4', (select a.rules from mahjong.account_rules a where a.user_id = v_me and a.players = 4 and a.style = ''),
+    '4y', (select a.rules from mahjong.account_rules a where a.user_id = v_me and a.players = 4 and a.style = 'yon3')),
+    -- yon3 v1.1 §4 止め4：last は字 '3'|'4'|'4y'（同じ時刻なら 4y→4→3）
+    'last', (select a.players::text || case when a.style = 'yon3' then 'y' else '' end from mahjong.account_rules a
+              where a.user_id = v_me order by a.updated_at desc, a.players desc, a.style desc limit 1));
 end $fn$;
 revoke all on function public.mj_my_rules() from public, anon, authenticated;
 grant execute on function public.mj_my_rules() to authenticated;
@@ -3827,8 +3850,8 @@ begin
     -- A14 §2.2：新しい規則の行を入れた時だけ・書いた本人に覚える（送り直し・同じルールの道では覚えない）・落ちたら呑まない（internal）
     --   A35 §1-4：リーグの日は覚えない（リーグのルールは本人のルールでない）
     if v_ss.league_id is null then
-      insert into mahjong.account_rules (user_id, players, rules, updated_at) values (p_me, (v_rules ->> 'players')::smallint, v_rules, pg_catalog.clock_timestamp())
-        on conflict (user_id, players) do update set rules = excluded.rules, updated_at = excluded.updated_at;
+      insert into mahjong.account_rules (user_id, players, style, rules, updated_at) values (p_me, (v_rules ->> 'players')::smallint, case when (v_rules -> 'yon3') = 'true'::jsonb then 'yon3' else '' end, v_rules, pg_catalog.clock_timestamp())
+        on conflict (user_id, players, style) do update set rules = excluded.rules, updated_at = excluded.updated_at;
     end if;
     return pg_catalog.jsonb_build_object('r', pg_catalog.jsonb_build_object('i', p_i, 'v', 1), 'made', 2, 'hist', v_n, 't', v_id, 't2', t.id);
 

@@ -60,7 +60,7 @@ const T = (key, expr) => `begin r := ${expr}; exception when others then r := js
 const ROW = (key, sql) => `res := res || jsonb_build_object('${key}', (${sql}));`;
 const MINE = (key) => `${T(key, 'public.mj_my_rules()')}`;
 /* 人 i の覚え（表をじかに）＝{"3":…, "4":…} */
-const RAWR = (i) => `(select coalesce(jsonb_object_agg(a.players::text, a.rules), '{}'::jsonb) from mahjong.account_rules a where a.user_id = us[${i}])`;
+const RAWR = (i) => `(select coalesce(jsonb_object_agg(a.players::text || case when a.style = 'yon3' then 'y' else '' end, a.rules), '{}'::jsonb) from mahjong.account_rules a where a.user_id = us[${i}])`;
 
 /* ── ルール（lib で埋めた形＝倉庫の mj_rules_ok と同じ鍵がそろう） ── */
 const full = (r) => { const x = rulesOk(r); if (!x.ok) throw new Error('ルールが読めない ' + J(x)); return x.rules; };
@@ -70,7 +70,10 @@ const C4 = full({ ...A4, uma: [20, 10, -10, -20] });     // 人2 の table_rules
 const E4 = full({ ...A4, uma: [50, 30, -30, -50] });     // 2つ目の部屋（送り直しの前に覚えを替える）
 const L4 = full({ ...A4, uma: [15, 5, -5, -15] });       // リーグ
 const A3 = full({ players: 3, rate: 50 });
-const A3b = full({ ...A3, rate: 30 });                   // 3人の部屋の table_rules（4 の後に 3 を変える＝last 3）
+const A3b = full({ ...A3, rate: 30 });
+const Y4 = full({ ...A4, yon3: true, start_pts: 45000, return_pts: 50000, uma: [20, 10, -10, -20] }); // yon3 v1.1：4人3打ち（覚えは '4y' の別の行）
+const Y3BAD = { ...A3, yon3: true };                    // 3人打ちに4人3打ちは無い＝倉庫が止める
+const NTY = U();                   // 3人の部屋の table_rules（4 の後に 3 を変える＝last 3）
 const M = [U(), U(), U(), U()];
 const S1 = U(), T1 = U(), NT1 = U(), NT2 = U(), LG = U();
 const M3 = [U(), U(), U()], S3 = U(), T3 = U(), NT3 = U();
@@ -149,6 +152,17 @@ begin
     'base_version', (select version from mahjong.leagues where id = '${LG}'::uuid), 'rules', ${jb({ ...L4, uma: [25, 5, -5, -25] })})))`)}
   ${ROW('m7b', RAWR(1))}
 
+  /* yon3 v1.1 §4 止め4：4人3打ちの部屋を Y4 で作る → '4y'＝Y4・'4' は E4 のまま・last '4y' */
+  ${RS} ${T('mk_y', CR('gen_random_uuid()', NB + 'y', Y4, "md5(random()::text) || md5(random()::text)"))}
+  ${MINE('m9')}
+  ${ROW('m9raw', RAWR(1))}
+  /* 止め1：3人打ちで yon3 true → 作れない（覚えも動かない） */
+  ${RS} ${T('mk_y3', CR('gen_random_uuid()', NB + 'z', Y3BAD, "md5(random()::text) || md5(random()::text)"))}
+  ${ROW('m9b', RAWR(1))}
+  /* 止め1：yon3:false を足しただけの table_rules（今の卓 NT2＝C4 と同じ）→ 区切らない（false は鍵を置かない） */
+  ${W('tr_yf', 'ra', [TR(NT2, NTY, { ...C4, yon3: false })])}
+  ${ROW('nty', `exists (select 1 from mahjong.tables t where t.id = '${NTY}'::uuid)`)}
+
   /* ② 行の無い人3・session 無し */
   ${asWho(3)}
   ${MINE('m8_u3')}
@@ -189,7 +203,7 @@ const isOk = (r) => r && r.ok === true;
 function check(o) {
   const L = [];
   const ok = (n, c, info) => L.push([n, !!c, info]);
-  const raised = Object.keys(o).filter((k) => o[k] && typeof o[k] === 'object' && 'raised' in o[k]);
+  const raised = Object.keys(o).filter((k) => k !== 'mk_y3' && o[k] && typeof o[k] === 'object' && 'raised' in o[k]);
   ok('呼びが例外を投げていない', raised.length === 0, raised.map((k) => k + '=' + o[k].raised).join(' / '));
   BASE_OPS.forEach((x, k) => ok('台が倉庫に当たった：' + x.op + ' ' + k, isOk(o['base' + k]), J(o['base' + k]).slice(0, 300)));
   BASE3.forEach((x, k) => ok('3人の台が倉庫に当たった：' + x.op + ' ' + k, isOk(o['b3_' + k]), J(o['b3_' + k]).slice(0, 300)));
@@ -204,7 +218,7 @@ function check(o) {
   ok('① 作るの送り直し：ok で同じ部屋・覚えは B4 のまま（A4 に戻らない）', isOk(o.mk_a2) && o.mk_a2.room_id === o.mk_a?.room_id && uma(g('m4', '4')) === uma(B4), J([o.mk_a2, o.m4]).slice(0, 500));
   /* last（a14g §1・updated_at が新しい方の人数） */
   ok('① last：4だけ→4・3→4の順で作る→3・その後 4 の table_rules→4・4 の後に 3人の table_rules→3・作るの送り直しでは動かない（3）・次に 4 を作る→4',
-    o.m1?.last === 4 && o.m2?.last === 3 && o.m3?.last === 4 && o.m3b?.last === 3 && o.m4?.last === 3 && o.m5?.last === 4,
+    o.m1?.last === '4' && o.m2?.last === '3' && o.m3?.last === '4' && o.m3b?.last === '3' && o.m4?.last === '3' && o.m5?.last === '4',
     J(['m1', 'm2', 'm3', 'm3b', 'm4', 'm5'].map((k) => o[k]?.last)));
   ok('① table_rules の送り直し：ok（internal にならない）・覚えは E4 のまま', isOk(o.mk_b) && isOk(o.tr1b) && uma(g('m5', '4')) === uma(E4), J([o.tr1b, o.m5]).slice(0, 500));
   ok('① 同じルールの table_rules：区切らずに ok・覚えは E4 のまま', isOk(o.tr_same) && o.nt2 === false && uma(g('m5s', '4')) === uma(E4), J([o.tr_same, o.nt2, o.m5s]).slice(0, 500));
@@ -212,9 +226,16 @@ function check(o) {
     && uma(o.m6_u1?.['4']) === uma(E4), J([o.tr2, o.m6_u2, o.m6_u1]).slice(0, 500));
   ok('① リーグの作り・保存では覚えない（人1 は E4 のまま）', isOk(o.lc) && isOk(o.ls) && uma(o.m7a?.['4']) === uma(E4) && uma(o.m7b?.['4']) === uma(E4),
     J([o.lc, o.ls, o.m7a, o.m7b]).slice(0, 500));
+  /* yon3 */
+  ok('① yon3：4人3打ちで作る→4y＝Y4（45,000持ち）・4 は E4 のまま・3 は A3b のまま・last 4y', isOk(o.mk_y) && g('m9', '4y')?.yon3 === true && g('m9', '4y')?.start_pts === 45000
+    && uma(g('m9', '4')) === uma(E4) && g('m9', '4')?.yon3 === undefined && g('m9', '3')?.rate === 30 && o.m9?.last === '4y'
+    && J(Object.keys(o.m9raw || {}).sort()) === J(['3', '4', '4y']), J([o.mk_y, o.m9, Object.keys(o.m9raw || {})]).slice(0, 600));
+  ok('① yon3：行が無い人・他の人は 4y も null', o.m8_u3?.rules?.['4y'] === null && o.m6_u2?.rules?.['4y'] === null, J([o.m8_u3, o.m6_u2]).slice(0, 400));
+  ok('① yon3：3人打ちで yon3 true は作れない（mj_range:yon3）・覚えは動かない', !isOk(o.mk_y3) && J(o.mk_y3).includes('yon3') && J(o.m9b) === J(o.m9raw), J([o.mk_y3, o.m9b]).slice(0, 400));
+  ok('① yon3：yon3:false だけ違う table_rules は同じルール＝区切らない', isOk(o.tr_yf) && o.nty === false, J([o.tr_yf, o.nty]).slice(0, 400));
   /* ② */
   ok('② 行が無い人は両方 null・last も null（他の人の行を返さない）', isOk(o.m8_u3) && o.m8_u3.rules?.['3'] === null && o.m8_u3.rules?.['4'] === null && o.m8_u3.last === null, J(o.m8_u3));
-  ok('② 人2 の last は自分の行だけで決まる（4）', o.m6_u2?.last === 4, J(o.m6_u2));
+  ok('② 人2 の last は自分の行だけで決まる（4）', o.m6_u2?.last === '4', J(o.m6_u2));
   ok('② session 無しは mj_session', o.nose?.ok === false && o.nose.err === 'mj_session', J(o.nose));
   /* ③ */
   ok('③ 人を消すと行が消える（cascade）', o.u2_before === 1 && o.u2_after === 0 && !o.del_err, J([o.u2_before, o.u2_after, o.del_err]));
@@ -228,17 +249,19 @@ function check(o) {
 /* --waza：関数の字を置き換えて塊の初めに当てる */
 const brk = (fn, from, to) => `fd := pg_get_functiondef('${fn}'::regprocedure); fd2 := replace(fd, ${q('a')}${from}${q('a')}, ${q('b')}${to}${q('b')});
   if fd2 = fd then raise exception 'waza の字が見つからない'; end if; execute fd2;`;
-const UPS = (who, n, rv) => `insert into mahjong.account_rules (user_id, players, rules) values (${who}, ${n}, ${rv}) on conflict (user_id, players) do update set rules = excluded.rules;`;
+const UPS = (who, n, rv) => `insert into mahjong.account_rules (user_id, players, style, rules) values (${who}, ${n}, '', ${rv}) on conflict (user_id, players, style) do update set rules = excluded.rules;`;
 const FC = 'public.mj_room_create(uuid, text, text, jsonb, jsonb)';
 const FO = 'mahjong_private.mj_w_op(uuid, uuid, text, uuid, int, jsonb)';
 const MIS = `if r.url_token_hash <> v_url then return pg_catalog.jsonb_build_object('ok', false, 'err', 'mismatch'); end if;`;
 const RES = `if v_r <> p_room or t.next_table_id is distinct from v_id then perform mahjong_private.mj_w_bad(p_i, 'new_table_id'); end if;`;
 const WZ = [
   ['W1 作るの送り直しの道でも覚える', brk(FC, MIS, MIS + ' ' + UPS('v_me', "(v_rules ->> 'players')::smallint", 'v_rules')), ['① 作るの送り直し']],
-  ['W2 覚えを部屋の持ち主に付ける', brk(FO, 'values (p_me, t.players, v_rules, pg_catalog.clock_timestamp())', 'values ((select o.owner_user_id from mahjong.rooms o where o.id = p_room), t.players, v_rules, pg_catalog.clock_timestamp())'), ['① 他の人の table_rules']],
+  ['W2 覚えを部屋の持ち主に付ける', brk(FO, "values (p_me, (v_rules ->> 'players')::smallint,", "values ((select o.owner_user_id from mahjong.rooms o where o.id = p_room), (v_rules ->> 'players')::smallint,"), ['① 他の人の table_rules']],
   ['W3 table_rules の送り直しの道でも覚える', brk(FO, RES, RES + ' ' + UPS('p_me', 't.players', "mahjong_private.mj_w_rules(p_o -> 'rules', 'rules', p_i)")), ['① table_rules の送り直し']],
   ['W4 mj_my_rules の人の絞りを抜く', brk('public.mj_my_rules()', 'a.user_id = v_me and ', ''), ['② 行が無い人']],
-  ['W5 last を時刻で並べない（人数だけ）', brk('public.mj_my_rules()', 'order by a.updated_at desc, a.players desc', 'order by a.players desc'), ['① last']],
+  ['W6 4 の読みで style を見ない（4y の行も 4 に混ざる）', brk('public.mj_my_rules()', "a.players = 4 and a.style = ''", 'a.players = 4'), ['① yon3']],
+  ['W7 書きの style を決めない（yon3 も 4 の行へ）', brk(FC, "case when (v_rules -> 'yon3') = 'true'::jsonb then 'yon3' else '' end", "''"), ['① yon3']],
+  ['W5 last を時刻で並べない（人数だけ）', brk('public.mj_my_rules()', 'order by a.updated_at desc, a.players desc, a.style desc', 'order by a.players desc, a.style desc'), ['① last']],
 ];
 
 let pass = 0, fail = 0, exit = 0;

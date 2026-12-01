@@ -24,6 +24,9 @@ let token = raw; try { token = JSON.parse(raw).token; } catch (_) { /* 素の字
 
 /* 入力は JSON の字（倉庫にも lib にも同じ字を渡す） */
 const RAW = [
+  // yon3 v1.1：true は4人だけ・false と無いは鍵を消す・字や数は弾く・3人で true は yon3
+  '{"players":4,"yon3":true}', '{"players":4,"yon3":false}', '{"players":3,"yon3":false}', '{"players":3,"yon3":true}', '{"players":4,"yon3":"true"}', '{"players":4,"yon3":1}', '{"players":4,"yon3":null}',
+  '{"players":4,"yon3":true,"start_pts":45000,"return_pts":50000,"uma":[20,10,-10,-20]}',
   '{"players":4}', '{"players":3}', '{"players":4.0}', '{"players":"4"}', '{"players":5}', '{}', '[]', 'null', '1', '"x"',
   '{"players":4,"oka":true}', '{"players":4,"__proto__":1}', '{"players":4,"Aka":1}',
   '{"players":4,"honba":300}', '{"players":4,"honba":300.0}', '{"players":4,"honba":"300"}', '{"players":4,"honba":1000}',
