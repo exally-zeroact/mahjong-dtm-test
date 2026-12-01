@@ -15,9 +15,14 @@ on:
 jobs:
   test:
     runs-on: ubuntu-24.04  # ubuntu-latest は 26.04 を指し playwright 1.60.0 が WebKit を入れられない（11-20 CI 44711741411 赤）・他の repo と同じに固定
+    # ★apt を無くす★ WebKit と依存は container に入っている（12-02 測った：--with-deps の apt が 137MB を 78kB/s で 29分＝30分の枠に当たり 4137137 で3回回し直し・WebKit の落としは4秒）
+    container:
+      image: mcr.microsoft.com/playwright:v1.60.0-noble
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+      # container は root・作業木は外の人の持ち物＝git の dubious ownership を止める（試験が git -C で origin を読む）
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -198,10 +203,10 @@ jobs:
 
       # ── 計算の道具の画面（早見表・待ち読み）を本物の WebKit で押す ──────
       #   playwright は package.json に入れない（Vercel が devDependencies を入れる）＝ここで --no-save で入れる
-      - name: 画面の試験の道具を入れる（playwright 1.60.0 と WebKit）
+      - name: 画面の試験の道具を入れる（playwright 1.60.0・WebKit は container の中）
         run: |
           npm i --no-save playwright@1.60.0
-          npx playwright install --with-deps webkit
+          npx playwright install webkit  # container の /ms-playwright に在る＝落とさない（版が違えば落とす）
       - name: 早見表・待ち読み・点数計算・ルールの鍵盤の画面（webkit 390×844・切り替え・3人折半・切り上げ・九蓮・中切り・見えている牌・3人・読み直し・壊れた端末の値）
         timeout-minutes: 10
         run: node tests/e2e/keisan.e2e.mjs
@@ -260,16 +265,19 @@ jobs:
   # ── test の job から自己確認の重い段を外して並べる（11-29 測った：test 16.8〜20.0 分のうち keisan の自己確認 529 秒・sw 103・2b 92・sw-reg 32 秒＝20 分の枠で打ち切り 46180126806）──────
   keisan-self:
     runs-on: ubuntu-24.04  # test の job と同じ
+    # ★apt を無くす★ WebKit と依存は container に入っている（12-02 測った：--with-deps の apt が 137MB を 78kB/s で 29分＝30分の枠に当たり 4137137 で3回回し直し・WebKit の落としは4秒）
+    container:
+      image: mcr.microsoft.com/playwright:v1.60.0-noble
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: 画面の試験の道具を入れる（playwright 1.60.0 と WebKit）
+      - name: 画面の試験の道具を入れる（playwright 1.60.0・WebKit は container の中）
         run: |
           npm i --no-save playwright@1.60.0
-          npx playwright install --with-deps webkit
+          npx playwright install webkit  # container の /ms-playwright に在る＝落とさない（版が違えば落とす）
       - name: 画面の試験の自己確認（配る中身を1か所ずつ壊して 45 回とも赤になるか・作業木は触らない）
         timeout-minutes: 20
         shell: bash
@@ -310,6 +318,9 @@ jobs:
   #   壊しの名簿 BREAKS を i % 3 で割る。床は組ごと＝9（27÷3・11-27 v1.4.1 で 21→27）。名簿を減らすとどれかの組が床を割って赤
   sw-self:
     runs-on: ubuntu-24.04  # test の job と同じ（playwright 1.60.0 の WebKit）
+    # ★apt を無くす★ WebKit と依存は container に入っている（12-02 測った：--with-deps の apt が 137MB を 78kB/s で 29分＝30分の枠に当たり 4137137 で3回回し直し・WebKit の落としは4秒）
+    container:
+      image: mcr.microsoft.com/playwright:v1.60.0-noble
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -321,10 +332,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: 画面の試験の道具を入れる（playwright 1.60.0 と WebKit）
+      - name: 画面の試験の道具を入れる（playwright 1.60.0・WebKit は container の中）
         run: |
           npm i --no-save playwright@1.60.0
-          npx playwright install --with-deps webkit
+          npx playwright install webkit  # container の /ms-playwright に在る＝落とさない（版が違えば落とす）
       - name: 本物の SW の試験の自己確認（写しの sw.js・sw-reg.js を29か所壊して全部赤になるか・3組の1つ・作業木は触らない）
         timeout-minutes: 25
         shell: bash
@@ -340,6 +351,9 @@ jobs:
   #   自己確認は「壊し n/n 赤」「self: n/n 赤」の行の n が床以上で、赤が全部の時だけ緑
   gamen:
     runs-on: ubuntu-24.04  # test の job と同じ（playwright 1.60.0 の WebKit）
+    # ★apt を無くす★ WebKit と依存は container に入っている（12-02 測った：--with-deps の apt が 137MB を 78kB/s で 29分＝30分の枠に当たり 4137137 で3回回し直し・WebKit の落としは4秒）
+    container:
+      image: mcr.microsoft.com/playwright:v1.60.0-noble
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -378,10 +392,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: 画面の試験の道具を入れる（playwright 1.60.0 と WebKit）
+      - name: 画面の試験の道具を入れる（playwright 1.60.0・WebKit は container の中）
         run: |
           npm i --no-save playwright@1.60.0
-          npx playwright install --with-deps webkit
+          npx playwright install webkit  # container の /ms-playwright に在る＝落とさない（版が違えば落とす）
       - name: 画面の試験（webkit）
         timeout-minutes: 15
         run: node ${{ matrix.script }} .
