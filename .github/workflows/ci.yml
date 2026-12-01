@@ -127,6 +127,10 @@ jobs:
         run: node tests/my-stats.test.mjs
       - name: 自分の戦績の自己確認（lib をわざと壊して赤になるか）
         run: node tests/my-stats.test.mjs --self-test
+      - name: 名前ごとの戦績（lib myNameStats・v:2）＝期待値（部屋をまたぐ・同じ名の2席・inactive/rename・絞り・v の門・40名×2000半荘の速さ）
+        run: node tests/my-name-stats.test.mjs
+      - name: 名前ごとの戦績の自己確認（lib をわざと壊して赤になるか）
+        run: node tests/my-name-stats.test.mjs --self-test
       - name: 部屋の中の状態（lib/room-state.mjs）＝op を当てる・版の conflict・組ごと当てる・半荘の表・人ごとの窓・チップ祝儀・精算
         run: node tests/room-state.test.mjs
       - name: 続きの部屋のカードの数と終えた判じ（lib cardCounts・roomEnded）＝倉庫と同じ表 tests/fixtures/card-counts.json（a15_sadame §1.3）

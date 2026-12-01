@@ -9,14 +9,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { emptyState, applyOps } from '../lib/room-state.mjs';
+import { emptyState, applyOps, OPS_MAX } from '../lib/room-state.mjs';
 import { defaultRules } from '../lib/rules.mjs';
 
 const J = JSON.stringify;
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const LIB = path.join(HERE, '..', 'lib', 'my-stats.mjs');
 const R4 = { ...defaultRules(4), start_pts: 25000, return_pts: 25000, uma: [0, 0, 0, 0], rate: 100, chip_pt10: 20, tobi: false };
-function apply(st, ops) { const r = applyOps(st, ops); if (!r.ok) throw new Error('当たらない：' + J(r.res) + ' ' + J(ops[r.res.i] || null)); return r.state; }
+function apply(st, ops) { if (ops.length > OPS_MAX) { for (let i = 0; i < ops.length; i += OPS_MAX) st = apply(st, ops.slice(i, i + OPS_MAX)); return st; } const r = applyOps(st, ops); if (!r.ok) throw new Error('当たらない：' + J(r.res) + ' ' + J(ops[r.res.i] || null)); return r.state; }
 const hs = (id, t, seats, cells) => ({ op: 'hanchan_start', hanchan_id: id, table_id: t, seats, cells });
 const chip = (t, m, add) => ({ op: 'extra_add', table_id: t, member_id: m, kind: 'chip', add });
 const strip = (st) => { const { settles, ...rest } = st; void settles; return rest; };
@@ -54,7 +54,7 @@ function bigPages(nNames, nHan) {
     if (new Set(seats).size < 4) { seats[3] = 'm' + ((h * 3 + 29) % nNames); if (new Set(seats).size < 4) continue; }
     ops.push(hs('hb' + h, 'sbt', seats, [40000, 30000, 20000, 10000]));
   }
-  for (let i = 0; i < ops.length; i += 50) st = apply(st, ops.slice(i, i + 50));
+  for (let i = 0; i < ops.length; i += OPS_MAX) st = apply(st, ops.slice(i, i + OPS_MAX));
   const pg = v2p([row(strip(st), 'rb', '大きい部屋')]);
   pg.nHan = ops.length;
   return pg;
