@@ -535,6 +535,22 @@ async function run(br, port) {
       await openL(D.pg, 'r12s'); await D.pg.waitForSelector('#rTaku [data-tk]');
       ok('T12 締めた日の後に L が開くと新しい日が作られ、締めた日の卓は開かない（締めた日のルールは画面から変えられない）', (await waitFor(() => DB.get('r12s').st.sessions.filter((x) => !x.voided).length === 2, 8000)) >= 0 && (await onTab(D.pg)) !== T(2), [DB.get('r12s').st.sessions.length, await onTab(D.pg)]);
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
+
+    // T13（3r）［＋卓］の名＝頭の卓の名に無い一番小さい卓n：卓1 をルール変更で区切り（続きの行は数えない）・卓3 を取り消し（取り消した頭の名は使わない）→ 卓4（前の「行の数+1」は卓5）
+    if (want('T13')) try { NM = 'T13';
+      mkRoom('r13'); mkLeague('r13', { league_id: LID, rules: LR4 });
+      const R2 = RL.rulesOk({ ...LR4, chip_pt10: 30 }).rules;
+      seed('r13', [day(S1), tb(T(1), S1, '卓1'), { op: 'table_rules', table_id: T(1), new_table_id: U(1301), rules: R2 }, tb(T(2), S1, '卓2'), tb(T(3), S1, '卓3'), { op: 'table_edit', table_id: T(3), voided: true }]);
+      ok('T13 種＝その日の行は4本（卓1 の続きが1本・卓3 は取り消し）', DB.get('r13').st.tables.filter((t) => t.session_id === S1).length === 4 && DB.get('r13').st.tables.find((t) => t.table_id === T(3)).voided === true, DB.get('r13').st.tables.map((t) => [t.label, t.voided, t.next_table_id]));
+      const A = await device('A13', 'u1', seedOf('u1', 'r13'));
+      await openL(A.pg, 'r13'); await A.pg.waitForSelector('#rTaku [data-tk]');
+      await A.pg.click('#rTakuAdd');
+      await waitFor(() => opsOf('A13', 'table_add').length >= 1, 8000);
+      const ta = opsOf('A13', 'table_add');
+      ok('T13 ［＋卓］の table_add は卓4（続きの行・取り消した卓3 を飛ばさず数えない）', ta.length === 1 && ta[0].label === '卓4' && ta[0].session_id === S1, ta);
+      await waitFor(async () => (await tabs(A.pg)).some((x) => x.t === '卓4' && x.on), 5000);
+      ok('T13 足した卓4が開く', (await tabs(A.pg)).some((x) => x.t === '卓4' && x.on), await tabs(A.pg));
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 6).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
   return { pass, fail, bad, hold };
@@ -553,7 +569,9 @@ const MUT = [
   { file: G, from: "(alt ? '<small>（' + chainLast(t).rules.players + '人）</small>' : '')", to: "''", name: '卓の名に（3人）を付けない（T7）', only: 'T7' },
   { file: G, from: "if (d && d.rules_alt) { takuPick = !takuPick; render(); return; }", to: '', name: 'rules_alt の日でも選ばずに足す（T7）', only: 'T7' },
   { file: G, from: "    takuScroll(tkLeft);\n", to: '', name: '今の卓を見える所へ送らない（T1）', only: 'T1' },
-  { file: G, from: "label: '卓' + (st.tables.filter((t) => t.session_id === sid).length + 1) };", to: "label: '卓' };", name: '［＋卓］の名を卓n にしない（T1）', only: 'T1' },
+  { file: G, from: "label: nextTakuLabel(sid) };", to: "label: '卓' };", name: '［＋卓］の名を卓n にしない（T1）', only: 'T1' },
+  { file: G, from: "label: nextTakuLabel(sid) };", to: "label: '卓' + (st.tables.filter((t) => t.session_id === sid).length + 1) };", name: '［＋卓］の名を行の数+1 にする（ルール変更の続き・取り消しで番号が飛ぶ＝T13）', only: 'T13' },
+  { file: G, from: "t.session_id === sid && !st.tables.some((x) => x.next_table_id === t.table_id)).map((t) => t.label));", to: "t.session_id === sid && !t.voided && !st.tables.some((x) => x.next_table_id === t.table_id)).map((t) => t.label));", name: '取り消した頭の名を使い直す（［戻す］で同じ名が2つ＝T13）', only: 'T13' },
   { file: G, from: "      if (table && table.session_id === sid && t) takuNote =", to: '      if (false) takuNote =', name: '卓が取り消された時に帯を出さない（T8）', only: 'T8' },
   { file: G, from: "st.tables.filter((t) => t.session_id === sid && !t.voided && !st.tables.some(", to: 'st.tables.filter((t) => t.session_id === sid && !st.tables.some(', name: '取り消した卓も並べる（T8）', only: 'T8' },
   { file: G, from: "rate: sc && sc.rules && sc.rules.rate !== undefined ? sc.rules.rate : null, league_id: LG }", to: 'rate: room.rules.rate, league_id: LG }', name: 'リーグの日の rate を部屋の値にする（T5）', only: 'T5' },
