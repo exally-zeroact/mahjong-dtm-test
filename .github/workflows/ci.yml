@@ -172,6 +172,10 @@ jobs:
         run: |
           node tests/score.test.mjs --self-test | tee score-calc-self.out
           sh scripts/ci-yuka.sh score-calc-self.out 25
+      # container（playwright noble）に python3-venv が無い＝apt を使わず setup-python で入れる（12-02 675bdc5 赤）
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: 外の点数計算器（PyPI mahjong・版と hash を固定）を試験の時だけ使い捨ての箱に入れる（アプリには入れない）
         shell: bash
         run: |
@@ -271,6 +275,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      # container は root＝git の dubious ownership を止める（12-02 675bdc5 で sw.e2e の git ls-files が止まった）
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -329,6 +335,8 @@ jobs:
     name: 本物の SW の自己確認 ${{ matrix.shard }}/3（webkit）
     steps:
       - uses: actions/checkout@v4
+      # container は root＝git の dubious ownership を止める（12-02 675bdc5 で sw.e2e の git ls-files が止まった）
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -389,6 +397,8 @@ jobs:
     name: 画面 ${{ matrix.name }}（webkit）
     steps:
       - uses: actions/checkout@v4
+      # container は root＝git の dubious ownership を止める（12-02 675bdc5 で sw.e2e の git ls-files が止まった）
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
