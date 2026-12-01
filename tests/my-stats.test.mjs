@@ -223,15 +223,15 @@ if (!self) {
     ['4人3打ちを4人と混ぜる（players で組む）', 'const key = comboOf(v.rules);', 'const key = String(v.rules.players);'],
     ['players 4 の絞りに 4y を入れる', "if (players !== 'all' && key !== String(players)) continue;", "if (players !== 'all' && n !== (players === '4y' ? 4 : players)) continue;"],
     ['rate なしの卓を ten に入れる', "if (mode === 'ten' && v.rate === null) {", 'if (false) {'],
-    ['自分の居ない卓も見る', 'if (!v.people.some((p) => me.has(p.member_id))) continue;', ''],
+    ['自分の居ない卓も見る', 'if (!v.people.some((p) => me.has(p.member_id))) return;', ''],
     ['ok でない半荘を skipped に出さない', "skipped.push({ what: 'hanchan'", "[].push({ what: 'hanchan'"],
     ['afterLeave に al.h をそのまま数える', 'for (const gm of counted) if (alH.has(gm.hanchan_id))', 'for (const gm of row.al.h.map((h) => ({ hanchan_id: h }))) if (true)'],
     ['afterLeave を groups 抜きの全部の半荘で数える', 'counted.push(game);', 'counted.push(game); counted.push({ ...game, hanchan_id: "h3b" });'],
-    ['newer を黙って数える', "if (mig.gate.mode === 'newer') return { ok: false, err: 'newer' };", ''],
+    ['newer を黙って数える', "if (mig.gate.mode === 'newer') return 'newer';", ''],
     ['more を見ない', 'if (d.more !== !last) return', 'if (false) return'],
     ['at を見ない', "else if (canon(d.at) !== canon(at)) return { ok: false, err: 'unloaded' };", ''],
     ['out にも相性を作る', "if (row.side === 'in') {", 'if (true) {'],
-    ['2頁目からも unlinked を求める', 'if (i === 0 && !(isObj(d.unlinked)', 'if (!(isObj(d.unlinked)'],
+    ['2頁目からも unlinked を求める', 'if (i === 0 && !v2 && !(isObj(d.unlinked)', 'if (!v2 && !(isObj(d.unlinked)'],
   ];
   let p = 0, f = 0;
   console.log('[my-stats --self-test] lib をわざと壊して赤になるか');
