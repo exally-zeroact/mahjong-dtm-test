@@ -424,8 +424,8 @@ async function run(br, port) {
       await tapTab(A.pg, T(1)); await waitFor(async () => (await onTab(A.pg)) === T(1), 4000);
       ok('L9 卓を替えて戻る＝一番新しい回戦へ', (await A.pg.$eval('#rKai', (e) => e.value)) === '2');
       const w0 = writes('L9').length;
-      await A.pg.click('#rAdd'); await A.pg.waitForSelector('#ePeople');
-      await A.pg.click('#ePeople'); await A.pg.waitForSelector('#pGo');
+      await A.pg.click('#rAdd'); await A.pg.waitForSelector('#pGo'); // 卓1 の席の加藤が卓2 にも居る＝nextSeats null＝点の頁でなく選ぶ頁（sadame v1.1 の重なり「今のまま」）
+      for (const m of R2) await tapPick(A.pg, m);
       ok('L9 選ぶ頁：他の卓の今の席の人に赤い1行「加藤さんは卓2にいます」・押せる', ((await txt(A.pg, '#pElse')) || '') === NAMES[4] + 'さんは卓2にいます' && !(await A.pg.$eval('#pGo', (b) => b.disabled)), await txt(A.pg, '#pElse'));
       await shot(A.pg, 'l9_else');
       await tapPick(A.pg, M[4]); await tapPick(A.pg, M[3]);
