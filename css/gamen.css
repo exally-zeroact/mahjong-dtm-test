@@ -322,6 +322,13 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .r-tc { margin: 0 0 12px; padding: 10px; background: var(--c-men); border: 1px solid var(--c-sen); border-radius: 12px; }
 .r-tc-h { margin-bottom: 6px; font-size: 14px; font-weight: 700; }
 .r-tc-t { margin: 10px 0 4px; font-size: 14px; font-weight: 700; }
+/* NEXT2（league_hyouji_sadame v1.1）：回戦を選ぶ欄（16px・高さ44＝iPhone は16px未満の選ぶ欄で頁が拡大する・app.css .opts select と同じ形）・卓の札の［…］と下の1行 */
+.r-kai { display: flex; justify-content: flex-end; margin: 0 0 8px; }
+.r-tc-hk { display: flex; align-items: center; gap: 8px; }
+.r-kai select, .r-tc-hk select { font: inherit; font-size: 16px; min-height: 44px; padding: 0 8px; border: 1px solid var(--c-sen); border-radius: 8px; background: var(--c-men); color: var(--c-ji); }
+.r-tc-hk select { margin-left: auto; font-weight: 400; }
+.r-tk-more { padding: 0 12px; letter-spacing: .1em; }
+.r-tk-menu { margin: 4px 0 8px; }
 .r-tc-wrap { overflow-x: auto; }
 .r-tc table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
 .r-tc th { padding: 4px 3px; font-size: 11px; font-weight: 600; text-align: right; color: var(--c-ji-usui); border-bottom: 1px solid var(--c-sen); white-space: nowrap; }

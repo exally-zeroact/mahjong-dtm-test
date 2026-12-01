@@ -367,9 +367,12 @@ async function run(br, port) {
       ok('L7 全体の順位＝lib の並び・pt・半荘の数（8人）', JSON.stringify(g1) === JSON.stringify(w1) && g1.length === 8, { g1, w1 });
       ok('L7 見出し（合計pt・3半荘）', ((await txt(A.pg, '#tAll .r-tc-h')) || '').includes('（合計pt・3半荘）'), await txt(A.pg, '#tAll .r-tc-h'));
       const tk = await A.pg.evaluate(() => [...document.querySelectorAll('#tTables .r-tc-t')].map((e) => e.textContent));
-      ok('L7 卓ごとの順位＝卓1・卓2', JSON.stringify(tk) === JSON.stringify(['卓1', '卓2']), tk);
+      ok('L7 NEXT2 §2 初めは一番新しい回戦（2回戦）＝2回戦の在る卓1 だけ', JSON.stringify(tk) === JSON.stringify(['卓1']) && (await A.pg.$eval('#tKai', (e) => e.value)) === '2', tk);
       const t1 = await A.pg.evaluate(() => { const tb = document.querySelectorAll('#tTables table')[0]; return tb ? [...tb.querySelectorAll('th')].map((e) => e.textContent) : null; });
-      ok('L7 卓1 の表＝順位・pt・1回・2回', JSON.stringify(t1) === JSON.stringify(['順位', 'pt', '1回', '2回']), t1);
+      ok('L7 卓1 の表＝順位・pt・1回（その回戦の半荘だけ・チップ等の列は無い）', JSON.stringify(t1) === JSON.stringify(['順位', 'pt', '1回']), t1);
+      await A.pg.selectOption('#tKai', '1'); await sleep(200);
+      const tkA = await A.pg.evaluate(() => [...document.querySelectorAll('#tTables .r-tc-t')].map((e) => e.textContent));
+      ok('L7 1回戦を選ぶ＝卓1・卓2', JSON.stringify(tkA) === JSON.stringify(['卓1', '卓2']), tkA);
       ok('L7 赤帯（入っていない物）を出さない', !((await vtxt(A.pg)) || '').includes('入っていない物'));
       await shot(A.pg, 'l7_tochu');
       seedAs('l7', 'u1', [H(U(364), T(2), M.slice(4, 8), [10000, 20000, 30000, 40000])]);
@@ -397,46 +400,36 @@ async function run(br, port) {
       ok('L8 読めていない間の読みは since を付けず、数に戻る', back >= 0 && after.length > 0 && after.every((x) => x.args.since === undefined), { back, after: after.map((x) => x.args) });
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
-    // L9 A23［次の対局］：L だけ・卓ごとに人を選び直す・2卓に同じ人は止める・足りない卓は今のまま・替えた卓だけ table_seats を1つの組で・2台目に1秒未満
+    // L9 NEXT2（league_hyouji_sadame v1.1）：［次の対局］は無い・釦は［N回戦を入れる］・卓の表は回戦ごと（［N回戦 ▾］・初めは一番新しい）・選ぶ頁で他の卓の人に赤い1行（止めない）
     if (want('L9')) try { NM = 'L9';
+      const R2 = [M[0], M[1], M[2], M[4]]; // 卓1 の2回戦は高橋の代わりに卓2 の加藤（入れ替えの途中＝卓2 の席にもまだ居る）
       mkRoom('l9'); mkLeague('l9', { league_id: LID, rules: LR4 });
-      seed('l9', [day(S1), tb(T(1), S1, '卓1'), tb(T(2), S1, '卓2'), seats(T(1), M.slice(0, 4)), seats(T(2), M.slice(4, 8)),
-        H(U(391), T(1), M.slice(0, 4), [40000, 30000, 20000, 10000]), H(U(392), T(2), M.slice(4, 8), [40000, 30000, 20000, 10000]), H(U(393), T(2), M.slice(4, 8), [40000, null, null, null])]);
+      seed('l9', [day(S1), tb(T(1), S1, '卓1'), tb(T(2), S1, '卓2'), seats(T(1), R2), seats(T(2), M.slice(4, 8)),
+        H(U(391), T(1), M.slice(0, 4), [40000, 30000, 20000, 10000]), H(U(392), T(1), R2, [10000, 20000, 30000, 40000]), H(U(393), T(2), M.slice(4, 8), [40000, 30000, 20000, 10000])]);
+      const heads = (pg) => pg.evaluate(() => [...document.querySelectorAll('#vRoom .r-hyou thead th')].slice(1).map((e) => e.textContent));
+      const nos = (pg) => pg.evaluate(() => [...document.querySelectorAll('#vRoom .r-hyou .r-no')].map((e) => e.textContent));
       const C = await device('L9c', 'u2', seedOf('u2', 'l9'));
       await openL(C.pg, 'l9'); await C.pg.waitForSelector('#rSeisan');
-      ok('L9 L でない人には［次の対局］を出さない', !(await has(C.pg, '#rNext')));
+      ok('L9 ［次の対局］は無い（L でない人）・釦は「3回戦を入れる」', !(await has(C.pg, '#rNext')) && (await txt(C.pg, '#rAdd')) === '3回戦を入れる', await txt(C.pg, '#rAdd'));
       const A = await device('L9', 'u1', seedOf('u1', 'l9'));
-      const B = await device('L9b', 'u1', seedOf('u1', 'l9'));
-      await openL(A.pg, 'l9'); await A.pg.waitForSelector('#rNext');
-      await openL(B.pg, 'l9'); await B.pg.click('#rNext'); await B.pg.waitForSelector('#nGo');
-      await A.pg.click('#rNext'); await A.pg.waitForSelector('#nGo');
-      ok('L9 題は「次の対局」', (await title(A.pg)) === '次の対局');
-      const on = (pg, tid) => pg.evaluate((t) => [...document.querySelectorAll('[data-nm][data-nt="' + t + '"][aria-pressed="true"]')].map((b) => b.dataset.nm), tid);
-      const tapN = (pg, tid, m) => pg.$eval('[data-nm="' + m + '"][data-nt="' + tid + '"]', (b) => b.click());
-      ok('L9 初めは今の次の席（卓1 m1-m4・卓2 m5-m8）', JSON.stringify(await on(A.pg, T(1))) === JSON.stringify(M.slice(0, 4)) && JSON.stringify(await on(A.pg, T(2))) === JSON.stringify(M.slice(4, 8)), [await on(A.pg, T(1)), await on(A.pg, T(2))]);
-      ok('L9 打ち途中の回の数を出す（卓2 1つ）', ((await txt(A.pg, '[data-op="' + T(2) + '"]')) || '').includes('卓2 は打ち途中の回が 1 つあります'), await vtxt(A.pg));
+      await openL(A.pg, 'l9'); await A.pg.waitForSelector('#rKai');
+      ok('L9 ［次の対局］は無い（L）・釦は「3回戦を入れる」', !(await has(A.pg, '#rNext')) && (await txt(A.pg, '#rAdd')) === '3回戦を入れる', await txt(A.pg, '#rAdd'));
+      ok('L9 選ぶ欄＝1回戦・2回戦・初めは2回戦', JSON.stringify(await A.pg.$$eval('#rKai option', (o) => o.map((x) => x.textContent))) === JSON.stringify(['1回戦', '2回戦']) && (await A.pg.$eval('#rKai', (e) => e.value)) === '2');
+      ok('L9 2回戦＝その回戦の人だけ（加藤 入り・高橋 無し）・行は2回だけ', JSON.stringify(await heads(A.pg)) === JSON.stringify(R2.map((m) => NAMES[M.indexOf(m)])) && JSON.stringify(await nos(A.pg)) === JSON.stringify(['2回']), [await heads(A.pg), await nos(A.pg)]);
+      await shot(A.pg, 'l9_kai2');
+      await A.pg.selectOption('#rKai', '1'); await sleep(200);
+      ok('L9 1回戦を選ぶ＝山田・鈴木・佐藤・高橋・行は1回だけ', JSON.stringify(await heads(A.pg)) === JSON.stringify(NAMES.slice(0, 4)) && JSON.stringify(await nos(A.pg)) === JSON.stringify(['1回']), [await heads(A.pg), await nos(A.pg)]);
+      await tapTab(A.pg, T(2)); await waitFor(async () => (await onTab(A.pg)) === T(2), 4000);
+      ok('L9 回戦が1つの卓は選ぶ欄を出さない・釦は「2回戦を入れる」', !(await has(A.pg, '#rKai')) && (await txt(A.pg, '#rAdd')) === '2回戦を入れる', await txt(A.pg, '#rAdd'));
+      await tapTab(A.pg, T(1)); await waitFor(async () => (await onTab(A.pg)) === T(1), 4000);
+      ok('L9 卓を替えて戻る＝一番新しい回戦へ', (await A.pg.$eval('#rKai', (e) => e.value)) === '2');
       const w0 = writes('L9').length;
-      await tapN(A.pg, T(1), M[0]);
-      ok('L9 卓1 を3人に＝「人が決まっていないので今のまま」・押せる', ((await txt(A.pg, '[data-nf="' + T(1) + '"]')) || '').includes('卓1 は人が決まっていないので今のまま') && !(await A.pg.$eval('#nGo', (b) => b.disabled)));
-      await tapN(A.pg, T(1), M[4]);
-      ok('L9 卓1 に卓2 の人（加藤）＝「加藤さんが卓1と卓2にいます」・押せない', ((await txt(A.pg, '#nDup')) || '').includes(NAMES[4] + 'さんが卓1と卓2にいます') && (await A.pg.$eval('#nGo', (b) => b.disabled)), await txt(A.pg, '#nDup'));
-      await shot(A.pg, 'l9_dup');
-      await tapN(A.pg, T(2), M[4]); await tapN(A.pg, T(2), M[0]);
-      ok('L9 卓2 の加藤を山田に替える＝止めが消える', !(await has(A.pg, '#nDup')) && !(await A.pg.$eval('#nGo', (b) => b.disabled)));
-      ok('L9 押している間は何も送らない', writes('L9').length === w0);
-      await A.pg.click('#nGo'); await A.pg.waitForSelector('#rNext');
-      await waitFor(() => writes('L9').length > w0, 5000);
-      const ws = writes('L9').slice(w0).filter((w) => w.ops.some((o) => o.op === 'table_seats'));
-      const sOps = ws.flatMap((w) => w.ops).filter((o) => o.op === 'table_seats');
-      ok('L9［この人たちで始める］＝table_seats 2つを1つの組で（卓1 m2,m3,m4,m5・卓2 m6,m7,m8,m1）', ws.length === 1 && sOps.length === 2 &&
-        JSON.stringify(sOps.find((o) => o.table_id === T(1)).seats) === JSON.stringify([M[1], M[2], M[3], M[4]]) && JSON.stringify(sOps.find((o) => o.table_id === T(2)).seats) === JSON.stringify([M[5], M[6], M[7], M[0]]), sOps);
-      ok('L9 始めたら卓の頁へ', (await title(A.pg)) !== '次の対局' && (await has(A.pg, '#vRoom .r-top')));
-      const t0 = Date.now(); await aizu(B.pg, 'l9');
-      const ms = await waitFor(async () => JSON.stringify(await on(B.pg, T(1))) === JSON.stringify([M[1], M[2], M[3], M[4]]), 3000, 50);
-      ok('L9 2台目の次の対局（押していない卓）も新しい席・1秒未満', ms >= 0 && Date.now() - t0 < 1000 + 200, { ms, b: await on(B.pg, T(1)) });
-      const w1 = writes('L9').length;
-      await A.pg.click('#rNext'); await A.pg.waitForSelector('#nGo'); await A.pg.click('#nGo'); await A.pg.waitForSelector('#rNext'); await sleep(400);
-      ok('L9 何も替えずに始める＝何も送らない', writes('L9').length === w1);
+      await A.pg.click('#rAdd'); await A.pg.waitForSelector('#ePeople');
+      await A.pg.click('#ePeople'); await A.pg.waitForSelector('#pGo');
+      ok('L9 選ぶ頁：他の卓の今の席の人に赤い1行「加藤さんは卓2にいます」・押せる', ((await txt(A.pg, '#pElse')) || '') === NAMES[4] + 'さんは卓2にいます' && !(await A.pg.$eval('#pGo', (b) => b.disabled)), await txt(A.pg, '#pElse'));
+      await shot(A.pg, 'l9_else');
+      await tapPick(A.pg, M[4]); await tapPick(A.pg, M[3]);
+      ok('L9 加藤を外して高橋＝赤い1行が消える・何も送らない', !(await has(A.pg, '#pElse')) && writes('L9').length === w0);
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
     // L10 A25 卓を消す・戻す：L だけ・卓が1つの日は出さない・点が在れば1回確かめ・［やめる］は送らない・消すと途中経過から外れ、頁の下の［戻す］で戻る
@@ -444,16 +437,19 @@ async function run(br, port) {
       mkRoom('l10a'); mkLeague('l10a', { league_id: LID, rules: LR4 });
       seed('l10a', [day(S1), tb(T(1), S1, '卓1'), seats(T(1), M.slice(0, 4)), H(U(401), T(1), M.slice(0, 4), [40000, 30000, 20000, 10000])]);
       const O = await device('L10o', 'u1', seedOf('u1', 'l10a'));
-      await openL(O.pg, 'l10a'); await O.pg.waitForSelector('#rNext');
-      ok('L10 卓が1つの日は［卓を消す］を出さない', !(await has(O.pg, '#rTkDel')));
+      await openL(O.pg, 'l10a'); await O.pg.waitForSelector('#rAdd');
+      ok('L10 卓が1つの日は［…］も［卓を消す］も出さない', !(await has(O.pg, '#rTkMore')) && !(await has(O.pg, '#rTkDel')));
       d3Seed('l10');
       const C = await device('L10c', 'u2', seedOf('u2', 'l10'));
       await openL(C.pg, 'l10'); await C.pg.waitForSelector('#rSeisan');
-      ok('L10 L でない人には［卓を消す］を出さない', !(await has(C.pg, '#rTkDel')));
+      ok('L10 L でない人には［…］も［卓を消す］も出さない', !(await has(C.pg, '#rTkMore')) && !(await has(C.pg, '#rTkDel')));
       const A = await device('L10', 'u1', seedOf('u1', 'l10'));
       await openL(A.pg, 'l10'); await A.pg.waitForSelector('#rTaku');
       await tapTab(A.pg, T(2)); await waitFor(async () => (await onTab(A.pg)) === T(2), 4000);
-      await A.pg.waitForSelector('#rTkDel');
+      await A.pg.waitForSelector('#rTkMore');
+      ok('L10 NEXT2 §3 頁の下に大きい［卓Nを消す］は無い・［…］は今の卓の札のすぐ右', !(await has(A.pg, '#rTkDel')) && (await A.pg.evaluate(() => { const b = document.querySelector('#rTkMore'); const p = b && b.previousElementSibling; return !!p && p.getAttribute('aria-pressed') === 'true'; })));
+      await A.pg.click('#rTkMore'); await A.pg.waitForSelector('#rTkDel');
+      await shot(A.pg, 'l10_menu');
       ok('L10 釦の字＝「卓2を消す」', (await txt(A.pg, '#rTkDel')) === '卓2を消す', await txt(A.pg, '#rTkDel'));
       const w0 = writes('L10').length;
       await A.pg.click('#rTkDel'); await A.pg.waitForSelector('#rTkDelAsk');
@@ -497,21 +493,21 @@ const MUT = [
   { file: G, from: "if (q('#rLgNo')) q('#rLgNo').onclick = () => { lgAsk = false; lgOk = false; render(); };", to: "if (q('#rLgNo')) q('#rLgNo').onclick = () => { lgAsk = false; lgOk = true; toEnd(); };", name: '［戻る］で締める（L5）', only: 'L5' },
   { file: G, from: "if (isL() && chainHeads(sid).some(", to: 'if (chainHeads(sid).some(', name: 'L でない人にも［リーグを終了］（L6）', only: 'L6' },
   { file: G, from: "(room.closed || (lgEndSid(d.sid) && !isL()) ?", to: '(room.closed ?', name: 'L でない人の精算の頁に締める釦（L6）', only: 'L6' },
-  { file: G, from: "['room', 'seisan', 'rules', 'tochu', 'next'].includes(page)) render(); }", to: "['room', 'seisan', 'rules', 'next'].includes(page)) render(); }", name: '途中経過を読み直しで描き直さない（L7）', only: 'L7' },
+  { file: G, from: "['room', 'seisan', 'rules', 'tochu'].includes(page)) render(); }", to: "['room', 'seisan', 'rules'].includes(page)) render(); }", name: '途中経過を読み直しで描き直さない（L7）', only: 'L7' },
   { file: G, from: "for (const x of r.rows) {", to: 'for (const x of r.rows.slice().reverse()) {', name: '全体の順位を逆に並べる（L7）', only: 'L7' },
   { file: G, from: "const r = leagueRank(st, { rank_by: rb, complete: lgDone });", to: 'const r = leagueRank(st, { rank_by: rb, complete: true });', name: '読めなくても数を出す（L8）', only: 'L8' },
   { file: G, from: "|| ln !== loadNote || ld !== lgDone) rerender();", to: '|| ln !== loadNote) rerender();', name: '読めなかった時に途中経過を描き直さない（L8）', only: 'L8' },
   { file: G, from: "readLeague(rid, LG, lgDone ? sn : null)", to: 'readLeague(rid, LG, sn)', name: '読めていない間も since を付ける（L8）', only: 'L8' },
-  { file: G, from: "if (isL() && !writeBlocked()) h += '<button class=\"btn btn-line\" id=\"rNext\">", to: "if (!writeBlocked()) h += '<button class=\"btn btn-line\" id=\"rNext\">", name: 'L でない人にも［次の対局］（L9）', only: 'L9,L10' },
-  { file: G, from: "if (heads.length > 1 && t) {", to: 'if (t) {', name: '卓が1つの日も［卓を消す］（L10）', only: 'L10' },
-  { file: G, from: "if (takuDel === on && m) h +=", to: 'if (false) h +=', name: '点が在っても確かめずに消す（L10）', only: 'L10' },
+  { file: G, from: "lgEndSid(sid) && !st.settles.some((x) => x.session_id === sid) && dayHeads(sid).length > 1;", to: 'lgEndSid(sid) && !st.settles.some((x) => x.session_id === sid);', name: '卓が1つの日も［卓を消す］（L10）', only: 'L10' },
+  { file: G, from: "if (takuDel === on && m) return", to: 'if (false) return', name: '点が在っても確かめずに消す（L10）', only: 'L10' },
   { file: G, from: "b.onclick = () => takuVoid(b.dataset.tkback, false);", to: 'b.onclick = () => takuVoid(b.dataset.tkback, true);', name: '［戻す］で消す印を送る（L10）', only: 'L10' },
   { file: G, from: "const nx = v ? dayHeads(sid)[0] : st.tables.find((t) => t.table_id === hd);", to: 'const nx = null;', name: '消した・戻した後に卓を移らない（L10）', only: 'L10' },
-  { file: G, from: "h += '<button class=\"btn btn-main\" id=\"nGo\"' + (rc.ok ? '' : ' disabled') + '>", to: "h += '<button class=\"btn btn-main\" id=\"nGo\"' + '' + '>", name: '2卓に同じ人でも押せる（L9）', only: 'L9' },
-  { file: G, from: "for (const hd of rc.notFull) h +=", to: 'for (const hd of []) h +=', name: '足りない卓の帯を出さない（L9）', only: 'L9' },
-  { file: G, from: "for (const o of rc.open) h +=", to: 'for (const o of []) h +=', name: '打ち途中の回の帯を出さない（L9）', only: 'L9' },
-  { file: G, from: "if (rc.ops.length) { const r = commit(rc.ops);", to: 'if (rc.ops.length) { const r = rc.ops.map((o) => commit([o])).find((x) => !x.ok) || { ok: true };', name: '卓ごとに別の組で送る（L9）', only: 'L9' },
-  { file: G, from: "['room', 'seisan', 'rules', 'tochu', 'next'].includes(page)) render(); }", to: "['room', 'seisan', 'rules', 'tochu'].includes(page)) render(); }", name: '次の対局を読み直しで描き直さない（L9）', only: 'L9' },
+  { file: G, from: "const takuCan = (sid) => !!LG && isL() &&", to: 'const takuCan = (sid) => !!LG &&', name: 'L でない人にも［…］（L10）', only: 'L10' },
+  { file: G, from: "if (!(LG && table && lgDay(table))) return null;", to: 'return null;', name: 'リーグの日も［n回目の点を入れる］（L9）', only: 'L9' },
+  { file: G, from: "    if (rs.length < 2) return v;", to: '    return v;', name: '卓の表を回戦で分けない（L9）', only: 'L9' },
+  { file: G, from: "b.onclick = () => { kai = null; pickTaku(b.dataset.tk); };", to: 'b.onclick = () => { pickTaku(b.dataset.tk); };', name: '卓を替えても前の回戦のまま（L9）', only: 'L9' },
+  { file: G, from: "if (b) for (const m of p.seats) if (b.includes(m))", to: 'if (false) for (const m of p.seats) if (b.includes(m))', name: '他の卓の人に赤い1行を出さない（L9）', only: 'L9' },
+  { file: G, from: "const r = max ? rsOf.get(hd).find((x) => x.no === k) : null;", to: 'const r = null;', name: '途中経過を回戦で分けない（L7）', only: 'L7' },
 ];
 (async () => {
   LIB = await import(pathToFileURL(path.join(ROOT, 'lib/room-state.mjs')).href);

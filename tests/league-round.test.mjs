@@ -1,5 +1,5 @@
 /*
- * A23（memory/mahjong_tataki_2026-11-20/l_sadame.md v1.3 §1 A23・§3）リーグの［次の対局］と次の半荘の人（lib/league-round.mjs）＝期待値。
+ * A23（l_sadame v1.3）リーグの次の半荘の人＋NEXT2（league_hyouji_sadame v1.1 §0）回戦（lib/league-round.mjs）＝期待値。
  * 使い方: node tests/league-round.test.mjs  /  node tests/league-round.test.mjs --self-test（lib をわざと壊して赤になるか）
  */
 import fs from 'node:fs';
@@ -111,50 +111,39 @@ async function run(L, quiet) {
     eq('鎖の最後の卓が空 → 鎖の前の半荘', L.nextSeats(st2, 't4', 4, lg), A4);
   }
 
-  if (!quiet) console.log('[roundCheck]');
-  { // 2卓に同じ人を選ぶ → dup
-    const st = mk([hs('h1', 't1', A4), hs('h2', 't2', B4)]);
-    eq('選んだ2卓に同じ人 → dup', L.roundCheck(st, 's1', { t1: A4, t2: ['m4', 'm6', 'm7', 'm8'] }), { ok: false, err: 'dup', member_id: 'm4', tables: ['t1', 't2'] });
+  if (!quiet) console.log('[rounds]（NEXT2 §0：1半荘＝1回戦）');
+  const ids = (rs) => rs.map((r) => [r.no, r.hanchanIds, r.members]);
+  eq('半荘無し → []', L.rounds(mk(), 't1'), []);
+  eq('卓が無い → []', L.rounds(mk(), 'zz'), []);
+  { // 替わる・替わらない（同じ顔ぶれでも1半荘ごとに回戦）
+    const st = mk([hs('h1', 't1', A4), hs('h2', 't1', A4), hs('h3', 't1', ['m1', 'm2', 'm3', 'm5'])]);
+    eq('3半荘 → 3回戦・席の順', ids(L.rounds(st, 't1')), [[1, ['h1'], A4], [2, ['h2'], A4], [3, ['h3'], ['m1', 'm2', 'm3', 'm5']]]);
+    eq('別の卓の半荘は入らない', L.rounds(mk([hs('h1', 't1', A4), hs('h9', 't2', B4)]), 't2').map((r) => r.hanchanIds), [['h9']]);
   }
-  { // 選び直さない卓の今の席と選んだ卓の重なり → dup
-    const st = mk([hs('h1', 't1', A4), hs('h2', 't2', B4)]);
-    eq('卓2 だけ選び直し・卓1 の今の席と重なる → dup', L.roundCheck(st, 's1', { t2: ['m4', 'm6', 'm7', 'm8'] }), { ok: false, err: 'dup', member_id: 'm4', tables: ['t1', 't2'] });
-    eq('卓1 から X を外して3人のまま・卓2 に X → dup', L.roundCheck(st, 's1', { t1: ['m1', 'm2', 'm3'], t2: ['m4', 'm6', 'm7', 'm8'] }), { ok: false, err: 'dup', member_id: 'm4', tables: ['t1', 't2'] });
-  }
-  { // 入れ替え＝ok・替わった卓だけ ops・同じ人のままの卓は ops に出ない
-    const st = mk([hs('h1', 't1', A4), hs('h2', 't2', B4)], [seat('t1', A4)]);
-    eq('卓1 は今のまま・卓2 は t.seats 空 → 卓2 だけ op', L.roundCheck(st, 's1', { t1: A4, t2: B4 }), { ok: true, ops: [{ op: 'table_seats', table_id: 't2', seats: B4 }], notFull: [], open: [] });
-    eq('2卓で m4 と m5 を入れ替え → ops 2つ', L.roundCheck(st, 's1', { t1: ['m1', 'm2', 'm3', 'm5'], t2: ['m4', 'm6', 'm7', 'm8'] }),
-      { ok: true, ops: [{ op: 'table_seats', table_id: 't1', seats: ['m1', 'm2', 'm3', 'm5'] }, { op: 'table_seats', table_id: 't2', seats: ['m4', 'm6', 'm7', 'm8'] }], notFull: [], open: [] });
-    eq('並びだけ替えても op', L.roundCheck(st, 's1', { t1: ['m2', 'm1', 'm3', 'm4'] }).ops, [{ op: 'table_seats', table_id: 't1', seats: ['m2', 'm1', 'm3', 'm4'] }]);
-  }
-  { // n 人に足りない卓は notFull・今のまま
-    const st = mk([hs('h1', 't1', A4), hs('h2', 't2', B4)]);
-    eq('卓1 2人だけ → notFull・卓2 だけ op', L.roundCheck(st, 's1', { t1: ['m1', 'm2'], t2: ['m5', 'm6', 'm7', 'm9'] }),
-      { ok: true, ops: [{ op: 'table_seats', table_id: 't2', seats: ['m5', 'm6', 'm7', 'm9'] }], notFull: ['t1'], open: [] });
-    eq('空の pick は notFull に出さない', L.roundCheck(st, 's1', { t1: [] }), { ok: true, ops: [], notFull: [], open: [] });
-  }
-  { // 打ち途中の回の数（取り消した回は数えない）
-    const st = mk([hs('h1', 't1', A4), hs('h2', 't2', B4, [30000, null, null, 20000])]);
-    eq('卓2 に打ち途中1回', L.roundCheck(st, 's1', {}).open, [{ table_id: 't2', count: 1 }]);
+  { // 取り消しが間・頭・終わり
+    const st = mk([hs('h1', 't1', A4), hs('h2', 't1', B4), hs('h3', 't1', A4), hs('h4', 't1', B4)]);
     st.hanchans.find((h) => h.hanchan_id === 'h2').voided = true;
-    eq('取り消した回は数えない', L.roundCheck(st, 's1', {}).open, []);
+    eq('間の取り消し → 直前の回戦へ・数えない', ids(L.rounds(st, 't1')), [[1, ['h1', 'h2'], A4], [2, ['h3'], A4], [3, ['h4'], B4]]);
+    st.hanchans.find((h) => h.hanchan_id === 'h1').voided = true;
+    eq('頭の取り消し → 1回戦へ', ids(L.rounds(st, 't1')), [[1, ['h1', 'h2', 'h3'], A4], [2, ['h4'], B4]]);
+    st.hanchans.find((h) => h.hanchan_id === 'h4').voided = true;
+    eq('終わりの取り消し → 前の回戦へ', ids(L.rounds(st, 't1')), [[1, ['h1', 'h2', 'h3', 'h4'], A4]]);
+    st.hanchans.find((h) => h.hanchan_id === 'h3').voided = true;
+    eq('全部取り消し → []', L.rounds(st, 't1'), []);
   }
-  { // 鎖＝op は鎖の最後の卓へ・picks の鍵は頭
-    const st = mk([hs('h3', 't3', A4)], link);
-    eq('鎖の頭で選ぶ → 最後の卓 t4 へ op', L.roundCheck(st, 's2', { t3: ['m1', 'm2', 'm3', 'm5'] }).ops, [{ op: 'table_seats', table_id: 't4', seats: ['m1', 'm2', 'm3', 'm5'] }]);
-    eq('頭でない卓の鍵 → err table', L.roundCheck(st, 's2', { t4: A4 }), { ok: false, err: 'table', table_id: 't4' });
-    eq('別の日の卓の鍵 → err table', L.roundCheck(st, 's2', { t1: A4 }), { ok: false, err: 'table', table_id: 't1' });
+  { // 打ち途中（点がまだ）も1回戦
+    const st = mk([hs('h1', 't1', A4), hs('h2', 't1', B4, [30000, null, null, 20000])]);
+    eq('点がまだの半荘も回戦', ids(L.rounds(st, 't1')), [[1, ['h1'], A4], [2, ['h2'], B4]]);
   }
-  { // 選んだ人の確かめ
-    const st = mk([hs('h1', 't1', A4)], [off('m9')]);
-    eq('同じ人を1卓に2回 → err pick', L.roundCheck(st, 's1', { t1: ['m1', 'm1', 'm2', 'm3'] }), { ok: false, err: 'pick', table_id: 't1' });
-    eq('外した人 → err pick', L.roundCheck(st, 's1', { t1: ['m1', 'm2', 'm3', 'm9'] }), { ok: false, err: 'pick', table_id: 't1', member_id: 'm9' });
-    eq('名簿に無い人 → err pick', L.roundCheck(st, 's1', { t1: ['m1', 'm2', 'm3', 'zz'] }), { ok: false, err: 'pick', table_id: 't1', member_id: 'zz' });
+  { // 3人の席の卓（顔ぶれの数は席の数）
+    const st = mk([hs('h1', 't1', A4)], (x) => { x.hanchans.push({ hanchan_id: 'h2', table_id: 't2', seats: ['m5', 'm6', 'm7'], cells: [50000, 30000, 25000] }); });
+    eq('4人の卓', L.rounds(st, 't1').map((r) => r.members.length), [4]);
+    eq('3人の卓', L.rounds(st, 't2').map((r) => r.members), [['m5', 'm6', 'm7']]);
   }
-  { // 選び直さない卓の土台が null（外した人入り）なら重なりは見ない
-    const st = mk([hs('h1', 't1', A4), hs('h2', 't2', B4)], [off('m4')]);
-    eq('卓1 の土台 null・卓2 に m1 → ok', L.roundCheck(st, 's1', { t2: ['m1', 'm6', 'm7', 'm8'] }).ok, true);
+  { // 鎖（t3→t4）＝鎖の順・通しで数える・頭でも最後でも同じ
+    const st = mk([hs('h3', 't3', A4)], link, [hs('h4', 't4', ['m1', 'm2', 'm3', 'm5'])]);
+    eq('鎖を通して2回戦', ids(L.rounds(st, 't3')), [[1, ['h3'], A4], [2, ['h4'], ['m1', 'm2', 'm3', 'm5']]]);
+    eq('鎖の最後の卓から引いても同じ', J(L.rounds(st, 't4')) === J(L.rounds(st, 't3')), true);
   }
   return { p, f };
 }
@@ -173,13 +162,11 @@ if (!self) {
     ['他の卓との重なりを見ない', 'if (o && o.some((m) => b.includes(m))) return null;', 'if (false) return null;'],
     ['league:false でも t.seats を使う', 'if (!opts || opts.league !== true) {', 'if (false) {'],
     ['前の半荘の inactive を通す', 'return !!x && x.active !== false;', 'return !!x;'],
-    ['重なりを選んだ卓だけで見る', 'if (b) final.push([h, b]);', 'if (false) final.push([h, b]);'],
-    ['替わらない卓にも op を出す', 'if (cur.length !== pk.length || cur.some((m, i) => m !== pk[i])) ops.push', 'ops.push'],
-    ['op を鎖の頭へ送る', "table_id: last.table_id, seats: pk.slice()", "table_id: h, seats: pk.slice()"],
-    ['足りない卓を notFull に出さない', 'if (pk.length > 0) notFull.push(h);', 'if (false) notFull.push(h);'],
     ['取り消した半荘も見る', '.filter((h) => ch.has(h.table_id) && !h.voided)', '.filter((h) => ch.has(h.table_id))'],
-    ['選んだ人の active を見ない', 'if (!x || x.active === false) return', 'if (!x) return'],
-    ['頭でない鍵を通す', "if (!heads.includes(k)) return { ok: false, err: 'table', table_id: k };", "if (false) return { ok: false, err: 'table', table_id: k };"],
+    ['取り消しも回戦に数える', 'if (r.voided) { if (list.length)', 'if (false) { if (list.length)'],
+    ['先頭の取り消しを捨てる', 'hanchanIds: [...lead, r.hanchan_id]', 'hanchanIds: [r.hanchan_id]'],
+    ['取り消しを次の回戦へ', 'list[list.length - 1].hanchanIds.push(r.hanchan_id); else lead.push(r.hanchan_id); continue;', 'lead.push(r.hanchan_id); continue;'],
+    ['顔ぶれを空にする', 'members: h && isArr(h.seats) ? h.seats.slice() : []', 'members: []'],
   ];
   let p = 0, f = 0;
   console.log('[league-round --self-test] lib をわざと壊して赤になるか');
