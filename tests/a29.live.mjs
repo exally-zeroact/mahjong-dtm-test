@@ -115,7 +115,8 @@ begin
     -- my_stats の at（now()＝塊の始め）より後に作った部屋・開催は入らない＝c22 と同じく1時間前へ
     update mahjong.rooms x set created_at = x.created_at - interval '1 hour' where x.id = ra;
     update mahjong.sessions x set created_at = x.created_at - interval '1 hour' where x.room_id = ra;
-    ${READS.map(([, e], k) => `${RS} ${T('rd' + k, e)}`).join('\n    ')}`)}
+    ${READS.map(([, e], k) => `${RS} ${T('rd' + k, e)}`).join('\n    ')}
+    ${ROW('lc_want', `select jsonb_object_agg(x.id::text, to_char(x.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')) from mahjong.leagues x where x.room_id = ra`)}`)}
   raise exception 'MJRESULT%', res::text;
 end ${q('a29')};`;
 
@@ -173,8 +174,15 @@ function check(o) {
       J(per.map(([nm, t, , x]) => [nm + t, Object.keys(x || {}).filter((kk) => !KNOWN_H.has(kk))])));
   }
   views.filter((v) => v[2] === 'N').forEach(([nm, t, , x]) => ok(`§3 印なしの HN の ${nm}${t ? '（リーグ）' : ''}：yaki_r・yaki_version・yakitori の鍵が無い`, x && !('yaki_r' in x) && !('yaki_version' in x) && !('yakitori' in x), J(x).slice(0, 300)));
+  // 3s（12-01 司さん「日付と時間で管理できるやろ」）：my_stats の leagues[] に作った日時（倉庫の leagues.created_at・UTC・Z・小数なし＝A24 と同じ形）
+  {
+    const ms = (o['rd' + READS.findIndex((x) => x[0] === 'my_stats')]?.rows || []).filter((w) => w.room_id === o.made?.room_id).flatMap((w) => w.leagues || []);
+    const want = o.lc_want || {}, CA = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+    ok(CA_NAME, ms.length >= 1 && Object.keys(want).length >= 1 && ms.every((x) => typeof x.created_at === 'string' && CA.test(x.created_at) && x.created_at === want[x.league_id]), J([ms, want]).slice(0, 600));
+  }
   return L;
 }
+const CA_NAME = '3s my_stats の leagues[].created_at が倉庫の作った日時（UTC・Z・小数なし）';
 
 /* ── --waza ── */
 const SCHEMA = fs.readFileSync(path.join(ROOT, 'supabase/schema.sql'), 'utf8').replace(/\r\n/g, '\n');
@@ -191,12 +199,16 @@ const brk = (fn, pairs) => {
 };
 const EMIT = "|| case when hh.yaki_version > 1 then pg_catalog.jsonb_build_object('yaki_r', hh.yaki_r, 'yaki_version', hh.yaki_version) else '{}'::jsonb end";
 const EMIT_OFF = "|| '{}'::jsonb";
+const CA3S = `'created_at', pg_catalog.to_char(l.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))`;
 const WZ = [
   ['Z1 league v3（mj_r_league3）が印を出さない', () => brk('mahjong_private.mj_r_league3', [[EMIT, EMIT_OFF]]), ['§3 HM（印つきで始めた） の league v3', '§3 HM（印つきで始めた）：5つ']],
   ['Z2 mj_read（room・league）が印を出さない', () => brk('public.mj_read', [[EMIT, EMIT_OFF]]), ['§3 HM（印つきで始めた） の room v2', '§3 HM（印つきで始めた）：5つ']],
   ['Z3 my_stats が印を出さない', () => brk('public.mj_account', [[EMIT, EMIT_OFF]]), ['§3 HM（印つきで始めた） の my_stats', '§3 HM（印つきで始めた）：5つ']],
   ['Z4 my_stats が版 1 の半荘にも印の鍵を出す', () => brk('public.mj_account', [['case when hh.yaki_version > 1 then', 'case when hh.yaki_version >= 1 then']]), ['§3 印なしの HN の my_stats', '§3 HM（印つきで始めた）：5つ']],
   ['Z5 印つきで始めても版 1 のまま', () => brk('mahjong_private.mj_w_op', [["or p_o -> 'yaki_r' = '[]'::jsonb then 1 else 2 end", "or true then 1 else 2 end"]]), ['§3 倉庫：印つきで始めた HM LM']],
+  ['Z6 my_stats の leagues に作った日時を出さない（3s）', () => brk('public.mj_account', [[",\n                 " + CA3S, ')']]), [CA_NAME]],
+  ['Z7 my_stats の作った日時に小数（3s）', () => brk('public.mj_account', [[CA3S, CA3S.replace('HH24:MI:SS', 'HH24:MI:SS.US')]]), [CA_NAME]],
+  ['Z8 my_stats の作った日時を東京で（3s）', () => brk('public.mj_account', [[CA3S, CA3S.replace("time zone 'UTC'", "time zone 'Asia/Tokyo'")]]), [CA_NAME]],
 ];
 
 let pass = 0, fail = 0;
