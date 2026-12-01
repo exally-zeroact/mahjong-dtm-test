@@ -119,12 +119,12 @@ if (!self) {
   process.exit(f ? 1 : 0);
 } else {
   // わざと壊す：①first-match に戻す（同じ key 2席が1席になる）②名前ごとに部屋を区切る（部屋をまたがない）③v の門を外す
-  const src = fs.readFileSync(LIB, 'utf8');
+  const src = fs.readFileSync(LIB, 'utf8').replace(/\r\n/g, '\n'); // CI は LF・手元は CRLF＝改行を揃えてから壊す
   const breaks = [
     ['first-match', "const mine = Object.keys(r.by).filter((k) => me.has(k));", "const mine = Object.keys(r.by).filter((k) => me.has(k)).slice(0, 1);"],
     ['部屋ごとの key', 'let K = byKey.get(k);', 'let K = byKey.get(x.row.room_id + k);'],
     ['v の門なし', "if (c.v !== 2) return { ok: false, err: 'bad' };", ''],
-    ['遅い（名前ごとになめ直す）', 'const w = walk(pages, filter, players, each);\r\n  if (w) return { ok: false, err: w };\r\n  const names = [];', 'let w = null; for (let z = 0; z < 40; z++) w = walk(pages, filter, players, () => {}); w = walk(pages, filter, players, each);\r\n  if (w) return { ok: false, err: w };\r\n  const names = [];'],
+    ['遅い（名前ごとになめ直す）', 'const w = walk(pages, filter, players, each);\n  if (w) return { ok: false, err: w };\n  const names = [];', 'for (let z = 0; z < 40; z++) walk(pages, filter, players, () => {}); const w = walk(pages, filter, players, each);\n  if (w) return { ok: false, err: w };\n  const names = [];'],
   ];
   let red = 0;
   for (const [name, a, b] of breaks) {
