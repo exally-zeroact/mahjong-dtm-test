@@ -840,7 +840,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     const v = table ? chainView(st, table.table_id) : { date: today(), rate: baseRules().rate ?? null, rows: [], nextNo: 1, windows: [], seatPeople: [], parts: [] }; // C4 §5a：鎖で1つ
     shownTag = tagKey();
     const tkLeft = el.querySelector('#rTaku') ? el.querySelector('#rTaku').scrollLeft : 0; // 描き直しても横の位置を残す
-    let h = (LG && table ? '<div class="r-tochu-top"><button type="button" class="btn-s" id="rTochu">途中経過</button></div>' : '') + takuHtml() + '<div class="r-top"><span>' + esc(md(v.date)) + '・' + rateText(v.rate) + '</span>' + liveTag() + '</div>' + bandsHtml() + noteHtml + (meBandOk() ? meHtml() : ''); // F7 v4 M3：自分の名前が無い間は部屋の頁にも帯（半荘の途中でも選べる）
+    let h = (LG && table ? '<div class="r-tochu-top"><button type="button" class="btn-s" id="rTochu">途中経過</button></div>' : '') + takuHtml() + '<div class="r-top"><span>' + esc(md(v.date)) + '・' + rateText(v.rate) + '</span>' + liveTag() + '</div>' + bandsHtml() + noteHtml; // v7.1 §3（12-02）：名前の帯（F7 v4 M3）は外した＝戦績は名前ごと・本人を決めない
     if (isAlt(table)) h += '<div class="r-white" id="rAltObi">' + esc(playersLabel(chainLast(table).rules)) + 'の卓（リーグのもう一方のルール）</div>';
     h += mochiHtml(v); // mochi §4・§6-1：▾ は表の有る無しに関わらず点の表の上（右）
     h += v.rows.length || mochiAny(v) ? kaiSel() + renderTable(kaiView(v)) : renderHead(preSeats()); // NEXT2 §1：リーグの日は選んだ回戦の半荘と人だけ（窓と精算は卓の全部のまま）
@@ -865,7 +865,6 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (wrap) wrap.scrollTop = wrap.scrollHeight;
     takuScroll(tkLeft);
     wireRoom(); wireBands();
-    if (el.querySelector('#pMeGo')) el.querySelector('#pMeGo').onclick = () => { meMsg = null; page = 'me'; render(); }; // F7 L3
   }
   /* ── L §1 A25（l_sadame v1.3）：卓を消す・戻す＝L だけ・その日が締まっていない時（締めた日は頁の下を出さない＝釦も出ない）。
    * 鎖の全部の卓へ table_edit voided を1つの組で。点が在れば1回確かめ。消した卓は頁の下に［戻す］。卓が1つの日は消さない（戻す所の頁が無くなる） ── */
@@ -1732,14 +1731,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
    * me・taken は倉庫の読み（mj_read の members）が付ける印。押せるのは終えていない部屋で、端末だけの写しでない時だけ */
   const myMember = () => st.members.find((m) => m.me === true && m.active) || null;
   const meOk = () => !room.closed && !st.needs_upload;
-  const meBandOk = () => shared && !LG && meOk() && !myMember(); // F7 v4 M3：部屋の頁の帯（部屋なし・リーグの対局には出さない）
-  function meHtml() {
-    if (!meOk()) return '';
-    const me = myMember();
-    const msg = meMsg && page === 'pick' ? '<p class="err" id="pMeErr">' + esc(meMsg) + '</p>' : '';
-    if (!me) return '<div class="r-white" id="pMeBand"><b>この部屋のあなたの名前を選ぶと、あなたの戦績に入ります</b><button class="btn btn-line btn-s" id="pMeGo">あなたの名前を選ぶ</button></div>' + msg;
-    return '<p class="r-me" id="pMeLine">あなた＝<b>' + esc(me.name) + '</b><button class="btn btn-line btn-s" id="pMeGo">変える</button></p>' + msg;
-  }
+  // v7.1 §3（12-02）：［あなたの名前を選ぶ］の帯（pMeBand・pMeLine・meHtml）は外した。下の名前の頁（renderMe）は入口が無い＝出ない（倉庫の op は残す）
   function meBack() { meMsg = null; page = picking ? 'pick' : 'room'; render(); }
   function renderMe() {
     if (!meOk()) { meBack(); return; }
@@ -1769,9 +1761,9 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   function meDraw() { if (page === 'me') renderMe(); else if (page === 'pick') renderPick(); }
   /* ── 8b A25r（a25r_sadame v2.1）［名簿を直す］＝人ごとに［名前を直す］［消す］・下に「消した人」［戻す］。点は人に付いたまま（member_active false）──
    * §1-5 送り＝並び（outbox）に積まず mj_write へ直に（sendMe と同じ門）・押した時に1回だけ op_id（pressOp）・答えが決まるまで同じ id
-   * §1-8 自分の行は［消す］なし・他の人がつないだ行（taken）と出た人の行（left）は［つながりを外して消す］＝組 [member_unlink, member_active false] */
+   * §1-8 他の人がつないだ行（taken）と出た人の行（left）・v7.1（12-02）からは自分の行（me）も［つながりを外して消す］＝組 [member_unlink, member_active false] */
   const mbOk = () => !room.closed && !closingOn() && !writeBlocked();
-  const mbTie = (m) => m.taken === true || m.left === true;
+  const mbTie = (m) => m.taken === true || m.left === true || m.me === true; // v7.1 §3（12-02）：自分につないだ行も［つながりを外して消す］（［変える］を外したので、外せないと消せない）
   function mbOffText(m) {
     let t = offText(m.name, memberUse(mb.mm.room, mb.mm.sts, m.member_id), { verb: '消す', unlink: mbTie(m), room: !LG });
     if (!LG && table && (lastSeats() || []).includes(m.member_id)) t += '次の半荘は人を選び直します。'; // §1-4 任意3
@@ -1788,9 +1780,8 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       const mid = esc(m.member_id);
       h += '<div class="r-mbrow" data-mb="' + mid + '"><span class="row-name">' + esc(m.name) + '</span><span class="lg-btns">';
       if (m.left !== true) h += '<button class="btn-s" data-mbrn="' + mid + '">名前を直す</button>';
-      if (m.me !== true) h += '<button class="btn-s" data-mboff="' + mid + '">' + (mbTie(m) ? 'つながりを外して消す' : '消す') + '</button>';
+      h += '<button class="btn-s" data-mboff="' + mid + '">' + (mbTie(m) ? 'つながりを外して消す' : '消す') + '</button>';
       h += '</span></div>';
-      if (m.me === true) h += '<p class="r-hint" data-mbme>あなたの名前は消せません（［変える］で別の名前に付け替えると消せます）</p>';
       if (ed && ed.mid === m.member_id && ed.kind === 'rename') h += '<div class="r-mbed" data-ed="rename"><input class="h-in" id="mbIn" maxlength="20" autocomplete="off" value="' + esc(ed.val != null ? ed.val : m.name) + '" aria-label="新しい名前"><span class="lg-btns"><button class="btn-s" id="mbRnOk"' + (busy ? ' disabled' : '') + '>保存</button><button class="btn-s" data-mbno>やめる</button></span></div>';
       if (ed && ed.mid === m.member_id && ed.kind === 'off') {
         const ok = !!(mb.mm && mb.mm.room);
@@ -1960,8 +1951,8 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     const n = p.n; // D2 止め2：開いた時の卓の人数（読み直しで今の卓が替わっても）
     const act = st.members.filter((m) => m.active);
     const hist = histNames();
-    let h = meHtml() + (p.offB && p.offB.length ? '<div class="r-red" id="pOffB"><b>' + esc(p.offB.join('・')) + 'さんを消したので、打つ人を選び直してください（打った点は残っています）</b></div>' : '') + (p.reN ? '<div class="r-red" id="pReN"><b>今の回から' + n + '人打ちです。打つ人を選び直してください（打った点は残っています）。</b></div>' : '') + '<div id="pBase">';
-    if (act.length) h += '<p class="sec">この部屋の人（名簿）・この半荘の' + n + '人を押す　<b class="kon">' + p.seats.length + '／' + n + '</b></p><div class="chips">' + act.map((m) => '<button data-pick="' + esc(m.member_id) + '" aria-pressed="' + p.seats.includes(m.member_id) + '">' + esc(m.name) + (m.me === true ? '<small class="r-me-tag">あなた</small>' : '') + '</button>').join('') + '</div>';
+    let h = (p.offB && p.offB.length ? '<div class="r-red" id="pOffB"><b>' + esc(p.offB.join('・')) + 'さんを消したので、打つ人を選び直してください（打った点は残っています）</b></div>' : '') + (p.reN ? '<div class="r-red" id="pReN"><b>今の回から' + n + '人打ちです。打つ人を選び直してください（打った点は残っています）。</b></div>' : '') + '<div id="pBase">';
+    if (act.length) h += '<p class="sec">この部屋の人（名簿）・この半荘の' + n + '人を押す　<b class="kon">' + p.seats.length + '／' + n + '</b></p><div class="chips">' + act.map((m) => '<button data-pick="' + esc(m.member_id) + '" aria-pressed="' + p.seats.includes(m.member_id) + '">' + esc(m.name) + '</button>').join('') + '</div>';
     if (hist.length) h += '<p class="sec">この端末で前に使った名前（ほかの部屋）</p><div class="chips">' + hist.map((nm) => '<button data-hist="' + esc(nm) + '">' + esc(nm) + '</button>').join('') + '</div>';
     if (act.length || hist.length) h += '<p class="r-hint">押すだけでこの半荘に入る。ほかの部屋の名前を押すと、この部屋の名簿にも足される。</p>';
     h += '</div><p class="sec">新しい人</p><label class="r-in"><span>名前</span><input id="pNew" maxlength="20" autocomplete="off" placeholder="（打つ）"></label>';
@@ -2564,7 +2555,6 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     inp.addEventListener('input', drawCand);
     inp.addEventListener('compositionend', drawCand);
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { const b = q('[data-new]') || q('#pSame') || q('[data-hsame]'); if (b) b.click(); } });
-    if (q('#pMeGo')) q('#pMeGo').onclick = () => { meMsg = null; page = 'me'; render(); };
     mbWire();
     for (const b of q('#pBase').querySelectorAll('[data-pick]')) b.onclick = () => { if (seat(b.dataset.pick)) renderPick(); };
     for (const b of q('#pBase').querySelectorAll('[data-hist]')) b.onclick = () => { const r = addMember(b.dataset.hist); pickDone(r.mid || r.dup); };

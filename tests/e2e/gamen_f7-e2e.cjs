@@ -198,13 +198,11 @@ async function run(br, port) {
   const shape = (w) => w.ops.map((o) => o.op + ':' + o.member_id);
   const reads = (dev) => LOG.filter((x) => x.dev === dev && x.fn === 'mj_read').length;
   const waitFor = async (fn, ms, step = 50) => { const t0 = Date.now(); for (;;) { if (await fn()) return Date.now() - t0; if (Date.now() - t0 > ms) return -1; await sleep(step); } };
-  const tags = (pg) => pg.evaluate(() => [...document.querySelectorAll('#pBase [data-pick]')].filter((b) => b.querySelector('.r-me-tag')).map((b) => b.dataset.pick));
   const openPick = async (pg, rid, lid) => {
     await pg.goto(`http://127.0.0.1:${port}/taikyoku.html?room=${rid}` + (lid ? '&league=' + lid : ''));
     await pg.waitForSelector('#vRoom [data-seats]'); await sleep(250);
     await pg.click('#vRoom [data-seats]'); await pg.waitForSelector('#pGo');
   };
-  const openMe = async (pg, rid, lid) => { await openPick(pg, rid, lid); await pg.click('#pMeGo'); await pg.waitForSelector('#meNewGo'); };
   const meTxt = async (pg) => ((await txt(pg, '#meErr')) || '') + ((await txt(pg, '#pMeErr')) || '');
   const waitMsg = (pg, re, ms = 5000) => waitFor(async () => re.test(await meTxt(pg)), ms);
   const only = process.env.ONLY || '';
@@ -327,13 +325,8 @@ async function run(br, port) {
       mkRoomT('r8', { links: { m1: 'u1', m2: 'u1x', m3: 'u3', m4: 'u4', m5: 'u5' } });
       const A = await device('T8', 'u2', seedU('u2', [memo('r8')]));
       await openRoom(A.pg, 'r8');
-      ok('T8 全員つながっている部屋でも自分の名前が無い＝部屋の頁に帯', (await has(A.pg, '#vRoom #pMeBand')) && (await txt(A.pg, '#vRoom #pMeGo')) === 'あなたの名前を選ぶ', (await body(A.pg)).slice(0, 200));
-      await A.pg.click('#vRoom #pMeGo'); await A.pg.waitForSelector('#meNewGo', { timeout: 4000 }).catch(() => {});
-      ok('T8 帯の釦＝あなたの名前の頁（新しい名前を足せる）', await has(A.pg, '#meNewGo'));
-      mkRoomT('r8b', { links: { m2: 'u2' } });
-      const B = await device('T8b', 'u2', seedU('u2', [memo('r8b')]));
-      await openRoom(B.pg, 'r8b');
-      ok('T8 つながった後＝部屋の頁に帯は出さない', !(await has(B.pg, '#vRoom #pMeBand')));
+      // v7.1 §3（12-02）：名前の帯は外した＝自分の名前が無い部屋でも帯も［あなたの名前を選ぶ］も出さない
+      ok('T8 自分の名前が無い部屋でも部屋の頁に帯は出さない', !(await has(A.pg, '#vRoom #pMeBand')) && !(await has(A.pg, '#vRoom #pMeGo')) && !/あなたの名前を選ぶ/.test(await body(A.pg)), (await body(A.pg)).slice(0, 200));
     });
   } finally { for (const c of ctxs) await c.close().catch(() => {}); }
   return { pass, fail, bad };
@@ -349,7 +342,6 @@ const MUT = [
   { file: GR, from: "if (s.err === 'bad' && d && d.reason === 'alone') return say(LEAVE_ALONE);", to: '', name: '1人の持ち主の字を出さない', only: 'T3' },
   { file: GR, from: 'dropLeave(); // 答えが決まった', to: '// 答えが決まった', name: '出られない答えで印を残す', only: 'T3' },
   { file: GR, from: "if (offline()) return say('電波がつながってから出られます。');", to: '', name: '出るの電波の門を抜く', only: 'T6' },
-  { file: GR, from: 'const meBandOk = () => shared && !LG && meOk() && !myMember();', to: 'const meBandOk = () => false;', name: '部屋の頁に名前の帯を出さない', only: 'T8' },
   { file: GR, from: "if (s.kind === 'retry') return say(s.err === 'busy' ? '混んでいます。1分待ってもう一度押してください。' : 'つながりませんでした。電波を確かめてもう一度押してください。'); // 印は残す", to: "if (s.kind === 'retry') { dropLeave(); return say('つながりませんでした。電波を確かめてもう一度押してください。'); } // 印は残す", name: '返りが切れた時に印を消す', only: 'T4' },
 ];
 

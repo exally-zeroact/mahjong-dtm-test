@@ -1,12 +1,14 @@
 /* gamen-senseki.mjs — ★C2-3 戦績の画面★（定め memory/mahjong_tataki_2026-11-20/c2_sadame.md v9.4 §3・絵 mahjong_senseki_tochu_v158 ①②）
  * =============================================================================
- * 読み＝倉庫 mj_account('my_stats', {v:1, after, at}) を more が false になるまで頁ごとに（at＝1頁目の at・after＝前の頁の next_after）。
- * 数＝★lib/my-stats.mjs の myComplete／myStats だけ★（この画面は式を持たない・足すのは lib が返した v の並べと表示だけ）。
- * ★警告と説明の帯は出さない（司さん 11-27 v158「警告文いらん」）★＝skipped は出さない・unlinked は［あなたの名前を選ぶ］釦だけ・
- *   出た部屋と出た後は数だけ（押すと日・卓・点）。残すのは読めなかった時の「戦績を全部読めていません」＋［もう一度］だけ（1頁目から読み直す）。
+ * ★12-02 v7.1 §3（memory/mahjong_tataki_2026-11-20/jidou_link_sadame_v7.md）＝名前ごと★：読みは v:2・数は myNameStats・絞りの下に名前ごとの段を全部開いて並べる（半荘の多い順）。
+ *   ［あなたの名前を選ぶ］・出た部屋／出た後・自分の名は無い（本人を決めない・司さん 12-02）。押す物は足さない。
+ * 読み＝倉庫 mj_account('my_stats', {v:2, after, at}) を more が false になるまで頁ごとに（at＝1頁目の at・after＝前の頁の next_after）。
+ * 数＝★lib/my-stats.mjs の myComplete／myNameStats だけ★（この画面は式を持たない・足すのは lib が返した v の並べと表示だけ）。
+ * ★警告と説明の帯は出さない（司さん 11-27 v158「警告文いらん」）★＝skipped は出さない・
+ *   残すのは読めなかった時の「戦績を全部読めていません」＋［もう一度］だけ（1頁目から読み直す）。
  */
 import { needLogin, showLogin, rpc, $, esc } from './gamen-core.mjs';
-import { myComplete, myStats } from '../lib/my-stats.mjs';
+import { myComplete, myNameStats } from '../lib/my-stats.mjs';
 import { NEWER_TEXT, tableRate } from '../lib/room-state.mjs';
 import { addS } from '../lib/safe-int.mjs';
 import { COMBO_LABEL } from '../lib/players-label.mjs';
@@ -22,8 +24,7 @@ let mode = 'pt';
 let players = 'all';
 const filt = { league: undefined, rate: undefined, period: undefined, place: undefined }; // undefined＝絞らない・null＝「無し」
 let openDim = null;    // 選ぶ所を開いている絞り
-const openHist = new Set();
-const openOut = new Set();
+const openHist = new Set(); // 名の key＋卓の鍵
 
 /* ── 字の形 ── */
 const minus = '−';
@@ -48,7 +49,7 @@ async function loadAll() {
   const got = [];
   let after = null, at = null;
   for (;;) {
-    const res = await rpc('mj_account', { p_what: 'my_stats', p_args: { v: 1, ...(after ? { after } : {}), ...(at ? { at } : {}) } });
+    const res = await rpc('mj_account', { p_what: 'my_stats', p_args: { v: 2, ...(after ? { after } : {}), ...(at ? { at } : {}) } });
     if (seq !== readSeq) return;
     if (res && res.err === 'mj_session') { showLogin(() => loadAll()); return; }
     if (!res || res.ok !== true) { draw({ fail: true }); return; }
@@ -120,7 +121,7 @@ function draw(o) {
     $('sRetry').onclick = () => loadAll();
     return;
   }
-  const res = myStats(pages, { filter: filterObj(), mode, players });
+  const res = myNameStats(pages, { filter: filterObj(), mode, players });
   if (!res.ok) {
     main.innerHTML = res.err === 'newer' ? '<div class="r-red" id="sFail"><b>' + esc(NEWER_TEXT) + '</b></div>'
       : '<div class="r-red" id="sFail"><b>' + READ_FAIL + '</b><button class="btn btn-line" type="button" id="sRetry">もう一度</button></div>';
@@ -129,8 +130,6 @@ function draw(o) {
   }
   const ch = choices();
   let h = '';
-  const unl = Object.values(res.unlinked || {}).reduce((a, n) => a + n, 0);
-  if (unl > 0) h += '<a class="btn btn-main" id="sPickMe" href="index.html">あなたの名前を選ぶ</a>';
   // 絞り
   h += '<div class="chips" id="sDims"><button type="button" data-dim="all" aria-pressed="' + !anyFilter() + '">全部</button>';
   for (const [k, lb] of DIMS) {
@@ -145,19 +144,33 @@ function draw(o) {
     h += '</div>';
   }
   h += segHtml('sMode', MODE_LABEL, mode) + segHtml('sPl', PL_LABEL, players);
-  const gs = [res.groups[4], res.groups['4y'], res.groups[3]].filter((g) => g && g.n > 0);
-  if (!gs.length && !res.afterLeave.length) h += '<p class="empty" id="sEmpty">まだ戦績はありません</p>';
   const unit = mode === 'ten' ? '点' : 'pt';
-  for (const g of gs) h += groupHtml(g, unit, ch); // n<10 の「目安」の字は出さない（司さん 11-27「警告文いらん」・コンサル 11-28）
-  for (const g of gs) h += vsHtml(g);
-  h += outHtml(gs, res.afterLeave);
-  h += histHtml(gs);
+  const byRate = rateTables(ch); // レート別＝レートごとに1回なめ（名の数だけ呼ばない・v7.1 §2 止め3）
+  const named = res.names.map((x) => ({ x, gs: [x.groups[4], x.groups['4y'], x.groups[3]].filter((g) => g && g.n > 0) })).filter((y) => y.gs.length);
+  if (!named.length) h += '<p class="empty" id="sEmpty">まだ戦績はありません</p>';
+  // v7.1 §3：名前ごとの段＝名の見出し＋今の組の表（全部開いたまま・半荘の多い順＝lib の並び）
+  for (const { x, gs } of named) {
+    h += '<section class="s-name" data-key="' + esc(x.key) + '"><h2 class="s-nm">' + esc(x.name) + '<small>' + x.n + '半荘</small></h2>';
+    for (const g of gs) h += groupHtml(g, unit, ch, x.key, byRate); // n<10 の「目安」の字は出さない（司さん 11-27「警告文いらん」・コンサル 11-28）
+    for (const g of gs) h += vsHtml(g);
+    h += histHtml(gs, x.key);
+    h += '</section>';
+  }
   main.innerHTML = h;
   wire(ch);
 }
 const segHtml = (id, list, cur) => '<div class="seg" id="' + id + '">' + list.map(([v, lb]) => '<button type="button" data-v="' + v + '" aria-pressed="' + (String(v) === String(cur)) + '">' + lb + '</button>').join('') + '</div>';
 
-function groupHtml(g, unit, ch) {
+function rateTables(ch) {
+  const m = new Map();
+  if (filt.rate !== undefined) return m;
+  for (const [r] of ch.rate) {
+    const x = myNameStats(pages, { filter: filterObj({ rate: r }), mode, players });
+    if (x.ok) m.set(r, new Map(x.names.map((y) => [y.key, y])));
+  }
+  return m;
+}
+function groupHtml(g, unit, ch, key, byRate) {
   const P = g.players, K = g.key; // K＝組（'4'|'3'|'4y'）・P＝座る人数（順位の数）
   const fl = anyFilter() ? DIMS.filter(([k]) => filt[k] !== undefined).map(([k]) => (ch[k].find((x) => x[0] === filt[k]) || [0, '?'])[1]).join('・') : '全部';
   let h = '<div class="card s-grp" data-pl="' + K + '"><p class="sec-h">' + (K === '4y' ? '4人3打ち' : P + '人打ち') + '　' + esc(fl) + '（' + g.n + '半荘）</p>';
@@ -171,8 +184,8 @@ function groupHtml(g, unit, ch) {
   if (filt.rate === undefined && ch.rate.length) {
     let rows = '';
     for (const [r, lb] of ch.rate) {
-      const x = myStats(pages, { filter: filterObj({ rate: r }), mode, players: K === '4y' ? K : P });
-      const q = x.ok && x.groups[K];
+      const y = byRate.get(r) && byRate.get(r).get(key);
+      const q = y && y.groups[K];
       if (!q || !q.n) continue;
       rows += '<tr><td>' + esc(lb) + '</td><td>' + q.n + '</td><td class="' + cls(q.v) + '">' + fmtV(q.v, mode) + '</td><td>' + avg(q.rankSum, q.n) + '</td><td>' + pct(q.top, q.n) + '</td></tr>';
     }
@@ -195,44 +208,15 @@ function groupHtml(g, unit, ch) {
 function vsHtml(g) {
   if (!g.vs.length) return '';
   const list = [...g.vs].sort((a, b) => b.n - a.n);
-  let h = '<div class="card s-vs" data-pl="' + g.key + '"><p class="sec-h">相性（同じ卓の人・自分から見て' + (g.key === '3' ? '・3人' : g.key === '4y' ? '・4人3打ち' : '') + '）</p><table class="s-tb"><tr><th>相手</th><th>一緒の半荘</th><th>自分の平均順位</th><th>自分の pt</th></tr>';
+  let h = '<div class="card s-vs" data-pl="' + g.key + '"><p class="sec-h">相性（同じ卓の人' + (g.key === '3' ? '・3人' : g.key === '4y' ? '・4人3打ち' : '') + '）</p><table class="s-tb"><tr><th>相手</th><th>一緒の半荘</th><th>平均順位</th><th>pt</th></tr>';
   for (const x of list) h += '<tr><td>' + esc(x.name) + '</td><td>' + x.n + '</td><td>' + avg(x.rankSum, x.n) + '</td><td class="' + cls(x.myPt10) + '">' + fmtV(x.myPt10, 'pt') + '</td></tr>';
   return h + '</table></div>';
 }
 
-function outHtml(gs, afterLeave) {
+function histHtml(gs, key) {
   const by = new Map();
   for (const g of gs) for (const x of g.games) {
-    if (x.side !== 'out') continue;
-    const r = by.get(x.room_id) || { room: x.room, n: 0, v: 0, games: [] };
-    r.n++; r.v = addS(r.v, addS(x.v, x.ex)); r.games.push(x);
-    by.set(x.room_id, r);
-  }
-  for (const a of afterLeave) if (!by.has(a.room_id)) by.set(a.room_id, { room: null, n: 0, v: 0, games: [] });
-  if (!by.size) return '';
-  const al = new Map(afterLeave.map((a) => [a.room_id, a]));
-  let h = '<div class="card s-out"><p class="sec-h">出た部屋</p><table class="s-tb"><tr><th>部屋</th><th>半荘</th><th>合計</th><th>出た後</th></tr>';
-  for (const [id, r] of by) {
-    const a = al.get(id);
-    const nAfter = a ? a.n : 0;
-    h += '<tr class="s-tap" data-out="' + esc(id) + '"><td>' + esc(roomName(r.room)) + '</td><td>' + r.n + '</td><td class="' + cls(r.v) + '">' + fmtV(r.v, mode) + '</td><td>' + nAfter + (a ? ' ›' : '') + '</td></tr>';
-    if (a && openOut.has(id)) {
-      let d = '';
-      for (const x of a.rows) {
-        const gm = r.games.find((y) => y.date === x.date && y.label === x.label && y.no === x.no);
-        d += '<div class="s-dt">' + md(x.date) + ' ' + esc(x.label || '') + ' ' + x.no + '回目' + (gm ? '　' + (gm.rank + 1) + '位 ' + Number(gm.cell).toLocaleString('ja-JP') + '<span class="' + cls(gm.v) + '"> ' + fmtV(gm.v, mode) + '</span>' : '') + '</div>';
-      }
-      if (a.tables.length) d += '<div class="s-dt s-dt-h">出た後に変わった卓</div>' + a.tables.map((t) => '<div class="s-dt">' + md(t.date) + ' ' + esc(t.label || '') + '</div>').join('');
-      h += '<tr class="s-open"><td colspan="4">' + d + '</td></tr>';
-    }
-  }
-  return h + '</table></div>';
-}
-
-function histHtml(gs) {
-  const by = new Map();
-  for (const g of gs) for (const x of g.games) {
-    const k = x.room_id + '|' + x.session_id + '|' + x.table_id; // 字の鍵（属性に NUL を入れると HTML が U+FFFD に替える）
+    const k = key + '|' + x.room_id + '|' + x.session_id + '|' + x.table_id; // 字の鍵（属性に NUL を入れると HTML が U+FFFD に替える）
     const r = by.get(k) || { date: x.date, room: x.room, label: x.label, n: 0, v: 0, games: [] };
     r.n++; r.v = addS(r.v, addS(x.v, x.ex)); r.games.push(x);
     by.set(k, r);
@@ -264,7 +248,6 @@ function wire(ch) {
   for (const b of document.querySelectorAll('#sMode button')) b.onclick = () => { mode = b.dataset.v; draw({}); };
   for (const b of document.querySelectorAll('#sPl button')) b.onclick = () => { players = b.dataset.v === 'all' || b.dataset.v === '4y' ? b.dataset.v : Number(b.dataset.v); draw({}); };
   for (const tr of document.querySelectorAll('[data-hist]')) tr.onclick = () => { const k = tr.dataset.hist; openHist.has(k) ? openHist.delete(k) : openHist.add(k); draw({}); };
-  for (const tr of document.querySelectorAll('[data-out]')) tr.onclick = () => { const k = tr.dataset.out; openOut.has(k) ? openOut.delete(k) : openOut.add(k); draw({}); };
 }
 
 function start() { $('vLogin').hidden = true; loadAll(); }

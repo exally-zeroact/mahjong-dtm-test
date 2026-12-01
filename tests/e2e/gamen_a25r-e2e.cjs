@@ -253,7 +253,7 @@ async function run(br, port) {
   const want = (k) => !only || only.split(',').includes(k);
   const step = async (k, f) => { if (!want(k)) return; try { await f(); } catch (e) { fail++; bad.push('止まった(' + k + ') ' + String(e && e.message || e).split('\n')[0].slice(0, 300)); } finally { for (const c of ctxs.splice(0)) await c.close().catch(() => {}); } };
   try {
-    // R1 ふつうの部屋：名前を直す→人を選ぶ・あなたの名前・点の表が新しい名／同じ名に直す→dup の字・名は元のまま
+    // R1 ふつうの部屋：名前を直す→人を選ぶ・点の表が新しい名（v7.1 §3：あなたの名前の頁は入口ごと外した）／同じ名に直す→dup の字・名は元のまま
     await step('R1', async () => {
       mkRoomH('r1');
       const A = await device('R1', 'u1', 'r1');
@@ -268,9 +268,6 @@ async function run(br, port) {
       await waitFor(async () => (await mbMsg(A.pg)) !== '', 5000);
       ok('R1 同じ名に直す＝「同じ名前の人がもういます」', (await mbMsg(A.pg)) === '同じ名前の人がもういます', await mbMsg(A.pg));
       ok('R1 同じ名に直した後も名は元のまま', DB.get('r1').st.members.find((m) => m.member_id === 'm2').name === '鈴木' && ((await chips(A.pg)).find((c) => c.m === 'm2') || {}).t === '鈴木');
-      await A.pg.click('#pMeGo'); await A.pg.waitForSelector('#meNewGo');
-      ok('R1 あなたの名前の頁も新しい名', /佐々木/.test((await txt(A.pg, '#meList [data-me="m3"]')) || ''), await txt(A.pg, '#meList'));
-      ok('R1 あなたの名前の頁にも［名簿を直す］', await has(A.pg, '#mbGo'));
       await open(A.pg);
       const b = await body(A.pg);
       ok('R1 点の表が新しい名（佐藤 が無い）', b.includes('佐々木') && !b.includes('佐藤'), b.slice(0, 200));
@@ -423,12 +420,12 @@ async function run(br, port) {
       ok('R10 その組は並びから外れた', !(await lsHas(A.pg, 'hanchan_start')));
     });
 
-    // R11 つながり：自分の行に［消す］が無い・taken の行は［つながりを外して消す］＝[unlink, active false]・その人は別の名前に［これは私］・left の行は持ち主が通す
+    // R11 つながり：v7.1 §3（12-02）から自分の行も［つながりを外して消す］・taken の行は［つながりを外して消す］＝[unlink, active false]・left の行は持ち主が通す（［これは私］の頁は入口ごと外した）
     await step('R11', async () => {
       mkRoomT('r11', { links: { m1: 'u1', m2: 'u2', m4: 'u9' }, left: ['m4'] });
       const A = await device('R11', 'u1', 'r11');
       await open(A.pg, '#vRoom [data-seats]'); await toPick(A.pg); await mbOpen(A.pg);
-      ok('R11 自分の行に［消す］が無く字', !(await has(A.pg, '[data-mboff="m1"]')) && ((await txt(A.pg, '[data-mbme]')) || '').includes('あなたの名前は消せません') && (await has(A.pg, '[data-mbrn="m1"]')));
+      ok('R11 自分の行＝［名前を直す］と［つながりを外して消す］・「消せません」の字は無い', (await txt(A.pg, '[data-mboff="m1"]')) === 'つながりを外して消す' && !(await has(A.pg, '[data-mbme]')) && (await has(A.pg, '[data-mbrn="m1"]')), await txt(A.pg, '[data-mb="m1"]'));
       ok('R11 taken の行＝［つながりを外して消す］', (await txt(A.pg, '[data-mboff="m2"]')) === 'つながりを外して消す');
       ok('R11 left の行＝［名前を直す］なし・［つながりを外して消す］', !(await has(A.pg, '[data-mbrn="m4"]')) && (await txt(A.pg, '[data-mboff="m4"]')) === 'つながりを外して消す');
       const t = await offAsk(A.pg, 'm2');
@@ -439,12 +436,6 @@ async function run(br, port) {
       ok('R11 倉庫のつながりが外れた', DB.get('r11').links.m2 === undefined);
       await offAsk(A.pg, 'm4'); await A.pg.click('#mbOffOk'); await A.pg.waitForSelector('[data-mbg="m4"]');
       ok('R11 left の行は持ち主が通す', shape(memW('R11')[1]) === 'member_unlink:m4,member_active:m4' && memW('R11')[1].res.ok === true, memW('R11')[1]);
-      const B = await device('R11b', 'u2', 'r11');
-      await open(B.pg, '#vRoom [data-seats]'); await toPick(B.pg); await B.pg.click('#pMeGo'); await B.pg.waitForSelector('#meNewGo');
-      await B.pg.click('#meList [data-me="m5"]');
-      await waitFor(() => writes('R11b').some((x) => x.res && x.res.ok), 5000);
-      const wb = writes('R11b')[0];
-      ok('R11 消された人は別の名前に［これは私］できる', shape(wb) === 'member_link:m5' && wb.res.ok === true && DB.get('r11').links.m5 === 'u2', wb && { s: shape(wb), res: wb.res });
     });
 
     // R12 管でない人の taken＝mj_role の字／管（持ち主でない）の left＝left の字
@@ -521,7 +512,7 @@ const MUT = [
   { file: GR, from: "if (outbox.length) { kick(); return say('前に入れた点を送っています。送れたら、もう一度押してください。'); } // §1-5", to: "if (false) { kick(); return say(''); } // §1-5", name: '送り待ちが在っても送る', only: 'R7' },
   { file: GR, from: 'if (a.ok) { st = a.state; save(KEYR, st); }\n      if (mb) mb.ed = null;', to: 'if (mb) mb.ed = null;', name: 'ok の後に写しへ当てない', only: 'R8' },
   { file: GR, from: 'if (!e.hanchan_id && e.seats.some((m) => !actOf(m))) return offPick();', to: 'void 0;', name: '［入れる］で active を見ない', only: 'R9' },
-  { file: GR, from: "if (m.me !== true) h += '<button class=\"btn-s\" data-mboff=", to: "if (true) h += '<button class=\"btn-s\" data-mboff=", name: '自分の行に［消す］', only: 'R11' },
+  { file: GR, from: 'const mbTie = (m) => m.taken === true || m.left === true || m.me === true;', to: 'const mbTie = (m) => m.taken === true || m.left === true;', name: '自分の行をつながりを外さず［消す］だけにする', only: 'R11' },
   { file: GR, from: "(mbTie(m) ? [{ op: 'member_unlink', member_id: mid }] : []).concat", to: '[].concat', name: 'taken の行で unlink を送らず active false だけ', only: 'R11' },
   { file: GR, from: "(mbTie(m) ? [{ op: 'member_unlink', member_id: mid }] : []).concat([memberOp.off(mid)])", to: "[memberOp.off(mid)].concat(mbTie(m) ? [{ op: 'member_unlink', member_id: mid }] : [])", name: '組の順を逆（active false が先）', only: 'R11' },
   { file: GR, from: "(ok && !busy ? '' : ' disabled')", to: "(!busy ? '' : ' disabled')", also: ['if (!m || !(mb.mm && mb.mm.room)) return;', 'if (!m) return;'], name: '確かめを読む前に押せる', only: 'R4' },
