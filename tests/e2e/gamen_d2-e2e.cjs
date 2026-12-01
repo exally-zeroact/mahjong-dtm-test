@@ -566,7 +566,7 @@ const MUT = [
   { file: G, from: "    const canAdd = isL() && !room.closed", to: '    const canAdd = !room.closed', name: 'L でない人にも［＋卓］（T6）', only: 'T6' },
   { file: G, from: "(isL() ? (outOfTerm() ? 'term' : null) : 'wait')", to: "(true ? (outOfTerm() ? 'term' : null) : 'wait')", name: 'L でない入も日を作る（T6）', only: 'T6' },
   { file: G, from: "    if (isAlt(table)) h +=", to: '    if (false) h +=', name: 'もう一方の卓の帯を出さない（T7）', only: 'T7' },
-  { file: G, from: "(alt ? '<small>（' + chainLast(t).rules.players + '人）</small>' : '')", to: "''", name: '卓の名に（3人）を付けない（T7）', only: 'T7' },
+  { file: G, from: "(alt ? '<small>（' + esc(playersLabel(chainLast(t).rules)) + '）</small>' : '')", to: "''", name: '卓の名に（3人）を付けない（T7）', only: 'T7' },
   { file: G, from: "if (d && d.rules_alt) { takuPick = !takuPick; render(); return; }", to: '', name: 'rules_alt の日でも選ばずに足す（T7）', only: 'T7' },
   { file: G, from: "    takuScroll(tkLeft);\n", to: '', name: '今の卓を見える所へ送らない（T1）', only: 'T1' },
   { file: G, from: "label: nextTakuLabel(sid) };", to: "label: '卓' };", name: '［＋卓］の名を卓n にしない（T1）', only: 'T1' },

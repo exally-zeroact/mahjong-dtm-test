@@ -167,7 +167,7 @@ async function run(br, port) {
     await step('T4', async () => {
       const pg = await open('T4', [FX.rc]);
       ok('T4 つないだ名が無い部屋＝［あなたの名前を選ぶ］→ホーム', (await txt(pg, '#sPickMe')) === 'あなたの名前を選ぶ' && (await pg.getAttribute('#sPickMe', 'href')) === 'index.html');
-      ok('T4 字はほかに出さない（まだ戦績はありません だけ）', (await all(pg)).replace(/全部|リーグ ▾|レート ▾|期間 ▾|場所 ▾|pt だけ|チップ祝儀込|点|4人|3人|あなたの名前を選ぶ/g, '').trim() === 'まだ戦績はありません', await all(pg));
+      ok('T4 字はほかに出さない（まだ戦績はありません だけ）', (await all(pg)).replace(/全部|リーグ ▾|レート ▾|期間 ▾|場所 ▾|pt だけ|チップ祝儀込|点|4人3打ち|4人|3人|あなたの名前を選ぶ/g, '').trim() === 'まだ戦績はありません', await all(pg));
       await noBand(pg, 'T4');
     });
     await step('T5', async () => {
