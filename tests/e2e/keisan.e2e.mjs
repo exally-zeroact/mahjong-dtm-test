@@ -395,7 +395,7 @@ async function rulesMemo() {
   await c.p.click('#cRules [data-players="3"]');
   await c.p.click('#cRules [data-players="4"]');
   s = (await sent(c.p))[0];
-  ok('覚え③c 3人→4人に戻す→4人の覚え全部（レート 50・gosha）', s.players === 4 && s.start_pts === 30000 && s.rate === 50 && s.round === 'gosha', JSON.stringify([s.players, s.start_pts, s.rate, s.round]));
+  ok('覚え③c 3人→4人に戻す→4人の覚え（持ち点 30000・ウマ 20/10・レート 50・隠した鍵 round は読む時に既定＝rules-memory.mjs HIDDEN）', s.players === 4 && s.start_pts === 30000 && JSON.stringify(s.uma) === '[20,10,-10,-20]' && s.rate === 50 && s.round === R.defaultRules(4).round);
   await c.ctx.close();
 
   c = await memoOpen({ mj_my_rules: 'fail' });
