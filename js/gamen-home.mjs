@@ -80,7 +80,7 @@ function xHtml(rid, name, own) {
   let h = '';
   if (s.open && own) {
     const n = unsentN(uid, rid), cp = copyOf(uid, rid);
-    h += '<p class="setsumei h-xq-t">「' + esc(name) + '」を消しますか。入っていた人も誰も開けなくなります。消した部屋は戻せません。</p>' +
+    h += '<p class="setsumei h-xq-t">「' + esc(name) + '」を消しますか。入っていた人も誰も開けなくなります。消した部屋は戻せません。この部屋の半荘は全員の戦績から消えます。</p>' +
       (n ? '<p class="setsumei h-xq-n">この端末のまだ送れていない点 ' + n + '組も消えます。</p>' : '') +
       (cp && cp.st && cp.st.needs_upload ? '<p class="setsumei h-xq-u">この端末だけにある点も消えます。</p>' : '') +
       '<div class="h-xq-b"><button class="btn btn-aka" type="button" data-x="go"' + ar + '>消す</button>' +

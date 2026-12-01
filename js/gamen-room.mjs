@@ -1487,7 +1487,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (!delUi.open) h += '<button class="btn btn-aka-line" id="rDelRoom">部屋を消す</button>';
     else {
       const n = unsentN();
-      h += '<p class="setsumei" id="rDelQ">部屋を消すと、入っていた人も誰も開けなくなります。消した部屋は戻せません。</p>' +
+      h += '<p class="setsumei" id="rDelQ">部屋を消すと、入っていた人も誰も開けなくなります。消した部屋は戻せません。この部屋の半荘は全員の戦績から消えます。</p>' +
         (n ? '<p class="setsumei" id="rDelUnsent">この端末のまだ送れていない点 ' + n + '組も消えます。</p>' : '') +
         '<button class="btn btn-aka" id="rDelGo">部屋を消す</button>' +
         '<button class="btn btn-line" id="rDelNo">やめる</button>';

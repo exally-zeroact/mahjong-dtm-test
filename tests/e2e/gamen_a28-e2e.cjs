@@ -208,7 +208,7 @@ async function run(br, port) {
   const cardOf = (v, rid) => v.cards.find((c) => c.rid === rid) || null;
   const goHome = async (pg) => { await pg.goto(`http://127.0.0.1:${port}/index.html`); await pg.waitForSelector('#btnOut'); await sleep(500); return view(pg); };
   const tap = (pg, rid, x) => pg.click('#tsuzuki .h-card[data-rid="' + rid + '"] ' + (x === 'ask' ? '.h-x' : '[data-x="' + x + '"]'));
-  const Q = (name) => '「' + name + '」を消しますか。入っていた人も誰も開けなくなります。消した部屋は戻せません。';
+  const Q = (name) => '「' + name + '」を消しますか。入っていた人も誰も開けなくなります。消した部屋は戻せません。この部屋の半荘は全員の戦績から消えます。';
   const rulesPage = async (pg) => { await pg.waitForFunction(() => { const r = document.getElementById('barR'); return r && !r.hidden && r.textContent === 'ルール'; }); await pg.click('#barR'); await pg.waitForSelector('#rRules'); await sleep(200); };
   const roomReady = async (pg) => { await pg.waitForSelector('#vRoom .r-top'); await sleep(400); };
   const gone = async (pg, rid) => (await waitFor(async () => !(await view(pg)).ids.includes(rid), 4000)) >= 0;

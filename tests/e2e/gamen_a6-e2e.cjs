@@ -229,7 +229,7 @@ async function run(br, port) {
   const want = (k) => !only || only.split(',').includes(k);
   const step = async (k, f) => { if (!want(k)) return; DB.clear(); LW = 1; for (const x of Object.keys(CTL)) delete CTL[x]; try { await f(); } catch (e) { fail++; let pv = ''; if (process.env.DBG && lastPg) pv = '  頁=' + (await lastPg.evaluate(() => location.pathname + ' ' + document.body.innerText.slice(0, 400)).catch(() => '?')); bad.push('止まった(' + k + '): ' + String(e.message || e).split('\n')[0].slice(0, 300) + pv); } };
   try {
-    const DELQ = '部屋を消すと、入っていた人も誰も開けなくなります。消した部屋は戻せません。'; // a28_sadame §3（a27 §2 の「7日の間は…戻せます」を替えた）
+    const DELQ = '部屋を消すと、入っていた人も誰も開けなくなります。消した部屋は戻せません。この部屋の半荘は全員の戦績から消えます。'; // a28_sadame §3（a27 §2 の「7日の間は…戻せます」を替えた）
     // 一番下＝見える物の一番下（KPSP の鍵盤の下の空き .kp-sp は釦より下に置く・鍵盤を閉じている間は hidden＝数えない）
     const isLast = (pg, sel) => pg.evaluate((s) => { const b = document.querySelector(s); if (!b) return false; let l = b.parentElement.lastElementChild; while (l && l !== b && ((l.classList.contains('kp-sp') && l.hidden) || l.id === 'rLeaveBox')) l = l.previousElementSibling; return l === b; }, sel); // F7 v4：［この部屋を出る］だけは［部屋を消す］の下
     await step('D1', async () => {
