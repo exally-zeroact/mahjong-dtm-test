@@ -9,9 +9,10 @@ import { needLogin, showLogin, rpc, $, esc } from './gamen-core.mjs';
 import { myComplete, myStats } from '../lib/my-stats.mjs';
 import { NEWER_TEXT, tableRate } from '../lib/room-state.mjs';
 import { addS } from '../lib/safe-int.mjs';
+import { COMBO_LABEL } from '../lib/players-label.mjs';
 
 const MODE_LABEL = [['pt', 'pt だけ'], ['extras', 'チップ祝儀込'], ['ten', '点']];
-const PL_LABEL = [['all', '全部'], [4, '4人'], [3, '3人']];
+const PL_LABEL = [['all', '全部'], [4, COMBO_LABEL[4]], [3, COMBO_LABEL[3]], ['4y', COMBO_LABEL['4y']]]; // yon3 v1.1 §6：4人3打ちは別の組
 const DIMS = [['league', 'リーグ'], ['rate', 'レート'], ['period', '期間'], ['place', '場所']];
 const READ_FAIL = '戦績を全部読めていません';
 
@@ -144,7 +145,7 @@ function draw(o) {
     h += '</div>';
   }
   h += segHtml('sMode', MODE_LABEL, mode) + segHtml('sPl', PL_LABEL, players);
-  const gs = [res.groups[4], res.groups[3]].filter((g) => g && g.n > 0);
+  const gs = [res.groups[4], res.groups['4y'], res.groups[3]].filter((g) => g && g.n > 0);
   if (!gs.length && !res.afterLeave.length) h += '<p class="empty" id="sEmpty">まだ戦績はありません</p>';
   const unit = mode === 'ten' ? '点' : 'pt';
   for (const g of gs) h += groupHtml(g, unit, ch); // n<10 の「目安」の字は出さない（司さん 11-27「警告文いらん」・コンサル 11-28）
@@ -157,9 +158,9 @@ function draw(o) {
 const segHtml = (id, list, cur) => '<div class="seg" id="' + id + '">' + list.map(([v, lb]) => '<button type="button" data-v="' + v + '" aria-pressed="' + (String(v) === String(cur)) + '">' + lb + '</button>').join('') + '</div>';
 
 function groupHtml(g, unit, ch) {
-  const P = g.players;
+  const P = g.players, K = g.key; // K＝組（'4'|'3'|'4y'）・P＝座る人数（順位の数）
   const fl = anyFilter() ? DIMS.filter(([k]) => filt[k] !== undefined).map(([k]) => (ch[k].find((x) => x[0] === filt[k]) || [0, '?'])[1]).join('・') : '全部';
-  let h = '<div class="card s-grp" data-pl="' + P + '"><p class="sec-h">' + P + '人打ち　' + esc(fl) + '（' + g.n + '半荘）</p>';
+  let h = '<div class="card s-grp" data-pl="' + K + '"><p class="sec-h">' + (K === '4y' ? '4人3打ち' : P + '人打ち') + '　' + esc(fl) + '（' + g.n + '半荘）</p>';
   h += '<div class="s-big"><div><b class="' + cls(g.v) + '">' + fmtV(g.v, mode) + '</b><small>合計' + unit + '</small></div>' +
     '<div><b>' + avg(g.rankSum, g.n) + '</b><small>平均順位</small></div><div><b>' + pct(g.top, g.n) + '</b><small>トップ率</small></div>' +
     '<div><b>' + pct(g.last, g.n) + '</b><small>ラス率</small></div></div>';
@@ -170,12 +171,12 @@ function groupHtml(g, unit, ch) {
   if (filt.rate === undefined && ch.rate.length) {
     let rows = '';
     for (const [r, lb] of ch.rate) {
-      const x = myStats(pages, { filter: filterObj({ rate: r }), mode, players: P });
-      const q = x.ok && x.groups[P];
+      const x = myStats(pages, { filter: filterObj({ rate: r }), mode, players: K === '4y' ? K : P });
+      const q = x.ok && x.groups[K];
       if (!q || !q.n) continue;
       rows += '<tr><td>' + esc(lb) + '</td><td>' + q.n + '</td><td class="' + cls(q.v) + '">' + fmtV(q.v, mode) + '</td><td>' + avg(q.rankSum, q.n) + '</td><td>' + pct(q.top, q.n) + '</td></tr>';
     }
-    if (rows) h += '<div class="card s-rate" data-pl="' + P + '"><p class="sec-h">レート別</p><table class="s-tb"><tr><th>レート</th><th>半荘</th><th>合計' + unit + '</th><th>平均順位</th><th>トップ</th></tr>' + rows + '</table></div>';
+    if (rows) h += '<div class="card s-rate" data-pl="' + K + '"><p class="sec-h">レート別</p><table class="s-tb"><tr><th>レート</th><th>半荘</th><th>合計' + unit + '</th><th>平均順位</th><th>トップ</th></tr>' + rows + '</table></div>';
   }
   // 移り変わり
   if (g.trend.length) {
@@ -184,7 +185,7 @@ function groupHtml(g, unit, ch) {
     const lo = Math.min(...sums), hi = Math.max(...sums), span = hi - lo || 1;
     const y = (v) => pad + (H - 2 * pad) * (1 - (v - lo) / span);
     const pts = sums.map((v, i) => (sums.length === 1 ? 0 : Math.round((W * i) / (sums.length - 1))) + ',' + y(v).toFixed(1)).join(' ');
-    h += '<div class="card s-trend" data-pl="' + P + '"><p class="sec-h">' + unit + ' の移り変わり</p><svg width="100%" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + unit + ' の移り変わり">' +
+    h += '<div class="card s-trend" data-pl="' + K + '"><p class="sec-h">' + unit + ' の移り変わり</p><svg width="100%" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + unit + ' の移り変わり">' +
       '<line x1="0" y1="' + y(0).toFixed(1) + '" x2="' + W + '" y2="' + y(0).toFixed(1) + '" stroke="var(--c-sen)"/>' +
       '<polyline fill="none" stroke="var(--c-kon)" stroke-width="2.5" points="' + pts + '"/></svg></div>';
   }
@@ -194,7 +195,7 @@ function groupHtml(g, unit, ch) {
 function vsHtml(g) {
   if (!g.vs.length) return '';
   const list = [...g.vs].sort((a, b) => b.n - a.n);
-  let h = '<div class="card s-vs" data-pl="' + g.players + '"><p class="sec-h">相性（同じ卓の人・自分から見て' + (g.players === 3 ? '・3人' : '') + '）</p><table class="s-tb"><tr><th>相手</th><th>一緒の半荘</th><th>自分の平均順位</th><th>自分の pt</th></tr>';
+  let h = '<div class="card s-vs" data-pl="' + g.key + '"><p class="sec-h">相性（同じ卓の人・自分から見て' + (g.key === '3' ? '・3人' : g.key === '4y' ? '・4人3打ち' : '') + '）</p><table class="s-tb"><tr><th>相手</th><th>一緒の半荘</th><th>自分の平均順位</th><th>自分の pt</th></tr>';
   for (const x of list) h += '<tr><td>' + esc(x.name) + '</td><td>' + x.n + '</td><td>' + avg(x.rankSum, x.n) + '</td><td class="' + cls(x.myPt10) + '">' + fmtV(x.myPt10, 'pt') + '</td></tr>';
   return h + '</table></div>';
 }
@@ -261,7 +262,7 @@ function wire(ch) {
     openDim = null; draw({});
   };
   for (const b of document.querySelectorAll('#sMode button')) b.onclick = () => { mode = b.dataset.v; draw({}); };
-  for (const b of document.querySelectorAll('#sPl button')) b.onclick = () => { players = b.dataset.v === 'all' ? 'all' : Number(b.dataset.v); draw({}); };
+  for (const b of document.querySelectorAll('#sPl button')) b.onclick = () => { players = b.dataset.v === 'all' || b.dataset.v === '4y' ? b.dataset.v : Number(b.dataset.v); draw({}); };
   for (const tr of document.querySelectorAll('[data-hist]')) tr.onclick = () => { const k = tr.dataset.hist; openHist.has(k) ? openHist.delete(k) : openHist.add(k); draw({}); };
   for (const tr of document.querySelectorAll('[data-out]')) tr.onclick = () => { const k = tr.dataset.out; openOut.has(k) ? openOut.delete(k) : openOut.add(k); draw({}); };
 }

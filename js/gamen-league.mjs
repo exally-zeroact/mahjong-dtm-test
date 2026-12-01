@@ -18,6 +18,7 @@
  */
 import { needLogin, showLogin, rpc, errText, sb, $, esc, uuid, namesRename } from './gamen-core.mjs';
 import { rulesOk, defaultRules } from '../lib/rules.mjs';
+import { playersLabel } from '../lib/players-label.mjs'; // yon3 §4 止め6
 import { mountRules, RULE_ERR, umaText } from './gamen-rules.mjs';
 import { keypadHtml, wireKeypad } from './kenban.mjs';
 import { makeAizuRead } from '../lib/aizu-read.mjs';
@@ -45,7 +46,8 @@ const bv = (v) => (okInt(v) ? (v < 0 ? '−' + -v : String(v)) : '');
 const ymd = (d) => (d ? Number(d.slice(0, 4)) + '/' + Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10)) : '');
 const mdhm = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : (d.getMonth() + 1) + '/' + d.getDate() + ' ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); };
 const period = (lg) => (lg.date_from || lg.date_to ? ymd(lg.date_from) + '〜' + ymd(lg.date_to) : '');
-const playersText = (lg) => lg.players_main + '人' + (lg.rules_alt ? '・' + (7 - lg.players_main) + '人' : '');
+// yon3 v1.1 §4 止め6：人数の字は playersLabel（4人3打ちを「4人」と出さない）
+const playersText = (lg) => (lg.rules && typeof lg.rules === 'object' ? playersLabel(lg.rules) : lg.players_main + '人') + (lg.rules_alt ? '・' + (typeof lg.rules_alt === 'object' ? playersLabel(lg.rules_alt) : (7 - lg.players_main) + '人') : '');
 function show(id) { for (const v of VIEWS) $(v).hidden = v !== id; window.scrollTo(0, 0); }
 function bar(back, title, onBack) {
   const b = $('barBack');
@@ -354,7 +356,7 @@ function openPick() {
 /* ── 作る頁・設定を変える頁（同じ形・絵 v157 ①） ── */
 function altFrom(rules, n) {
   const d = rules || defaultRules(n);
-  return { start_pts: d.start_pts, return_pts: d.return_pts, uma: d.uma.slice() };
+  return { start_pts: d.start_pts, return_pts: d.return_pts, uma: d.uma.slice(), yon3: !!(rules && rules.yon3 === true) }; // yon3：もう一方が4人の時だけ（主が3人）
 }
 function openForm(f) {
   form = { msg: null, stale: false, busy: false, ...f };
@@ -388,9 +390,11 @@ function openEdit(rid, lid) {
   openForm({ mode: 'edit', rid, lid, val });
 }
 function renderAlt() {
-  const a = form.alt, nm = (7 - form.mainN) + '人打ち';
-  let h = '<div class="li"><span>' + nm + 'の卓も使う</span><button type="button" class="tg" role="switch" id="aOn" aria-checked="' + a.on + '" aria-label="入切"></button></div>';
+  // yon3 v1.1 §4 止め2：主が4人打ち／4人3打ち→もう一方は3人（yon3 無し）。主が3人→もう一方は［4人］［4人3打ち］（既定［4人］）
+  const a = form.alt, nm = form.mainN === 3 ? (a.yon3 ? '4人3打ち' : '4人打ち') : '3人打ち';
+  let h = '<div class="li"><span>' + (form.mainN === 3 ? '4人' : '3人') + 'の卓も使う</span><button type="button" class="tg" role="switch" id="aOn" aria-checked="' + a.on + '" aria-label="入切"></button></div>';
   if (a.on) {
+    if (form.mainN === 3) h += '<div class="li li-sub"><span>もう一方の打ち方</span><span class="mini" id="aStyle"><button type="button" data-ay="0" aria-pressed="' + !a.yon3 + '">4人</button><button type="button" data-ay="1" aria-pressed="' + a.yon3 + '">4人3打ち</button></span></div>';
     h += '<button type="button" class="li" data-aopen="ps"><span>' + nm + 'の持ち点／返し</span><span class="li-v">' + n0(a.start_pts) + ' ／ ' + n0(a.return_pts) + '<span class="li-ya" aria-hidden="true">›</span></span></button>';
     if (a.open.has('ps')) h += '<div class="li li-sub"><span>持ち点</span><input class="box" id="aStart" readonly inputmode="none" value="' + bv(a.start_pts) + '" autocomplete="off"></div><div class="li li-sub"><span>返し</span><input class="box" id="aReturn" readonly inputmode="none" value="' + bv(a.return_pts) + '" autocomplete="off"></div>';
     h += '<button type="button" class="li" data-aopen="uma"><span>' + nm + 'のウマ</span><span class="li-v">' + esc(umaText(a.uma)) + '<span class="li-ya" aria-hidden="true">›</span></span></button>';
@@ -434,7 +438,9 @@ function readForm() {
   let rules_alt = null;
   if (form.alt.on) {
     const a = form.alt;
-    const c2 = rulesOk({ ...chk.rules, players: 7 - chk.rules.players, start_pts: a.start_pts, return_pts: a.return_pts, uma: a.uma.slice() });
+    const o2 = { ...chk.rules, players: 7 - chk.rules.players, start_pts: a.start_pts, return_pts: a.return_pts, uma: a.uma.slice() };
+    if (o2.players === 4 && a.yon3) o2.yon3 = true; else delete o2.yon3; // yon3 §4 止め2：主の yon3 を写さず必ず書き直す
+    const c2 = rulesOk(o2);
     if (!c2.ok) return { err: RULE_ERR[c2.err] || ('ルールの「' + c2.err + '」が入れられません。') };
     rules_alt = c2.rules;
   }
@@ -552,6 +558,7 @@ $('fAlt').onclick = (e) => {
   readAlt();
   const a = form.alt;
   if (b.id === 'aOn') a.on = !a.on;
+  else if (b.dataset.ay !== undefined) a.yon3 = b.dataset.ay === '1';
   else if (b.dataset.aopen) { a.open.has(b.dataset.aopen) ? a.open.delete(b.dataset.aopen) : a.open.add(b.dataset.aopen); }
   renderAlt();
 };

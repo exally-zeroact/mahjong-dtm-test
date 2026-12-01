@@ -12,6 +12,7 @@
  *   対局にリーグ戦の入切は置かない（司さん 11-20「ごちゃごちゃになる」）。
  */
 import { defaultRules, RULE_KEYS } from '../lib/rules.mjs';
+import { comboOf, comboPlayers, playersLabel } from '../lib/players-label.mjs';
 
 /* A20 §1-7：人数で既定が違う鍵（players を除く）＝rules.mjs の def3≠def4 から作る（手で並べない） */
 export const PLAYERS_KEYS = Object.freeze(RULE_KEYS.filter((k) => k.key !== 'players' && JSON.stringify(k.def3) !== JSON.stringify(k.def4)).map((k) => k.key));
@@ -27,6 +28,8 @@ import { keypadHtml, wireKeypad } from './kenban.mjs';
 import { esc } from './gamen-core.mjs';
 
 const RATES = [null, 50, 100, 200, 500];
+// 人数の釦の data の値＝4｜3｜"4y"（前からの data-players="4"・"3" を変えない）
+const btnOf = (c) => (c === '3' ? 3 : c === '4' ? 4 : c);
 // ルールの門（rulesOk）の err の字（部屋を作る所と対局の［ルール］の両方）
 export const RULE_ERR = {
   rate: 'レートは10以上の10の倍数か「なし」です。', // A18：上限を外した（機械の線 ±20億だけ）
@@ -36,6 +39,7 @@ export const RULE_ERR = {
   tobi_pt: '飛び賞は 0〜999 の整数です。',
   chip_pt10: 'チップ1枚の pt は 0.1〜999.9 です（0.1 単位）。',
   shugi_pt10: '祝儀1枚の pt は 0.1〜999.9 です（0.1 単位）。',
+  yon3: '3人打ちでは4人3打ちを選べません。', // yon3 v1.1 §4 止め3
 };
 // A9（11-23 司さん・絵に赤線）＝［詳しいルール］の節を消す。箱下と0点ちょうどは飛び賞のすぐ下に並べる（この並びの順）。
 // 端数と終局の供託は選びを隠す（新しいルールは lib の既定＝丸めない・トップ）。鍵は残す＝保存は下の out で今の値をそのまま写す（古い部屋のルールも読める）
@@ -100,7 +104,7 @@ export function mountRules(el, { rules, readOnly, lockPlayers, labels, onPlayers
   function render() {
     const n = r.players;
     let h = '<h3 class="sec">' + esc(LB.sec) + '</h3><div class="list">';
-    h += li(esc(LB.players), lockPlayers ? esc(n + '人') : mini('players', [[4, '4人'], [3, '3人']], n));
+    h += li(esc(LB.players), lockPlayers ? esc(playersLabel(r)) : mini('players', [[4, '4人'], [3, '3人'], ['4y', '4人3打ち']], btnOf(comboOf(r))));
     h += li('レート', '1pt ＝ ' + (r.rate === null && readOnly ? '' : box('rRate', r.rate === null ? '' : String(r.rate))) + (r.rate === null && readOnly ? 'なし' : ' 点'));
     if (!readOnly) h += '<div class="li li-sub"><span class="mini">' + RATES.map((v) => '<button type="button" data-rate="' + (v === null ? '' : v) + '" aria-pressed="' + (r.rate === v) + '">' + (v === null ? 'なし' : v) + '</button>').join('') + '</span></div>';
     h += '</div><h3 class="sec">点</h3><div class="list">';
@@ -165,9 +169,10 @@ export function mountRules(el, { rules, readOnly, lockPlayers, labels, onPlayers
       readBoxes();
       if (b.dataset.open) { open.has(b.dataset.open) ? open.delete(b.dataset.open) : open.add(b.dataset.open); }
       else if (b.dataset.players !== undefined) {
-        const n = JSON.parse(b.dataset.players);
-        if (n !== r.players) {
-          const m = memory ? memory[n] : null;
+        // yon3 v1.1 §4 止め3：釦は組（'4'｜'3'｜'4y'）で判じ、組が替わる時に覚えを入れ替える・どの釦も yon3 を必ず書く（'4y' は true・他は鍵を消す）
+        const v = JSON.parse(b.dataset.players), c = v === 3 ? '3' : v === 4 ? '4' : '4y', n = comboPlayers(c);
+        if (c !== comboOf(r)) {
+          const m = memory ? memory[c] : null;
           if (midGame) { const x = swapPlayers(r, n, m); for (const k of Object.keys(r)) delete r[k]; Object.assign(r, x); if (m === 'bad' && onBad) onBad(n); }
           else if (m && typeof m === 'object') { for (const k of Object.keys(r)) delete r[k]; Object.assign(r, JSON.parse(JSON.stringify(m))); }
           else if (m === 'bad') { for (const k of Object.keys(r)) delete r[k]; Object.assign(r, { ...defaultRules(n), rate: 100 }); if (onBad) onBad(n); }
@@ -175,7 +180,8 @@ export function mountRules(el, { rules, readOnly, lockPlayers, labels, onPlayers
           else if (memory && typeof memory === 'object') { for (const k of Object.keys(r)) delete r[k]; Object.assign(r, { ...defaultRules(n), rate: 100 }); }
           // P-d：覚えが無い時は人数で既定が違う鍵（PLAYERS_KEYS＝aka・kita も）を新しい人数の既定へ＋飛び賞。他の鍵（画面に出ない物も）は今のまま
           else { const d = defaultRules(n); const x = swapPlayers(r, n, null); for (const k of Object.keys(r)) delete r[k]; Object.assign(r, x, { tobi_pt: d.tobi_pt }); }
-          if (onPlayers) onPlayers(n);
+          if (c === '4y') r.yon3 = true; else delete r.yon3;
+          if (onPlayers) onPlayers(n, c);
         }
       } else if (b.dataset.rate !== undefined) r.rate = b.dataset.rate === '' ? null : Number(b.dataset.rate);
       else if (b.dataset.yk !== undefined) {

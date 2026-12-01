@@ -80,11 +80,11 @@ async function goRules(kind) {
   busy(btn, false);
   if ($('vRules').hidden) { rulesCtl = null; return; } // 読み中に別の画面へ移った＝引き戻さない（次に入った時に読み直す）
   const st = pickStart(res);
-  const n = st.players;
+  const n = st.players, c = st.combo; // yon3：組（'4'|'3'|'4y'）で開く
   const memo = () => { $('cMemo').hidden = false; }; // 黙らない（読めない／崩れた覚え）
-  if (st.unread || st.bad.includes(n)) memo();
-  const memory = { 3: st.bad.includes(3) ? 'bad' : st.memory[3], 4: st.bad.includes(4) ? 'bad' : st.memory[4] };
-  rulesCtl = mountRules($('cRules'), { rules: st.memory[n] || { ...defaultRules(n), rate: 100 }, readOnly: false, memory, onBad: memo, sp: $('cKpSp') });
+  if (st.unread || st.bad.includes(c === '4y' ? c : n)) memo();
+  const memory = { 3: st.bad.includes(3) ? 'bad' : st.memory[3], 4: st.bad.includes(4) ? 'bad' : st.memory[4], '4y': st.bad.includes('4y') ? 'bad' : st.memory['4y'] };
+  rulesCtl = mountRules($('cRules'), { rules: st.memory[c] || { ...defaultRules(n), rate: 100, ...(c === '4y' ? { yon3: true } : {}) }, readOnly: false, memory, onBad: memo, sp: $('cKpSp') });
   reread = false;
 }
 async function doCreate() {

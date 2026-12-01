@@ -8,7 +8,7 @@
  * ★install は続きの置き場を作らない★（swupd_sadame v1.3.1 §1：WebKit は落ちた install だけが触った控えを中身ごと捨て、名前だけ残して以後の put を黙って捨てる＝11-27 測った）。
  * 入れ替え：install で skipWaiting しない。画面の［入れ替える］で SKIP_WAITING が来た時だけ（js/sw-reg.js）。
  */
-const VER = '45992cac7450';
+const VER = '17324ad316fb';
 const ASSETS = /*ASSETS-BEGIN*/[
   ['/css/app.css', '639d84c2bcea6b3bdaae822a29313557bbefe1a0315d3e1ae59a9ca8cd69a9a8'],
   ['/css/gamen.css', '87ed6e5ab6e763abf966c2d2ca8517c8db6b58e650a18b36284cbb5dfcd7907d'],
@@ -21,16 +21,16 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/js/exally-login.js', 'fa2b5a3dfbef2889c2c37fc66dfbc8de4b53e770e8aa20fc6e0d6d769c940573'],
   ['/js/gamen-core.mjs', '68cf4be0c78644246dae47d4c1b7f28944485a32debc7f1a8f94e65378d7bef8'],
   ['/js/gamen-home.mjs', 'efdd90a6fdd776167dafa3f1d720daf6450eb1c43715b6d5d5202b11438e30d7'],
-  ['/js/gamen-league.mjs', 'ad447e8924e1eed27aaf11aeab9cd62cd055ce601aec7048e340b0ebc049edb1'],
-  ['/js/gamen-room.mjs', 'ef4372f71413dfd1c97c24620b3606e7bcfd47399309d52b1616ce16e769d913'],
-  ['/js/gamen-rules.mjs', '9babcf15474f168488c6eebbaa96fa68d4f4f11c5fa1dc5c0d5d240c7c266edf'],
-  ['/js/gamen-senseki.mjs', '45f263d729df18c517753e76b4169514d1a4b5972f14bf877670bdcfa05e9982'],
-  ['/js/gamen-taikyoku.mjs', '35184b110d7d3538278c1725893721b29ace571dd4b6be6921d0a78dd0c5bf5d'],
+  ['/js/gamen-league.mjs', 'c156e0c40b77712fad8c865421534d10932d78735b5692c1cadbe7426007b371'],
+  ['/js/gamen-room.mjs', '4d7889369606ea4efb536ef3f4e620bc08355ad597d41090a6d607404bca80cf'],
+  ['/js/gamen-rules.mjs', 'ff9e2c0ff8a493c699c248c9fe62c1576ca560ed3aa695018fae0d6a40f0688b'],
+  ['/js/gamen-senseki.mjs', '0764ca105632172f62b329ea2aaedc95582cad90076f2b89938c954b14ae09ea'],
+  ['/js/gamen-taikyoku.mjs', 'e4d2ce50c00149049f85f6f8ae4b31de69d58dd6b3dcfd923339208efa2487f8'],
   ['/js/hayami.js', '167581be01dd85d035811d003ec14c8a3de274faf10b943d773c9c6db95ddeae'],
   ['/js/heya-modosu.mjs', 'b20a4fee6d28a8c9c7a2987c982658a29efdb8a20e6a5833e590eb95e4d7e283'],
   ['/js/kenban.mjs', 'df802b3e695f61f422fb3c3cef80024f9250224bffe02b6a707468f4618a5868'],
   ['/js/machi.js', '4f67b69bf283207cfa0a92ff5eccc56f23d6e5f6b608b1bfdf7308190234c9c7'],
-  ['/js/rules-memory.mjs', '38dc35121e4c63683a3a2ff658803d73368436990a20f121540d9b25b4391495'],
+  ['/js/rules-memory.mjs', '8a7f3c888b261ac50a8c89fddbba678f265ee6bfae7b539272bded877c0abfbb'],
   ['/js/sw-reg.js', '0fa0a16efa215c185ec6e84c8ef70518d97f7ba174f68b8d15b63a8a876a69af'],
   ['/js/tensu.js', 'fdc340cfe6837fdcf72a03eacbc89f685820bb958a28f2e54eb96a4093bb80e4'],
   ['/js/tile-svg.mjs', '215a0635d07aadc3e93122a5dfcf35326a223775eef70cbe6e668e05d069d7ef'],
@@ -41,11 +41,12 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/lib/league-rank.mjs', 'b581d6419d0e47096699ebd290a156aa2d027fb94eff5d0b420e899833401e57'],
   ['/lib/league-round.mjs', '5d7675480bd067e8f1b012b2c00694f9f013339dbc65c185d5e8efba3d170b1c'],
   ['/lib/meibo.mjs', 'b7100c5ee8b3b885a0175705a44754b9814ea1f62a465e7d7fb8950323272369'],
-  ['/lib/my-stats.mjs', 'c69ac0283a7a6d8f45adcf973c746ff10cb538ebc59b21e1d8fdf4ae4b44f4bb'],
+  ['/lib/my-stats.mjs', '63f5120c1c95264f52a913ede38f0c2a79c57fe30f0e0e78230867b46b4ed240'],
   ['/lib/name-hist.mjs', 'e54a1705339aba9cb6bd18021a3a5872ff228a35e7154c5dfe0a89dec2e29989'],
   ['/lib/name-key.mjs', '1e5f1c335584fc1b346706ffabc1a446a72496d9834600f4585dcb702f426b43'],
   ['/lib/needs-order.mjs', 'ce391d9728b7d0b7697b40a83452f23395c12277997351ca4396166d95e5f2e2'],
   ['/lib/outbox.mjs', 'fce5629bc2999d283adc6c25725219affb939e8ec2d226682c27131ce7173dad'],
+  ['/lib/players-label.mjs', '87a7305f8e48aed623ac23ccca49de55c9f1be3a49bcff8f8b16626d7662a554'],
   ['/lib/revert.mjs', '1834aa91d22aa9c4b2a299105ba18c9938986169007f449b6e0c9025b0354dd6'],
   ['/lib/room-state.mjs', '065f4fb10ead7f2eadb270560a2695152c8fa0ae77db4e9ab03b9e128d93cf03'],
   ['/lib/rules.mjs', '637c30d72677bf957c2a320802163a1a674c55b24d4db5118ae4f1947dcfdb88'],

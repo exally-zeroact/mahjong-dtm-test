@@ -44,6 +44,7 @@ import { mountRules, RULE_ERR } from './gamen-rules.mjs';
 import { revertPlan } from '../lib/revert.mjs'; // K-2（k2scr_sadame v3.1 §2）：履歴の1組を逆向きの普通の op にする（押した時の写しで作り直す）
 import { pickStart } from './rules-memory.mjs'; // A20 §1-7：途中で人数を押した時の覚え（A14 mj_my_rules・gamen-taikyoku と同じ取り込み）
 import { rulesOk } from '../lib/rules.mjs';
+import { comboOf, playersLabel } from '../lib/players-label.mjs'; // yon3 v1.1 §4 止め2・止め6
 import { mulS } from '../lib/safe-int.mjs'; // A18 §2：画面で掛けない（safe の外は null）
 import { wireKeypad } from './kenban.mjs'; // A17：点の鍵盤も A8 の部品（−→1→0 で −10・入っている数は最初の数で置き換え・他の釦を押しても下の空きを残す）
 
@@ -837,7 +838,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     shownTag = tagKey();
     const tkLeft = el.querySelector('#rTaku') ? el.querySelector('#rTaku').scrollLeft : 0; // 描き直しても横の位置を残す
     let h = (LG && table ? '<div class="r-tochu-top"><button type="button" class="btn-s" id="rTochu">途中経過</button></div>' : '') + takuHtml() + '<div class="r-top"><span>' + esc(md(v.date)) + '・' + rateText(v.rate) + '</span>' + liveTag() + '</div>' + bandsHtml() + noteHtml + (meBandOk() ? meHtml() : ''); // F7 v4 M3：自分の名前が無い間は部屋の頁にも帯（半荘の途中でも選べる）
-    if (isAlt(table)) h += '<div class="r-white" id="rAltObi">' + n + '人の卓（リーグのもう一方のルール）</div>';
+    if (isAlt(table)) h += '<div class="r-white" id="rAltObi">' + esc(playersLabel(chainLast(table).rules)) + 'の卓（リーグのもう一方のルール）</div>';
     h += v.rows.length ? renderTable(v) : renderHead(preSeats());
     // 終えた部屋は［n回目の点を入れる］を出さない・終える送りの最中（closing）は押せない形
     if (!room.closed && !(LG && !table && !isL())) h += '<button class="btn btn-main r-add" id="rAdd"' + (closingOn() ? ' disabled' : '') + '>' + addNo(v) + '回目の点を入れる</button>'; // L でない入は日が開くまで出さない
@@ -1004,15 +1005,16 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     let h = '<div class="r-taku" id="rTaku">';
     for (const t of heads) {
       const alt = isAlt(chainLast(t));
-      h += '<button type="button" class="r-tk" data-tk="' + esc(t.table_id) + '" aria-pressed="' + (t.table_id === on) + '">' + esc(t.label || '卓') + (alt ? '<small>（' + chainLast(t).rules.players + '人）</small>' : '') + '</button>';
+      h += '<button type="button" class="r-tk" data-tk="' + esc(t.table_id) + '" aria-pressed="' + (t.table_id === on) + '">' + esc(t.label || '卓') + (alt ? '<small>（' + esc(playersLabel(chainLast(t).rules)) + '）</small>' : '') + '</button>';
     }
     const canAdd = isL() && !room.closed && lgDay(table);
     if (canAdd) h += '<button type="button" class="r-tk r-tk-add" id="rTakuAdd" aria-expanded="' + takuPick + '"' + (closingOn() ? ' disabled' : '') + '>＋卓</button>';
     h += '</div>';
     if (canAdd && takuPick) {
       const d = dayOf(sid), m = mainN(sid);
-      const a = d && d.rules_alt && Number.isInteger(d.rules_alt.players) ? d.rules_alt.players : null;
-      h += '<div class="chips r-tk-pick" id="rTakuPick"><button type="button" id="rTakuMain">' + (m || n) + '人の卓</button>' + (a ? '<button type="button" id="rTakuAlt">' + a + '人の卓</button>' : '') + '</div>';
+      const a = d && d.rules_alt && Number.isInteger(d.rules_alt.players) ? d.rules_alt : null;
+      const mr = (d && d.rules) || (lgInfo && lgInfo.league && lgInfo.league.rules), mainLb = mr && typeof mr === 'object' ? playersLabel(mr) : (m || n) + '人'; // yon3 §4 止め6
+      h += '<div class="chips r-tk-pick" id="rTakuPick"><button type="button" id="rTakuMain">' + esc(mainLb) + 'の卓</button>' + (a ? '<button type="button" id="rTakuAlt">' + esc(playersLabel(a)) + 'の卓</button>' : '') + '</div>';
     }
     return h;
   }
@@ -1180,8 +1182,9 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   const lgDayMem = () => {
     const d = table ? dayOf(table.session_id) : null;
     const lg = lgInfo && lgInfo.league;
-    const pick = (k) => [d && d.rules, d && d.rules_alt, lg && lg.rules, lg && lg.rules_alt].find((r) => r && typeof r === 'object' && r.players === k) || null;
-    return { 3: pick(3), 4: pick(4) };
+    // yon3 v1.1 §4 止め2：組（players・yon3）で引く
+    const pick = (k) => [d && d.rules, d && d.rules_alt, lg && lg.rules, lg && lg.rules_alt].find((r) => comboOf(r) === k) || null;
+    return { 3: pick('3'), 4: pick('4'), '4y': pick('4y') };
   };
   function renderRules() {
     bar({ back: '対局', onBack: toRoom, title: 'ルール' });
@@ -1224,7 +1227,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     clearTimeout(timer);
     if (dead || seq !== ruleMemSeq) return; // 頁を離れた後の古い返し
     const s = pickStart(res);
-    ruleMem = { memory: s.unread ? { 3: 'bad', 4: 'bad' } : { 3: s.bad.includes(3) ? 'bad' : s.memory[3], 4: s.bad.includes(4) ? 'bad' : s.memory[4] } };
+    ruleMem = { memory: s.unread ? { 3: 'bad', 4: 'bad', '4y': 'bad' } : { 3: s.bad.includes(3) ? 'bad' : s.memory[3], 4: s.bad.includes(4) ? 'bad' : s.memory[4], '4y': s.bad.includes('4y') ? 'bad' : s.memory['4y'] } };
     if (page === 'rules') render();
   }
   /* C4 §2 table_rules＝並びに積まず直に送る（direct）。送る前に ± のまとめと並びを空にする（startShared と同じ・送り切ってから続き）。

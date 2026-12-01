@@ -179,6 +179,27 @@ async function run(L, quiet) {
   ok('本物：C＝数0・unlinked {shared:1}／D＝数0・unlinked {}', (() => { const c = lv(LV.rc, 'pt'), d = lv(LV.rd, 'pt'); return c.ok && !c.groups[4] && J(c.unlinked) === J({ shared: 1 }) && d.ok && !d.groups[4] && J(d.unlinked) === J({}); })());
   ok('本物：頁（4頁・more/next_after/at の鎖）＝complete ok・1頁と同じ数', (() => { const c = L.myComplete(LV.pages), r = L.myStats(LV.pages, { mode: 'extras' }); return LV.pages.length > 1 && c.ok && r.ok && r.groups[4].n === 6 && r.groups[4].v === 1760; })(), J(L.myComplete(LV.pages)));
   ok('本物：頁の1つを抜くと unloaded', (() => { const x = LV.pages.filter((_, i) => i !== 1); return L.myStats(x, { mode: 'pt' }).err === 'unloaded'; })());
+  // yon3 v1.1 §3・§6：4人打ち2回・4人3打ち1回・3人打ち1回 → 組は 4 n2・4y n1・3 n1（混ざらない）
+  if (!quiet) console.log('■ 4人3打ち（yon3・別の組）');
+  const y = (() => {
+    let s3 = emptyState(); s3.rules = R4;
+    s3 = apply(s3, [...Object.entries(NAMES).map(([id, name]) => ({ op: 'member_add', member_id: id, name })),
+      { op: 'session_add', session_id: 'y1', date: '2026-12-01', rate: 100 },
+      { op: 'table_add', table_id: 'ya', session_id: 'y1', label: '卓1' }, { op: 'table_add', table_id: 'yb', session_id: 'y1', label: '卓2' }, { op: 'table_add', table_id: 'yc', session_id: 'y1', label: '卓3' }]);
+    s3.tables.find((t) => t.table_id === 'yb').rules = { ...R4, yon3: true };
+    s3.tables.find((t) => t.table_id === 'yc').rules = R3;
+    s3 = apply(s3, [hs('ya1', 'ya', ['m1', 'm2', 'm3', 'm4'], [40000, 30000, 20000, 10000]), hs('ya2', 'ya', ['m1', 'm2', 'm3', 'm4'], [10000, 20000, 30000, 40000]),
+      hs('yb1', 'yb', ['m1', 'm2', 'm3', 'm4'], [20000, 40000, 30000, 10000]), hs('yc1', 'yc', ['m1', 'm2', 'm3'], [45000, 35000, 25000])]);
+    const { settles, ...rest } = s3; void settles; return rest;
+  })();
+  const PY = pagesOf([inRow(y)]);
+  const ya = S('pt', {}, PY);
+  ok('組は 4 n2・4y n1・3 n1', ya.ok && ya.groups[4]?.n === 2 && ya.groups['4y']?.n === 1 && ya.groups[3]?.n === 1, J(ya.ok && Object.fromEntries(Object.entries(ya.groups).map(([k, g]) => [k, g.n]))));
+  ok('4y の組＝key 4y・players 4・順位4つ・3位1（−50）・ラス0', ya.ok && ya.groups['4y'].key === '4y' && ya.groups['4y'].players === 4 && J(ya.groups['4y'].rankCounts) === J([0, 0, 1, 0]) && ya.groups['4y'].v === -50 && ya.groups['4y'].last === 0, J(ya.groups?.['4y']));
+  ok('4 の組は 4人打ちだけ（150−150＝0・ラス1）', ya.ok && ya.groups[4].key === '4' && ya.groups[4].v === 0 && ya.groups[4].last === 1 && ya.groups[4].top === 1);
+  ok('players 4＝4人打ちだけ（4y を入れない）', (() => { const r = S('pt', { players: 4 }, PY); return r.ok && r.groups[4].n === 2 && !r.groups['4y'] && !r.groups[3]; })());
+  ok("players '4y'＝4人3打ちだけ", (() => { const r = S('pt', { players: '4y' }, PY); return r.ok && r.groups['4y'].n === 1 && !r.groups[4] && !r.groups[3]; })());
+  ok("players '3y' は止める", S('pt', { players: '3y' }, PY).err === 'players');
   return { p, f };
 }
 
@@ -198,7 +219,9 @@ if (!self) {
     ['取り消した日を数える', 'if (s.voided) continue;', ''],
     ['取り消した卓を数える', 'if (t.session_id !== s.session_id || t.voided) continue;', 'if (t.session_id !== s.session_id) continue;'],
     ['取り消した半荘を数える', 'if (r.voided) continue;', ''],
-    ['4人と3人を混ぜる', 'const g = G(n);', 'const g = G(4);'],
+    ['4人と3人を混ぜる', 'const g = G(key);', "const g = G('4');"],
+    ['4人3打ちを4人と混ぜる（players で組む）', 'const key = comboOf(v.rules);', 'const key = String(v.rules.players);'],
+    ['players 4 の絞りに 4y を入れる', "if (players !== 'all' && key !== String(players)) continue;", "if (players !== 'all' && n !== (players === '4y' ? 4 : players)) continue;"],
     ['rate なしの卓を ten に入れる', "if (mode === 'ten' && v.rate === null) { noRate++; continue; }", ''],
     ['自分の居ない卓も見る', 'if (!v.people.some((p) => me.has(p.member_id))) continue;', ''],
     ['ok でない半荘を skipped に出さない', "skipped.push({ what: 'hanchan'", "[].push({ what: 'hanchan'"],

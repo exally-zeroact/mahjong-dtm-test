@@ -4,6 +4,7 @@
 import { fromMemory, pickStart, HIDDEN } from '../js/rules-memory.mjs';
 import { defaultRules } from '../lib/rules.mjs';
 import { swapPlayers, PLAYERS_KEYS } from '../js/gamen-rules.mjs';
+import { comboOf, playersLabel, comboPlayers } from '../lib/players-label.mjs';
 
 let p = 0, f = 0;
 const ok = (name, cond, why = '') => { if (cond) { p++; console.log('  ✓ ' + name); } else { f++; console.log('  ✗ ' + name + (why ? ' — ' + why : '')); } };
@@ -64,6 +65,27 @@ console.log('■ A20 §1-7 途中で人数を押す（swapPlayers）');
   ok('今の卓の rules は変えない', JSON.stringify(cur) === keep);
   const d = swapPlayers(b, 4, null);
   ok('3→4（覚え無し）：25000／30000・20/10/−10/−20・赤 3・北 none・レート 50', d.players === 4 && d.start_pts === 25000 && d.return_pts === 30000 && J(d.uma) === J([20, 10, -10, -20]) && d.aka === 3 && d.kita === 'none' && d.rate === 50, J(d));
+}
+
+console.log('■ yon3 v1.1 §4（4人3打ち＝組 4y・覚えは別・last は字）');
+{
+  const M4y = { ...M4, start_pts: 45000, return_pts: 45000, yon3: true };
+  ok('comboOf：4人 4・3人 3・4人3打ち 4y・形違い null', comboOf(M4) === '4' && comboOf(M3) === '3' && comboOf(M4y) === '4y' && comboOf({ ...M4, yon3: false }) === '4' && comboOf(null) === null && comboOf({ players: 5 }) === null);
+  ok('playersLabel：4人／3人／4人3打ち', playersLabel(M4) === '4人' && playersLabel(M3) === '3人' && playersLabel(M4y) === '4人3打ち' && comboPlayers('4y') === 4);
+  const y = fromMemory(M4y, '4y');
+  ok('4y の覚えを 4y で → 45000・yon3 true', y && y.start_pts === 45000 && y.yon3 === true, J(y));
+  ok('4人打ちの覚えを 4y で → bad・4y の覚えを 4 で → bad', fromMemory(M4, '4y') === 'bad' && fromMemory(M4y, 4) === 'bad');
+  ok('3人で yon3 true → bad', fromMemory({ ...M3, yon3: true }, 3) === 'bad');
+  let t = pickStart({ ok: true, rules: { 3: M3, 4: M4, '4y': M4y }, last: '4y' });
+  ok("last '4y' → 4y で開く（players 4）・4 と 4y は別の覚え", t.combo === '4y' && t.players === 4 && t.memory['4y'].start_pts === 45000 && t.memory[4].start_pts === 30000 && !('yon3' in t.memory[4]), J(t));
+  t = pickStart({ ok: true, rules: { 3: M3, 4: { ...M4, start_pts: 45000, return_pts: 45000 }, '4y': null }, last: '4' });
+  ok("止め5：'4y' 無し・'4' 在り → '4y' は '4' の 45000＋yon3 true", t.memory['4y'] && t.memory['4y'].start_pts === 45000 && t.memory['4y'].yon3 === true && !('yon3' in t.memory[4]) && t.combo === '4', J(t.memory['4y']));
+  t = pickStart({ ok: true, rules: { 3: M3, 4: null, '4y': null }, last: '4y' });
+  ok("'4' も '4y' も無し・last '4y' → 3人の覚えで開く（覚えの無い組で開かない）", t.memory['4y'] === null && t.combo === '3');
+  t = pickStart({ ok: true, rules: { 3: M3, 4: M4, '4y': { bad: 1 } }, last: '4y' });
+  ok("'4y' が崩れ → bad に '4y'・'4' から作らない・4y で開く", J(t.bad) === J(['4y']) && t.memory['4y'] === null && t.combo === '4y');
+  ok("last の字 '3'・'4' も古い数 3・4 も受ける", pickStart({ ok: true, rules: { 3: M3, 4: M4 }, last: '3' }).combo === '3' && pickStart({ ok: true, rules: { 3: M3, 4: M4 }, last: 4 }).combo === '4' && pickStart({ ok: true, rules: { 3: M3, 4: M4 }, last: 3 }).players === 3);
+  ok('4人打ちの覚えだけの古い返し（4y 鍵が無い）→ 4y は 4 から作る', (() => { const u = pickStart({ ok: true, rules: { 3: null, 4: M4 }, last: 4 }); return u.memory['4y'] && u.memory['4y'].yon3 === true && u.memory['4y'].start_pts === 30000; })());
 }
 
 console.log(`rules-memory ${p}/${p + f}`);
