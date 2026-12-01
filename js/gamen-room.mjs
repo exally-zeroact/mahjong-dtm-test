@@ -970,12 +970,10 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
         const tr = tableRank({ ...st, hanchans: ids ? st.hanchans.filter((x) => ids.has(x.hanchan_id)) : st.hanchans, extras: [] }, hd);
         if (!tr.ok) continue;
         const t = st.tables.find((x) => x.table_id === hd);
-        const vr = tr.view.rows.filter((x) => !x.voided);
-        h += '<div class="r-tc-t" data-tk="' + esc(hd) + '">' + esc((t && t.label) || '卓') + '</div><div class="r-tc-wrap"><table class="r-tc-mini"><tr><th>順位</th><th>pt</th>' + vr.map((x, i) => '<th>' + (i + 1) + '回</th>').join('') + '</tr>';
+        h += '<div class="r-tc-t" data-tk="' + esc(hd) + '">' + esc((t && t.label) || '卓') + '</div><div class="r-tc-wrap"><table class="r-tc-mini"><tr><th>順位</th><th>pt</th></tr>'; // コンサル 12-01：1回戦＝1半荘＝回の列は pt と同じ数＝出さない
         for (const x of tr.rows) {
           if (r && !r.members.includes(x.member_id)) continue;
-          h += '<tr data-m="' + esc(x.member_id) + '"><td><span class="r-rk">' + (x.rank === null ? '' : x.rank) + '</span>' + esc(x.name) + '</td><td class="' + sign(x.pt10) + '">' + fmtPt(x.pt10) + '</td>' +
-            vr.map((row) => { const b = row.ok && row.by[x.member_id]; return '<td' + (b && b.pt10 !== null ? ' class="' + sign(b.pt10) + '">' + fmtPt(b.pt10) : '>') + '</td>'; }).join('') + '</tr>';
+          h += '<tr data-m="' + esc(x.member_id) + '"><td><span class="r-rk">' + (x.rank === null ? '' : x.rank) + '</span>' + esc(x.name) + '</td><td class="' + sign(x.pt10) + '">' + fmtPt(x.pt10) + '</td></tr>';
         }
         h += '</table></div>';
       }

@@ -369,7 +369,7 @@ async function run(br, port) {
       const tk = await A.pg.evaluate(() => [...document.querySelectorAll('#tTables .r-tc-t')].map((e) => e.textContent));
       ok('L7 NEXT2 §2 初めは一番新しい回戦（2回戦）＝2回戦の在る卓1 だけ', JSON.stringify(tk) === JSON.stringify(['卓1']) && (await A.pg.$eval('#tKai', (e) => e.value)) === '2', tk);
       const t1 = await A.pg.evaluate(() => { const tb = document.querySelectorAll('#tTables table')[0]; return tb ? [...tb.querySelectorAll('th')].map((e) => e.textContent) : null; });
-      ok('L7 卓1 の表＝順位・pt・1回（その回戦の半荘だけ・チップ等の列は無い）', JSON.stringify(t1) === JSON.stringify(['順位', 'pt', '1回']), t1);
+      ok('L7 卓1 の表＝順位・pt だけ（回の列は pt と同じ数なので出さない・チップ等の列は無い）', JSON.stringify(t1) === JSON.stringify(['順位', 'pt']), t1);
       await A.pg.selectOption('#tKai', '1'); await sleep(200);
       const tkA = await A.pg.evaluate(() => [...document.querySelectorAll('#tTables .r-tc-t')].map((e) => e.textContent));
       ok('L7 1回戦を選ぶ＝卓1・卓2', JSON.stringify(tkA) === JSON.stringify(['卓1', '卓2']), tkA);
