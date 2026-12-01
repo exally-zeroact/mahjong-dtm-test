@@ -359,3 +359,26 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .r-mochi-p .btn-main { margin-top: 6px; }
 .r-hyou .r-mochi small { display: block; font-size: 11px; font-weight: 400; color: var(--c-ji-usui); }
 .r-w-mochi span { margin-left: 6px; }
+/* 戦績 見せ方 v1（12-02 senseki_misekata_sadame_v1）＝絞りの1行・順位表・人の頁・下からの欄 */
+.s-fl { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 0 4px; font-size: 14px; color: var(--c-ji-usui); }
+.s-fl span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s-fl-b { position: relative; height: 36px; padding: 0 14px; font: inherit; font-size: 14px; font-weight: 700; border: 1px solid var(--c-kon); border-radius: 18px; background: var(--c-men); color: var(--c-kon); }
+.s-fl-b::after, .s-sort::after { content: ""; position: absolute; inset: -4px 0; }
+.s-rk th { padding: 0 3px; }
+.s-sort { position: relative; height: 36px; padding: 0; font: inherit; font-size: 13px; font-weight: 600; border: 0; background: transparent; color: var(--c-ji-usui); white-space: nowrap; }
+.s-sort[aria-sort="ascending"], .s-sort[aria-sort="descending"] { color: var(--c-kon); font-weight: 700; }
+.s-rk td { height: 44px; padding: 0 3px; font-size: 16px; }
+.s-rk td:first-child { width: 36px; color: var(--c-ji-usui); }
+.s-rk th:nth-child(2), .s-rk td.s-nmc { text-align: left; font-weight: 700; }
+.s-rate2 { margin: 8px 4px 0; font-size: 14px; color: var(--c-ji-usui); }
+.s-rate2 b { color: var(--c-ji); font-variant-numeric: tabular-nums; }
+.s-acc { padding: 0 12px; }
+.s-acc summary { display: flex; align-items: center; min-height: 44px; font-size: 16px; font-weight: 700; color: var(--c-ji); cursor: pointer; list-style: none; }
+.s-acc summary::-webkit-details-marker { display: none; }
+.s-acc summary::after { content: "›"; margin-left: auto; color: var(--c-ji-usui); transition: transform .15s; }
+.s-acc[open] summary::after { transform: rotate(90deg); }
+.s-acc[open] { padding-bottom: 12px; }
+.s-sh-bg { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, .35); }
+.s-sh { position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; max-height: 80vh; overflow: auto; padding: 8px 16px calc(16px + env(safe-area-inset-bottom)); background: var(--c-haikei); border-radius: 16px 16px 0 0; box-shadow: 0 -2px 12px var(--c-kage); }
+.s-sh .seg { margin: 0 0 4px; }
+.s-sh-go { width: 100%; margin-top: 16px; }
