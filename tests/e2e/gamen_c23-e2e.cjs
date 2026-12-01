@@ -223,6 +223,10 @@ async function run(br, port) {
       const d = clone(FX.ra), row = d.rows[0], [sa, sb] = row.st.sessions;
       const LA = '00000000-0000-4000-8000-00000000a001', LB = '00000000-0000-4000-8000-00000000a002';
       sa.league_id = LA; sb.league_id = LB;
+      // 偽の倉庫の sb は消した日（voided）＝数に入らない＝消していない日 sc（LB）を足し、sa の卓2つを移す＝LA 4・LB 2（足すと全部の6）
+      const sc = { date: '2026-11-21', rate: 100, session_id: '00000000-0000-4000-8000-00000000c012', league_id: LB };
+      row.st.sessions.push(sc);
+      for (const t of row.st.tables) if (/^(aa1fed|d7c82c)/.test(t.table_id)) t.session_id = sc.session_id;
       row.leagues = [{ league_id: LA, name: '金曜リーグ', date_from: null, date_to: null, created_at: '2026-11-20T01:05:00Z' }, { league_id: LB, name: '金曜リーグ', date_from: null, date_to: null, created_at: '2026-11-21T12:30:00Z' },
         { league_id: '00000000-0000-4000-8000-00000000a003', name: '古い倉庫', date_from: null, date_to: null }, { league_id: '00000000-0000-4000-8000-00000000a004', name: '読めない', date_from: null, date_to: null, created_at: 'x' }];
       const pg = await open('T12', [d]);
