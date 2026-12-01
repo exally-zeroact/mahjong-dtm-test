@@ -1321,7 +1321,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     const lgR = edit && lgRuleDay(); // A35 §3-2：リーグの日は覚えを読まない（その日のルールから）
     if (edit && !lgR && ruleMem === null) loadRuleMem(); // A20 §1-7：人数を押す前に覚えを読む（読み中は人数を押せない）
     const memOk = edit && (lgR || (ruleMem && ruleMem !== 'loading'));
-    const draft = edit && ruleCtl ? { ...cur, ...ruleCtl.full() } : cur; // 読み直しで描き直しても打ちかけを残す（full＝人数で替えた aka・kita も）
+    const draft = edit && ruleCtl ? ruleCtl.full() : cur; // 読み直しで描き直しても打ちかけを残す（full＝人数で替えた aka・kita も）／12-02 本番の不具合：cur を下に敷くと釦が消した鍵（yon3）が戻る＝full だけ（full は cur の写しから始まる）
     el.innerHTML = (ruleMsg ? '<div class="r-red" id="rRuleMsg"><b>' + esc(ruleMsg) + '</b></div>' : '') +
       (edit ? '<div class="obi obi-warn" id="rMemo"' + (ruleMemo ? '' : ' hidden') + '>前のルールが読めないので、いつものルールで出しています。</div>' : '') + '<div id="rRules"></div>' +
       (edit ? '<p class="err" id="rRuleErr"></p><button class="btn btn-main" id="rRuleGo"' + (ruleBusy || closingOn() ? ' disabled' : '') + ' aria-busy="' + (ruleBusy ? 'true' : 'false') + '">このルールにする</button>' : '') +
@@ -1332,7 +1332,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (!edit) ruleCtl = null;
     if (showShare) el.querySelector('#rShare').onclick = showShare;
     if (edit) el.querySelector('#rRuleGo').onclick = () => {
-      const rr = { ...R, ...ruleCtl.full(), ...ruleCtl.read() }; // A20 §1-7：人数も送る（full＝画面に出ない鍵も人数で替えた値）
+      const rr = { ...ruleCtl.full(), ...ruleCtl.read() }; // A20 §1-7：人数も送る（full＝画面に出ない鍵も人数で替えた値）／12-02 本番の不具合（4人3打ち→3人で「3人打ちでは4人3打ちを選べません」・→4人は黙って4人3打ちのまま）：R を下に敷くと［3人］［4人］が消した yon3 が R から戻る＝敷かない（full は R の写しから始まる）
       const err = (t) => { el.querySelector('#rRuleErr').textContent = t; };
       if (rr.yakitori === true && !(Number.isInteger(rr.yakitori_pt) && rr.yakitori_pt >= 1 && rr.yakitori_pt <= 999)) return err('やきとり1枚の pt は 1〜999 です（整数）。');
       const chk = rulesOk(rr);

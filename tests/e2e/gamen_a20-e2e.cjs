@@ -271,6 +271,28 @@ async function run(br, port) {
       ok('D 一覧に「ルールを変える前に保存した回」', (await waitFor(async () => (await txt(A.pg, '#vRoom .r-late td')) === 'ルールを変える前に保存した回', 8000)) >= 0, await txt(A.pg, '#vRoom .r-hyou'));
       ok('D 前からの回には出ない（1つだけ）', (await A.pg.locator('#vRoom .r-late').count()) === 1);
     }
+    // F 12-02 本番の不具合：4人3打ちの部屋で［3人］［4人］を押すと yon3 が R から戻った（3人は「3人打ちでは4人3打ちを選べません」・4人は黙って4人3打ちのまま）／3人→4人3打ちは yon3 true
+    if (want('F')) {
+      MEMO = { ok: true, rules: {}, last: 4 };
+      const R4y = RL.rulesOk({ ...RULES, yon3: true }).rules, r3 = R3(), S = r3.start_pts;
+      const cases = [
+        ['f1', R4y, '3', [...base(R4y), H1], (r) => r && r.players === 3 && !('yon3' in r), '4人3打ち→3人'],
+        ['f2', R4y, '4', [...base(R4y), H1], (r) => r && r.players === 4 && !('yon3' in r), '4人3打ち→4人'],
+        ['f3', r3, '"4y"', [...base(r3), { op: 'hanchan_start', hanchan_id: 'h1', table_id: 't1', seats: M3, cells: [S + 10000, S, S - 10000] }], (r) => r && r.players === 4 && r.yon3 === true, '3人→4人3打ち'],
+      ];
+      let i = 0;
+      for (const [rid, rules, btn, ops, good, nm] of cases) {
+        mkRoomR(rid, ops, rules);
+        const A = await device('F' + (++i), 'u1', seedOf('u1', rid));
+        await openR(A.pg, rid); await sleep(300);
+        await A.pg.click('#barR'); await A.pg.waitForSelector("#rRules [data-players='" + btn + "']", { timeout: 8000 });
+        await A.pg.click("#rRules [data-players='" + btn + "']"); await A.pg.click('#rRuleGo');
+        await waitFor(() => opsOf('F' + i, 'table_rules').length >= 1, 8000);
+        const tr = opsOf('F' + i, 'table_rules')[0];
+        ok('F ' + nm + '：table_rules の人数と yon3', good(tr && tr.rules), tr);
+        ok('F ' + nm + '：赤字なし', !(await txt(A.pg, '#rRuleErr')), await txt(A.pg, '#rRuleErr'));
+      }
+    }
     // E 覚えが読めない時に人数を押す＝既定＋帯（黙らない）
     if (want('E')) {
       MEMO = { ok: false, err: 'net' };
@@ -290,8 +312,8 @@ async function run(br, port) {
 const G = 'js/gamen-room.mjs', GR = 'js/gamen-rules.mjs';
 const MUT = [
   { file: G, from: "lockPlayers: !memOk, midGame: true,", to: 'lockPlayers: !memOk,', name: '途中の人数替えで覚えを全部写す（A）', only: 'A' },
-  { file: G, from: "      const rr = { ...R, ...ruleCtl.full(), ...ruleCtl.read() };", to: '      const rr = { ...R, ...ruleCtl.read(), players: R.players };', name: '人数を送らない（A・C）', only: 'A,C' },
-  { file: G, from: "      const rr = { ...R, ...ruleCtl.full(), ...ruleCtl.read() };", to: '      const rr = { ...R, ...ruleCtl.read() };', also: [{ file: GR, from: "      for (const k of RULE_KEYS) if (Object.prototype.hasOwnProperty.call(r, k.key)) keep[k.key] = JSON.parse(JSON.stringify(r[k.key]));", to: '' }], name: '画面に出ない人数の鍵（赤・北）を前のまま送る（A・C）＝full() と P-d の read() の keep を両方外す', only: 'A,C' },
+  { file: G, from: "      const rr = { ...ruleCtl.full(), ...ruleCtl.read() };", to: '      const rr = { ...R, ...ruleCtl.read(), players: R.players };', name: '人数を送らない（A・C）', only: 'A,C' },
+  { file: G, from: "      const rr = { ...ruleCtl.full(), ...ruleCtl.read() };", to: '      const rr = { ...R, ...ruleCtl.read() };', also: [{ file: GR, from: "      for (const k of RULE_KEYS) if (Object.prototype.hasOwnProperty.call(r, k.key)) keep[k.key] = JSON.parse(JSON.stringify(r[k.key]));", to: '' }], name: '画面に出ない人数の鍵（赤・北）を前のまま送る（A・C）＝full() と P-d の read() の keep を両方外す', only: 'A,C' },
   { file: G, from: "  const needReN = () => { const t = eFollow(); return !!(t && t.rules.players !== entry.seats.length); };", to: '  const needReN = () => false;', name: '入力中に人数が替わっても選び直さない（B）', only: 'B' },
   { file: G, from: "    e.seats.forEach((m, i) => { if (String(e.cells[i]).trim() !== '') carry[m] = e.cells[i]; else delete carry[m]; });", to: '', name: '打った点を残さない（B）', only: 'B' },
   { file: G, from: "(out.length ? '<p class=\"r-hint\" id=\"pOut\">", to: "(false ? '<p class=\"r-hint\" id=\"pOut\">", name: '外した人の点を見せない（B）', only: 'B' },
@@ -299,6 +321,7 @@ const MUT = [
   { file: G, from: "cells: e.num, lost: e.lostNum, follow: false, seen_n:", to: 'cells: e.num, lost: e.lostNum, follow: true, seen_n:', name: 'follow:true のまま（D）', only: 'D' },
   { file: G, from: "      if (r.late) h +=", to: '      if (false) h +=', name: 'late の行を出さない（D）', only: 'D' },
   { file: G, from: "    const onBad = () => { ruleMemo = true;", to: '    const onBad = () => { return; ruleMemo = true;', name: '読めない帯を出さない（E）', only: 'E' },
+  { file: G, from: "      const rr = { ...ruleCtl.full(), ...ruleCtl.read() };", to: '      const rr = { ...R, ...ruleCtl.full(), ...ruleCtl.read() };', name: '12-02 本番の不具合：送る rules の下に R を敷く（4人3打ち→3人・4人で yon3 が戻る・F）', only: 'F' },
   { file: GR, from: "if (midGame) { const x = swapPlayers(r, n, m);", to: 'if (midGame && false) { const x = swapPlayers(r, n, m);', name: 'mountRules が midGame を見ない（A）', only: 'A' },
 ];
 
