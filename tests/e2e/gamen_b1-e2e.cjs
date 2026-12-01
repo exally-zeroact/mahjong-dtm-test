@@ -124,7 +124,7 @@ async function run(br, port) {
   const W = [
     ['席を写しから読まない', 'js/gamen-room.mjs', 'const x = tableView(st, table.table_id).seatPeople.map((p) => p.member_id);', 'const x = [];'],
     ['table_seats を積まない', 'js/gamen-room.mjs', "const r = commit([{ op: 'table_seats'", "const r = ({ ok: true }) || commit([{ op: 'table_seats'"],
-    ['前の版の控えを書く', 'js/gamen-room.mjs', '      picking = null;\n      if (only) { toRoom(); return; }', '      picking = null; save(SEATS(uid, rid), { table_id: table.table_id, seats });\n      if (only) { toRoom(); return; }'],
+    ['前の版の控えを書く', 'js/gamen-room.mjs', '      picking = null;\n      pickedK.add(t.table_id);', '      picking = null; save(SEATS(uid, rid), { table_id: table.table_id, seats });\n      pickedK.add(t.table_id);'],
     ['前の版の控えを消さない', 'js/gamen-room.mjs', 'try { localStorage.removeItem(SEATS(uid, rid)); }', 'try { }'],
     ['窓を windows だけで描く', 'js/gamen-room.mjs', 'for (const w of seatWin(v)) {', 'for (const w of v.windows) {'],
     ['窓の門を windows だけに', 'js/gamen-room.mjs', 'if (v.windows.length || v.seatPeople.length) h += renderWindows(v);', 'if (v.windows.length) h += renderWindows(v);'],
