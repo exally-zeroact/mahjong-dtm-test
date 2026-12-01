@@ -14,6 +14,19 @@ const gh = (args) => {
   if (r.status !== 0) { console.error('gh ' + args.join(' ') + ' が 失敗:\n' + (r.stderr || '')); process.exit(2); }
   return r.stdout || '';
 };
+/* 12-02 ★ログは job ごとに 1本ずつ 引く★（34脚の run の 再実行分で `gh run view --log` が「too many API requests」で 断られ、抜けた段を 数えられなかった）。
+   断られたら 間を あけて 引き直す（5秒→10→20→40→80）。それでも 引けない job は 黙って 落とさず 止める（exit 2）。 */
+const matsu = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const KOTOWARI = /too many|rate limit|HTTP 429|HTTP 403|HTTP 5\d\d|timed? ?out|ECONNRESET/i;
+const jobLog = (jobId, jobName) => {
+  for (let i = 0; i < 6; i++) {
+    const r = spawnSync('gh', ['run', 'view', '--job', String(jobId), '--log'], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+    if (r.status === 0) return r.stdout || '';
+    if (i === 5 || !KOTOWARI.test(r.stderr || '')) { console.error('job ' + jobName + '（' + jobId + '）の ログが 引けない:\n' + (r.stderr || '')); process.exit(2); }
+    matsu(5000 * 2 ** i);
+  }
+  return '';
+};
 
 const runArg = process.argv.find((x) => x.indexOf('--run=') === 0);
 let runId = runArg ? runArg.split('=')[1] : null;
@@ -31,7 +44,15 @@ jobs.jobs.forEach((jb) => jb.steps.forEach((st) => ketsuron.set(jb.name + '\t' +
 const jobKetsuron = new Map(jobs.jobs.map((jb) => [jb.name, jb.conclusion]));   /* 段名が UNKNOWN STEP の 時だけ 使う */
 
 /* ログを 段ごとに 束ねる（行頭＝job<TAB>step<TAB>時刻 本文） */
-const log = gh(['run', 'view', runId, '--log']);
+/* ★job ごとに 1本ずつ・間を 1秒 あける★（行の 形は `gh run view --log` と 同じ＝job<TAB>step<TAB>時刻 本文）。走らなかった job（skipped・結論 無し）は ログが 無いので 引かない */
+let log = '';
+let hiita = 0;
+for (const jb of jobs.jobs) {
+  if (!jb.databaseId || jb.conclusion === 'skipped' || !jb.conclusion) continue;
+  if (hiita++) matsu(1000);
+  log += jobLog(jb.databaseId, jb.name);
+  if (!log.endsWith('\n')) log += '\n';
+}
 const NL = String.fromCharCode(10);
 const dan = new Map();   /* key: job\tstep → 本文(連結) */
 log.split(NL).forEach((line) => {
