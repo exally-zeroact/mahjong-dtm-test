@@ -386,7 +386,16 @@ async function rulesMemo() {
   await toRules(c.p);
   await c.p.click('#cRules [data-players="3"]');
   s = (await sent(c.p))[0];
-  ok('覚え③b 覚えの無い3人を押す→持ち点 35000 の既定・レートは今のまま 50', s.players === 3 && s.start_pts === 35000 && s.rate === 50);
+  { const d3 = R.defaultRules(3); // 3q（3q_sadame_v1.1）＝覚えの無い人数＝その人数で開いた時と同じ既定＋レート100（4人の覚えのレート 50・gosha を持ち越さない）
+    ok('覚え③b 覚えの無い3人を押す→3人の既定＋レート 100（4人の覚えを持ち越さない）', s.players === 3 && s.start_pts === d3.start_pts && s.return_pts === d3.return_pts && JSON.stringify(s.uma) === JSON.stringify(d3.uma) && s.rate === 100 && s.chip_pt10 === null && s.round === d3.round, JSON.stringify([s.players, s.start_pts, s.return_pts, s.uma, s.rate, s.chip_pt10, s.round])); }
+  await c.ctx.close();
+
+  c = await memoOpen({ mj_my_rules: { ok: true, rules: { 3: null, 4: M4 }, last: 4 } });
+  await toRules(c.p);
+  await c.p.click('#cRules [data-players="3"]');
+  await c.p.click('#cRules [data-players="4"]');
+  s = (await sent(c.p))[0];
+  ok('覚え③c 3人→4人に戻す→4人の覚え全部（レート 50・gosha）', s.players === 4 && s.start_pts === 30000 && s.rate === 50 && s.round === 'gosha', JSON.stringify([s.players, s.start_pts, s.rate, s.round]));
   await c.ctx.close();
 
   c = await memoOpen({ mj_my_rules: 'fail' });
@@ -481,6 +490,7 @@ const BREAKS = [
   ['js/gamen-taikyoku.mjs', 'const MEMO_MS = 5000;', 'const MEMO_MS = 600000;', '覚え 読みを切らない'],
   ['js/gamen-rules.mjs', "if (m && typeof m === 'object') {", 'if (false) {', '覚え 人数を押しても覚えを出さない'],
   ['js/gamen-taikyoku.mjs', 'if (rulesCtl && !reread) {', 'if (rulesCtl) {', '覚え 作った後に読み直さない'],
+  ['js/gamen-rules.mjs', "          else if (memory && typeof memory === 'object') { for", '          else if (false) { for', '覚え 3q 覚えの無い人数へ替えても前の人数の覚え（レート）を持ち越す'],
 ];
 
 if (!SELF) {

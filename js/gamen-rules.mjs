@@ -66,7 +66,7 @@ export function umaText(uma) {
 }
 
 // memory＝A14g（tataki/a14g_sadame_v1_1.md）新しい対局だけ：{3,4}＝rules-memory.mjs の fromMemory の返し（覚えの形／null＝無し／'bad'＝崩れ）。
-//   人数を押した時、覚えが在ればそれを全部出す・'bad' は既定（rate 100）＋onBad(n)・null は今の動き（4鍵だけ既定）。リーグは渡さない
+//   人数を押した時、覚えが在ればそれを全部出す・'bad' は既定（rate 100）＋onBad(n)・null（その人数の覚え無し）は既定＋rate 100（3q_sadame_v1.1＝その人数で開いた時と同じ・前の人数の覚え／打ちかけを持ち越さない）。リーグは渡さない（渡さない時は P-d＝人数で違う鍵だけ既定・他は今のまま）
 //   途中の変え（midGame・A20 §1-7）も渡す＝その人数の覚えから PLAYERS_KEYS だけ写す（swapPlayers）。full()＝画面に出ない鍵も入れた今の rules の写し（aka・kita など＝read() に無い鍵を前の人数のまま送らない）
 export function mountRules(el, { rules, readOnly, lockPlayers, labels, onPlayers, memory, onBad, midGame, sp }) {
   const LB = { sec: '人数とレート', players: '人数', ...(labels || {}) };
@@ -171,6 +171,8 @@ export function mountRules(el, { rules, readOnly, lockPlayers, labels, onPlayers
           if (midGame) { const x = swapPlayers(r, n, m); for (const k of Object.keys(r)) delete r[k]; Object.assign(r, x); if (m === 'bad' && onBad) onBad(n); }
           else if (m && typeof m === 'object') { for (const k of Object.keys(r)) delete r[k]; Object.assign(r, JSON.parse(JSON.stringify(m))); }
           else if (m === 'bad') { for (const k of Object.keys(r)) delete r[k]; Object.assign(r, { ...defaultRules(n), rate: 100 }); if (onBad) onBad(n); }
+          // 3q（3q_sadame_v1・A14 定め §0「前回が無ければ今の既定」）＝新しい対局（覚えを読んだ画面＝memory が在る）でその人数の覚えが無い＝その人数で開いた時と同じ既定＋レート100（gamen-taikyoku.mjs の始めの値と同じ式）。前の人数の覚え・打ちかけを持ち越さない
+          else if (memory && typeof memory === 'object') { for (const k of Object.keys(r)) delete r[k]; Object.assign(r, { ...defaultRules(n), rate: 100 }); }
           // P-d：覚えが無い時は人数で既定が違う鍵（PLAYERS_KEYS＝aka・kita も）を新しい人数の既定へ＋飛び賞。他の鍵（画面に出ない物も）は今のまま
           else { const d = defaultRules(n); const x = swapPlayers(r, n, null); for (const k of Object.keys(r)) delete r[k]; Object.assign(r, x, { tobi_pt: d.tobi_pt }); }
           if (onPlayers) onPlayers(n);

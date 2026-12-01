@@ -13,6 +13,7 @@ import { defaultRules } from '/lib/rules.mjs';
 const p = new URLSearchParams(location.search);
 const R = { ...defaultRules(4), rate: 50, chip_pt10: null, shugi_pt10: null, yakitori: p.get('y') === '1', yakitori_pt: Number(p.get('pt') || 0) };
 if (p.get('mode') === 'rules') { window.ctl = mountRules(document.getElementById('rr'), { rules: { ...R, ...(p.get('hid') === '1' ? { aka: 1, tenpai_ryo: 2000, atozuke: false, tane_custom: [{ id: 'a1', name: '一発', pt10: 5, sum0: true }] } : {}) } }); }
+else if (p.get('mode') === 'mem') { const M4 = { ...defaultRules(4), rate: 200, chip_pt10: 20, aka: 0, tane_custom: [{ id: 'a1', name: '一発', pt10: 5, sum0: true }] }; window.ctl = mountRules(document.getElementById('rr'), { rules: JSON.parse(JSON.stringify(M4)), memory: { 3: null, 4: M4 } }); }
 else {
   let st = emptyState(); st.rules = R;
   const r = applyOps(st, [
@@ -99,6 +100,13 @@ async function run(br, port) {
     await kpPut(pg, '#rStart', '12345678901'); r = await pg.evaluate(() => window.ctl.read());
     ok('P-c 持ち点は10桁まで（11桁目は入らない）', r.start_pts === 1234567890, String(r.start_pts));
     await ctx.close(); }
+  // 4c. 3q（3q_sadame_v1）新しい対局で4人の覚え（レート200・チップ2・aka 0・種1つ）だけ在る人が［3人］＝3人の既定＋レート100／［4人］に戻すと4人の覚え
+  { const { pg, ctx } = await open('y=0&pt=0&mode=mem');
+    await pg.click('[data-players="3"]'); let r = await pg.evaluate(() => window.ctl.read());
+    ok('3q 3人の覚え無しで［3人］＝レート100・チップ無し・持ち点35000・aka 2・種無し', r.players === 3 && r.rate === 100 && r.chip_pt10 === null && r.start_pts === 35000 && r.aka === 2 && !(Array.isArray(r.tane_custom) && r.tane_custom.length), JSON.stringify([r.players, r.rate, r.chip_pt10, r.start_pts, r.aka, r.tane_custom]));
+    await pg.click('[data-players="4"]'); r = await pg.evaluate(() => window.ctl.read());
+    ok('3q［4人］に戻す＝4人の覚え（レート200・チップ2・種1つ）', r.players === 4 && r.rate === 200 && r.chip_pt10 === 20 && Array.isArray(r.tane_custom) && r.tane_custom.length === 1, JSON.stringify([r.players, r.rate, r.chip_pt10, r.tane_custom]));
+    await ctx.close(); }
   // 4b. P-d（yc-v1-⑤）画面に出ない鍵を read() が黙って既定に戻さない／人数を替えたら人数で違う鍵（aka）だけ新しい人数の既定
   { const { pg, ctx } = await open('y=0&pt=0&mode=rules&hid=1');
     let r = await pg.evaluate(() => window.ctl.read());
@@ -147,6 +155,7 @@ async function run(br, port) {
     ['作る門を外す', 'js/gamen-taikyoku.mjs', "if (rules.yakitori === true && !(Number.isInteger", "if (false && !(Number.isInteger"],
     ['P-d read() が画面に出ない鍵を落とす（前の形）', 'js/gamen-rules.mjs', '      const out = { ...keep, players: r.players,', '      const out = { players: r.players,'],
     ['P-d 人数を替えても aka を前の人数のまま', 'js/gamen-rules.mjs', 'const x = swapPlayers(r, n, null); for', 'const x = { ...swapPlayers(r, n, null), aka: r.aka }; for'],
+    ['3q 覚えの無い人数へ替えても前の覚えを持ち越す（前の形）', 'js/gamen-rules.mjs', "          else if (memory && typeof memory === 'object') { for", "          else if (false) { for"],
     ['P-c 箱を広げない', 'js/kenban.mjs', "  x.style.width = n > 6 ? 'calc(' + n + 'ch + 18px)' : '';", "  x.style.width = '';"],
     ['P-c 鍵盤を6桁に戻す', 'js/gamen-rules.mjs', 'const KP_MAX = { rRate: 10, rStart: 10, rReturn: 10,', 'const KP_MAX = { rRate: 6, rStart: 6, rReturn: 6,'],
     ['KPSP 作る頁の外の空きを外す（中の空き＝釦より上に戻る）', 'taikyoku.html', '<div class="kp-sp" id="cKpSp" hidden></div>', ''],
