@@ -32,7 +32,7 @@ if (process.argv.includes('--self-test')) {
     ['印を読まない', 'lib/room-state.mjs', 'const yk = yakiPt(rules, h.cells, { r: yakiR(h), order });', 'const yk = yakiPt(rules, h.cells, { r: [], order });'],
     ['古い枚の止めを外す（表）', 'lib/room-state.mjs', '&& !yakiOld && ', '&& '],
     ['古い枚を数える（表）', 'lib/room-state.mjs', 'const used = { chip: R.chip_pt10 !== null, shugi: R.shugi_pt10 !== null, yaki: false, tobi: false };', 'const used = { chip: R.chip_pt10 !== null, shugi: R.shugi_pt10 !== null, yaki: yakiUsed(R), tobi: false };'],
-    ['古い枚の止めを外す（精算）', 'lib/seisan.mjs', "if (isObj(t.yakis) && Object.values(t.yakis).some((v) => v !== 0)) return { ok: false, err: 'yaki_old', at: [ti] };", ''],
+    ['古い枚の止めを外す（精算）', 'lib/seisan.mjs', "if (isObj(t.yakis) && Object.values(t.yakis).some((v) => v !== 0)) return { ok: false, err: 'yaki_old', at: [TI] };", ''],
     ['新しい枚を書ける（kindOf）', 'lib/room-state.mjs', "if (kind === 'yaki') return null; // A29 §4", "if (kind === 'yaki') return yakiUsed(rules) ? 'sum0' : null;"],
   ];
   let red = 0;
