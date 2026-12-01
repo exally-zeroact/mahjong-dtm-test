@@ -20,7 +20,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const COLS = ['who_plain', 'who_league', 'on_deleted', 'writes_history', 'revert', 'versioned', 're'];
 const o = true, x = false;
 export const FIXED = {
-  count: 39,   // C4：table_rules・A29：yaki_set
+  count: 40,   // C4：table_rules・A29：yaki_set・mochi v4.7：mochi_rate
   /* 種に書いてはいけない v15 の列（倉庫では空だけ＝mj_ops_old_empty） */
   oldEmpty: ['kan', 'nyu', 'needs_secret'],
   rows: {
@@ -47,6 +47,7 @@ export const FIXED = {
     hanchan_order:    ['nyu',          'nyu',             x, o, 'prev',          o, 'no'],
     extra_set:        ['nyu',          'nyu',             x, o, 'prev',          o, 'no'],
     extra_add:        ['nyu',          'nyu',             x, o, 'neg',           x, 'no'],
+    mochi_rate:       ['nyu',          'nyu',             x, o, 'none',          o, 'no'],   // mochi v4.7 §1-4 対局前の得点のレート（取り消しは無い＝行から直す §1-12）
     table_rules:      ['kan',          'L',               x, o, 'none',          x, 'no'],   // C4 途中でルールを変える（c4_sadame v3.3 §2）・A35（a35_sadame §1）リーグの日は L
     history_revert:   ['revert_rule',  'revert_rule',     x, o, 'prev',          x, 'no'],
     settle_snap:      ['nyu',          'nyu',             x, o, 'none',          x, 'no'],
