@@ -5268,13 +5268,15 @@ declare
   v_nh bigint := 0; v_nc bigint := 0; v_any boolean := false; v_stop boolean := false; v_more boolean := false; v_next jsonb;
   v_lr uuid; v_lcr timestamptz; v_ls uuid; v_ltid uuid; v_lchain boolean := false; v_room_any boolean;
   v_rows jsonb := '[]'::jsonb; v_st jsonb; v_map jsonb; v_al jsonb; v_lg jsonb; v_out jsonb; v_unl jsonb;
+  v_v2 boolean := false;   -- 名前ごと v7.1 §1：v 2＝入っている部屋を全部（members.user_id を見ない）・me/out/al/unlinked を返さない
 begin
   v_me := mahjong_private.mj_me_read();
   if v_me is null then return pg_catalog.jsonb_build_object('ok', false, 'err', 'mj_session'); end if;
   if p_what is null or p_what <> 'my_stats' then return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'what', 'what'); end if;
-  if pg_catalog.jsonb_typeof(p_args) is distinct from 'object' or (p_args -> 'v') is distinct from '1'::jsonb then
+  if pg_catalog.jsonb_typeof(p_args) is distinct from 'object' or (p_args -> 'v') is null or (p_args -> 'v') not in ('1'::jsonb, '2'::jsonb) then
     return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'what', 'v');
   end if;
+  v_v2 := (p_args -> 'v') = '2'::jsonb;
   -- at＝1頁目の読み始め（2頁目から渡す）・after＝前の頁の next_after（at が無い after は bad）
   if (p_args -> 'at') is not null and (p_args -> 'at') <> 'null'::jsonb then
     if pg_catalog.jsonb_typeof(p_args -> 'at') <> 'string' or (p_args ->> 'at') !~ c_ts then
@@ -5324,7 +5326,8 @@ begin
     for r in select x.id, x.kind, x.name, x.owner_user_id from mahjong.rooms x
               where x.deleted_at is null and x.created_at <= v_at
                 and (v_ar is null or x.id >= v_ar)
-                and exists (select 1 from mahjong.members m where m.room_id = x.id and m.user_id = v_me)
+                and (case when v_v2 then (x.owner_user_id = v_me or exists (select 1 from mahjong.room_accounts a where a.room_id = x.id and a.user_id = v_me))
+                          else exists (select 1 from mahjong.members m where m.room_id = x.id and m.user_id = v_me) end)
                 and not exists (select 1 from mahjong.room_bans b where b.room_id = x.id and b.user_id = v_me)
               order by x.id loop
       v_side := case when r.owner_user_id = v_me or exists (select 1 from mahjong.room_accounts a where a.room_id = r.id and a.user_id = v_me) then 'in' else 'out' end;
@@ -5437,8 +5440,8 @@ begin
         if v_side = 'in' then
           v_st := v_st || pg_catalog.jsonb_build_object(
             'members', coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('member_id', m.id, 'name', m.name, 'name_key', m.name_key, 'active', m.active)
-                                   || case when m.user_id = v_me then '{"me": true}'::jsonb when m.user_id is not null then '{"taken": true}'::jsonb else '{}'::jsonb end
-                                   || case when m.user_id is not null and m.user_id is distinct from r.owner_user_id and not exists (select 1 from mahjong.room_accounts a where a.room_id = m.room_id and a.user_id = m.user_id) then '{"left": true}'::jsonb else '{}'::jsonb end
+                                   || case when v_v2 then '{}'::jsonb when m.user_id = v_me then '{"me": true}'::jsonb when m.user_id is not null then '{"taken": true}'::jsonb else '{}'::jsonb end
+                                   || case when v_v2 then '{}'::jsonb when m.user_id is not null and m.user_id is distinct from r.owner_user_id and not exists (select 1 from mahjong.room_accounts a where a.room_id = m.room_id and a.user_id = m.user_id) then '{"left": true}'::jsonb else '{}'::jsonb end
                                    order by m.created_at, m.id) from mahjong.members m where m.room_id = r.id), '[]'::jsonb),
             'settles', coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('session_id', z.session_id, 'rev', z.rev,
                                    'at', pg_catalog.to_char(z.made_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), 'content', z.content, 'used', z.used, 'missing', z.missing)
@@ -5476,7 +5479,8 @@ begin
           end if;
         end if;
         v_rows := v_rows || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('room_id', r.id, 'kind', r.kind, 'side', v_side,
-                    'me', pg_catalog.to_jsonb(v_mm), 'leagues', v_lg, 'st', v_st)
+                    'leagues', v_lg, 'st', v_st)
+                    || case when v_v2 then '{}'::jsonb else pg_catalog.jsonb_build_object('me', pg_catalog.to_jsonb(v_mm)) end
                     || case when r.kind = 'shared' then pg_catalog.jsonb_build_object('name', r.name) else '{}'::jsonb end
                     || case when v_al is not null then pg_catalog.jsonb_build_object('al', v_al) else '{}'::jsonb end);
       end if;
@@ -5489,11 +5493,11 @@ begin
       end if;
     end loop;
 
-    v_out := pg_catalog.jsonb_build_object('ok', true, 'rows', v_rows, 'more', v_more,
+    v_out := case when v_v2 then '{"v": 2}'::jsonb else '{}'::jsonb end || pg_catalog.jsonb_build_object('ok', true, 'rows', v_rows, 'more', v_more,
                'at', pg_catalog.to_char(pg_catalog.timezone('UTC', v_at), 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'))
              || case when v_next is not null then pg_catalog.jsonb_build_object('next_after', v_next) else '{}'::jsonb end;
     -- 1頁目だけ：入っている（持ち主か行が在る）のにつないだ名が0の部屋の数（kind ごと）
-    if v_ar is null then
+    if v_ar is null and not v_v2 then
       select coalesce(pg_catalog.jsonb_object_agg(u.kind, u.n), '{}'::jsonb) into v_unl
         from (select x.kind, pg_catalog.count(*)::int as n from mahjong.rooms x
                where x.deleted_at is null and x.created_at <= v_at
