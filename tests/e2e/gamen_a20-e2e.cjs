@@ -379,6 +379,10 @@ async function run(br, port) {
         pg = await room('n4e', [...base(RULES), { op: 'member_add', member_id: 'm5', name: '田中' }, H1, split(R4y), { op: 'table_seats', table_id: T2, seats: ['m1', 'm2', 'm3', 'm5'] }], RULES, 'N4e');
         await pg.click('#rAdd'); await pg.waitForSelector('#pGo');
         ok('N4e 卓の席（田中）が在る組替えの卓＝選ぶ頁は田中で開く（高橋に戻らない）', JSON.stringify((await pressed(pg)).sort()) === JSON.stringify(['m1', 'm2', 'm3', 'm5']), await pressed(pg));
+        // 12-02 本番前 taiketsu 止め：途中で［人を替える］（高橋→田中）の後に組を替える＝卓の席は前の卓から写しただけ（高橋）＝前の半荘の面子（田中）で開く（点・お金が高橋へ行かない）
+        pg = await room('n4f', [...base(RULES), { op: 'member_add', member_id: 'm5', name: '田中' }, H1, H2, split(R4y)], RULES, 'N4f');
+        await pg.click('#rAdd'); await pg.waitForSelector('#pGo');
+        ok('N4f 人を替えた後の組替え＝写しただけの卓の席（高橋）でなく前の半荘の面子（田中）で開く', JSON.stringify((await pressed(pg)).sort()) === JSON.stringify(['m1', 'm2', 'm3', 'm5']), await pressed(pg));
       }
       // E9（止め1）4→4人3打ち→ウマだけ替える：P は半荘が入った卓（1つ前の卓ではない）＝まだ選ぶ頁
       pg = await room('n9', [...base(RULES), H1, split(R4y), split(R4yU, T2, T3)], RULES, 'N9');
@@ -453,6 +457,7 @@ const MUT = [
   { file: G, from: "renderPick(); if (full) el.querySelector('#pErr')", to: "renderPick(); if (false) el.querySelector('#pErr')", name: '5人目を足した時の字を出さない（N4c）', only: 'N' },
   { file: G, from: "seats: (d ? d.filter(actOf) : tOk ? tS : ls ||", to: 'seats: (tOk ? tS : ls ||', name: '総当たり2 P1：戻った時の選びかけを使わない（N4d）', only: 'N' },
   { file: G, from: "seats: (d ? d.filter(actOf) : tOk ? tS : ls ||", to: 'seats: (d ? d.filter(actOf) : ls ||', name: '読み直し・他の端末：卓の席より前の半荘の席を先にする（N4e）', only: 'N' },
+  { file: G, from: "const tOk = !cp && Array.isArray(tS)", to: 'const tOk = Array.isArray(tS)', name: 'taiketsu 止め：写しただけの卓の席を［始める］で送った席として使う（N4f）', only: 'N' },
   { file: G, from: "  function needPick(t) { if (!t ||", to: '  function needPick(t) { return false; if (!t ||', name: 'NINZUU：組が替わっても選ぶ頁を出さない（N）', only: 'N' },
   { file: G, from: "if (liveIn(ch[j])) return st.tables", to: 'return st.tables', name: 'NINZUU 止め1：P を1つ前の卓にする（N9）', only: 'N' },
   { file: G, from: " && needPick(table) && !chainOpen(table)) {", to: ' && needPick(table)) {', name: 'NINZUU 止め2：開いている回が在っても選ぶ頁へ（N10）', only: 'N' },
