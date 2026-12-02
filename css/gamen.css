@@ -355,6 +355,10 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .r-mochi-li .box { text-align: right; }
 .r-mochi-li small { margin-left: 4px; font-weight: 400; color: var(--c-ji-usui); }
 .r-mochi-rate { margin-top: 6px; }
+/* 4k §1-6：人の行＝名前・得点・チップの3つ（名前が伸びて箱は右に並ぶ）・欄の見出しは箱の幅に合わせる */
+.r-mochi-li > .b { flex: 1; min-width: 0; }
+.r-mochi-cols { padding-bottom: 0; border-bottom: 0; }
+.r-mochi-cols small { width: 72px; margin-left: 0; text-align: center; font-size: 11px; }
 .r-mochi-add { align-self: flex-start; margin-top: 6px; }
 .r-mochi-p .btn-main { margin-top: 6px; }
 .r-hyou .r-mochi small { display: block; font-size: 11px; font-weight: 400; color: var(--c-ji-usui); }

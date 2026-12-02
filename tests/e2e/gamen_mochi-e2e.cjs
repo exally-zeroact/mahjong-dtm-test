@@ -1,4 +1,4 @@
-// mochi 画面の自己確認（mochi_sadame v4.7 §4・§6・§9-1＝対局前の得点の［▾］・欄・入れた後の3か所）。node gamen_mochi-e2e.cjs <作業木> [--self] [--chromium]
+// mochi 画面の自己確認（mochi_sadame v4.7 §4・§6・§9-1＝対局前の得点の［▾］・欄・入れた後の3か所／4k sw2_4k_mochichip_sadame §1-6・§1-7・§2＝対局前のチップ C1〜C6・§3 C7〜C10）。node gamen_mochi-e2e.cjs <作業木> [--self] [--chromium]
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path');
 const pw = require('playwright');
@@ -13,7 +13,8 @@ import { emptyState, applyOps } from '/lib/room-state.mjs';
 import { defaultRules } from '/lib/rules.mjs';
 const p = new URLSearchParams(location.search);
 const rate = p.get('rate') === 'null' ? null : Number(p.get('rate'));
-const R = { ...defaultRules(4), rate, chip_pt10: null, shugi_pt10: null, tobi: false };
+const chip = p.get('chip') ? Number(p.get('chip')) : null; // 4k：ルールのチップ1枚の pt10（1枚 pt の既定）
+const R = { ...defaultRules(4), rate, chip_pt10: chip, shugi_pt10: null, tobi: false };
 const st = emptyState(); st.rules = R;
 const ops = [
   { op: 'member_add', member_id: 'm1', name: '山田' }, { op: 'member_add', member_id: 'm2', name: '鈴木' },
@@ -61,6 +62,7 @@ async function run(br, port) {
   const big = (nm) => pg.$$eval('.r-w', (ws, n) => { const w = ws.find((x) => x.querySelector('.r-w-name')?.textContent === n); return w ? w.querySelector('.r-w-big')?.textContent : null; }, nm);
   const sepLine = (nm) => pg.$$eval('.r-w', (ws, n) => { const w = ws.find((x) => x.querySelector('.r-w-name')?.textContent === n); const l = w && w.querySelector('.r-w-mochi'); return l ? l.textContent : null; }, nm);
   const rowCell = (i) => pg.$$eval('#rMochiRow td b', (bs, j) => (bs[j] ? bs[j].textContent : null), i);
+  const chipCell = (i) => pg.$$eval('#rMochiChipRow td b', (bs, j) => (bs[j] ? bs[j].textContent : null), i);
   const keiCell = (i) => pg.$$eval('.r-hyou tfoot td b', (bs, j) => (bs[j] ? bs[j].textContent : null), i);
   const outOps = () => pg.evaluate(() => JSON.parse(localStorage.getItem('mj-outbox:u1:r1') || '[]').flatMap((g) => g.ops));
   const fill3 = async () => { // 山田 +30.5・鈴木 −10.2・佐藤 −20.3（高橋 0）
@@ -126,6 +128,95 @@ async function run(br, port) {
     await pg.click('#rMochiTg');
     ok('M7 終えた部屋に［入れる］なし', (await pg.$('#rMochiGo')) === null);
     ok('M7 欄は押せない', await pg.$eval('[data-mo="m1"]', (x) => x.disabled).catch(() => false));
+    // ── 4k 対局前のチップ・祝儀（§2 の手の値）
+    // C1 欄＝人ごとにチップの箱・1枚 pt の既定＝ルールのチップ 2.0（§1-6）
+    await open('rate=50&chip=20');
+    await pg.click('#rMochiTg');
+    ok('C1 チップの箱 4つ', (await pg.$$('#rMochi [data-mc]')).length === 4);
+    ok('C1 1枚 pt の既定＝ルールのチップ 2.0', (await val('#mChipV')) === '2.0', await val('#mChipV'));
+    // C2 §2(A)：得点 A+30.5 B−10.2 C−20.3・チップ A+3 B−1 C−2 → 計 A +36.5・窓 A +1,825・組に mochi_chip 3つ＋mochi_chip 20
+    await fill3();
+    await type('[data-mc="m1"]', ['3']);
+    await type('[data-mc="m2"]', ['neg', '1']);
+    await type('[data-mc="m3"]', ['neg', '2']);
+    ok('C2 欄の ✓ に2つの合計', (await txt('#mSum')) === '✓ 合計 0・チップの合計 0', await txt('#mSum'));
+    await pg.click('#rMochiGo');
+    ok('C2 入れたら閉じる', (await pg.$('#rMochi')) === null);
+    ok('C2 得点の行は紙の pt だけ 山田 +30.5', (await rowCell(0)) === '+30.5', await rowCell(0));
+    ok('C2 チップの行 山田 +3・鈴木 −1', (await chipCell(0)) === '+3' && (await chipCell(1)) === '−1', [await chipCell(0), await chipCell(1)]);
+    ok('C2 計 山田 +36.5・佐藤 −24.3', (await keiCell(0)) === '+36.5' && (await keiCell(2)) === '−24.3', [await keiCell(0), await keiCell(2)]);
+    ok('C2 窓の大きい数 山田 +1,825', (await big('山田')) === '+1,825', await big('山田'));
+    ok('C2 ✓ の行に「対局前のチップの合計 0」', ((await txt('.r-check')) || '').includes('対局前のチップの合計 0'), await txt('.r-check'));
+    const c2 = await outOps();
+    ok('C2 送る組＝extra_set mochi_chip 3つ＋mochi_chip 20', c2.filter((o) => o.op === 'extra_set' && o.kind === 'mochi_chip').length === 3 && c2.some((o) => o.op === 'mochi_chip' && o.pt10 === 20 && o.base_version === 1), c2);
+    // C3 §2(B)：開き直す＝今の枚・1枚 pt・合わない枚で入れる＝止めの字・お金は動かない
+    await pg.click('#rMochiTg');
+    ok('C3 開き直すと今の枚 3・1枚 2.0', (await val('[data-mc="m1"]')) === '3' && (await val('#mChipV')) === '2.0', [await val('[data-mc="m1"]'), await val('#mChipV')]);
+    await type('[data-mc="m1"]', ['4']);
+    ok('C3 欄の字 チップの合計が +1 枚', ((await txt('#mSum')) || '').includes('チップの合計が +1 枚 合いません'), await txt('#mSum'));
+    await pg.click('#rMochiGo');
+    ok('C3 ✓ の行が止めの字', ((await txt('.r-check.bad')) || '').includes('対局前のチップ・祝儀の合計が +1 枚 合いません'), await txt('.r-check'));
+    // C4 §2(C)：1枚 pt が空（ルールにチップなし）で枚を入れる＝欄で止める・何も送らない・開いたまま
+    await open('rate=50');
+    await pg.click('#rMochiTg');
+    ok('C4 1枚 pt の既定＝空', (await val('#mChipV')) === '', await val('#mChipV'));
+    await type('[data-mc="m1"]', ['3']);
+    await type('[data-mc="m2"]', ['neg', '3']);
+    await pg.click('#rMochiGo');
+    ok('C4 止めの字', (await txt('#rMochiErr')) === 'チップ1枚の pt を入れてください。', await txt('#rMochiErr'));
+    ok('C4 開いたまま', (await pg.$('#rMochi')) !== null);
+    ok('C4 何も送らない', (await outOps()).length === 0, await outOps());
+    // C5 1枚 pt が 0＝欄で止める
+    await type('#mChipV', ['0']);
+    await pg.click('#rMochiGo');
+    ok('C5 0 の止め', (await txt('#rMochiErr')) === 'チップ1枚の pt は 0.1〜999.9 です。', await txt('#rMochiErr'));
+    // C6 §2(F)：チップだけの人（高橋 +2・山田 −2・得点 0）＝得点の行なし・チップの行・計 高橋 +4.0・窓 +200
+    await open('rate=50&chip=20');
+    await pg.click('#rMochiTg');
+    await type('[data-mc="m4"]', ['2']);
+    await type('[data-mc="m1"]', ['neg', '2']);
+    await pg.click('#rMochiGo');
+    ok('C6 得点の行なし', (await pg.$('#rMochiRow')) === null);
+    ok('C6 チップの行 高橋 +2', (await chipCell(3)) === '+2', await chipCell(3));
+    ok('C6 計 高橋 +4.0', (await keiCell(3)) === '+4.0', await keiCell(3));
+    ok('C6 窓の大きい数 高橋 +200', (await big('高橋')) === '+200', await big('高橋'));
+    // ── 4k §3 変な使い方（12-02 司さん「いらんなパターンもシミュレーションで試してから」）
+    // C7 打ちかけ＝何も送らない・開き直す（読み直し）と打ちかけは残らず表にも出ない
+    await open('rate=50&chip=20');
+    await pg.click('#rMochiTg');
+    await type('[data-mc="m1"]', ['3']);
+    await type('[data-mc="m2"]', ['neg', '3']);
+    ok('C7 打っただけでは何も送らない', (await outOps()).length === 0, await outOps());
+    await open('rate=50&chip=20');
+    ok('C7 読み直すと欄は閉じ・チップの行なし', (await pg.$('#rMochi')) === null && (await pg.$('#rMochiChipRow')) === null);
+    // C8 ［入れる］の2度押し（同じ釦を続けて2回）＝書くのは1回分
+    await pg.click('#rMochiTg');
+    await type('[data-mc="m1"]', ['3']);
+    await type('[data-mc="m2"]', ['neg', '3']);
+    await pg.evaluate(() => { const b = document.getElementById('rMochiGo'); b.click(); b.click(); });
+    const c8 = await outOps();
+    ok('C8 2度押し＝extra_set mochi_chip 2つ・mochi_chip 1つ', c8.filter((o) => o.op === 'extra_set' && o.kind === 'mochi_chip').length === 2 && c8.filter((o) => o.op === 'mochi_chip').length === 1, c8);
+    ok('C8 チップの行 山田 +3', (await chipCell(0)) === '+3', await chipCell(0));
+    // C9 打ってから消す（⌫）＝枚は送らない・チップの行なし
+    await open('rate=50&chip=20');
+    await pg.click('#rMochiTg');
+    await type('[data-mc="m1"]', ['3', 'bs']);
+    ok('C9 消した後の欄の合計は ✓', ((await txt('#mSum')) || '').startsWith('✓'), await txt('#mSum'));
+    await pg.click('#rMochiGo');
+    ok('C9 枚を送らない', !(await outOps()).some((o) => o.op === 'extra_set' && o.kind === 'mochi_chip'), await outOps());
+    ok('C9 チップの行なし', (await pg.$('#rMochiChipRow')) === null);
+    // C10 卓のレートなし＋チップ＝窓の別の行は紙の pt＋枚×1枚 pt（山田 30.5＋3×2.0＝+36.5pt）・大きい数は半荘だけ・mochi_rate は書かない
+    await open('rate=null&chip=20');
+    await pg.click('#rMochiTg');
+    await fill3();
+    await type('[data-mc="m1"]', ['3']);
+    await type('[data-mc="m2"]', ['neg', '1']);
+    await type('[data-mc="m3"]', ['neg', '2']);
+    await pg.click('#rMochiGo');
+    ok('C10 窓の別の行 山田 +36.5pt', ((await sepLine('山田')) || '').includes('+36.5pt'), await sepLine('山田'));
+    ok('C10 窓の大きい数は半荘の pt だけ（0）', ((await big('山田')) || '').startsWith('0'), await big('山田'));
+    const c10 = await outOps();
+    ok('C10 mochi_rate は書かず mochi_chip 20 は書く', !c10.some((o) => o.op === 'mochi_rate') && c10.some((o) => o.op === 'mochi_chip' && o.pt10 === 20), c10);
   } catch (e) { fail++; bad.push('例外 ' + String(e.message).split('\n')[0]); }
   await ctx.close();
   return { pass, fail, bad };
@@ -152,6 +243,13 @@ async function run(br, port) {
     ['終えた部屋でも入れられる', F, 'const mochiCan = (lt) => !writeBlocked() && mochiKeys(lt);', 'const mochiCan = (lt) => mochiKeys(lt);'],
     ['名前を足すと打ちかけを捨てる', F, 'mochiForm.adding = null; mochiMsg = null; render();', 'mochiForm = null; mochiMsg = null; render();'],
     ['4b 窓に説明の行を戻す', F, '    h += mochiSumText(); // 総当たり2 4b', "    h += '<p class=\"r-hint\">レートの欄が空＝レートなし（pt だけ）</p>'; h += mochiSumText(); // 総当たり2 4b"],
+    ['4k チップの欄を出さない', F, 'const ck = chipKeys(lt);', 'const ck = false;'],
+    ['4k チップを送らない', F, 'if (x !== p.chip) ops.push', 'if (false) ops.push'],
+    ['4k 1枚 pt が空でも送る', F, 'if (cAny && cv === null) {', 'if (false) {'],
+    ['4k 得点の行にチップを混ぜる', F, '(mo[w.member_id] || 0) - chipIn10(v, w)', '(mo[w.member_id] || 0)'],
+    ['4k チップの行を出さない', F, 'if (moC) h +=', 'if (false) h +='],
+    ['4k チップの合計違いを出さない', F, 'v.mochiChipSum !== 0) bad.push', 'v.mochiChipSum !== 0 && false) bad.push'],
+    ['4k 1枚 pt の既定をルールから取らない', F, '[lt.mochi_chip_pt10, R0.chip_pt10, R0.shugi_pt10]', '[lt.mochi_chip_pt10]'],
   ];
   let red = 0;
   for (const [nm, file, from, to] of W) {

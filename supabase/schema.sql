@@ -307,6 +307,13 @@ alter table mahjong.tables drop constraint if exists tables_mochi_rate_ok;
 alter table mahjong.tables add constraint tables_mochi_rate_ok check (mochi_rate is null or (mochi_rate between 10 and 2000000000 and mochi_rate % 10 = 0));
 alter table mahjong.tables drop constraint if exists tables_mochi_version_ok;
 alter table mahjong.tables add constraint tables_mochi_version_ok check (mochi_version >= 1);
+-- 4k（sw2_4k_mochichip_sadame v2 §1-2）：対局前のチップ・祝儀の1枚の pt10（null＝入れていない・1〜9999＝ルールの chip_pt10 と同じ幅）と版（op mochi_chip の base_version）
+alter table mahjong.tables add column if not exists mochi_chip_pt10 int;
+alter table mahjong.tables add column if not exists mochi_chip_version int not null default 1;
+alter table mahjong.tables drop constraint if exists tables_mochi_chip_pt10_ok;
+alter table mahjong.tables add constraint tables_mochi_chip_pt10_ok check (mochi_chip_pt10 is null or mochi_chip_pt10 between 1 and 9999);
+alter table mahjong.tables drop constraint if exists tables_mochi_chip_version_ok;
+alter table mahjong.tables add constraint tables_mochi_chip_version_ok check (mochi_chip_version >= 1);
 -- 消えた供託（ルールが「消える」の時だけ非0・写しに鍵が無い半荘は非0が入らない・S4）
 alter table mahjong.hanchans drop constraint if exists hanchans_lost_ok;
 alter table mahjong.hanchans add constraint hanchans_lost_ok check (lost_kyotaku between 0 and 2000000000 and lost_kyotaku % 1000 = 0
@@ -343,7 +350,7 @@ begin
   end loop;
 end $exck$;
 alter table mahjong.extras drop constraint if exists extras_kind_ok;
-alter table mahjong.extras add constraint extras_kind_ok check (kind in ('chip', 'shugi', 'yaki', 'tobi', 'mochi') or kind ~ '^c:[a-z0-9]{1,8}$');  -- 2c-3c'：やきとり 'yaki'・B2：飛び賞 'tobi'・mochi（対局前の得点 pt10）を足した
+alter table mahjong.extras add constraint extras_kind_ok check (kind in ('chip', 'shugi', 'yaki', 'tobi', 'mochi', 'mochi_chip') or kind ~ '^c:[a-z0-9]{1,8}$');  -- 2c-3c'：やきとり 'yaki'・B2：飛び賞 'tobi'・mochi（対局前の得点 pt10）を足した
 -- mochi（mochi_sadame v4.7 §1-1・§5）：value の範囲を種で分ける＝create の中の古い無名の check（-999〜999）は pg_constraint から名を引いて落とす
 do $exvl$
 declare r record;
@@ -356,7 +363,7 @@ begin
 end $exvl$;
 alter table mahjong.extras drop constraint if exists extras_value_ok;
 alter table mahjong.extras add constraint extras_value_ok check (
-  case when kind = 'mochi' then value between -2000000000 and 2000000000 else value between -999 and 999 end);
+  case when kind in ('mochi', 'mochi_chip') then value between -2000000000 and 2000000000 else value between -999 and 999 end);   -- 4k §1-1：対局前のチップ・祝儀の枚も ±20億
 -- A35 v1.9（a35_sadame 6-12e・6-14・6-15）：extras.table_id の FK（行ごとの検査＝3.6 万行の移しで 2.3 秒）をやめ、文ごとの trigger 3つにする
 --   ・入れた／直した extras の table_id が tables に無い＝23503 'extras.table_id'（mj_write は when others＝今の FK の時と同じ 'internal'）
 --   ・検査は FK と同じ FOR KEY SHARE で卓の行を押さえる（6-15 N1：押さえないと卓を消すのと競って宙に浮いた行が残る＝2席で測った）
@@ -696,6 +703,7 @@ insert into mahjong.mj_ops (name, who_plain, who_league, on_deleted, writes_hist
   ('extra_set',        'nyu',          'nyu',             false, true,  'prev',          true,  'no'),
   ('extra_add',        'nyu',          'nyu',             false, true,  'neg',           false, 'no'),
   ('mochi_rate',       'nyu',          'nyu',             false, true,  'none',          true,  'no'),    -- mochi v4.7 §1-4：対局前の得点のレート（取り消しは無い＝行から直す §1-12）
+  ('mochi_chip',       'nyu',          'nyu',             false, true,  'none',          true,  'no'),    -- 4k §1-2：対局前のチップ・祝儀の1枚の pt10（mochi_rate と同じ形）
   ('table_rules',      'kan',          'L',               false, true,  'none',          false, 'no'),    -- C4 途中でルールを変える・A35 リーグの日は L（mj_w_t の mj_w_role）
   ('history_revert',   'revert_rule',  'revert_rule',     false, true,  'prev',          false, 'no'),
   ('settle_snap',      'nyu',          'nyu',             false, true,  'none',          false, 'no'),
@@ -2568,7 +2576,7 @@ begin
     if p_rules -> (v_k || '_pt10') = 'null'::jsonb then return null; end if;
     return 'sum0';
   end if;
-  if v_k = 'mochi' then return 'mochi'; end if;  -- mochi v4.7 §1-1：ルールに関わらず在る種（書きは extra_set だけ・extra_add は呼ぶ側で bad kind）
+  if v_k in ('mochi', 'mochi_chip') then return 'mochi'; end if;   -- 4k §1-1：対局前のチップ・祝儀の枚も mochi と同じ門（extra_set だけ・リーグの日なし・鎖の最後・±20億・名簿の人の門）  -- mochi v4.7 §1-1：ルールに関わらず在る種（書きは extra_set だけ・extra_add は呼ぶ側で bad kind）
   if v_k = 'yaki' then return null; end if;  -- A29 §4：やきとりは半荘の印（yaki_r）＝種 'yaki' の行はもう書かない
   if v_k = 'tobi' then  -- B2 段1
     return case when mahjong_private.mj_w_tobi_used(p_rules) then 'sum0' end;
@@ -2600,13 +2608,18 @@ begin
   v_ss := case when rs -> 'shugi_pt10' = 'null'::jsonb then 'unused' when v_s = 0 then 'ok' else 'ng' end;
   v_sum0 := array(select 'c:' || (q.e ->> 'id') from pg_catalog.jsonb_array_elements(
                      case when pg_catalog.jsonb_typeof(rs -> 'tane_custom') = 'array' then rs -> 'tane_custom' else '[]'::jsonb end) with ordinality q(e, n)
-                   where q.e -> 'sum0' is distinct from 'false'::jsonb order by q.n) || array['mochi'];   -- mochi v4.7 §1-8・§1-11：対局前の得点も合計0の種（reason の順は自由な項目の後）
+                   where q.e -> 'sum0' is distinct from 'false'::jsonb order by q.n) || array['mochi', 'mochi_chip'];   -- mochi v4.7 §1-8・§1-11：対局前の得点も合計0の種（reason の順は自由な項目の後）
   -- 2c-3c'：使うやきとりは合計0の種の先頭（reason の順＝yaki → c:<id>）
   -- E1（e_sadame v2 §E1-7）：飛び賞は半荘の［飛び賞］釦（tobi_to {r}）＝種 'tobi' の行は受けるが数えない（ng にしない・そろったにも入れない）
   -- A29 §4：種 'yaki' は数えない（古い行が在れば lib が yaki_old で止める・倉庫に行は0）
   select u.k into v_why from pg_catalog.unnest(v_sum0) with ordinality u(k, n)
    where coalesce((select pg_catalog.sum(e.value) from mahjong.extras e where e.table_id = p_tid and e.kind = u.k), 0) <> 0
    order by u.n limit 1;
+  -- 4k §1-5：0 でないチップ・祝儀の枚が在るのに1枚の pt10 が無い＝ng（lib の missing mochi_chip_val と同じ）
+  if v_why is null and exists (select 1 from mahjong.tables t2 where t2.id = p_tid and t2.mochi_chip_pt10 is null)
+     and exists (select 1 from mahjong.extras e where e.table_id = p_tid and e.kind = 'mochi_chip' and e.value <> 0) then
+    v_why := 'mochi_chip_val';
+  end if;
   v_es := case when v_cs = 'ng' or v_ss = 'ng' or v_why is not null then 'ng' else 'ok' end;
   -- 一度そろった（2c-2a1）＝ok かつ使う種に0でない行が在る（生まれた卓・入れて戻した卓は行0か全部0＝入らない）
   --   使う種＝使う chip・shugi・合計0の自由な項目（2c-3b）＝★外へ払う種の行だけでは入らない★（場代だけの卓は「そろった」にしない）
@@ -2939,10 +2952,10 @@ begin
   if pg_catalog.cardinality(v_b) is distinct from pg_catalog.cardinality(p_old) then raise exception 'mj_write: 区切りの卓かルールが無い'; end if;
   -- A35 §7（a35_sadame v2.1・司さん 11-30）：鍵が違っても枚の合計で止めない＝枚の行は前の卓に残る（前の単価・誰が何枚はそのまま）。合わない卓は精算の所で警告だけ
   -- mochi v4.7 §1-5・§8-3：mochi_rate は前の卓の値をそのまま続きの卓へ写す（null は null・前の卓は変えない）
-  insert into mahjong.tables (id, room_id, session_id, label, players, rule_set_id, rule_version, rate_mode, rate, extra_state, chip_state, shugi_state, seats, created_at, chain_head, chain_no, mochi_rate)
+  insert into mahjong.tables (id, room_id, session_id, label, players, rule_set_id, rule_version, rate_mode, rate, extra_state, chip_state, shugi_state, seats, created_at, chain_head, chain_no, mochi_rate, mochi_chip_pt10)
     select u.nid, p_room, t.session_id, t.label, (rn.rules ->> 'players')::smallint, u.rid, u.rv, u.m, case when u.m = 'num' then u.r end,
            'ok', 'unused', 'unused', case when (rn.rules ->> 'players')::int = t.players::int then t.seats else '[]'::jsonb end,
-           pg_catalog.clock_timestamp(), coalesce(t.chain_head, t.id), t.chain_no + 1, t.mochi_rate   -- P8：鎖の印
+           pg_catalog.clock_timestamp(), coalesce(t.chain_head, t.id), t.chain_no + 1, t.mochi_rate, t.mochi_chip_pt10   -- P8：鎖の印・4k §1-3：1枚の pt10 も写す
       from rows from (pg_catalog.unnest(p_old), pg_catalog.unnest(p_new), pg_catalog.unnest(p_rid), pg_catalog.unnest(p_rv), pg_catalog.unnest(v_mode), pg_catalog.unnest(v_rate)) with ordinality u(id, nid, rid, rv, m, r, o)
       join mahjong.tables t on t.id = u.id join mahjong.rule_sets rn on rn.id = u.rid and rn.version = u.rv
      order by u.o;
@@ -2962,14 +2975,19 @@ begin
         from rows from (pg_catalog.unnest(p_old), pg_catalog.unnest(p_new)) with ordinality u(id, nid, o) join mahjong.tables t on t.id = u.id
        where t.mochi_rate is not null
       union all
+      -- 4k §1-3：写した mochi_chip_pt10 も続きの卓に1行（前 null・after_version 1）・null なら書かない
+      select u.o, 1, 2, 'tables', pg_catalog.jsonb_build_object('id', u.nid), 'mochi_chip_pt10', null, pg_catalog.to_jsonb(t.mochi_chip_pt10), 1
+        from rows from (pg_catalog.unnest(p_old), pg_catalog.unnest(p_new)) with ordinality u(id, nid, o) join mahjong.tables t on t.id = u.id
+       where t.mochi_chip_pt10 is not null
+      union all
       select u.o, 2, 2 * e.n, 'extras', pg_catalog.jsonb_build_object('table_id', u.nid, 'member_id', e.member_id, 'kind', e.kind), 'value', null, pg_catalog.to_jsonb(e.value), 1
         from rows from (pg_catalog.unnest(p_old), pg_catalog.unnest(p_new), pg_catalog.unnest(v_b)) with ordinality u(id, nid, b, o)
-        cross join lateral (select x.*, pg_catalog.row_number() over (order by x.member_id, x.kind collate "C") n from mahjong.extras x where x.table_id = u.id and (u.b or x.kind = 'mochi')) e
+        cross join lateral (select x.*, pg_catalog.row_number() over (order by x.member_id, x.kind collate "C") n from mahjong.extras x where x.table_id = u.id and (u.b or x.kind in ('mochi', 'mochi_chip'))) e
        where p_xh
       union all
       select u.o, 2, 2 * e.n + 1, 'extras', pg_catalog.jsonb_build_object('table_id', u.id, 'member_id', e.member_id, 'kind', e.kind), 'value', pg_catalog.to_jsonb(e.value), null, e.version + 1
         from rows from (pg_catalog.unnest(p_old), pg_catalog.unnest(v_b)) with ordinality u(id, b, o)
-        cross join lateral (select x.*, pg_catalog.row_number() over (order by x.member_id, x.kind collate "C") n from mahjong.extras x where x.table_id = u.id and (u.b or x.kind = 'mochi')) e
+        cross join lateral (select x.*, pg_catalog.row_number() over (order by x.member_id, x.kind collate "C") n from mahjong.extras x where x.table_id = u.id and (u.b or x.kind in ('mochi', 'mochi_chip'))) e
        where p_xh
     ) h order by h.o, h.s, h.s2;
   get diagnostics v_n = row_count;
@@ -2977,7 +2995,7 @@ begin
     from rows from (pg_catalog.unnest(p_old), pg_catalog.unnest(p_new), pg_catalog.unnest(v_b)) u(id, nid, b) where x.id = u.id;
   -- 鍵が同じ＝枚の行をその場で続きの卓へ移す（履歴は上で前の卓の行から書いた＝6-14f・版は1＝lib room-state.mjs と同じ）
   update mahjong.extras e set table_id = u.nid, version = 1, updated_by_user = p_me, updated_at = pg_catalog.now()
-    from rows from (pg_catalog.unnest(p_old), pg_catalog.unnest(p_new), pg_catalog.unnest(v_b)) u(id, nid, b) where (u.b or e.kind = 'mochi') and e.table_id = u.id;   -- mochi v4.7 §1-5：鍵が違っても mochi は必ず移す
+    from rows from (pg_catalog.unnest(p_old), pg_catalog.unnest(p_new), pg_catalog.unnest(v_b)) u(id, nid, b) where (u.b or e.kind in ('mochi', 'mochi_chip')) and e.table_id = u.id;   -- mochi v4.7 §1-5：鍵が違っても mochi は必ず移す
   return v_n;
 end $fn$;
 revoke all on function mahjong_private.mj_w_split(uuid, uuid, text, uuid, text, int, uuid[], uuid[], uuid[], int[], int, boolean) from public, anon, authenticated;
@@ -3884,6 +3902,38 @@ begin
     perform mahjong_private.mj_w_trate(t.id, p_me);   -- table_edit のレートと同じ印（そろった半荘か f0 が在る時だけ changed_after_complete）
     return pg_catalog.jsonb_build_object('r', pg_catalog.jsonb_build_object('i', p_i, 'v', t.mochi_version + 1), 'made', 0, 'hist', 1, 't', t.id);
 
+  -- ── 4k（sw2_4k_mochichip_sadame v2 §1-2）対局前のチップ・祝儀の1枚の pt10＝卓の mochi_chip_pt10（null＝入れていない）・門は mochi_rate と同じ ──
+  elsif v_op = 'mochi_chip' then
+    t := mahjong_private.mj_w_t(p_room, mahjong_private.mj_w_uuid(p_o, 'table_id', p_i), p_i, v_op, p_me, p_role);
+    if exists (select 1 from mahjong.sessions z where z.id = t.session_id and (z.league_id is not null or z.voided))
+       or t.voided or t.next_table_id is not null then
+      perform mahjong_private.mj_w_bad(p_i, 'table_id');
+    end if;
+    if not (p_o ? 'pt10') then perform mahjong_private.mj_w_bad(p_i, 'pt10'); end if;
+    if p_o -> 'pt10' = 'null'::jsonb then
+      v_rate := null;
+    else
+      v_rate := mahjong_private.mj_w_int(p_o, 'pt10', p_i);
+      if v_rate not between 1 and 9999 then perform mahjong_private.mj_w_bad(p_i, 'pt10'); end if;   -- lib mochi_chip と同じ bad@pt10
+    end if;
+    v_bv := mahjong_private.mj_w_int(p_o, 'base_version', p_i);
+    if v_rate is not distinct from t.mochi_chip_pt10 then
+      return pg_catalog.jsonb_build_object('r', pg_catalog.jsonb_build_object('i', p_i, 'v', t.mochi_chip_version), 'made', 0, 'hist', 0);
+    end if;
+    if t.mochi_chip_version <> v_bv then
+      perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'conflict', 'i', p_i,
+        'at', pg_catalog.jsonb_build_object('table_id', t.id, 'what', 'mochi_chip'),
+        'cur', pg_catalog.jsonb_build_object('pt10', t.mochi_chip_pt10, 'version', t.mochi_chip_version)));
+    end if;
+    update mahjong.tables x set mochi_chip_pt10 = v_rate, mochi_chip_version = x.mochi_chip_version + 1 where x.id = t.id;
+    get diagnostics v_rc = row_count;
+    if v_rc <> 1 then raise exception 'mj_write: mochi_chip の更新が % 行', v_rc; end if;
+    perform mahjong_private.mj_w_hist(p_room, p_gid, v_op, p_me, p_role, 'tables', pg_catalog.jsonb_build_object('id', t.id), 'mochi_chip_pt10',
+      pg_catalog.to_jsonb(t.mochi_chip_pt10), pg_catalog.to_jsonb(v_rate), t.mochi_chip_version + 1);
+    perform mahjong_private.mj_w_tstate(t.id);   -- §1-5：pt10 の有無で ng／ok が変わる
+    perform mahjong_private.mj_w_trate(t.id, p_me);   -- mochi_rate と同じ印
+    return pg_catalog.jsonb_build_object('r', pg_catalog.jsonb_build_object('i', p_i, 'v', t.mochi_chip_version + 1), 'made', 0, 'hist', 1, 't', t.id);
+
   -- ── C4（c4_sadame.md v3.3 §2）途中でルールを変える＝卓を区切って続きの卓を新しいルールで作る（役 kan・画面は direct で送る） ──
   elsif v_op = 'table_rules' then
     t := mahjong_private.mj_w_t(p_room, mahjong_private.mj_w_uuid(p_o, 'table_id', p_i), p_i, v_op, p_me, p_role);
@@ -4429,6 +4479,7 @@ declare
     "table_seats": ["table_id", "seats"],
     "extra_set": ["table_id", "member_id", "kind", "value", "base_version"],
     "mochi_rate": ["table_id", "rate", "base_version"],
+    "mochi_chip": ["table_id", "pt10", "base_version"],
     "table_rules": ["table_id", "new_table_id", "rules"],
     "member_link": ["member_id"],
     "member_unlink": ["member_id"],
@@ -4701,10 +4752,10 @@ begin
                         group by h.row_key) q
                 group by q.m, q.kd order by q.kd collate "C", q.m collate "C" loop
         -- mochi（mochi_sadame v4.7 §1-7・§9-2）：種 mochi だけ人の門＝名簿に在り消していない人（members.active）。消した人は席の門と同じ形（|後|≤|前| かつ符号を変えない）
-        if (e.kd = 'mochi'
+        if (e.kd in ('mochi', 'mochi_chip')   -- 4k §1-1：チップ・祝儀の枚も名簿の人の門
             and not exists (select 1 from mahjong.members mm where mm.id = e.m::uuid and mm.room_id = p_room_id and mm.active)
             and (e.b is null or pg_catalog.abs(e.a) > pg_catalog.abs(e.b) or pg_catalog.sign(e.a) * pg_catalog.sign(e.b) < 0))
-           or (e.kd is distinct from 'mochi'
+           or (coalesce(e.kd, '') not in ('mochi', 'mochi_chip')
            and not exists (select 1 from mahjong.hanchans x where x.table_id = any (v_ch) and not x.voided
                          and exists (select 1 from pg_catalog.jsonb_each_text(x.seats) s where s.value = e.m))
            and not exists (select 1 from mahjong.tables y, pg_catalog.jsonb_array_elements_text(y.seats) s
@@ -4889,6 +4940,7 @@ begin
               || case when t.rate_mode <> 'session' then pg_catalog.jsonb_build_object('rate_mode', t.rate_mode) else '{}'::jsonb end
               || case when t.rate_mode = 'num' then pg_catalog.jsonb_build_object('rate', t.rate) else '{}'::jsonb end
               || pg_catalog.jsonb_build_object('mochi_rate', t.mochi_rate, 'mochi_version', t.mochi_version)   -- mochi v4.7 §7-1：鍵はいつも出す（null も）
+              || pg_catalog.jsonb_build_object('mochi_chip_pt10', t.mochi_chip_pt10, 'mochi_chip_version', t.mochi_chip_version)   -- 4k v2 S1：鍵はいつも出す（null も）
               || case when t.voided then '{"voided": true}'::jsonb else '{}'::jsonb end
               || case when t.next_table_id is not null then pg_catalog.jsonb_build_object('next_table_id', t.next_table_id, 'split_same', t.split_same) else '{}'::jsonb end;
       select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('hanchan_id', hh.id, 'table_id', hh.table_id, 'no', hh.no,
@@ -4951,7 +5003,7 @@ declare
   v_lv3 boolean := false; v_as uuid; v_at uuid; v_pg jsonb; v_out jsonb; v_cnt boolean := true;
   v_uk text; v_seat int; v_got boolean := false; v_t0 timestamptz; v_ms int;
   v_hb bigint; v_hl int := 50; v_hist jsonb; v_hmore boolean;   -- K-2 small（k2s_sadame v3 §2）履歴の読み
-  c_w constant text[] := array['hanchan_start', 'hanchan_void', 'hanchan_unvoid', 'cell_set', 'extra_set', 'extra_add', 'member_rename', 'tobi_set', 'tobi_auto', 'kyotaku_set', 'yaki_set', 'mochi_rate'];  -- K-2 v7.1（k2_sadame_v7 §1）：飛び賞・供託も戻す＝lib/revert.mjs W と同じ並び・mochi v4.7 §9-4：mochi_rate は頁に出すだけ（取り消しは no_revert）
+  c_w constant text[] := array['hanchan_start', 'hanchan_void', 'hanchan_unvoid', 'cell_set', 'extra_set', 'extra_add', 'member_rename', 'tobi_set', 'tobi_auto', 'kyotaku_set', 'yaki_set', 'mochi_rate', 'mochi_chip'];  -- K-2 v7.1（k2_sadame_v7 §1）：飛び賞・供託も戻す＝lib/revert.mjs W と同じ並び・mochi v4.7 §9-4：mochi_rate は頁に出すだけ（取り消しは no_revert）
   v_min timestamptz := pg_catalog.date_trunc('minute', pg_catalog.now());
   c_uuid constant text := '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
 begin
@@ -5189,7 +5241,7 @@ begin
                              'created_at', pg_catalog.to_char(pg_catalog.timezone('UTC', tt.created_at), 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
                              || case when tt.rate_mode <> 'session' then pg_catalog.jsonb_build_object('rate_mode', tt.rate_mode) else '{}'::jsonb end
                              || case when tt.rate_mode = 'num' then pg_catalog.jsonb_build_object('rate', tt.rate) else '{}'::jsonb end
-                             || pg_catalog.jsonb_build_object('mochi_rate', tt.mochi_rate, 'mochi_version', tt.mochi_version)   -- mochi v4.7 §7-1：鍵はいつも出す（null も）
+                             || pg_catalog.jsonb_build_object('mochi_rate', tt.mochi_rate, 'mochi_version', tt.mochi_version) || pg_catalog.jsonb_build_object('mochi_chip_pt10', tt.mochi_chip_pt10, 'mochi_chip_version', tt.mochi_chip_version)   -- mochi v4.7 §7-1・4k v2 S1：鍵はいつも出す（null も）
                              || case when tt.voided then '{"voided": true}'::jsonb else '{}'::jsonb end
                              -- C4 §3（N1）区切った卓だけ：続きの卓と、鍵が同じだったか（null＝lib は「鍵が違う」側に読む）
                              || case when tt.next_table_id is not null then pg_catalog.jsonb_build_object('next_table_id', tt.next_table_id, 'split_same', tt.split_same) else '{}'::jsonb end
@@ -5417,7 +5469,7 @@ begin
                                  'created_at', pg_catalog.to_char(pg_catalog.timezone('UTC', tt.created_at), 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
                                  || case when tt.rate_mode <> 'session' then pg_catalog.jsonb_build_object('rate_mode', tt.rate_mode) else '{}'::jsonb end
                                  || case when tt.rate_mode = 'num' then pg_catalog.jsonb_build_object('rate', tt.rate) else '{}'::jsonb end
-                                 || pg_catalog.jsonb_build_object('mochi_rate', tt.mochi_rate, 'mochi_version', tt.mochi_version)   -- mochi v4.7 §7-1：鍵はいつも出す（null も）
+                                 || pg_catalog.jsonb_build_object('mochi_rate', tt.mochi_rate, 'mochi_version', tt.mochi_version) || pg_catalog.jsonb_build_object('mochi_chip_pt10', tt.mochi_chip_pt10, 'mochi_chip_version', tt.mochi_chip_version)   -- mochi v4.7 §7-1・4k v2 S1：鍵はいつも出す（null も）
                                  || case when tt.voided then '{"voided": true}'::jsonb else '{}'::jsonb end
                                  || case when tt.next_table_id is not null then pg_catalog.jsonb_build_object('next_table_id', tt.next_table_id, 'split_same', tt.split_same) else '{}'::jsonb end
                                  order by tt.created_at, tt.id) from tt), '[]'::jsonb),
