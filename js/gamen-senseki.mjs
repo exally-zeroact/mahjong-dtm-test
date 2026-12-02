@@ -9,7 +9,7 @@
  *   残すのは読めなかった時の「戦績を全部読めていません」＋［もう一度］だけ（1頁目から読み直す）。
  */
 import { needLogin, showLogin, rpc, $, esc } from './gamen-core.mjs';
-import { myComplete, myNameStats } from '../lib/my-stats.mjs';
+import { myComplete, myNameStats, histTables } from '../lib/my-stats.mjs';
 import { NEWER_TEXT, tableRate } from '../lib/room-state.mjs';
 import { addS } from '../lib/safe-int.mjs';
 import { COMBO_LABEL } from '../lib/players-label.mjs';
@@ -249,21 +249,17 @@ function vsHtml(g) {
   for (const x of list) h += '<tr><td>' + esc(x.name) + '</td><td>' + x.n + '</td><td>' + avg(x.rankSum, x.n) + '</td><td class="' + cls(x.myPt10) + '">' + fmtV(x.myPt10, 'pt') + '</td></tr>';
   return h + '</table>';
 }
+// 総当たり2 4h：卓の行の計は今まで通り（半荘の pt＋枚）・開いた中は半荘の pt だけ＋枚は「チップ・祝儀」の1行・枚だけの卓も出す（行の和＝合計）
 function histHtml(gs, key) {
-  const by = new Map();
-  for (const g of gs) for (const x of g.games) {
-    const k = key + '|' + x.room_id + '|' + x.session_id + '|' + x.table_id; // 字の鍵（属性に NUL を入れると HTML が U+FFFD に替える）
-    const r = by.get(k) || { date: x.date, room: x.room, label: x.label, n: 0, v: 0, games: [] };
-    r.n++; r.v = addS(r.v, addS(x.v, x.ex)); r.games.push(x);
-    by.set(k, r);
-  }
-  if (!by.size) return '';
-  const list = [...by].sort((a, b) => (String(a[1].date) < String(b[1].date) ? 1 : String(a[1].date) > String(b[1].date) ? -1 : 0));
+  const list = histTables(gs, key);
+  if (!list.length) return '';
   let h = '<table class="s-tb s-hist">';
-  for (const [k, r] of list) {
-    h += '<tr class="s-tap" data-hist="' + esc(k) + '"><td>' + md(r.date) + ' ' + esc(roomName(r.room)) + (r.label ? '・' + esc(r.label) : '') + '</td><td>' + r.n + '回</td><td class="' + cls(r.v) + '">' + fmtV(r.v, mode) + ' ›</td></tr>';
+  for (const r of list) {
+    const k = r.k;
+    h += '<tr class="s-tap" data-hist="' + esc(k) + '"><td>' + md(r.date) + ' ' + esc(roomName(r.room)) + (r.label ? '・' + esc(r.label) : '') + '</td><td>' + (r.n ? r.n + '回' : 'チップ・祝儀だけ') + '</td><td class="' + cls(r.v) + '">' + fmtV(r.v, mode) + ' ›</td></tr>';
     if (openHist.has(k)) {
-      const d = r.games.sort((a, b) => a.no - b.no).map((x) => '<div class="s-dt">' + x.no + '回目　' + (x.rank + 1) + '位 ' + Number(x.cell).toLocaleString('ja-JP') + '<span class="' + cls(addS(x.v, x.ex)) + '"> ' + fmtV(addS(x.v, x.ex), mode) + '</span></div>').join('');
+      const d = r.games.sort((a, b) => a.no - b.no).map((x) => '<div class="s-dt">' + x.no + '回目　' + (x.rank + 1) + '位 ' + Number(x.cell).toLocaleString('ja-JP') + '<span class="' + cls(x.v) + '"> ' + fmtV(x.v, mode) + '</span></div>').join('')
+        + (r.ex !== 0 ? '<div class="s-dt" data-ex="1">チップ・祝儀<span class="' + cls(r.ex) + '"> ' + fmtV(r.ex, mode) + '</span></div>' : '');
       h += '<tr class="s-open"><td colspan="3">' + d + '</td></tr>';
     }
   }

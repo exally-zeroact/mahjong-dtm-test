@@ -200,6 +200,22 @@ async function run(L, quiet) {
   ok('players 4＝4人打ちだけ（4y を入れない）', (() => { const r = S('pt', { players: 4 }, PY); return r.ok && r.groups[4].n === 2 && !r.groups['4y'] && !r.groups[3]; })());
   ok("players '4y'＝4人3打ちだけ", (() => { const r = S('pt', { players: '4y' }, PY); return r.ok && r.groups['4y'].n === 1 && !r.groups[4] && !r.groups[3]; })());
   ok("players '3y' は止める", S('pt', { players: '3y' }, PY).err === 'players');
+  { // 総当たり2 4h：履歴の卓ごとの行（histTables）＝半荘の行は pt だけ・枚は ex に1つ・枚だけの卓（卓5 m1 +3枚＝60）も行・行の和＝g.v
+    let s5 = build();
+    s5 = apply(s5, [{ op: 'table_add', table_id: 'tc', session_id: 's1', label: '卓5' }, { op: 'table_seats', table_id: 'tc', seats: ['m1', 'm2', 'm3', 'm4'] }, chip('tc', 'm1', 3), chip('tc', 'm2', -3)]);
+    const g = L.myStats(pagesOf([inRow(s5)]), { mode: 'extras' }).groups[4];
+    const rows = L.histTables ? L.histTables([g], '4') : [];
+    const tc = rows.find((r) => r.label === '卓5'), t1 = rows.find((r) => r.date === '2026-11-20' && r.label === '卓1');
+    ok('4h extras の合計＝500＋卓5 の 60＝560', g.v === 560, g.v);
+    ok('4h 行の和＝g.v（560）', rows.reduce((a, r) => a + r.v, 0) === g.v, J(rows.map((r) => [r.label, r.n, r.v, r.ex])));
+    ok('4h 枚だけの卓5＝0回・計 60・枚 60・半荘なし', !!tc && tc.n === 0 && tc.v === 60 && tc.ex === 60 && tc.games.length === 0, J(tc || null));
+    ok('4h 卓1＝1回・半荘 h1 は 150 のまま・枚 40・計 190', !!t1 && t1.n === 1 && t1.games[0].v === 150 && t1.ex === 40 && t1.v === 190, J(t1 ? [t1.n, t1.v, t1.ex] : null));
+    ok('4h どの行も 半荘の pt の和＋枚＝計', rows.length > 0 && rows.every((r) => r.games.reduce((a, x) => a + x.v, 0) + r.ex === r.v));
+    ok('4h 並びは日付の新しい順', rows.every((r, i) => i === 0 || String(rows[i - 1].date) >= String(r.date)));
+    const gp = L.myStats(pagesOf([inRow(s5)]), { mode: 'pt' }).groups[4], rp = L.histTables ? L.histTables([gp], '4') : [];
+    ok('4h pt だけ＝枚の行なし・卓5 は出ない・行の和＝440', rp.length > 0 && rp.every((r) => r.ex === 0 && r.n > 0) && rp.reduce((a, r) => a + r.v, 0) === gp.v && gp.v === 440, J(rp.map((r) => [r.label, r.n, r.v, r.ex])));
+    ok('4h g.games は半荘だけのまま（卓5 を入れない）', g.games.every((x) => x.hanchan_id !== null));
+  }
   return { p, f };
 }
 
@@ -214,6 +230,9 @@ if (!self) {
   const W = [
     ['鎖の最後の卓だけ足す', 'if (t.session_id !== s.session_id || t.voided) continue;', 'if (t.session_id !== s.session_id || t.voided || t.next_table_id != null) continue;'],
     ['extrasOk を見ずに枚を足す', 'if (v.extrasOk) {', 'if (true) {'],
+    ['4h 枚だけの卓を履歴に出さない', 'g.exOnly = g.games.filter((x) => x.hanchan_id === null);', 'g.exOnly = [];'],
+    ['4h 枚だけの卓も1回と数える', 'if (hanchan) { r.n++; r.games.push(x); }', '{ r.n++; r.games.push(x); }'],
+    ['4h 半荘の行に枚を足す（v＋ex）', 'r.v = addS(r.v, addS(x.v, x.ex)); r.ex = addS(r.ex, x.ex);', 'r.v = addS(r.v, addS(x.v, x.ex)); r.ex = addS(r.ex, x.ex); if (hanchan) x.v = addS(x.v, x.ex);'],
     ['×rate（/10 を忘れる）', 'mulS(pt10, v.rate / 10)', 'mulS(pt10, v.rate)'],
     ['complete を見ない', 'if (!c.ok) return c;', ''],
     ['取り消した日を数える', 'if (s.voided) continue;', ''],
