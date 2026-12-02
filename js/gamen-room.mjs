@@ -236,6 +236,8 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   let pendingStart = null; // 並びを送り切ってから始める続き
   let shownTag = null;
   let syncAgain = false;   // 送り・読みの最中に頼まれた読み直し（1本が終わったら読む）
+  // 4i（4i_sadame v6.1）：solo は開いた時に最初の読みを待つ（firstWait）＝読めた直後だけ開催を作る・押した時に端末だけで作るのは known()&&(offline()||fresh()) の時だけ
+  let firstWait = false, firstTimer = null, pendingFirst = null, okAt = 0, psTimer = null;
   // ── 2c-2f 合図（2c2f_sadame v1.2 §2）：合図は読む切っ掛けを足すだけ（10秒の読み・見えた時・online・開いた時・30秒の札はそのまま） ──
   let chan = null, chanUp = false;       // 今入っている合図の管と、それが SUBSCRIBED か
   let lastReadAt = 0, gapTimer = null;   // 読みの始め（始めと始めの間を AIZU_GAP_MS 空ける・間が足りない読みは捨てずに遅らせる）
@@ -439,7 +441,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (syncAgain && !stopped) { syncAgain = false; if (sync()) return; } // sync の終わりでまた kick される（読みの間が足りず遅らせた時は送りを先に）
     if (pendingStart) {
       if (heldInfo(outbox) || ndAt() >= 0 || stopped) { pendingStart = null; startMsg = null; rerender(); return; }
-      if (!outbox.length) { const t = pendingStart; pendingStart = null; startShared(t); return; }
+      if (!outbox.length) { const t = pendingStart; pendingStart = null; clearTimeout(psTimer); psTimer = null; startShared(t); return; }
     }
     if (pendingRule) { // C4：並びを送り切ってから table_rules
       if (heldInfo(outbox) || ndAt() >= 0 || stopped) { pendingRule = null; ruleMsg = null; rerender(); }
@@ -450,7 +452,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
 
   /* 読みの返しを写しへ（返し＝'ok' 置き換えた｜'same'｜'skip' 読めたが置き換えない｜'fail'｜'login'｜'gone'） */
   // D3 §2：読みのたびに「全部読めたか」を決め直す（置き換えた 'ok' だけ true・same はそのまま・他は false）
-  function takeRead(res) { const k = takeRead0(res); if (LG) lgDone = completeOf(lgDone, { res, took: k }); return k; }
+  function takeRead(res) { const k = takeRead0(res); if (LG) lgDone = completeOf(lgDone, { res, took: k }); if (k === 'ok' || k === 'same') okAt = Date.now(); return k; } // 4i：okAt＝この開きの中で倉庫と合った時（lastIn は開いた時に今が入るので使わない）
   function takeRead0(res) {
     if (!res || typeof res !== 'object') return 'fail';
     if (res.error) { if (outboxStep(res).kind === 'login') { loginStop('mj_session'); return 'login'; } return 'fail'; }
@@ -539,11 +541,13 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   }
   async function readNow() {
     lane = true; syncAgain = false; lastReadAt = Date.now(); // 今から読む＝これより前の頼みはこの読みで足りる
+    if (firstWait && !firstTimer && !stopped) firstTimer = setTimeout(() => { firstTimer = null; if (!stopped) firstDone('timeout'); }, 4000); // 4i：読みが返らない時も4秒で開いた時の待ちを終える（作るかは決めない）
     const res = await readSt(since);
     lane = false;
     if (dead) return;
     const ln = loadNote, ld = lgDone;
     const k = takeRead(res);
+    if (firstWait && !(k === 'skip' && syncAgain)) firstDone(k); // 4i：unloaded の1回目の読み直し（:506）は待つ
     if (k === 'ok') entryFollow(); // A20 §1-2：入力中の読み直し＝鎖の最後の人数・ルールに付いて行く
     if (k === 'ok' && page === 'pick' && picking && picking.shownAct !== actKey()) renderPick(); // 8b §1-7：人を選ぶ頁も読み直しに付いて行く（別の端末で消した・戻した人）
     if (k === 'ok' || ln !== loadNote || ld !== lgDone) rerender(); else refreshTag(); // P5：「読み込み中」の帯が立った・消えた時も描き直す // D3 §2：全部読めた印が変わった時も（読めなかった＝途中経過の数を消して帯と［もう一度］）
@@ -602,12 +606,13 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     const ts = st.tables.filter((t) => t.session_id === last.session_id);
     return ts.find((t) => !t.voided) || ts[0] || null;
   }
-  function ensureTable() {
+  function ensureTable(create) {
     if (room.closed) return closedTable(); // ★終えた部屋は何も作らない★
     const sid0 = pickSession(st); // 区切りは［対局終了］を押した時だけ（時間・日付で決めない・司さん 11-20）
     const t0 = sid0 && firstTable(sid0);
     if (t0) return t0;
     if (shared && !st.needs_upload) return null; // ★開催は倉庫で決める（v1 止め2）＝shared は開いた時に何も作らない（最初の点で startShared）
+    if (!create && !st.needs_upload && firstWait) return null; // 4i：solo も最初の読みの前は作らない（他の端末の夜を空の開催で隠さない）
     const sid = uuid(), tid = uuid();
     commit([
       { op: 'session_add', session_id: sid, date: today(), rate: room.rules.rate },
@@ -638,21 +643,52 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   /* 最初の点（窓の ± ・［n回目の点を入れる］・卓の席）の前に卓を決める */
   function needTable(then) {
     if (table) { then(); return; }
+    if (!shared && !st.needs_upload && !room.closed && !LG && WRITE_READY) { // 4i §4
+      if (firstWait) { pendingFirst = { t: then, pg: page }; startMsg = LANE_WAIT; rerender(); return; } // 読めたらそのまま進む（押した数は最後の1回）
+      if (known() && (offline() || fresh())) { setTable(ensureTable(true)); if (table) then(); return; } // 電波なし・30秒以内に倉庫と合った＝今まで通り端末で始める
+      const pg = page;
+      startShared(() => { if (page === pg) then(); else rerender(); }); // 電波がある＝読んでから直に始める（押した後に頁を移ったら入力へ飛ばない）
+      return;
+    }
     if (!shared || st.needs_upload) { setTable(ensureTable()); if (table) then(); return; }
     startShared(then);
   }
+  const known = () => { try { return !!localStorage.getItem(SYNCED(uid, rid)); } catch { return false; } }; // 4i：この端末で前に読めた部屋か
+  const fresh = () => okAt > 0 && Date.now() - okAt <= STALE_MS; // 4i：この開きの中で30秒以内に倉庫と合った
+  /* 4i §3：開いた時の最初の読みの終わり（ok＝倉庫の通り・卓が無ければ今まで通り作る｜他＝作らない） */
+  function firstDone(k) {
+    if (!firstWait || dead) return;
+    clearTimeout(firstTimer); firstTimer = null;
+    if (k === 'login' || k === 'gone') { pendingFirst = null; if (startMsg === LANE_WAIT) startMsg = null; refreshTag(); return; } // 何も決めない（入り直した後の読みで決める）
+    firstWait = false;
+    if (k === 'ok' && !table) setTable(ensureTable(true));
+    if (startMsg === LANE_WAIT) startMsg = null;
+    const pf = pendingFirst; pendingFirst = null;
+    rerender();
+    if (!pf || page !== pf.pg) return;
+    if (table) pf.t();
+    else if (k === 'ok') needTable(pf.t);
+    else startShared(() => { if (page === pf.pg) pf.t(); else rerender(); }); // 読みを約束した押しは読まずに作らない（v6 止め2）
+  }
   /* shared：mj_read で続きの開催を探し、無ければ [session_add, table_add] を並びを通さず直に送る（★並びが空の時だけ★） */
   async function startShared(then) {
-    if (dead || stopped || writeBlocked()) return;
+    if (dead || stopped || writeBlocked()) { if (startMsg === LANE_WAIT) { startMsg = null; rerender(); } return; }
     if (heldInfo(outbox)) { startMsg = null; render(); return; } // 止まっている間は始めない（今の held の帯）
     if (outbox.length) { flushMerge(true, true); pendingStart = then; startMsg = '前に入れた点を送っています。送れたら始めます。'; render(); kick(); return; }
     if (offline()) { startMsg = '電波がつながってから始められます。'; render(); return; }
-    if (lane) { pendingStart = then; return; }
-    lane = true; startMsg = null;
-    let fail = null;
+    if (lane) { // 4i §6：読みの最中＝待つ（字を出す）・solo は8秒で諦めて字
+      pendingStart = then; startMsg = LANE_WAIT; rerender();
+      if (!shared) { clearTimeout(psTimer); psTimer = setTimeout(() => { psTimer = null; if (pendingStart === then && !dead) { pendingStart = null; startMsg = '電波がつながってから始められます。'; rerender(); } }, 8000); }
+      return;
+    }
+    lane = true; startMsg = LANE_WAIT; rerender();
+    let fail = null, ended = false;
     try {
-      const k = takeRead(await readSt(null));
-      if (dead || k === 'login' || k === 'gone') return;
+      const TO = {};
+      const r0 = await (shared ? readSt(null) : Promise.race([readSt(null), new Promise((s) => setTimeout(() => s(TO), 8000))])); // 4i：solo の読みは8秒まで（捨てた読みは写しに入れない）
+      if (dead) return;
+      const k = r0 === TO ? 'timeout' : takeRead(r0);
+      if (k === 'login' || k === 'gone') return;
       if (!table && k !== 'ok') fail = '電波がつながってから始められます。';
       // D2 §3：L でない入は日を作らない（帯「L が対局を始めるのを待っています」）・L は期間の外なら作らない
       const lgw = LG && !table && !fail ? (isL() ? (outOfTerm() ? 'term' : null) : 'wait') : null;
@@ -699,7 +735,8 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
           else { startOp = null; fail = LG ? errText(d && typeof d === 'object' ? d : { err: s.err }, 'league') || '始められませんでした（' + s.err + '）。' : '始められませんでした（' + s.err + '）。'; }
         }
       }
-    } finally { lane = false; }
+      ended = true;
+    } finally { lane = false; if (startMsg === LANE_WAIT) { startMsg = null; if (!ended && !dead) refreshTag(); } } // 4i §6：どの戻り道でも「読み込み中」を残さない
     if (dead) return;
     startMsg = fail;
     if (table && !fail) { then(); kick(); return; }
@@ -710,6 +747,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     const lg = lgInfo && lgInfo.league, t = today();
     return !!(lg && ((typeof lg.date_from === 'string' && lg.date_from && t < lg.date_from) || (typeof lg.date_to === 'string' && lg.date_to && t > lg.date_to)));
   }
+  firstWait = !shared && WRITE_READY && !LG && !st.needs_upload && !room.closed; // 4i §2：solo は最初の読みまで作らない
   setTable(ensureTable());
 
   const nameOf = (mid) => (st.members.find((m) => m.member_id === mid) || {}).name || '?';
@@ -2725,7 +2763,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   unmountPrev = () => {
     flushMerge(true, true);
     dead = true;
-    clearInterval(poll); clearInterval(tick); clearTimeout(retryTimer); clearTimeout(mergeTimer); clearTimeout(gapTimer);
+    clearInterval(poll); clearInterval(tick); clearTimeout(retryTimer); clearTimeout(mergeTimer); clearTimeout(gapTimer); clearTimeout(firstTimer); clearTimeout(psTimer); // 4i
     leaveChan(); // 2c-2f：部屋を出る・別の部屋へ移る時は合図から外す
     document.removeEventListener('visibilitychange', onVis);
     window.removeEventListener('online', onOnline);
@@ -2735,7 +2773,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   mounted = true;
   joinChan(); // 2c-2f：控えの channel_key で合図に入る（無ければ最初の mj_read の後に roomInfo で入る）
   render();
-  sync(); // 開いた時（読み終えたら並びを送る）
+  if (!sync() && firstWait && offline()) firstDone('offline'); // 開いた時（読み終えたら並びを送る）・4i：電波なしで開いた＝待たない
   // D2 §3：リーグの対局は開いた時に日を決める（L＝開いている日か今日で session_add・L でない入＝開いている日を読むだけ）
   if (LG && !table && !room.closed && !stopped) needTable(() => render());
 }

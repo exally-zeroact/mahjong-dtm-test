@@ -102,7 +102,7 @@ const srv = http.createServer(async (q, r) => {
       const i = args.p_before_id ? all.findIndex((r) => r.room_id === args.p_before_id) + 1 : 0;
       send({ ok: true, rooms: all.slice(i, i + args.p_limit) }); return;
     }
-    if (fn === 'mj_read') { LOG.push({ dev, fn, t: Date.now() }); while (c.holdRead) await sleep(100); send(mjRead(uid, args)); return; }
+    if (fn === 'mj_read') { LOG.push({ dev, fn, t: Date.now() }); while (c.holdRead) await sleep(100); if (c.failRead) { send({ data: null, error: { message: 'upstream' } }, 503); return; } send(mjRead(uid, args)); return; } // 4i：failRead＝読みが通らない
     if (fn === 'mj_write') {
       const e = { dev, fn, op_id: args.p_op_id, ops: args.p_ops.map((o) => o.op), t: Date.now() }; LOG.push(e);
       if (c.delayWrite) await sleep(c.delayWrite);
@@ -280,11 +280,136 @@ async function run(br, port) {
       const c = await cards(A.pg);
       ok('H6 古い読みの返しで並びが替わらない', ids(c) === 'new2', c.list);
     });
+    // 4i（4i_sadame v6.1）：solo は開いた時に最初の読みの前に開催を作らない・押した時に端末だけで作るのは known()&&(offline()||fresh()) の時だけ
+    const sesAdds = (dev) => LOG.filter((x) => x.dev === dev && x.fn === 'mj_write' && x.ops.includes('session_add')).length;
+    const lsSes = async (pg, rid) => { const s = await ls(pg, KEY(rid)); return s && Array.isArray(s.sessions) ? s.sessions.length : -1; };
+    const obSes = async (pg, rid) => ((await ls(pg, OUT(rid))) || []).filter((it) => (it.ops || []).some((o) => o.op === 'session_add')).length;
+    const body = async (pg) => (await pg.textContent('body')) || '';
+    const night2 = (rid) => { // 倉庫：1夜目（s1）は締めた・別の端末の2夜目（s2）に半荘が1つ・返す＝締めた所までの古い写し
+      mkRoom(rid, { kind: 'solo', extra: [SNAP('s1')] });
+      const old = clone(DB.get(rid).st);
+      const R = DB.get(rid);
+      const r2 = LIB.applyOps(R.st, [{ op: 'session_add', session_id: 's2', date: '2026-11-22', rate: 100 }, { op: 'table_add', table_id: 't2', session_id: 's2', label: '卓1' },
+        { op: 'table_seats', table_id: 't2', seats: M }, { op: 'hanchan_start', hanchan_id: 'h2', table_id: 't2', seats: M, cells: [40000, 30000, 20000, 10000] }], { roomRules: RULES, now: '2026-11-22T00:00:00Z', role: 'kan' });
+      if (!r2.ok) throw new Error('night2 台 ' + JSON.stringify(r2.res));
+      R.st = r2.state; R.st.rules = RULES; R.read_ver++;
+      MY.set('u1', [row(rid, { kind: 'solo', name: null, hanchan_n: 1 })]);
+      return old;
+    };
+    await step('H7', async () => { // S1：読んだことの無い端末で続きの solo を開く
+      mkRoom('so', { kind: 'solo' }); MY.set('u1', [row('so', { kind: 'solo', name: null, hanchan_n: 1 })]);
+      const A = await device('H7', 'u1', {});
+      await A.pg.goto(`http://127.0.0.1:${port}/taikyoku.html?room=so`);
+      await A.pg.waitForSelector('#rAdd'); await sleep(2500);
+      ok('H7 開いても session_add を送らない', sesAdds('H7') === 0, LOG.filter((x) => x.dev === 'H7' && x.fn === 'mj_write'));
+      ok('H7 倉庫の開催は1つのまま', DB.get('so').st.sessions.length === 1, DB.get('so').st.sessions);
+      ok('H7 写しも開催1つ（続きの開催を開く）', (await lsSes(A.pg, 'so')) === 1);
+      ok('H7 続きの半荘の次＝2回目の点を入れる', /2回目の点を入れる/.test(await A.pg.textContent('#rAdd')), await A.pg.textContent('#rAdd'));
+    });
+    await step('H7b', async () => { // r4/naoshi 止め：SYNCED の古い写し（締めた1夜目だけ）・倉庫に2夜目・読みが返らない間に押す（1秒と4.7秒）
+      const old = night2('sb');
+      ctl('H7b').holdRead = true;
+      const A = await device('H7b', 'u1', { 'mj-rooms:u1': [ctlRoom('sb', 100)], [KEY('sb')]: old, 'mj-synced:u1:sb': '1' });
+      await A.pg.goto(`http://127.0.0.1:${port}/taikyoku.html?room=sb`);
+      await A.pg.waitForSelector('#rAdd'); await sleep(1000);
+      await A.pg.click('#rAdd'); await sleep(500);
+      ok('H7b 待ちの間に押すと「読み込み中」を出す', /読み込み中です/.test(await body(A.pg)));
+      await sleep(3200); await A.pg.click('#rAdd').catch(() => {}); await sleep(600); // 4秒の後（読みはまだ返らない）にもう一度
+      ok('H7b 読む前は session_add を作らない（並び）', (await obSes(A.pg, 'sb')) === 0, await ls(A.pg, OUT('sb')));
+      ctl('H7b').holdRead = false; await sleep(3000);
+      ok('H7b 読めた後も session_add を送らない', sesAdds('H7b') === 0, LOG.filter((x) => x.dev === 'H7b' && x.fn === 'mj_write'));
+      ok('H7b 倉庫の開催は2つのまま', DB.get('sb').st.sessions.length === 2, DB.get('sb').st.sessions);
+      ok('H7b 写しは倉庫と同じ開催2つ', (await lsSes(A.pg, 'sb')) === 2);
+    });
+    await step('H7b2', async () => { // S4：読んだことの無い端末・続きの solo・最初の読みの前に押す
+      mkRoom('sp', { kind: 'solo' }); MY.set('u1', [row('sp', { kind: 'solo', name: null, hanchan_n: 1 })]);
+      ctl('H7b2').holdRead = true;
+      const A = await device('H7b2', 'u1', { 'mj-rooms:u1': [ctlRoom('sp', 100)] });
+      await A.pg.goto(`http://127.0.0.1:${port}/taikyoku.html?room=sp`);
+      await A.pg.waitForSelector('#rAdd');
+      await A.pg.click('#rAdd'); await sleep(1200);
+      ok('H7b2 最初の読みの前に押しても session_add を送らない', sesAdds('H7b2') === 0);
+      ctl('H7b2').holdRead = false; await sleep(2500);
+      ok('H7b2 読めた後も倉庫の開催は1つ', DB.get('sp').st.sessions.length === 1, DB.get('sp').st.sessions);
+      ok('H7b2 写しも開催1つ', (await lsSes(A.pg, 'sp')) === 1);
+    });
+    await step('H7c', async () => { // S2＝S10：読んだことの無い端末で締めた solo を開く＝読めた後に新しい開催を1つ（今まで通り）
+      mkRoom('sq', { kind: 'solo', extra: [SNAP('s1')] }); MY.set('u1', [row('sq', { kind: 'solo', name: null, hanchan_n: 1 })]);
+      const A = await device('H7c', 'u1', {});
+      await A.pg.goto(`http://127.0.0.1:${port}/taikyoku.html?room=sq`);
+      await A.pg.waitForSelector('#rAdd'); await sleep(2500);
+      const rd = LOG.findIndex((x) => x.dev === 'H7c' && x.fn === 'mj_read'), wr = LOG.findIndex((x) => x.dev === 'H7c' && x.fn === 'mj_write' && x.ops.includes('session_add'));
+      ok('H7c 読んだ後に開催が1つ足される', rd >= 0 && wr > rd && DB.get('sq').st.sessions.length === 2, DB.get('sq').st.sessions);
+      await A.pg.click('#rAdd'); await A.pg.click('#rAdd').catch(() => {}); await sleep(2500);
+      ok('H7c 押しても開催は2つのまま', DB.get('sq').st.sessions.length === 2 && sesAdds('H7c') === 1, DB.get('sq').st.sessions);
+    });
+    await step('H7d', async () => { // S8＋S12：SYNCED の古い写し・読みを5秒止める・開くだけ（押さない）
+      const old = night2('sr');
+      ctl('H7d').holdRead = true;
+      const A = await device('H7d', 'u1', { 'mj-rooms:u1': [ctlRoom('sr', 100)], [KEY('sr')]: old, 'mj-synced:u1:sr': '1' });
+      await A.pg.goto(`http://127.0.0.1:${port}/taikyoku.html?room=sr`);
+      await A.pg.waitForSelector('#rAdd'); await sleep(5000);
+      ok('H7d 4秒を過ぎても作らない（並び）', (await obSes(A.pg, 'sr')) === 0, await ls(A.pg, OUT('sr')));
+      ctl('H7d').holdRead = false; await sleep(3000);
+      ok('H7d 古い写しで開いても session_add を送らない', sesAdds('H7d') === 0, LOG.filter((x) => x.dev === 'H7d' && x.fn === 'mj_write'));
+      ok('H7d 倉庫の開催は2つのまま', DB.get('sr').st.sessions.length === 2, DB.get('sr').st.sessions);
+      ok('H7d 別の端末の2夜目を開く（2回目の点を入れる）', /2回目の点を入れる/.test(await A.pg.textContent('#rAdd')), await A.pg.textContent('#rAdd'));
+    });
+    await step('H7e', async () => { // S7：読んだ端末（SYNCED）で締めた後・読みが通らず電波なしで押す＝今まで通り端末で始めて、つながったら送る
+      mkRoom('ss', { kind: 'solo', extra: [SNAP('s1')] });
+      MY.set('u1', [row('ss', { kind: 'solo', name: null, hanchan_n: 1 })]);
+      ctl('H7e').failRead = true;
+      const A = await device('H7e', 'u1', { 'mj-rooms:u1': [ctlRoom('ss', 100)], [KEY('ss')]: clone(DB.get('ss').st), 'mj-synced:u1:ss': '1' });
+      await A.pg.goto(`http://127.0.0.1:${port}/taikyoku.html?room=ss`);
+      await A.pg.waitForSelector('#rAdd'); await sleep(1500);
+      ok('H7e 読めないまま開いても作らない', sesAdds('H7e') === 0 && (await obSes(A.pg, 'ss')) === 0);
+      await A.ctx.setOffline(true); await sleep(300);
+      await A.pg.click('#rAdd'); await sleep(800);
+      ok('H7e 電波なしの釦で session_add が並びに入る', (await obSes(A.pg, 'ss')) === 1, await ls(A.pg, OUT('ss')));
+      ok('H7e 写しに新しい開催', (await lsSes(A.pg, 'ss')) === 2);
+      ctl('H7e').failRead = false;
+      await A.ctx.setOffline(false); await A.pg.evaluate(() => window.dispatchEvent(new Event('online')));
+      const t = await waitFor(async () => DB.get('ss').st.sessions.length === 2, 8000);
+      ok('H7e つながったら倉庫に開催が1つ足される', t >= 0 && DB.get('ss').st.sessions.length === 2, DB.get('ss').st.sessions);
+    });
+    await step('H7f', async () => { // S11：読んだことの無い端末・読みが返らない（onLine は true）＝押すと「読み込み中」→8秒で「電波が…」・何も書かない
+      mkRoom('sf', { kind: 'solo', extra: [SNAP('s1')] }); MY.set('u1', [row('sf', { kind: 'solo', name: null, hanchan_n: 1 })]);
+      ctl('H7f').holdRead = true;
+      const A = await device('H7f', 'u1', { 'mj-rooms:u1': [ctlRoom('sf', 100)] });
+      await A.pg.goto(`http://127.0.0.1:${port}/taikyoku.html?room=sf`);
+      await A.pg.waitForSelector('#rAdd'); await sleep(500);
+      await A.pg.click('#rAdd'); await sleep(2000);
+      ok('H7f 押すと「読み込み中」が出る（黙らない）', /読み込み中です/.test(await body(A.pg)));
+      await sleep(12000);
+      const tx = await body(A.pg);
+      ok('H7f 読めないまま「電波がつながってから」に替わる', /電波がつながってから始められます/.test(tx) && !/読み込み中です。読めたら/.test(tx), tx.slice(0, 300));
+      ok('H7f 何も作らない', sesAdds('H7f') === 0 && (await obSes(A.pg, 'sf')) === 0);
+      ctl('H7f').holdRead = false;
+    });
+    await step('H7i', async () => { // S16（v6 止め2）：SYNCED の古い写し・待ちの間に押した後に電波が切れて読みが通らない＝読まずに作らない
+      const old = night2('si');
+      ctl('H7i').holdRead = true;
+      const A = await device('H7i', 'u1', { 'mj-rooms:u1': [ctlRoom('si', 100)], [KEY('si')]: old, 'mj-synced:u1:si': '1' });
+      await A.pg.goto(`http://127.0.0.1:${port}/taikyoku.html?room=si`);
+      await A.pg.waitForSelector('#rAdd'); await sleep(500);
+      await A.pg.click('#rAdd'); await sleep(300);
+      ctl('H7i').failRead = true; await A.ctx.setOffline(true); ctl('H7i').holdRead = false; await sleep(2500);
+      ok('H7i 読みを約束した押しは電波が切れても作らない', (await obSes(A.pg, 'si')) === 0, await ls(A.pg, OUT('si')));
+      ok('H7i 「電波がつながってから」を出す', /電波がつながってから始められます/.test(await body(A.pg)), (await body(A.pg)).slice(0, 300));
+      ctl('H7i').failRead = false; await A.ctx.setOffline(false);
+    });
   } finally { for (const c of ctxs) await c.close().catch(() => {}); }
   return { pass, fail, bad };
 }
 const GH = 'js/gamen-home.mjs', GC = 'js/gamen-core.mjs', GT = 'js/gamen-taikyoku.mjs';
 const MUT = [
+  { file: 'js/gamen-room.mjs', from: "if (!create && !st.needs_upload && firstWait) return null; // 4i", to: "if (false) return null; // 4i", name: '4i solo を開いた時に作る', only: 'H7,H7d' },
+  { file: 'js/gamen-room.mjs', from: "if (k === 'ok' && !table) setTable(ensureTable(true));", to: "if (!table) setTable(ensureTable(true));", name: '4i 読めない時も開いた時に作る', only: 'H7d' },
+  { file: 'js/gamen-room.mjs', from: "if (known() && (offline() || fresh())) {", to: "if (offline() || fresh() || true) {", name: '4i 読んだことの無い端末でも端末で作る', only: 'H7f' },
+  { file: 'js/gamen-room.mjs', from: "if (known() && (offline() || fresh())) {", to: "if (known()) {", name: '4i 電波がある時も読まずに作る', only: 'H7b' },
+  { file: 'js/gamen-room.mjs', from: "const fresh = () => okAt > 0 && Date.now() - okAt <= STALE_MS;", to: "const fresh = () => Date.now() - lastIn <= STALE_MS;", name: '4i fresh を lastIn で数える', only: 'H7b' },
+  { file: 'js/gamen-room.mjs', from: "else startShared(() => { if (page === pf.pg) pf.t(); else rerender(); });", to: "else needTable(pf.t);", name: '4i 読みを約束した押しを読まずに作る', only: 'H7i' },
+  { file: 'js/gamen-room.mjs', from: "if (known() && (offline() || fresh())) {", to: "if (false) {", name: '4i 電波なしの釦でも作らない', only: 'H7e' },
   { file: GH, from: "return { ok: false, err: (res && res.err) || 'net' }; // 途中の頁", to: "return rows.length ? { ok: true, rows } : { ok: false, err: (res && res.err) || 'net' }; // 途中の頁", name: '途中で読めない頁の前の行を使う', only: 'H3b' },
   { file: GC, from: 'JSON.stringify(a)); // A15g', to: 'JSON.stringify(a.slice(0, 30))); // A15g', name: '30件切りを戻す', only: 'H5' },
   { file: GH, from: 'timer = setTimeout(fallback, WAIT_MS);', to: '', name: '時間切れを抜く', only: 'H5b' },
