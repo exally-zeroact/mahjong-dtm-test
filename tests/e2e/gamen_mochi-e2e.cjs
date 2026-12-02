@@ -21,6 +21,8 @@ const ops = [
   { op: 'session_add', session_id: 's1', date: '2026-12-01', rate },
   { op: 'table_add', table_id: 't1', session_id: 's1', label: '卓1' },
 ];
+// 4c：pre=1＝半荘0の卓に 佐藤→山田 の順で対局前の得点（行の順が席の順と違う）
+if (p.get('pre') === '1') ops.push({ op: 'extra_set', table_id: 't1', member_id: 'm3', kind: 'mochi', value: 50, base_version: 0 }, { op: 'extra_set', table_id: 't1', member_id: 'm1', kind: 'mochi', value: -50, base_version: 0 });
 const r = applyOps(st, ops, { roomRules: R, now: '2026-12-01T00:00:00Z' });
 if (!r.ok) document.body.dataset.err = JSON.stringify(r.res || r);
 localStorage.clear();
@@ -114,6 +116,11 @@ async function run(br, port) {
     await pg.click('#rMochiNmGo');
     ok('M6 足した人の欄（5人）', (await pg.$$('#rMochi [data-mo]')).length === 5);
     ok('M6 打ちかけの値が残る', (await val('[data-mo="m1"]')) === '7', await val('[data-mo="m1"]'));
+    // M8（4c）半荘0の卓で対局前の得点の行が 佐藤→山田 の順でも、表の列は窓と同じ卓の席の順（山田・佐藤）
+    await open('rate=50&pre=1');
+    const th8 = await pg.$$eval('.r-hyou thead th', (ts) => ts.slice(1).map((t) => t.textContent));
+    const w8 = await pg.$$eval('.r-w .r-w-name', (ns) => ns.map((n) => n.textContent));
+    ok('M8 表の列＝窓の順（山田・佐藤）', JSON.stringify(th8) === JSON.stringify(['山田', '佐藤']) && JSON.stringify(w8.filter((n) => th8.includes(n))) === JSON.stringify(th8), { th8, w8 });
     // M7 終えた部屋＝開くだけ・［入れる］なし・欄は押せない
     await open('rate=50&closed=1');
     await pg.click('#rMochiTg');
@@ -135,6 +142,7 @@ async function run(br, port) {
   }
   const F = 'js/gamen-room.mjs';
   const W = [
+    ['半荘0の卓の表の列を行の順のまま（4c）', F, 'const ppl = tablePpl(v);', 'const ppl = v.people;'],
     ['▾ を出さない', F, "    if (!lt) return '';\n    const bar =", "    if (true) return '';\n    const bar ="],
     ['計に対局前の得点を足さない', F, 't + (mo[m] || 0) : t;', 't : t;'],
     ['レートを書かない', F, 'if (rate !== lt.mochi_rate) ops.push', 'if (false) ops.push'],

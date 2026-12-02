@@ -1202,10 +1202,18 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     };
     if (q('#rMochiGo')) q('#rMochiGo').onclick = mochiGo;
   }
+  // 4c（sweep2）：半荘が0（取り消しだけ）の卓は v.people が対局前の得点などの行の順になる＝表の列を窓（seatWin）と同じ卓の席の順に（席に居ない人は今の順で後ろ）。画面だけ・お金の数は v のまま
+  function tablePpl(v) {
+    if (v.rows.some((r) => !r.voided)) return v.people;
+    const inP = new Map(v.people.map((p) => [p.member_id, p]));
+    const out = v.seatPeople.filter((p) => inP.has(p.member_id)).map((p) => inP.get(p.member_id));
+    for (const p of v.people) if (!out.includes(p)) out.push(p);
+    return out;
+  }
   function renderTable(v) {
     const mo = mochiAny(v) ? mochiBy(v) : null; // mochi §4①：0 でない対局前の得点が在る時だけ一番上の行
     if (!v.rows.length && !mo) return '';
-    const ppl = v.people;
+    const ppl = tablePpl(v);
     let h = '<div class="r-hyou-wrap"><table class="r-hyou"><thead><tr><th></th>' + ppl.map((p) => '<th>' + esc(p.name) + '</th>').join('') + '</tr></thead><tbody>';
     if (mo) h += '<tr class="r-mochi" id="rMochiRow"><th><small>対局前の得点</small></th>' + ppl.map((p) => { const x = mo[p.member_id] || 0; return '<td><b class="' + sign(x) + '">' + fmtPt(x) + '</b><small>それまで</small></td>'; }).join('') + '</tr>';
     for (const r of v.rows) {
