@@ -2023,7 +2023,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     else { el.querySelector('#pErr').textContent = 'もう' + n + '人です。外す人を先に押してください。'; return false; }
     return true;
   }
-  function pickDone(mid) { if (mid && !picking.seats.includes(mid)) seat(mid); renderPick(); }
+  function pickDone(mid) { const full = !!(mid && !picking.seats.includes(mid) && !seat(mid)); renderPick(); if (full) el.querySelector('#pErr').textContent = 'もう' + picking.n + '人です。外す人を先に押してください。'; } // 12-02：足した人が入らない時は字を残す（描き直しで消えていた＝黙って入らない）
 
   // D2 止め2：人を選ぶ所は開いた時の卓に結ぶ（tid・n）
   const pickOf = (o) => ({ ...o, tid: table.table_id, n });
@@ -2071,7 +2071,8 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
         if (Array.isArray(base) && base.some((m) => !actOf(m))) { picking = pickOf({ seats: base.filter(actOf), carry: {}, tobiM: [], yakiM: [], offB: base.filter((m) => !actOf(m)).map(nameOf) }); page = 'pick'; render(); return; }
       }
       if (!lgT && needPick(table) && !pickedK.has(table.table_id)) { kumiPick(table); return; } // NINZUU-KAE §3：組が替わった卓の1本目は、この端末で選ぶまで点の頁へ行かない（席の数が合っていても）
-      const seats = lgT ? nextSeats(st, table.table_id, n, { league: true }) || (ls && ls.length !== n ? ls : null) : ls || preSeats(); // 半荘が在れば前の席・無ければ前もって決めた卓の人（A20 の人数違いはリーグの日も選び直しの帯）
+      const tK = (tOf(table.table_id) || table).seats, kSeats = pickedK.has(table.table_id) && !liveIn(table.table_id) && Array.isArray(tK) && tK.length === n ? tK.slice() : null; // 12-02 本番前 taiketsu 止め：選ぶ頁で［始める］の後（印）は、この卓にまだ半荘が無ければ選んだ卓の席（前の半荘の席より先）
+      const seats = lgT ? nextSeats(st, table.table_id, n, { league: true }) || (ls && ls.length !== n ? ls : null) : kSeats || ls || preSeats(); // 半荘が在れば前の席・無ければ前もって決めた卓の人（A20 の人数違いはリーグの日も選び直しの帯）
       if (!seats) { picking = pickOf({ seats: [] }); page = 'pick'; render(); return; }
       if (seats.length !== n) { picking = pickOf({ seats, carry: {}, tobiM: [], yakiM: [], reN: true }); page = 'pick'; render(); return; } // A20 §1-2・§3：前の回と人数が違う＝打つ人を選び直す
       entry = { seats, tid: table.table_id, K: comboOf(R), no: chainView(st, table.table_id).nextNo, R, cells: new Array(n).fill(''), lost: '0', marks: [], tobiR: [], yakiR: [] }; // D2 止め2：保存は開いた時の卓へ

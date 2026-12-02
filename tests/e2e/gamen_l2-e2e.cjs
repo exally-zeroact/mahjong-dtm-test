@@ -482,7 +482,7 @@ async function run(br, port) {
 
 const G = 'js/gamen-room.mjs';
 const MUT = [
-  { file: G, from: "const seats = lgT ? nextSeats(st, table.table_id, n, { league: true }) || (ls && ls.length !== n ? ls : null) : ls || preSeats();", to: 'const seats = ls || preSeats();', name: 'リーグの日も前の半荘の人（L1）', only: 'L1' },
+  { file: G, from: "const seats = lgT ? nextSeats(st, table.table_id, n, { league: true }) || (ls && ls.length !== n ? ls : null) : kSeats || ls || preSeats();", to: 'const seats = kSeats || ls || preSeats();', name: 'リーグの日も前の半荘の人（L1）', only: 'L1' },
   { file: G, from: "const seats = lgT ? nextSeats(st, table.table_id, n, { league: true })", to: "const seats = lgT ? (ls && ls.length === n ? ls : null)", name: '他の卓と重なっても前の半荘で始める（L1）', only: 'L1' },
   { file: G, from: "const tSeats = lgDay(t) && isL() &&", to: 'const tSeats = false &&', name: 'L の［人を替える］で卓の席を送らない（L2）', only: 'L2' },
   { file: G, from: "if (e.tSeats && lgDay(tOf(e.tid)) && isL()) {", to: 'if (lgDay(tOf(e.tid))) {', name: 'L でない人の［人を替える］でも卓の席を送る（L3）', only: 'L3' },

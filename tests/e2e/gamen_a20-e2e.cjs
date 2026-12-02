@@ -353,6 +353,22 @@ async function run(br, port) {
       await pg.click('#barBack'); await pg.waitForSelector('#vRoom .r-top');
       await pg.click('#rAdd'); await pg.waitForSelector('[data-c="3"]');
       ok('N4 ［始める］の後は点の頁へ直に', !(await has(pg, '#pGo')));
+      { // 12-02 本番前 taiketsu 止め：4→4人3打ちで1人替えて［始める］→点を入れず戻る→［点を入れる］＝選んだ面子のまま（前の半荘の面子に黙って戻らない＝点が別の人に付く）
+        const nm = (p) => p.evaluate(() => [...document.querySelectorAll('.r-er-n')].map((x) => x.textContent));
+        pg = await room('n4b', [...base(RULES), { op: 'member_add', member_id: 'm5', name: '田中' }, H1, split(R4y)], RULES, 'N4b');
+        await pg.click('#rAdd'); await pg.waitForSelector('#pGo');
+        await pg.click('#pBase [data-pick="m4"]'); await pg.click('#pBase [data-pick="m5"]');
+        await pg.click('#pGo'); await pg.waitForSelector('[data-c="3"]');
+        ok('N4b 選んだ面子（田中）で点の頁', JSON.stringify(await nm(pg)) === JSON.stringify(['山田', '鈴木', '佐藤', '田中']), await nm(pg));
+        await pg.click('#barBack'); await pg.waitForSelector('#vRoom .r-top');
+        await pg.click('#rAdd'); await pg.waitForSelector('[data-c="3"], #pGo');
+        ok('N4b 戻ってもう一度［点を入れる］＝選んだ面子のまま（高橋に戻らない）', JSON.stringify(await nm(pg)) === JSON.stringify(['山田', '鈴木', '佐藤', '田中']), await nm(pg));
+        // 4／4 のまま新しい名前を足す＝5人目は入らず字で知らせる（黙って入らないにしない・5人を送らない）
+        pg = await room('n4c', [...base(RULES), H1, split(R4y)], RULES, 'N4c');
+        await pg.click('#rAdd'); await pg.waitForSelector('#pGo');
+        await pg.fill('#pNew', 'ごにんめ'); await pg.waitForSelector('#pCand [data-new]'); await pg.click('#pCand [data-new]'); await pg.waitForSelector('#pBase:not([hidden])');
+        ok('N4c 4／4 で新しい人を足す＝押されたのは4人のまま・字で知らせる', (await pressed(pg)).length === 4 && /もう4人です/.test(await txt(pg, '#pErr')), [await pressed(pg), await txt(pg, '#pErr')]);
+      }
       // E9（止め1）4→4人3打ち→ウマだけ替える：P は半荘が入った卓（1つ前の卓ではない）＝まだ選ぶ頁
       pg = await room('n9', [...base(RULES), H1, split(R4y), split(R4yU, T2, T3)], RULES, 'N9');
       await pg.click('#rAdd'); await pg.waitForSelector('#pGo, [data-c="3"]');
@@ -422,6 +438,8 @@ const MUT = [
   { file: G, from: "      const rr = { ...ruleCtl.full(), ...ruleCtl.read() };", to: '      const rr = { ...R, ...ruleCtl.full(), ...ruleCtl.read() };', name: '12-02 本番の不具合：送る rules の下に R を敷く（4人3打ち→3人・4人で yon3 が戻る・F）', only: 'F' },
   { file: G, from: "/* 12-02 司さん「全部いらん」＝帯の字は出さない・選び直しの印だけ */", to: "+ '<p class=\"r-hint\">押すだけでこの半荘に入る。</p>'", name: '全部いらん：名簿の下の字を戻す（N1）', only: 'N' },
   { file: G, from: "'<p class=\"sec\">候補</p><div class=\"r-cand\">'", to: "'<p class=\"sec\">候補（押すとその人がこの半荘に入る）</p><div class=\"r-cand\">'", name: '全部いらん：候補の説明の字を戻す（N1）', only: 'N' },
+  { file: G, from: ": kSeats || ls || preSeats();", to: ': ls || preSeats();', name: 'taiketsu 止め：印の後も前の半荘の席を先にする（N4b）', only: 'N' },
+  { file: G, from: "renderPick(); if (full) el.querySelector('#pErr')", to: "renderPick(); if (false) el.querySelector('#pErr')", name: '5人目を足した時の字を出さない（N4c）', only: 'N' },
   { file: G, from: "  function needPick(t) { if (!t ||", to: '  function needPick(t) { return false; if (!t ||', name: 'NINZUU：組が替わっても選ぶ頁を出さない（N）', only: 'N' },
   { file: G, from: "if (liveIn(ch[j])) return st.tables", to: 'return st.tables', name: 'NINZUU 止め1：P を1つ前の卓にする（N9）', only: 'N' },
   { file: G, from: " && needPick(table) && !chainOpen(table)) {", to: ' && needPick(table)) {', name: 'NINZUU 止め2：開いている回が在っても選ぶ頁へ（N10）', only: 'N' },
