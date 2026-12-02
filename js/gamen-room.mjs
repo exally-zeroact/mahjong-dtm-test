@@ -1993,19 +1993,17 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       const s = memberStats(same.member_id);
       box.innerHTML = '<div class="r-red"><b>' + esc(same.name) + 'さんはもう名簿にいます。同じ人ですか？</b><span>半荘 ' + s.count + '回' + (s.last ? '・最後は ' + md(s.last) : '') + '</span></div>' +
         '<button class="btn btn-main" id="pSame" data-m="' + esc(same.member_id) + '">同じ人（名簿の' + esc(same.name) + 'を入れる）</button>' +
-        '<button class="btn btn-line" id="pOther" data-n="' + esc(same.name) + '">別の人（名前を変えて足す 例：' + esc(same.name) + '2）</button>' +
-        '<p class="r-hint">同じ字のまま2人目は足せない。</p>';
+        '<button class="btn btn-line" id="pOther" data-n="' + esc(same.name) + '">別の人（名前を変えて足す 例：' + esc(same.name) + '2）</button>'; // 12-02 司さん「全部いらん」＝説明の字は出さない（候補の下・同じ名前の下）
     } else {
       const fromRoom = act.filter((m) => m.name_key.startsWith(key));
       const fromHist = histNames().filter((nm) => nameKey(nm).startsWith(key));
-      let h = '<p class="sec">候補（押すとその人がこの半荘に入る）</p><div class="r-cand">';
+      let h = '<p class="sec">候補</p><div class="r-cand">';
       h += fromRoom.map((m) => '<button data-pick="' + esc(m.member_id) + '"><span>' + esc(m.name) + '</span><small>この部屋の人・半荘 ' + memberStats(m.member_id).count + '回</small></button>').join('');
       // A34：打った名前の行は1つだけ（端末の前の名前と同じ字なら［新しい人で足す］は出さない・自分にするのは［あなたの名前を選ぶ］から）
       const histSame = fromHist.some((nm) => nameKey(nm) === key);
       h += fromHist.map((nm) => '<button data-hist="' + esc(nm) + '"' + (nameKey(nm) === key ? ' data-hsame="1"' : '') + '><span>' + esc(nm) + '</span><small>この端末で前に使った</small></button>').join('');
       if (!histSame) h += '<button data-new="1"><span>' + esc(typed) + '</span><small>新しい人で足す</small></button>';
       h += '</div>';
-      h += '<p class="r-hint">打った字の頭で探す。</p>';
       box.innerHTML = h;
     }
     wireCand();

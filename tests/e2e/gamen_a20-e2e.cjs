@@ -311,6 +311,15 @@ async function run(br, port) {
       ok('N1 保存の直後に選ぶ頁', (await waitFor(() => has(pg, '#pReN'), 8000)) >= 0, await txt(pg, '#title'));
       ok('N1 印（字は出さない）「今の回から4人3打ちです。打つ人を選んでください。」', (await rn(pg)) === NEW('4人3打ち'), await rn(pg));
       ok('N1 帯・名簿の下・始めるの下の字が無い（全部いらん）', await noJi(pg));
+      { // 12-02 コンサル：名前を打った時の候補の下・同じ名前の下にも説明の字を出さない（全部いらん・同じ頁の残り）
+        const candJi = () => pg.evaluate(() => !/押すとその人|打った字の頭|2人目は足せない/.test(document.body.innerText));
+        await pg.fill('#pNew', 'たなか'); await pg.waitForSelector('#pCand [data-new]', { timeout: 8000 });
+        ok('N1 新しい名前を打つ：候補の字は「候補」だけ・説明の字が無い・［新しい人で足す］は在る', (await candJi()) && (await txt(pg, '#pCand .sec')) === '候補', await txt(pg, '#pCand'));
+        const nm0 = await pg.evaluate(() => document.querySelector('#pBase [data-pick]').textContent);
+        await pg.fill('#pNew', nm0); await pg.waitForSelector('#pSame', { timeout: 8000 });
+        ok('N1 名簿と同じ名前を打つ：説明の字が無い', await candJi(), await txt(pg, '#pCand'));
+        await pg.fill('#pNew', ''); await pg.waitForSelector('#pBase:not([hidden])', { timeout: 8000 });
+      }
       ok('N1 前の4人が押されている', JSON.stringify(await pressed(pg)) === JSON.stringify(M4), await pressed(pg));
       const tr = opsOf('N1', 'table_rules')[0];
       ok('N1 table_rules は4人3打ち', tr && tr.rules.players === 4 && tr.rules.yon3 === true, tr);
@@ -412,6 +421,7 @@ const MUT = [
   { file: G, from: "    const onBad = () => { ruleMemo = true;", to: '    const onBad = () => { return; ruleMemo = true;', name: '読めない帯を出さない（E）', only: 'E' },
   { file: G, from: "      const rr = { ...ruleCtl.full(), ...ruleCtl.read() };", to: '      const rr = { ...R, ...ruleCtl.full(), ...ruleCtl.read() };', name: '12-02 本番の不具合：送る rules の下に R を敷く（4人3打ち→3人・4人で yon3 が戻る・F）', only: 'F' },
   { file: G, from: "/* 12-02 司さん「全部いらん」＝帯の字は出さない・選び直しの印だけ */", to: "+ '<p class=\"r-hint\">押すだけでこの半荘に入る。</p>'", name: '全部いらん：名簿の下の字を戻す（N1）', only: 'N' },
+  { file: G, from: "'<p class=\"sec\">候補</p><div class=\"r-cand\">'", to: "'<p class=\"sec\">候補（押すとその人がこの半荘に入る）</p><div class=\"r-cand\">'", name: '全部いらん：候補の説明の字を戻す（N1）', only: 'N' },
   { file: G, from: "  function needPick(t) { if (!t ||", to: '  function needPick(t) { return false; if (!t ||', name: 'NINZUU：組が替わっても選ぶ頁を出さない（N）', only: 'N' },
   { file: G, from: "if (liveIn(ch[j])) return st.tables", to: 'return st.tables', name: 'NINZUU 止め1：P を1つ前の卓にする（N9）', only: 'N' },
   { file: G, from: " && needPick(table) && !chainOpen(table)) {", to: ' && needPick(table)) {', name: 'NINZUU 止め2：開いている回が在っても選ぶ頁へ（N10）', only: 'N' },
