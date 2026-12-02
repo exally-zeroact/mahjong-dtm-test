@@ -149,6 +149,8 @@ async function run(br, port) {
   const seedOf = (uid, rid) => ({ ['mj-rooms:' + uid]: [ctlRoom(rid)], ['mj-room:' + uid + ':' + rid]: clone(DB.get(rid).st), ['mj-synced:' + uid + ':' + rid]: '1' });
   const openR = async (pg, rid) => { await pg.goto(`http://127.0.0.1:${port}/taikyoku.html?room=${rid}`); await pg.waitForSelector('#vRoom .r-top', { timeout: 8000 }); };
   const txt = (pg, s) => pg.evaluate((x) => { const e = document.querySelector(x); return e ? e.textContent : null; }, s);
+  const rn = (pg) => pg.evaluate(() => { const e = document.querySelector('#pReN'); return e ? e.dataset.k + ':' + e.dataset.lab : null; }); // 選び直しの印（字は出さない）
+  const noJi = (pg) => pg.evaluate(() => { const b = document.body.innerText; const e = document.querySelector('#pReN'); return !/今の回から|押すだけでこの半荘|東南西北/.test(b) && (!e || (e.hidden && !e.textContent)); }); // 12-02 司さん「全部いらん」
   const has = async (pg, s) => !!(await pg.$(s));
   const writes = (dev) => LOG.filter((x) => x.dev === dev && x.fn === 'mj_write');
   const opsOf = (dev, name) => writes(dev).flatMap((w) => w.ops).filter((o) => o.op === name);
@@ -186,7 +188,7 @@ async function run(br, port) {
       ok('A 人数の鍵は覚えから（ウマ 20/0/-20・持ち点 30000・返し 35000・赤 2・北 nuki）', r && JSON.stringify(r.uma) === '[20,0,-20]' && r.start_pts === 30000 && r.return_pts === 35000 && r.aka === 2 && r.kita === 'nuki', r);
       ok('A 他の鍵は卓のまま（レート 100・チップ 2.0）', r && r.rate === 100 && r.chip_pt10 === 20, r);
       await A.pg.waitForSelector('#pGo'); // NINZUU-KAE §2：組を替えた直後に人を選ぶ頁（部屋の頁を通らない）
-      ok('A 帯「今の回から3人です。打つ人を選んでください。」', (await txt(A.pg, '#pReN')) === '今の回から3人です。打つ人を選んでください。', await txt(A.pg, '#pReN'));
+      ok('A 印（字は出さない）「今の回から3人です。打つ人を選んでください。」', (await rn(A.pg)) === 'new:3人', await rn(A.pg));
       ok('A 選び直すまで押せない（4人選んだまま）', (await disabled(A.pg, '#pGo')) === true);
       await A.pg.click('#pBase [data-pick="m4"]');
       ok('A 1人外すと押せる', (await disabled(A.pg, '#pGo')) === false);
@@ -211,7 +213,7 @@ async function run(br, port) {
       dbApply('b1', [{ op: 'table_rules', table_id: 't1', new_table_id: T2, rules: r3 }]); stamp(DB.get('b1').st);
       await vis(A.pg);
       ok('B 読み直しで選び直しの頁へ', (await waitFor(() => has(A.pg, '#pReN'), 8000)) >= 0, await txt(A.pg, '#title'));
-      ok('B 帯「今の回から3人打ちです…」', (await txt(A.pg, '#pReN')) === '今の回から3人打ちです。打つ人を選び直してください（打った点は残っています）。', await txt(A.pg, '#pReN'));
+      ok('B 印（字は出さない）「今の回から3人打ちです…」', (await rn(A.pg)) === 'n:3人打ち', await rn(A.pg));
       await A.pg.click('#pBase [data-pick="m4"]');
       ok('B 外した人：高橋 10,000', (await txt(A.pg, '#pOut')) === '外した人：高橋 10,000', await txt(A.pg, '#pOut'));
       await A.pg.click('#pGo'); await A.pg.waitForSelector('[data-c="0"]');
@@ -235,7 +237,7 @@ async function run(br, port) {
       const tr = opsOf('A3', 'table_rules')[0];
       ok('C table_rules に人数4（既定の人数の鍵）', tr && tr.rules.players === 4 && JSON.stringify(tr.rules.uma) === '[20,10,-10,-20]' && tr.rules.aka === 3 && tr.rules.kita === 'none', tr);
       await A.pg.waitForSelector('#pGo'); // NINZUU-KAE §2：組を替えた直後に人を選ぶ頁（部屋の頁を通らない）
-      ok('C 帯「今の回から4人です。打つ人を選んでください。」', (await txt(A.pg, '#pReN')) === '今の回から4人です。打つ人を選んでください。', await txt(A.pg, '#pReN'));
+      ok('C 印（字は出さない）「今の回から4人です。打つ人を選んでください。」', (await rn(A.pg)) === 'new:4人', await rn(A.pg));
       ok('C 3人のままでは押せない', (await disabled(A.pg, '#pGo')) === true);
       await A.pg.click('#pBase [data-pick="m4"]');
       await A.pg.click('#pGo'); await A.pg.waitForSelector('[data-c="3"]');
@@ -299,15 +301,16 @@ async function run(br, port) {
       const pressed = (pg) => pg.evaluate(() => [...document.querySelectorAll('#pBase [data-pick][aria-pressed="true"]')].map((b) => b.dataset.pick));
       const Y4 = "#rRules [data-players='\"4y\"']";
       const toY4 = async (pg) => { await pg.click('#barR'); await pg.waitForSelector(Y4, { timeout: 8000 }); await pg.click(Y4); await pg.click('#rRuleGo'); };
-      const NEW = (lab) => '今の回から' + lab + 'です。打つ人を選んでください。';
-      const KAE = (lab) => '今の回から' + lab + 'です。打つ人を選び直してください（打った点は残っています）。';
+      const NEW = (lab) => 'new:' + lab;
+      const KAE = (lab) => 'kae:' + lab;
       const H2y = { op: 'hanchan_start', hanchan_id: 'h2', table_id: T2, seats: M4, cells: [45000, 30000, 15000, 10000] };
       const room = async (rid, ops, rules, dev) => { mkRoomR(rid, ops, rules); const D = await device(dev, 'u1', seedOf('u1', rid)); await openR(D.pg, rid); await sleep(300); return D.pg; };
       // E1＋E6 4→4人3打ち：保存の直後に選ぶ頁・前の4人が押されている・［始める］で箱4つ・前の半荘は替わらない
       let pg = await room('n1', [...base(RULES), H1], RULES, 'N1');
       await toY4(pg);
       ok('N1 保存の直後に選ぶ頁', (await waitFor(() => has(pg, '#pReN'), 8000)) >= 0, await txt(pg, '#title'));
-      ok('N1 帯「今の回から4人3打ちです。打つ人を選んでください。」', (await txt(pg, '#pReN')) === NEW('4人3打ち'), await txt(pg, '#pReN'));
+      ok('N1 印（字は出さない）「今の回から4人3打ちです。打つ人を選んでください。」', (await rn(pg)) === NEW('4人3打ち'), await rn(pg));
+      ok('N1 帯・名簿の下・始めるの下の字が無い（全部いらん）', await noJi(pg));
       ok('N1 前の4人が押されている', JSON.stringify(await pressed(pg)) === JSON.stringify(M4), await pressed(pg));
       const tr = opsOf('N1', 'table_rules')[0];
       ok('N1 table_rules は4人3打ち', tr && tr.rules.players === 4 && tr.rules.yon3 === true, tr);
@@ -318,14 +321,14 @@ async function run(br, port) {
       // E2 4人3打ち→3：3人そろうまで押せない
       pg = await room('n2', [...base(R4y), H1], R4y, 'N2');
       await rulesGo(pg, 3);
-      ok('N2 保存の直後に選ぶ頁（帯「今の回から3人です。…」）', (await waitFor(() => has(pg, '#pReN'), 8000)) >= 0 && (await txt(pg, '#pReN')) === NEW('3人'), await txt(pg, '#pReN'));
+      ok('N2 保存の直後に選ぶ頁（印（字は出さない）「今の回から3人です。…」）', (await waitFor(() => has(pg, '#pReN'), 8000)) >= 0 && (await rn(pg)) === NEW('3人'), await rn(pg));
       ok('N2 4人のままでは押せない', (await disabled(pg, '#pGo')) === true);
       await pg.click('#pBase [data-pick="m4"]');
       ok('N2 3人で押せる', (await disabled(pg, '#pGo')) === false);
       // E3 3→4人3打ち：4人目を足す
       pg = await room('n3', [...base(r3), { op: 'hanchan_start', hanchan_id: 'h1', table_id: 't1', seats: M3, cells: [S + 10000, S, S - 10000] }], r3, 'N3');
       await toY4(pg);
-      ok('N3 保存の直後に選ぶ頁（帯「今の回から4人3打ちです。…」）', (await waitFor(() => has(pg, '#pReN'), 8000)) >= 0 && (await txt(pg, '#pReN')) === NEW('4人3打ち'), await txt(pg, '#pReN'));
+      ok('N3 保存の直後に選ぶ頁（印（字は出さない）「今の回から4人3打ちです。…」）', (await waitFor(() => has(pg, '#pReN'), 8000)) >= 0 && (await rn(pg)) === NEW('4人3打ち'), await rn(pg));
       ok('N3 3人では押せない', (await disabled(pg, '#pGo')) === true);
       await pg.click('#pBase [data-pick="m4"]');
       await pg.click('#pGo'); await pg.waitForSelector('[data-c="3"]');
@@ -333,7 +336,7 @@ async function run(br, port) {
       // E4 他の端末が替えた後の［点を入れる］＝席の数が合っていても選ぶ頁・戻ればまた選ぶ頁・［始める］の後は点の頁へ直に
       pg = await room('n4', [...base(RULES), H1, split(R4y)], RULES, 'N4');
       await pg.click('#rAdd'); await pg.waitForSelector('#pGo');
-      ok('N4 ［点を入れる］で選ぶ頁', (await txt(pg, '#pReN')) === NEW('4人3打ち'), await txt(pg, '#pReN'));
+      ok('N4 ［点を入れる］で選ぶ頁', (await rn(pg)) === NEW('4人3打ち'), await rn(pg));
       await pg.click('#barBack'); await pg.waitForSelector('#vRoom .r-top');
       await pg.click('#rAdd'); await pg.waitForSelector('#pGo');
       ok('N4 選ばずに戻ったらまた選ぶ頁', await has(pg, '#pReN'));
@@ -344,7 +347,7 @@ async function run(br, port) {
       // E9（止め1）4→4人3打ち→ウマだけ替える：P は半荘が入った卓（1つ前の卓ではない）＝まだ選ぶ頁
       pg = await room('n9', [...base(RULES), H1, split(R4y), split(R4yU, T2, T3)], RULES, 'N9');
       await pg.click('#rAdd'); await pg.waitForSelector('#pGo, [data-c="3"]');
-      ok('N9 ウマだけ替えた後も選ぶ頁', (await txt(pg, '#pReN')) === NEW('4人3打ち'), await txt(pg, '#title'));
+      ok('N9 ウマだけ替えた後も選ぶ頁', (await rn(pg)) === NEW('4人3打ち'), await txt(pg, '#title'));
       // E7 ウマだけ替えた（組は同じ）＝今まで通り点の頁
       pg = await room('n7', [...base(RULES), H1, split(umaR([30, 10, -10, -30]))], RULES, 'N7');
       await pg.click('#rAdd'); await pg.waitForSelector('#pGo, [data-c="3"]');
@@ -368,7 +371,7 @@ async function run(br, port) {
       await put(pg, 0, '40000'); await put(pg, 1, '30000'); await kpk(pg, 'ok');
       dbApply('n5', [split(R4y)]); stamp(DB.get('n5').st);
       await vis(pg);
-      ok('N5 選び直し（帯「今の回から4人3打ちです。打つ人を選び直してください…」）', (await waitFor(() => has(pg, '#pReN'), 8000)) >= 0 && (await txt(pg, '#pReN')) === KAE('4人3打ち'), await txt(pg, '#pReN'));
+      ok('N5 選び直し（印（字は出さない）「今の回から4人3打ちです。打つ人を選び直してください…」）', (await waitFor(() => has(pg, '#pReN'), 8000)) >= 0 && (await rn(pg)) === KAE('4人3打ち'), await rn(pg));
       await pg.click('#pGo'); await pg.waitForSelector('[data-c="3"]');
       ok('N5 打った点が残る', JSON.stringify((await vals(pg)).slice(0, 2)) === JSON.stringify(['40,000', '30,000']), await vals(pg));
       // E11（任意1）他の端末が替えて新しい卓に1本入れた後に読み直す＝それでも選び直し
@@ -377,7 +380,7 @@ async function run(br, port) {
       await put(pg, 0, '40000'); await kpk(pg, 'ok');
       dbApply('n11', [split(R4y)]); dbApply('n11', [H2y]); stamp(DB.get('n11').st);
       await vis(pg);
-      ok('N11 1本入った後に読み直しても選び直し', (await waitFor(() => has(pg, '#pReN'), 8000)) >= 0 && (await txt(pg, '#pReN')) === KAE('4人3打ち'), await txt(pg, '#title'));
+      ok('N11 1本入った後に読み直しても選び直し', (await waitFor(() => has(pg, '#pReN'), 8000)) >= 0 && (await rn(pg)) === KAE('4人3打ち'), await txt(pg, '#title'));
     }
     // E 覚えが読めない時に人数を押す＝既定＋帯（黙らない）
     if (want('E')) {
@@ -408,6 +411,7 @@ const MUT = [
   { file: G, from: "      if (r.late) h +=", to: '      if (false) h +=', name: 'late の行を出さない（D）', only: 'D' },
   { file: G, from: "    const onBad = () => { ruleMemo = true;", to: '    const onBad = () => { return; ruleMemo = true;', name: '読めない帯を出さない（E）', only: 'E' },
   { file: G, from: "      const rr = { ...ruleCtl.full(), ...ruleCtl.read() };", to: '      const rr = { ...R, ...ruleCtl.full(), ...ruleCtl.read() };', name: '12-02 本番の不具合：送る rules の下に R を敷く（4人3打ち→3人・4人で yon3 が戻る・F）', only: 'F' },
+  { file: G, from: "/* 12-02 司さん「全部いらん」＝帯の字は出さない・選び直しの印だけ */", to: "+ '<p class=\"r-hint\">押すだけでこの半荘に入る。</p>'", name: '全部いらん：名簿の下の字を戻す（N1）', only: 'N' },
   { file: G, from: "  function needPick(t) { if (!t ||", to: '  function needPick(t) { return false; if (!t ||', name: 'NINZUU：組が替わっても選ぶ頁を出さない（N）', only: 'N' },
   { file: G, from: "if (liveIn(ch[j])) return st.tables", to: 'return st.tables', name: 'NINZUU 止め1：P を1つ前の卓にする（N9）', only: 'N' },
   { file: G, from: " && needPick(table) && !chainOpen(table)) {", to: ' && needPick(table)) {', name: 'NINZUU 止め2：開いている回が在っても選ぶ頁へ（N10）', only: 'N' },
