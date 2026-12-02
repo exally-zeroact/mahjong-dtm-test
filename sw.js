@@ -8,7 +8,7 @@
  * ★install は続きの置き場を作らない★（swupd_sadame v1.3.1 §1：WebKit は落ちた install だけが触った控えを中身ごと捨て、名前だけ残して以後の put を黙って捨てる＝11-27 測った）。
  * 入れ替え：install で skipWaiting しない。画面の［入れ替える］で SKIP_WAITING が来た時だけ（js/sw-reg.js）。
  */
-const VER = '033e71540677';
+const VER = '7cc1d534a4d5';
 const ASSETS = /*ASSETS-BEGIN*/[
   ['/css/app.css', '639d84c2bcea6b3bdaae822a29313557bbefe1a0315d3e1ae59a9ca8cd69a9a8'],
   ['/css/gamen.css', 'f388d3b087ba3d0fab32255e2dd3afbda9cde9a26a21cb99040a8f2744de48f2'],
@@ -22,7 +22,7 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/js/gamen-core.mjs', '68cf4be0c78644246dae47d4c1b7f28944485a32debc7f1a8f94e65378d7bef8'],
   ['/js/gamen-home.mjs', 'efdd90a6fdd776167dafa3f1d720daf6450eb1c43715b6d5d5202b11438e30d7'],
   ['/js/gamen-league.mjs', 'c156e0c40b77712fad8c865421534d10932d78735b5692c1cadbe7426007b371'],
-  ['/js/gamen-room.mjs', '1e49517a69ecd2e9860a2f67c0e327d300acfadb88247a90ed00d5379a147845'],
+  ['/js/gamen-room.mjs', 'fa0614624615b9f535742233b996d38ade00f31fbffe13c3ce5d76d855dbfcde'],
   ['/js/gamen-rules.mjs', 'ff9e2c0ff8a493c699c248c9fe62c1576ca560ed3aa695018fae0d6a40f0688b'],
   ['/js/gamen-senseki.mjs', '9936eb6fc5e0cda3dc11504178edcf7c5eb88f8ed330d051cb727d7e6670e6e7'],
   ['/js/gamen-taikyoku.mjs', 'e4d2ce50c00149049f85f6f8ae4b31de69d58dd6b3dcfd923339208efa2487f8'],
@@ -37,7 +37,7 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/league.html', 'ff11d64a27ee2450ca7b47fac9eb5ec6c5a159a05928a91dcdf6df46e12794c0'],
   ['/lib/aizu-read.mjs', '753d3a178348aa8c4fe3ab48f6de21e02ba3277c62661ef7f2751369684d28ce'],
   ['/lib/hanchan-pt.mjs', 'dce54e2996f048a4fb535b38f627da1c468ed2208e3fce3b1b395abe2abee06a'],
-  ['/lib/kamicha.mjs', '678b1620ad2f741e044cc1da7ceabd5b9be20c49a5cba2b97180974556cebfcc'],
+  ['/lib/kamicha.mjs', '81b97b12e8de435e524750263a5300b3090e543eff3d0477cd86babf9933b1c8'],
   ['/lib/league-rank.mjs', 'b581d6419d0e47096699ebd290a156aa2d027fb94eff5d0b420e899833401e57'],
   ['/lib/league-round.mjs', '374d7fa3f5d31b23f3025f70da2ddab48480895ba1bad696b7598e32652c56fd'],
   ['/lib/meibo.mjs', 'b7100c5ee8b3b885a0175705a44754b9814ea1f62a465e7d7fb8950323272369'],

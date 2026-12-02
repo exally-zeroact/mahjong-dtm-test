@@ -111,22 +111,18 @@ console.log('■ v2 押し方と字（tapMark・labels）');
   show('別の組の印は残る（[0] に席2 → [0,2]）', J(tapMark(R4(), C2, [0], 2)) === J([0, 2]));
   show('2人の同点の字は色だけ（*上家,上家,*上家,上家）', T(labels(R4(), C2, [0, 2])) === '*上家,上家,*上家,上家', T(labels(R4(), C2, [0, 2])));
   mk = tapMark(R4(), C3, tapMark(R4(), C3, [], 2), 0);
-  show('3人の同点：席2→席0 → 上家1・上家2（押してない席1 は 上家）', T(labels(R4(), C3, mk)) === '*上家2,上家,*上家1,上家', T(labels(R4(), C3, mk)));
-  show('3人の同点：上家1 を外すと番号が詰まる', T(labels(R4(), C3, tapMark(R4(), C3, mk, 2))) === '*上家1,上家,上家,上家', T(labels(R4(), C3, tapMark(R4(), C3, mk, 2))));
+  show('3人の同点：席2→席0 → 字は上家だけ・色だけ（3w 番号を出さない）', T(labels(R4(), C3, mk)) === '*上家,上家,*上家,上家', T(labels(R4(), C3, mk)));
+  show('3人の同点：席2→席0 の順は押した順のまま（席2 が上）', J(fromMarks(R4(), C3, mk).order.slice(0, 2)) === J([2, 0]), J(fromMarks(R4(), C3, mk)));
+  show('3人の同点：席2 を外すと 席0 だけ色', T(labels(R4(), C3, tapMark(R4(), C3, mk, 2))) === '*上家,上家,上家,上家', T(labels(R4(), C3, tapMark(R4(), C3, mk, 2))));
   const P = [40000, 40000, 10000, NaN];
   mk = tapMark(R4(), P, tapMark(R4(), P, [], 0), 1);
   show('点が欠けている間は組が無い＝そのまま足す [0,1]', J(mk) === J([0, 1]));
-  show('点が揃って2人の同点に2人とも印 → 番号で順を見せる', T(labels(R4(), C2, mk)) === '*上家1,*上家2,上家,上家', T(labels(R4(), C2, mk)));
+  show('点が揃って2人の同点に2人とも印 → 字は上家だけ（3w）', T(labels(R4(), C2, mk)) === '*上家,*上家,上家,上家', T(labels(R4(), C2, mk)));
   show('同点でない席の印は 上家 の色だけ', T(labels(R4(), [40000, 30000, 20000, 10000], [3])) === '上家,上家,上家,*上家');
 }
 console.log('■ v2 総当たり：画面の字から組の中の順が読める（押した順・点が揃う前後・直す画面の始め）');
 {
-  // 画面から読む順＝組の中で 番号の印（番号順）→ 番号の無い印（いても1人）→ 印の無い席（席の順）
-  const readBack = (lb, g) => {
-    const num = g.filter((s) => lb[s].on && lb[s].text !== '上家').sort((a, b) => Number(lb[a].text.slice(2)) - Number(lb[b].text.slice(2)));
-    const plain = g.filter((s) => lb[s].on && lb[s].text === '上家');
-    return { order: num.concat(plain, g.filter((s) => !lb[s].on)), plainN: plain.length, numN: num.length };
-  };
+  // 3w：画面は色だけ（字はいつも 上家）。確かめる＝色＝印・直す画面の始めの印から同じ順に戻る
   const V2 = [0, 10000, 25000, 30000, 40000];
   let seen = 0;
   for (const n of [3, 4]) for (const hako of [false, true]) {
@@ -147,15 +143,13 @@ console.log('■ v2 総当たり：画面の字から組の中の順が読める
           for (const s of post) mk = tapMark(R, c, mk, s);
           const lb = labels(R, c, mk), r = fromMarks(R, c, mk);
           seen++;
+          ok('字はいつも 上家・色＝印 ' + J([n, hako, c, pre, post]), lb.every((x, s) => x.text === '上家' && x.on === mk.includes(s)), J({ lb, mk }));
           for (const g of gs) {
-            const rb = readBack(lb, g);
-            ok('組に番号の無い印は1人まで・番号と混ざらない ' + J([n, hako, c, pre, post, g]), rb.plainN <= 1 && !(rb.plainN && rb.numN), J(lb));
             if (g.length === 2 && !pre.length) ok('2人の同点を点が揃ってから押すと印は1つまで ' + J([c, post]), g.filter((s) => mk.includes(s)).length <= 1, J(mk));
-            if (r.ok) { const o = r.order.filter((s) => g.includes(s)); ok('画面の字＝保存する順 ' + J([n, hako, c, pre, post, g]), J(rb.order) === J(o), J({ lb, o })); }
           }
-          if (r.ok) { // 直す画面の始め：保存した順から印→字→同じ順
-            const lb2 = labels(R, c, marksFromOrder(R, c, r.order));
-            for (const g of gs) ok('直す始めの字＝前の順 ' + J([c, r.order, g]), J(readBack(lb2, g).order) === J(r.order.filter((s) => g.includes(s))), J(lb2));
+          if (r.ok) { // 直す画面の始め：保存した順から印→同じ順（組の中の前後）
+            const r2 = fromMarks(R, c, marksFromOrder(R, c, r.order));
+            ok('直す始めの印＝前の順 ' + J([c, r.order]), r2.ok && sameTie(R, c, r2.order, r.order), J(r2));
           }
         }
       }

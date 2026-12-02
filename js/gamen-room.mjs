@@ -2158,7 +2158,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     {
       const c = liveCalc();
       // A13（11-23 司さん）＝全員の行の点のすぐ左に、いつも［上家］（押したら色だけ変わる・番号は出さない）
-      const lb = kamLabels(); // A13 v2 §1 [stop1]：描くたびに labels から（番号を消さない）
+      const lb = kamLabels(); // A13 v2 §1：描くたびに labels から（3w 12-02：字はいつも 上家・色だけ）
       // E1（A19 11-26 司さん）＝行は［名前］…［飛び賞］［上家］［点］・pt の字は消して点の箱を右端に。［飛び賞］は押した人がもらう（何人でも）
       // A29（絵 yakitori_e_v4）＝やきとりを使う卓だけ［焼鳥］（やきとりの人の行で押す）を前に・字を小さく（［飛び賞］は［飛賞］）
       const tb = tobiBtnOn(), yk = yakiBtnOn();
