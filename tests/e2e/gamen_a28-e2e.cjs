@@ -491,6 +491,26 @@ async function run(br, port) {
       ok('S1 印を書けない＝カードは残り「この端末に書けないため消せません」', !!c && c.e === 'この端末に書けないため消せません', v);
       ok('S1 mj_write を送らない・倉庫は消えていない', delW('S1A').length === 0 && !DB.get('s1').deleted_at, delW('S1A'));
     });
+
+    // 3y（12-02 触り P3）：確かめを開いた・カードを消した直後の2度目の押しが隣のカードのリンクや［消す］に当たらない。間が空けば押せる
+    await step('H12', async () => {
+      mkRoom('h12a', { name: '一の会' }); mkRoom('h12b', { name: '二の会' });
+      const A = await device('H12A', 'u1', seedOf('u1', [rowOf('h12a', 'u1', 9), rowOf('h12b', 'u1', 8)]));
+      await goHome(A.pg);
+      const here = () => A.pg.evaluate(() => location.pathname);
+      await tap(A.pg, 'h12a', 'ask');
+      await A.pg.click('#tsuzuki .h-card[data-rid="h12a"] a.h-cont', { noWaitAfter: true }); await sleep(300);
+      const v0 = await view(A.pg);
+      ok('H12 確かめを開いてすぐの2度目（そのカードのリンク）で部屋へ行かない・確かめは開いたまま', (await here()) === '/index.html' && !!cardOf(v0, 'h12a') && cardOf(v0, 'h12a').go, v0);
+      await sleep(100); await tap(A.pg, 'h12a', 'go');
+      await A.pg.click('#tsuzuki .h-card[data-rid="h12b"] a.h-cont', { noWaitAfter: true });
+      await tap(A.pg, 'h12b', 'ask'); await sleep(300);
+      const v1 = await view(A.pg); const b1 = cardOf(v1, 'h12b');
+      ok('H12 消した直後の2度目（隣のリンク・隣の［消す］）で部屋へ行かない・隣の確かめも開かない', (await here()) === '/index.html' && !cardOf(v1, 'h12a') && !!b1 && !b1.xq && b1.x === true, v1);
+      await sleep(300); await tap(A.pg, 'h12b', 'ask'); await sleep(150);
+      const v2 = await view(A.pg); const b2 = cardOf(v2, 'h12b');
+      ok('H12 間が空けば隣の［消す］で確かめが開く（送りは1本だけ）', !!b2 && b2.go && delW('H12A').length === 1, v2);
+    });
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 4).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
   return { pass, fail, bad };
@@ -531,6 +551,10 @@ const MUT = [
   { file: GH, from: "    if (mine) { doneNow.add(rid); ui.delete(rid); repaint(); }", to: "    if (mine) { ui.delete(rid); repaint(); }", name: 'doneNow を足さない', only: 'T1' },
   // §2.2（A32 §1.1）
   { file: GH, from: "if (!pdelOf(uid, rid)) { ui.set(rid, { open: false, msg: 'この端末に書けないため消せません' }); repaint(); return; }", to: "if (false) { /* 壊し */ }", name: '印を書けない時に字を出さない', only: 'S1' },
+  // 3y：消した・開いた直後の2度目の押し
+  { file: GH, from: "  if (quietSel && performance.now() < quietTo && ev.target.closest(quietSel)) { ev.preventDefault(); return; } // 3y\n", to: '', name: '2度目の押しを捨てない（隣のリンクで部屋へ行く）', only: 'H12' },
+  { file: GH, from: "quietSel = 'a.h-cont, .h-x'; }", to: "quietSel = 'a.h-cont'; }", name: '消した直後に隣の［消す］を捨てない', only: 'H12' },
+  { file: GH, from: "repaint(); quietTo = performance.now() + QUIET; quietSel = 'a.h-cont'; }", to: "repaint(); }", name: '確かめを開いた直後のリンクを捨てない', only: 'H12' },
   // 部屋の頁（A32 §4）
   { file: GR, from: "close + delHtml() + leaveHtml(); // F7", to: "close + leaveHtml(); // 壊し", name: 'ルールの頁に［部屋を消す］を出さない', only: 'H8' },
   { file: GR, from: "if (delOn()) { stopped = 'deleted'; setTimeout(() => { if (!dead) delLeave(); }, 0); }", to: "if (false) { /* 壊し */ }", name: '部屋の頁を開いた時に印が在ってもホームへ移らない', only: 'H11' },

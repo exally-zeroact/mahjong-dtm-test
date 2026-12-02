@@ -132,14 +132,19 @@ function resendAll(uid) {
   for (const rid of rids) sendDel(uid, rid);
 }
 window.addEventListener('online', () => resendAll(curUid));
+/* 3y（12-02 触り P3）：［消す］の確かめを開いた・カードを消した直後は並びが動く＝続けて押した2度目が隣の［対局に戻る］や［消す］に当たる。
+   その間（QUIET ms）だけ、カードのリンクと上の［消す］の押しを捨てる。確かめの［消す］［やめる］は捨てない（開いてすぐ押してよい） */
+const QUIET = 400;
+let quietTo = 0, quietSel = '';
 function onBox(ev) {
+  if (quietSel && performance.now() < quietTo && ev.target.closest(quietSel)) { ev.preventDefault(); return; } // 3y
   const b = ev.target.closest('button[data-x]');
   if (!b || b.disabled || !curUid) return;
   ev.preventDefault();
   const rid = b.dataset.rid, k = b.dataset.x;
-  if (k === 'ask') { ui.set(rid, { open: true }); repaint(); }
+  if (k === 'ask') { ui.set(rid, { open: true }); repaint(); quietTo = performance.now() + QUIET; quietSel = 'a.h-cont'; }
   else if (k === 'no') { ui.delete(rid); repaint(); }
-  else if (k === 'go') goDel(curUid, rid);
+  else if (k === 'go') { goDel(curUid, rid); quietTo = performance.now() + QUIET; quietSel = 'a.h-cont, .h-x'; }
 }
 
 const card = (rid, name, m, gate, own) => '<div class="h-card' + (own ? ' h-own' : '') + '" data-rid="' + esc(rid) + '"><a class="h-cont" href="/taikyoku.html?room=' + encodeURIComponent(rid) + '" data-rid="' + esc(rid) + '"><span class="h-l">続きの部屋</span><span class="h-r">' + esc(name) + '</span>' +
