@@ -1148,8 +1148,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       else h += '<div class="r-mochi-li"><input class="h-in" id="rMochiNm" value="' + esc(mochiForm.adding) + '" maxlength="20" autocomplete="off" aria-label="足す人の名前"><button type="button" class="btn-s" id="rMochiNmGo">足す</button></div>';
     }
     h += '<div class="r-mochi-li r-mochi-rate"><span class="b">レート（1pt＝）</span><input class="box" id="mRate" value="' + esc(mochiForm.rate) + '" autocomplete="off" aria-label="対局前の得点のレート（空＝レートなし）"' + ro + '></div>';
-    h += '<p class="r-hint">レートの欄が空＝レートなし（pt だけ）</p>';
-    h += mochiSumText();
+    h += mochiSumText(); // 総当たり2 4b：OK の絵 e7 に無い説明の行を消した
     if (mochiMsg) h += '<p class="err" id="rMochiErr">' + esc(mochiMsg) + '</p>';
     if (can) h += '<button type="button" class="btn btn-main" id="rMochiGo">入れる</button>';
     else if (!writeBlocked()) h += '<p class="r-hint" id="rMochiOld">読み込み直してから入れられます。</p>';

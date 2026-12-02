@@ -77,6 +77,7 @@ async function run(br, port) {
     ok('M2 名簿の4人の欄', (await pg.$$('#rMochi [data-mo]')).length === 4);
     ok('M2 レートの既定＝卓のレート 50', (await val('#mRate')) === '50', await val('#mRate'));
     ok('M2 ✓ 合計 0', (await txt('#mSum')) === '✓ 合計 0', await txt('#mSum'));
+    ok('M2 4b 窓に説明の行（.r-hint）なし（OK の絵 e7）', (await pg.$('#rMochi .r-hint')) === null, await pg.$$eval('#rMochi .r-hint', (ps) => ps.map((p) => p.textContent)));
     // M3 打つ→［入れる］＝閉じる・表の一番上の行・計・窓の大きい数（30.5pt×50＝1,525）・組に extra_set 3つ＋mochi_rate 50
     await fill3();
     ok('M3 打った後も ✓ 合計 0', (await txt('#mSum')) === '✓ 合計 0', await txt('#mSum'));
@@ -142,6 +143,7 @@ async function run(br, port) {
     ['レートの既定を卓から取らない', F, 'const r0 = any ? lt.mochi_rate : tableView(st, lt.table_id).rate;', 'const r0 = null;'],
     ['終えた部屋でも入れられる', F, 'const mochiCan = (lt) => !writeBlocked() && mochiKeys(lt);', 'const mochiCan = (lt) => mochiKeys(lt);'],
     ['名前を足すと打ちかけを捨てる', F, 'mochiForm.adding = null; mochiMsg = null; render();', 'mochiForm = null; mochiMsg = null; render();'],
+    ['4b 窓に説明の行を戻す', F, '    h += mochiSumText(); // 総当たり2 4b', "    h += '<p class=\"r-hint\">レートの欄が空＝レートなし（pt だけ）</p>'; h += mochiSumText(); // 総当たり2 4b"],
   ];
   let red = 0;
   for (const [nm, file, from, to] of W) {

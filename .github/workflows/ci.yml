@@ -393,7 +393,7 @@ jobs:
           - { name: pb, script: tests/e2e/gamen_pb-e2e.cjs, yuka: 10 }  # P-b 同じ名前の人で止まった時に点を捨てない（pb_sadame v5.1 §3）
           - { name: k2, script: tests/e2e/gamen_k2-e2e.cjs, yuka: 11 }  # K-2 変更履歴から取り消す（k2scr_sadame v3.1 §5）・3l F5 K8 で +2・3m F8 で +2・3l F5 再触り K8b で +1
           - { name: a30, script: tests/e2e/gamen_a30-e2e.cjs, yuka: 10 }  # A30 欄の字は全部 16px 以上（iPhone の拡大・司さん 11-29）
-          - { name: mochi, script: tests/e2e/gamen_mochi-e2e.cjs, yuka: 8 }  # mochi v4.7 §4 対局前の得点の［▾］・欄・入れた後の3か所
+          - { name: mochi, script: tests/e2e/gamen_mochi-e2e.cjs, yuka: 9 }  # mochi v4.7 §4 対局前の得点の［▾］・欄・入れた後の3か所 / 4b +1
     name: 画面 ${{ matrix.name }}（webkit）
     steps:
       - uses: actions/checkout@v4
