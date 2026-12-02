@@ -377,7 +377,7 @@ jobs:
           - { name: tobi, script: tests/e2e/gamen_tobi-e2e.cjs, yuka: 10 }
           - { name: b1, script: tests/e2e/gamen_b1-e2e.cjs, yuka: 10 }
           - { name: kenban, script: tests/e2e/gamen_kenban-e2e.cjs, yuka: 8 }
-          - { name: c4, script: tests/e2e/gamen_c4-e2e.cjs, yuka: 21 }  # 3l F1 +1
+          - { name: c4, script: tests/e2e/gamen_c4-e2e.cjs, yuka: 22 }  # 3l F1 +1 / 3v +1
           - { name: d2, script: tests/e2e/gamen_d2-e2e.cjs, yuka: 31 }  # 3p T12 +4・3r T13 +2
           - { name: e2, script: tests/e2e/gamen_e2-e2e.cjs, yuka: 16 }  # 3m F6 +1
           - { name: f7, script: tests/e2e/gamen_f7-e2e.cjs, yuka: 10 }  # F7 この部屋を出る（f7_sadame v4）・v7.1 §3 で名前の帯の壊しを外して 11→10

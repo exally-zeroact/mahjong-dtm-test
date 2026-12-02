@@ -828,7 +828,8 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (page === 'hist') return renderHist();
     if (page === 'tochu') return renderTochu();
     // ［点数］＝点数計算（記録しない道具・tensu.html）へ。卓のルールを ?r= に、戻り先を ?from= に渡す（tensu.js の頭の取り決め）
-    const ten = '/tensu.html?r=' + encodeURIComponent(JSON.stringify(LG ? R : room.rules)) + '&from=' + encodeURIComponent(location.pathname + location.search);
+    const ten = '/tensu.html?r=' + encodeURIComponent(JSON.stringify(R)) // 総当たり2 3v：リーグでない部屋もルールを変えた後は鎖の最後の卓のルール（room.rules は作った時のまま）
+       + '&from=' + encodeURIComponent(location.pathname + location.search);
     // D2（絵 v157 ②）：リーグの対局は ‹ リーグの名前・題は「日付 卓n」
     const lgName = LG && lgInfo && lgInfo.league && typeof lgInfo.league.name === 'string' && lgInfo.league.name ? lgInfo.league.name : ROOM_DEFAULT; // 名が無い・まだ読めていない時＝do the math（11-27 司さん）
     const tHead = table ? st.tables.find((x) => x.table_id === tableChain(st, table.table_id)[0]) || table : null;

@@ -287,6 +287,9 @@ async function run(br, port) {
       const r0 = reads('A4'); await vis(A.pg); await waitFor(() => reads('A4') > r0, 4000, 50);
       await waitFor(() => has(A.pg, '#rRuleNote'), 4000);
       ok('C4 帯「ルールが変わりました（1回目まで前のルール）」', (await txt(A.pg, '#rRuleNote')) === 'ルールが変わりました（1回目まで前のルール）', await txt(A.pg, '#rRuleNote'));
+      // 総当たり2 3v：リーグでない部屋でもルールを変えた後の［点数］の ?r= は鎖の最後の卓のルール（作った時のウマ 20-10 でなく 30-10）
+      const tenUma = await A.pg.evaluate(() => { const a = document.getElementById('barTen'); try { return JSON.parse(new URL(a.href).searchParams.get('r')).uma; } catch (e) { return null; } });
+      ok('C4 3v ［点数］に渡すルールは変えた後（ウマ 30-10）', JSON.stringify(tenUma) === '[30,10,-10,-30]', tenUma);
       await A.pg.click(PM('m2'));
       await waitFor(() => DB.get('d1').st.extras.some((x) => x.member_id === 'm2'), 8000);
       ok('C4 移った後の ± は鎖の最後の卓', opsOf('A4', 'extra_add').every((o) => o.table_id === T2), opsOf('A4', 'extra_add'));
@@ -433,6 +436,7 @@ const MUT = [
   { file: G, from: "if (!dead && page === 'seisan' && fixing && el.querySelector('#sFixV')) return;", to: '', name: 'A11-v2-1 打っている間も描き直す（C5）', only: 'C5' },
   { file: G, from: "  function setTable(t) { table = chainLast(t);", to: '  function setTable(t) { table = t || null;', name: '卓を鎖の最後にしない（C2・C4）', only: 'C2,C4' },
   { file: G, from: "    if (was && table && table.table_id !== was && tableChain(st, table.table_id).includes(was)) ruleNote", to: '    if (false) ruleNote', name: '区切られた時に帯を出さない（C4）', only: 'C4' },
+  { file: G, from: "const ten = '/tensu.html?r=' + encodeURIComponent(JSON.stringify(R))", to: "const ten = '/tensu.html?r=' + encodeURIComponent(JSON.stringify(LG ? R : room.rules))", name: '3v ［点数］に作った時のルールを渡す（C4）', only: 'C4' },
   { file: G, from: '    pmErr = null; ruleNote = null; takuNote = null;', to: '    pmErr = null; takuNote = null;', name: '± を入れても帯「ルールが変わりました」を消さない（A10）', only: 'C4' },
   { file: G, from: "      else if (hi.why === 'bad' && outbox[0].held.at === 'table_id' && outbox[0].ops.some((o) => o.op === 'extra_add')) h +=", to: '      else if (false) h +=', name: 'bad at table_id の帯を出さない（C5）', only: 'C5' },
   { file: G, from: "    return needOf(WHO.table_rules, room.role) === null;", to: '    return true;', name: 'nyu にも打てる形を出す（C8）', only: 'C8' },
