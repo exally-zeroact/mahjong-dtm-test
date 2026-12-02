@@ -2067,6 +2067,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (p.seats.some((m) => !actOf(m))) { p.offB = [...new Set((p.offB || []).concat(p.seats.filter((m) => !actOf(m)).map(nameOf)))]; p.seats = p.seats.filter(actOf); } // 8b §1-7：開いている間に消した人は抜く（帯に名前）
     p.shownAct = actKey();
     const n = p.n; // D2 止め2：開いた時の卓の人数（読み直しで今の卓が替わっても）
+    if (p.seats.length > n) p.seats = p.seats.slice(0, n); // 4d（総当たり2 N4）：人数を減らした卓（4人→3人・4人3打ち→3人）で前の席を写しても n 人を超えて押した形で開かない＝席の順で先の n 人（外した人の点は carry のまま「外した人」に出る）
     const act = st.members.filter((m) => m.active);
     const hist = histNames();
     let h = (p.offB && p.offB.length ? '<div class="r-red" id="pOffB"><b>' + esc(p.offB.join('・')) + 'さんを消したので、打つ人を選び直してください（打った点は残っています）</b></div>' : '') + (p.reN ? '<i id="pReN" hidden data-k="' + (p.reK ? (p.reK === 'kae' ? 'kae' : 'new') : 'n') + '" data-lab="' + esc(p.reK ? p.lab : n + '人打ち') + '"></i>' : '') /* 12-02 司さん「全部いらん」＝帯の字は出さない・選び直しの印だけ */ + '<div id="pBase">';

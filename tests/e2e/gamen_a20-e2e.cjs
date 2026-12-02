@@ -331,9 +331,23 @@ async function run(br, port) {
       pg = await room('n2', [...base(R4y), H1], R4y, 'N2');
       await rulesGo(pg, 3);
       ok('N2 保存の直後に選ぶ頁（印（字は出さない）「今の回から3人です。…」）', (await waitFor(() => has(pg, '#pReN'), 8000)) >= 0 && (await rn(pg)) === NEW('3人'), await rn(pg));
-      ok('N2 4人のままでは押せない', (await disabled(pg, '#pGo')) === true);
+      ok('N2(4d) 開いた時に押されているのは3人（前の4人の席の順で先の3人）・［始める］が押せる', JSON.stringify(await pressed(pg)) === JSON.stringify(['m1', 'm2', 'm3']) && (await disabled(pg, '#pGo')) === false, await pressed(pg));
       await pg.click('#pBase [data-pick="m4"]');
-      ok('N2 3人で押せる', (await disabled(pg, '#pGo')) === false);
+      ok('N2(4d) 4人目は入らず字で知らせる', (await pressed(pg)).length === 3 && /もう3人です/.test(await txt(pg, '#pErr')), [await pressed(pg), await txt(pg, '#pErr')]);
+      await pg.click('#pBase [data-pick="m3"]'); await pg.click('#pBase [data-pick="m4"]');
+      ok('N2(4d) 1人外して入れ替えると押せる', JSON.stringify(await pressed(pg)) === JSON.stringify(['m1', 'm2', 'm4']) && (await disabled(pg, '#pGo')) === false, await pressed(pg));
+      // 4d：他の端末が 4→3人に替えた後の［点を入れる］・戻って入り直す・読み直す＝どれも3人で開く
+      pg = await room('n2b', [...base(RULES), H1, split(r3)], RULES, 'N2b');
+      await pg.click('#rAdd'); await pg.waitForSelector('#pGo');
+      ok('N2b(4d) ［点を入れる］で3人だけ押されて開く', JSON.stringify(await pressed(pg)) === JSON.stringify(['m1', 'm2', 'm3']) && (await disabled(pg, '#pGo')) === false, await pressed(pg));
+      await pg.click('#barBack'); await pg.waitForSelector('#vRoom .r-top');
+      await pg.click('#rAdd'); await pg.waitForSelector('#pGo');
+      ok('N2b(4d) 戻って入り直しても3人', (await pressed(pg)).length === 3, await pressed(pg));
+      await pg.reload(); await sleep(300); await pg.waitForSelector('#vRoom .r-top, #pGo', { timeout: 8000 });
+      if (!(await has(pg, '#pGo'))) { await pg.click('#rAdd'); await pg.waitForSelector('#pGo'); }
+      ok('N2b(4d) 読み直しても3人', (await pressed(pg)).length === 3, await pressed(pg));
+      await pg.click('#pGo'); await pg.waitForSelector('[data-c="2"]');
+      ok('N2b(4d) ［始める］で点の箱は3つ', (await pg.locator('[data-c]').count()) === 3);
       // E3 3→4人3打ち：4人目を足す
       pg = await room('n3', [...base(r3), { op: 'hanchan_start', hanchan_id: 'h1', table_id: 't1', seats: M3, cells: [S + 10000, S, S - 10000] }], r3, 'N3');
       await toY4(pg);
@@ -458,6 +472,7 @@ const MUT = [
   { file: G, from: "seats: (d ? d.filter(actOf) : tOk ? tS : ls ||", to: 'seats: (tOk ? tS : ls ||', name: '総当たり2 P1：戻った時の選びかけを使わない（N4d）', only: 'N' },
   { file: G, from: "seats: (d ? d.filter(actOf) : tOk ? tS : ls ||", to: 'seats: (d ? d.filter(actOf) : ls ||', name: '読み直し・他の端末：卓の席より前の半荘の席を先にする（N4e）', only: 'N' },
   { file: G, from: "const tOk = !cp && Array.isArray(tS)", to: 'const tOk = Array.isArray(tS)', name: 'taiketsu 止め：写しただけの卓の席を［始める］で送った席として使う（N4f）', only: 'N' },
+  { file: G, from: '    if (p.seats.length > n) p.seats = p.seats.slice(0, n);', to: '', name: '4d：n 人を超えて押した形で開く（N2・N2b）', only: 'N' },
   { file: G, from: "  function needPick(t) { if (!t ||", to: '  function needPick(t) { return false; if (!t ||', name: 'NINZUU：組が替わっても選ぶ頁を出さない（N）', only: 'N' },
   { file: G, from: "if (liveIn(ch[j])) return st.tables", to: 'return st.tables', name: 'NINZUU 止め1：P を1つ前の卓にする（N9）', only: 'N' },
   { file: G, from: " && needPick(table) && !chainOpen(table)) {", to: ' && needPick(table)) {', name: 'NINZUU 止め2：開いている回が在っても選ぶ頁へ（N10）', only: 'N' },
