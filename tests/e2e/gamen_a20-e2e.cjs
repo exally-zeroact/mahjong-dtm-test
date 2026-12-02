@@ -368,6 +368,17 @@ async function run(br, port) {
         await pg.click('#rAdd'); await pg.waitForSelector('#pGo');
         await pg.fill('#pNew', 'ごにんめ'); await pg.waitForSelector('#pCand [data-new]'); await pg.click('#pCand [data-new]'); await pg.waitForSelector('#pBase:not([hidden])');
         ok('N4c 4／4 で新しい人を足す＝押されたのは4人のまま・字で知らせる', (await pressed(pg)).length === 4 && /もう4人です/.test(await txt(pg, '#pErr')), [await pressed(pg), await txt(pg, '#pErr')]);
+        // 12-02 総当たり2 P1：［始める］の前に ‹ で戻って入り直す＝選びかけ（田中）のまま（前の半荘の面子へ黙って戻らない）
+        pg = await room('n4d', [...base(RULES), { op: 'member_add', member_id: 'm5', name: '田中' }, H1, split(R4y)], RULES, 'N4d');
+        await pg.click('#rAdd'); await pg.waitForSelector('#pGo');
+        await pg.click('#pBase [data-pick="m4"]'); await pg.click('#pBase [data-pick="m5"]');
+        await pg.click('#barBack'); await pg.waitForSelector('#vRoom .r-top');
+        await pg.click('#rAdd'); await pg.waitForSelector('#pGo');
+        ok('N4d ［始める］の前に戻って入り直す＝選びかけ（田中）のまま', JSON.stringify((await pressed(pg)).sort()) === JSON.stringify(['m1', 'm2', 'm3', 'm5']), await pressed(pg));
+        // 読み直し・他の端末：卓の席（［始める］で送った面子＝田中）が在れば、前の半荘の面子（高橋）より先に押した形で開く
+        pg = await room('n4e', [...base(RULES), { op: 'member_add', member_id: 'm5', name: '田中' }, H1, split(R4y), { op: 'table_seats', table_id: T2, seats: ['m1', 'm2', 'm3', 'm5'] }], RULES, 'N4e');
+        await pg.click('#rAdd'); await pg.waitForSelector('#pGo');
+        ok('N4e 卓の席（田中）が在る組替えの卓＝選ぶ頁は田中で開く（高橋に戻らない）', JSON.stringify((await pressed(pg)).sort()) === JSON.stringify(['m1', 'm2', 'm3', 'm5']), await pressed(pg));
       }
       // E9（止め1）4→4人3打ち→ウマだけ替える：P は半荘が入った卓（1つ前の卓ではない）＝まだ選ぶ頁
       pg = await room('n9', [...base(RULES), H1, split(R4y), split(R4yU, T2, T3)], RULES, 'N9');
@@ -440,6 +451,8 @@ const MUT = [
   { file: G, from: "'<p class=\"sec\">候補</p><div class=\"r-cand\">'", to: "'<p class=\"sec\">候補（押すとその人がこの半荘に入る）</p><div class=\"r-cand\">'", name: '全部いらん：候補の説明の字を戻す（N1）', only: 'N' },
   { file: G, from: ": kSeats || ls || preSeats();", to: ': ls || preSeats();', name: 'taiketsu 止め：印の後も前の半荘の席を先にする（N4b）', only: 'N' },
   { file: G, from: "renderPick(); if (full) el.querySelector('#pErr')", to: "renderPick(); if (false) el.querySelector('#pErr')", name: '5人目を足した時の字を出さない（N4c）', only: 'N' },
+  { file: G, from: "seats: (d ? d.filter(actOf) : tOk ? tS : ls ||", to: 'seats: (tOk ? tS : ls ||', name: '総当たり2 P1：戻った時の選びかけを使わない（N4d）', only: 'N' },
+  { file: G, from: "seats: (d ? d.filter(actOf) : tOk ? tS : ls ||", to: 'seats: (d ? d.filter(actOf) : ls ||', name: '読み直し・他の端末：卓の席より前の半荘の席を先にする（N4e）', only: 'N' },
   { file: G, from: "  function needPick(t) { if (!t ||", to: '  function needPick(t) { return false; if (!t ||', name: 'NINZUU：組が替わっても選ぶ頁を出さない（N）', only: 'N' },
   { file: G, from: "if (liveIn(ch[j])) return st.tables", to: 'return st.tables', name: 'NINZUU 止め1：P を1つ前の卓にする（N9）', only: 'N' },
   { file: G, from: " && needPick(table) && !chainOpen(table)) {", to: ' && needPick(table)) {', name: 'NINZUU 止め2：開いている回が在っても選ぶ頁へ（N10）', only: 'N' },

@@ -195,7 +195,8 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   const cn = (x) => canon(JSON.parse(JSON.stringify(x === undefined ? null : x))); // JSON を通してから鍵の順に左右されない字（倉庫の jsonb を回っても同じ・v4.3）
   let mergeTimer = null; // P-a：± は押した時に並びの最後の open の組へ入る（最後に押してから 0.3秒で閉じて送る・記憶だけの merge はやめた）
   let fixing = null;      // C4 §3b：精算の内訳で［直す］を開いている前の卓の枚 { t, m, kind }
-  const toRoom = () => { tKai = null; takuMenu = null; takuDel = null; endAsk = false; lgAsk = false; lgOk = false; page = 'room'; entry = null; picking = null; viewSnap = false; confirming = false; closeErr = null; pmErr = null; fixing = null; ruleCtl = null; ruleMsg = null; ruleMem = null; ruleMemSeq++; ruleMemo = false; hist = null; histSeq++; histMsg = null; histWait = null; render(); };
+  const kumiDraft = new Map(); // 12-02 総当たり2 P1：組替えの選ぶ頁で［始める］の前に ‹ で戻った時の選びかけ（卓の id → 席・端末の中だけ）
+  const toRoom = () => { if (picking && picking.reK === 'new' && picking.tid) kumiDraft.set(picking.tid, picking.seats.slice()); tKai = null; takuMenu = null; takuDel = null; endAsk = false; lgAsk = false; lgOk = false; page = 'room'; entry = null; picking = null; viewSnap = false; confirming = false; closeErr = null; pmErr = null; fixing = null; ruleCtl = null; ruleMsg = null; ruleMem = null; ruleMemSeq++; ruleMemo = false; hist = null; histSeq++; histMsg = null; histWait = null; render(); };
 
   if (!room.rules) {
     bar({ back: 'ホーム', title: '対局' });
@@ -2033,7 +2034,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   function needPick(t) { if (!t || liveIn(t.table_id)) return false; const p = kumiPrev(t); return !!(p && comboOf(p.rules) !== comboOf(t.rules)); }
   const chainOpen = (t) => { const ch = tableChain(st, t.table_id); return st.hanchans.some((h) => ch.includes(h.table_id) && !h.voided && h.cells.some((v) => v === null)); };
   const pickedK = new Set(); // §3：この端末で人を選んだ卓（［始める］で付ける・端末の中だけ）
-  function kumiPick(t) { const ls = lastSeats(), p = kumiPrev(t); picking = pickOf({ seats: (ls || (p && p.seats) || []).slice(), carry: {}, tobiM: [], yakiM: [], reN: true, reK: 'new', lab: playersLabel(t.rules) }); page = 'pick'; render(); }
+  function kumiPick(t) { const ls = lastSeats(), p = kumiPrev(t), d = kumiDraft.get(t.table_id), tS = (tOf(t.table_id) || t).seats; const tOk = Array.isArray(tS) && tS.length === t.rules.players && tS.every(actOf); picking = pickOf({ seats: (d ? d.filter(actOf) : tOk ? tS : ls || (p && p.seats) || []).slice(), carry: {}, tobiM: [], yakiM: [], reN: true, reK: 'new', lab: playersLabel(t.rules) }); page = 'pick'; render(); }
   function lastSeats() {
     const ch = tableChain(st, table.table_id);
     const hs = ch.flatMap((tid) => st.hanchans.filter((x) => x.table_id === tid && !x.voided));
@@ -2582,6 +2583,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       const carry = picking.carry || {}, tobiM = picking.tobiM || [], yakiM = picking.yakiM || [];
       picking = null;
       pickedK.add(t.table_id); // NINZUU-KAE §3：どの選ぶ頁からでも［始める］で印
+      kumiDraft.delete(t.table_id);
       if (only) { toRoom(); return; }
       const tSeats = lgDay(t) && isL() && cn(t.seats || []) !== cn(seats); // L A23：L の［人を替える］は保存の時に table_seats も（L でない人はその半荘だけ）
       entry = { tSeats, seats, tid: t.table_id, K: comboOf(t.rules), no: chainView(st, t.table_id).nextNo, R: t.rules, cells: seats.map((m) => (Object.prototype.hasOwnProperty.call(carry, m) ? carry[m] : '')), lost: '0', marks: [], tobiR: seats.map((m, i) => (tobiM.includes(m) ? i : -1)).filter((i) => i >= 0), yakiR: seats.map((m, i) => (yakiM.includes(m) ? i : -1)).filter((i) => i >= 0), carry }; // A20 §3：点は人ごとに戻す（外した人の点は carry に残る＝送らない）・E1：［飛び賞］の印（1200 と同じ形・無いと描く所の e.tobiR.includes で落ちる＝CI 45891321404 d2 B4）
