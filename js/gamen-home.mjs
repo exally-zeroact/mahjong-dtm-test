@@ -166,7 +166,8 @@ function cardsOf(uid, rows, t0) {
   const local = all.filter((x) => x && x.room_id && !delRow(x) && !doneNow.has(x.room_id) && !hideDel(uid, x.room_id)); // A32：消す印が在る＝控え・頭足しにも出さない
   if (!rows) return local.filter((x) => !finished(uid, x)).map((x) => localCard(uid, x)); // A11 の判じのまま
   // §2.1：読みより新しい消した印（この頁で消した部屋も）＝倉庫が返していても出さない・印も外さない
-  const late = new Set(all.filter((x) => x && x.room_id && (doneNow.has(x.room_id) || (typeof x.deleted_at === 'string' && Date.parse(x.deleted_at) >= t0))).map((x) => x.room_id));
+  // 3z（12-02 触り）：doneNow は控えに無い部屋（他の端末で作った＝控えの行が無い）もそのまま入れる。控えの中だけで拾うと、送りが通って印を外した後に消す前の読みでカードが戻った
+  const late = new Set([...doneNow, ...all.filter((x) => x && x.room_id && typeof x.deleted_at === 'string' && Date.parse(x.deleted_at) >= t0).map((x) => x.room_id)]);
   rows = rows.filter((r) => !late.has(r.room_id) && !hideDel(uid, r.room_id)); // A32：消す印が在る＝倉庫が返しても出さない（印は送りの返しで決める）
   const lx = new Map(all.filter((x) => x && x.room_id).map((x) => [x.room_id, x]));
   const ids = new Set(rows.map((r) => r.room_id));
