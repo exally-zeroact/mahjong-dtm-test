@@ -8,10 +8,10 @@
  * ★install は続きの置き場を作らない★（swupd_sadame v1.3.1 §1：WebKit は落ちた install だけが触った控えを中身ごと捨て、名前だけ残して以後の put を黙って捨てる＝11-27 測った）。
  * 入れ替え：install で skipWaiting しない。画面の［入れ替える］で SKIP_WAITING が来た時だけ（js/sw-reg.js）。
  */
-const VER = '7ebb59c3b87d';
+const VER = '062f2956c009';
 const ASSETS = /*ASSETS-BEGIN*/[
   ['/css/app.css', '639d84c2bcea6b3bdaae822a29313557bbefe1a0315d3e1ae59a9ca8cd69a9a8'],
-  ['/css/gamen.css', 'ced0f24477307d25bcd7e221a25e37ed52459ff149ce5a6c465192bef7c460b6'],
+  ['/css/gamen.css', 'f29376c9725fe4afab088e561c31b4f83abf86c751ded8046cbd154a5bcf370e'],
   ['/hayami.html', 'c7bc810ac6db0b854f1c390ed4eeaba37c95f4c4685d4ad8f50db8f36d598cc4'],
   ['/icons/apple-touch-icon.png', '21c5521d6542c0ba80efacadf3821ee9a56c499a008619075f75f6c6d9f56ff0'],
   ['/icons/icon-192.png', '5857277bafb6ddcbfa834336110ec15859121db6bc7371f4bab8021fc5b6dc6a'],
@@ -19,12 +19,13 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/index.html', '0dc9aba9ca83990c25df06e7d16b8f2fa3adebfb494d5afda83365595cfc907a'],
   ['/js/env-badge.js', '30640dd937852a701454d15305038370525bb5d836156d910e7691118fc736df'],
   ['/js/exally-login.js', 'fa2b5a3dfbef2889c2c37fc66dfbc8de4b53e770e8aa20fc6e0d6d769c940573'],
+  ['/js/fit-num.mjs', '88f70792cae3b8220667ac610300a743014202febc28f63e7cf2225a5a4d17b1'],
   ['/js/gamen-core.mjs', '68cf4be0c78644246dae47d4c1b7f28944485a32debc7f1a8f94e65378d7bef8'],
   ['/js/gamen-home.mjs', 'f25bb4e0812271145be8e38d168507603a272849c90b4f7c720a7abc4f4e62d7'],
   ['/js/gamen-league.mjs', 'c156e0c40b77712fad8c865421534d10932d78735b5692c1cadbe7426007b371'],
-  ['/js/gamen-room.mjs', 'fa9cd098afae89d6fb2571e8237bfe553b0ebdb2f0a68144a6a08d948a9771c6'],
+  ['/js/gamen-room.mjs', '74a833a5aa838f979d3b873f87fe2e02ec40c6f1c34a841a9ed25009b84b583c'],
   ['/js/gamen-rules.mjs', 'ff9e2c0ff8a493c699c248c9fe62c1576ca560ed3aa695018fae0d6a40f0688b'],
-  ['/js/gamen-senseki.mjs', '9936eb6fc5e0cda3dc11504178edcf7c5eb88f8ed330d051cb727d7e6670e6e7'],
+  ['/js/gamen-senseki.mjs', '25b77dbe27f62c00de382a71c3faa4a67f5ba73d6050729c783871962bad08ee'],
   ['/js/gamen-taikyoku.mjs', 'e4d2ce50c00149049f85f6f8ae4b31de69d58dd6b3dcfd923339208efa2487f8'],
   ['/js/hayami.js', '167581be01dd85d035811d003ec14c8a3de274faf10b943d773c9c6db95ddeae'],
   ['/js/heya-modosu.mjs', 'b20a4fee6d28a8c9c7a2987c982658a29efdb8a20e6a5833e590eb95e4d7e283'],

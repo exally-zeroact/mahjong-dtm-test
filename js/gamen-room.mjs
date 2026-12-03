@@ -46,6 +46,7 @@ import { pickStart } from './rules-memory.mjs'; // A20 §1-7：途中で人数�
 import { rulesOk } from '../lib/rules.mjs';
 import { comboOf, playersLabel } from '../lib/players-label.mjs'; // yon3 v1.1 §4 止め2・止め6
 import { mulS } from '../lib/safe-int.mjs'; // A18 §2：画面で掛けない（safe の外は null）
+import { fitNums } from './fit-num.mjs'; // 4g：窓と表の大きい数が枠を越える時だけ縮める
 import { wireKeypad } from './kenban.mjs'; // A17：点の鍵盤も A8 の部品（−→1→0 で −10・入っている数は最初の数で置き換え・他の釦を押しても下の空きを残す）
 
 const WRITE_READY = true; // 2d：倉庫の mj_read が入った（送る所は sendOutbox・直に送るのは開催の始めの startShared だけ）
@@ -903,6 +904,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       } else if (v.windows.length) h += '<button class="btn btn-main" id="rEnd"' + (closingOn() || goHome ? ' disabled' : '') + '>対局終了</button>';
     }
     el.innerHTML = h;
+    fitNums(el, '.r-w-big, .r-hyou td b'); // 4g
     const wrap = el.querySelector('.r-hyou-wrap');
     if (wrap) wrap.scrollTop = wrap.scrollHeight;
     takuScroll(tkLeft);

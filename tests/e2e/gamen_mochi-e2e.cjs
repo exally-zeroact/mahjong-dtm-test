@@ -23,6 +23,8 @@ const ops = [
   { op: 'table_add', table_id: 't1', session_id: 's1', label: '卓1' },
 ];
 // 4c：pre=1＝半荘0の卓に 佐藤→山田 の順で対局前の得点（行の順が席の順と違う）
+// 4g：pre=big＝とても大きい対局前の得点（±9,999,999.9 pt・総当たり2 P7 の形）
+if (p.get('pre') === 'big') ops.push({ op: 'extra_set', table_id: 't1', member_id: 'm1', kind: 'mochi', value: 99999999, base_version: 0 }, { op: 'extra_set', table_id: 't1', member_id: 'm2', kind: 'mochi', value: -99999999, base_version: 0 }, { op: 'mochi_rate', table_id: 't1', rate: 100, base_version: 1 });
 if (p.get('pre') === '1') ops.push({ op: 'extra_set', table_id: 't1', member_id: 'm3', kind: 'mochi', value: 50, base_version: 0 }, { op: 'extra_set', table_id: 't1', member_id: 'm1', kind: 'mochi', value: -50, base_version: 0 });
 const r = applyOps(st, ops, { roomRules: R, now: '2026-12-01T00:00:00Z' });
 if (!r.ok) document.body.dataset.err = JSON.stringify(r.res || r);
@@ -33,7 +35,7 @@ if (r.ok) {
   localStorage.setItem('mj-outbox:u1:r1', '[]');
   localStorage.setItem('mj-synced:u1:r1', '1');
 }
-mountRoom(document.getElementById('app'), { me: { id: 'u1' }, room: { room_id: 'r1', rules: R, closed: p.get('closed') === '1' }, showShare() {}, bar() {}, page: 'room' });
+mountRoom(document.getElementById('app'), { me: { id: 'u1' }, room: { room_id: 'r1', rules: R, closed: p.get('closed') === '1' }, showShare() {}, bar() {}, page: p.get('page') || 'room' });
 document.body.dataset.ready = '1';
 </script>`;
 let mutate = null;
@@ -124,6 +126,21 @@ async function run(br, port) {
     const th8 = await pg.$$eval('.r-hyou thead th', (ts) => ts.slice(1).map((t) => t.textContent));
     const w8 = await pg.$$eval('.r-w .r-w-name', (ns) => ns.map((n) => n.textContent));
     ok('M8 表の列＝窓の順（山田・佐藤）', JSON.stringify(th8) === JSON.stringify(['山田', '佐藤']) && JSON.stringify(w8.filter((n) => th8.includes(n))) === JSON.stringify(th8), { th8, w8 });
+    // M9（4g）とても大きい数＝窓の大きい数も表の数も枠の中（切らない・隣と重ならない）・小さい数の窓は 28px のまま・頁は横に越えない
+    await open('rate=100&pre=big');
+    const m9 = await pg.evaluate(() => {
+      const out = (e, box) => { const a = e.getBoundingClientRect(), b = box.getBoundingClientRect(); return e.scrollWidth > e.clientWidth + 1 || a.right > b.right + 1 || a.left < b.left - 1; };
+      const ws = [...document.querySelectorAll('.r-w')].map((w) => { const b = w.querySelector('.r-w-big'); return { t: b.textContent, out: out(b, w), fs: parseFloat(getComputedStyle(b).fontSize) }; });
+      const tds = [...document.querySelectorAll('.r-hyou td b')].map((b) => ({ t: b.textContent, out: out(b, b.closest('td')) }));
+      return { ws, tds, page: document.documentElement.scrollWidth > window.innerWidth };
+    });
+    ok('M9 窓に ±999,999,990 が出る', m9.ws.some((w) => w.t.startsWith('+999,999,990')) && m9.ws.some((w) => w.t.startsWith('−999,999,990')), m9.ws);
+    ok('M9 窓の大きい数が枠の中', m9.ws.length === 4 && m9.ws.every((w) => !w.out), m9.ws);
+    ok('M9 表の数が枠の中', m9.tds.length > 0 && m9.tds.every((d) => !d.out), m9.tds);
+    ok('M9 小さい数の窓は 28px のまま', m9.ws.filter((w) => !w.t.includes(',')).every((w) => w.fs === 28) && m9.ws.some((w) => !w.t.includes(',')), m9.ws);
+    ok('M9 頁が横に越えない', !m9.page);
+    await open('rate=100&pre=big&page=seisan');
+    ok('M9 精算の頁も横に越えない', !(await pg.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), await pg.evaluate(() => document.getElementById('app').innerText.slice(0, 300)));
     // M7 終えた部屋＝開くだけ・［入れる］なし・欄は押せない
     await open('rate=50&closed=1');
     await pg.click('#rMochiTg');
@@ -251,6 +268,7 @@ async function run(br, port) {
     ['4k 得点の行にチップを混ぜる', F, '(mo[w.member_id] || 0) - chipIn10(v, w)', '(mo[w.member_id] || 0)'],
     ['4k チップの行を出さない', F, 'if (moC) h +=', 'if (false) h +='],
     ['4k チップの合計違いを出さない', F, 'v.mochiChipSum !== 0) bad.push', 'v.mochiChipSum !== 0 && false) bad.push'],
+    ['4g 大きい数を縮めない', F, 'fitNums(el, ', 'void (el, '],
     ['4k 1枚 pt の既定をルールから取らない', F, '[lt.mochi_chip_pt10, R0.chip_pt10, R0.shugi_pt10]', '[lt.mochi_chip_pt10]'],
   ];
   let red = 0;

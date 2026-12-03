@@ -9,6 +9,7 @@
  *   残すのは読めなかった時の「戦績を全部読めていません」＋［もう一度］だけ（1頁目から読み直す）。
  */
 import { needLogin, showLogin, rpc, $, esc } from './gamen-core.mjs';
+import { fitNums } from './fit-num.mjs'; // 4g：合計の箱の大きい数
 import { myComplete, myNameStats, histTables } from '../lib/my-stats.mjs';
 import { NEWER_TEXT, tableRate } from '../lib/room-state.mjs';
 import { addS } from '../lib/safe-int.mjs';
@@ -181,6 +182,7 @@ function draw(o) {
   else h += personHtml(P.x, P.g, unit, ch);
   if (sheet) h += sheetHtml(ch);
   main.innerHTML = h;
+  fitNums(main, '.s-big b'); // 4g
   wire(ch);
 }
 
