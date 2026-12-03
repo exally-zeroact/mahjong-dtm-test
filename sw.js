@@ -8,7 +8,7 @@
  * ★install は続きの置き場を作らない★（swupd_sadame v1.3.1 §1：WebKit は落ちた install だけが触った控えを中身ごと捨て、名前だけ残して以後の put を黙って捨てる＝11-27 測った）。
  * 入れ替え：install で skipWaiting しない。画面の［入れ替える］で SKIP_WAITING が来た時だけ（js/sw-reg.js）。
  */
-const VER = '24369c621843';
+const VER = '372127ec57e5';
 const ASSETS = /*ASSETS-BEGIN*/[
   ['/css/app.css', '82e16f8a0e06722365c084d040b73b9fff7c5785eddc4703fbad62324b3c8bc6'],
   ['/css/gamen.css', 'ada847d68ba46b06986357bc323830a54445159fab2d5ab9038398224fc8ccbd'],
@@ -43,7 +43,7 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/lib/league-rank.mjs', 'b581d6419d0e47096699ebd290a156aa2d027fb94eff5d0b420e899833401e57'],
   ['/lib/league-round.mjs', '374d7fa3f5d31b23f3025f70da2ddab48480895ba1bad696b7598e32652c56fd'],
   ['/lib/meibo.mjs', 'b7100c5ee8b3b885a0175705a44754b9814ea1f62a465e7d7fb8950323272369'],
-  ['/lib/my-stats.mjs', '99bc20991aa77f2d84b3537575d062ceb14538e798eea383f7ec9be0b6c8964d'],
+  ['/lib/my-stats.mjs', '1c77400b7476eaa1355e57df938c67f7495fd1a63cdb52d704de5162f9b30dc1'],
   ['/lib/name-hist.mjs', 'e54a1705339aba9cb6bd18021a3a5872ff228a35e7154c5dfe0a89dec2e29989'],
   ['/lib/name-key.mjs', '1e5f1c335584fc1b346706ffabc1a446a72496d9834600f4585dcb702f426b43'],
   ['/lib/needs-order.mjs', 'ce391d9728b7d0b7697b40a83452f23395c12277997351ca4396166d95e5f2e2'],
@@ -51,7 +51,7 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/lib/players-label.mjs', '87a7305f8e48aed623ac23ccca49de55c9f1be3a49bcff8f8b16626d7662a554'],
   ['/lib/read-pool.mjs', '4e21759eda65ab84afb6f7315c8766cdbd7c2f4f4d198f126b88efe05a93e826'],
   ['/lib/revert.mjs', '1834aa91d22aa9c4b2a299105ba18c9938986169007f449b6e0c9025b0354dd6'],
-  ['/lib/room-state.mjs', 'abb5a39e04139da1eef221313aa9f368b20913695196ea1c9d70ac947e6885f8'],
+  ['/lib/room-state.mjs', 'ffc12a221835e78d38ddf401b0cff589183dd6af78d93faf4a2b709e1b7cc533'],
   ['/lib/rules.mjs', '637c30d72677bf957c2a320802163a1a674c55b24d4db5118ae4f1947dcfdb88'],
   ['/lib/safe-int.mjs', 'c3d97c57acb9e2308a2e0e827a715a18b39659985877044b8c5b8d4379fb6b83'],
   ['/lib/score-table.mjs', 'ebde7f0da8aa0905d774caeef696b46e1c2c6832f8674cf2c3fbb38a73644dd0'],
