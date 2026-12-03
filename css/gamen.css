@@ -371,7 +371,7 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .s-fl-b::after, .s-sort::after { content: ""; position: absolute; inset: -4px 0; }
 .s-rk th { padding: 0 3px; }
 /* 5s 戦績 v2：期間とリーグの選び・表の題・名の下の数 */
-.s-sel { position: relative; height: 36px; max-width: 60%; padding: 0 30px 0 14px; font: inherit; font-size: 14px; font-weight: 700; border: 1px solid var(--c-kon); border-radius: 18px; color: var(--c-kon); -webkit-appearance: none; appearance: none; background: var(--c-men) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%2324467A'/%3E%3C/svg%3E") no-repeat right 12px center; text-overflow: ellipsis; }
+.s-sel { position: relative; height: 44px; max-width: 60%; padding: 0 30px 0 14px; font: inherit; font-size: 16px; font-weight: 700; border: 1px solid var(--c-kon); border-radius: 22px; color: var(--c-kon); -webkit-appearance: none; appearance: none; background: var(--c-men) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%2324467A'/%3E%3C/svg%3E") no-repeat right 12px center; text-overflow: ellipsis; }
 .s-fl .s-sp { flex: 1; }
 .s-lg[aria-pressed="true"] { background: var(--c-kon); color: var(--c-kon-ji); }
 .s-note { margin: -6px 4px 10px; font-size: 13px; color: var(--c-ji-usui); }
