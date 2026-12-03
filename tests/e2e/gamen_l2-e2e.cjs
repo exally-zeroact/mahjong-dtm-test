@@ -277,6 +277,28 @@ async function run(br, port) {
       ok('L2 次の半荘も替えた人（加藤 入り・高橋 無し）', t2.includes(NAMES[4]) && !t2.includes(NAMES[3]), t2.slice(0, 200));
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
+    // L11 4n（T9L）：L の［人を替える］の後、押す前に他の端末が同じ卓で次の回を始めた（手元の写しに在る）＝打ちかけを残して字・送らない
+    if (want('L11')) try { NM = 'L11';
+      mkRoom('l11'); mkLeague('l11', { league_id: LID, rules: LR4 });
+      seed('l11', [day(S1), tb(T(1), S1, '卓1'), seats(T(1), M.slice(0, 4)), H(U(411), T(1), M.slice(0, 4), [40000, 30000, 20000, 10000])]);
+      const A = await device('L11', 'u1', seedOf('u1', 'l11'));
+      await openL(A.pg, 'l11'); await A.pg.click('#rAdd'); await A.pg.waitForSelector('#ePeople');
+      await A.pg.click('#ePeople'); await A.pg.waitForSelector('#pGo');
+      await tapPick(A.pg, 'm4'); await tapPick(A.pg, 'm5'); await A.pg.click('#pGo'); await A.pg.waitForSelector('[data-c="0"]');
+      seed('l11', [H(U(412), T(1), M.slice(0, 4), [40000, null, null, null])]);
+      await A.pg.evaluate(() => window.dispatchEvent(new Event('online')));
+      const got = await waitFor(async () => A.pg.evaluate((h) => Object.keys(localStorage).some((k) => (localStorage.getItem(k) || '').includes(h)), U(412)), 8000);
+      ok('L11 他の端末の回が手元の写しに入った（押す前）', got >= 0);
+      await fill(A.pg, four);
+      await waitFor(async () => ((await txt(A.pg, '#eErr')) || '').length > 0, 8000);
+      ok('L11 字「他の端末が先に 2回目を始めました。人を替えた回は…」', (await txt(A.pg, '#eErr')) === '他の端末が先に 2回目を始めました。人を替えた回は合わせられないので、‹ で戻って開き直し、もう一度入れてください。', await txt(A.pg, '#eErr'));
+      ok('L11 打ちかけが残る（点の頁・打った点）', (await has(A.pg, '[data-c="0"]')) && (await A.pg.inputValue('[data-c="3"]')).replace(/[,\s]/g, '') === '10000', await has(A.pg, '[data-c="0"]'));
+      const t3 = await vtxt(A.pg);
+      ok('L11 替えた人（加藤）が残る', t3.includes(NAMES[4]) && !t3.includes(NAMES[3]), (t3 || '').slice(0, 200));
+      await sleep(500);
+      ok('L11 送らない（hanchan_start も table_seats も）', !groupOf('L11') && !writes('L11').some((w) => w.ops.some((o) => o.op === 'table_seats')), writes('L11').map((w) => w.ops.map((o) => o.op)));
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
+
     // L3 A23 L でない人の［人を替える］＝その半荘だけ（hint・table_seats を送らない）
     if (want('L3')) try { NM = 'L3';
       mkRoom('l3'); mkLeague('l3', { league_id: LID, rules: LR4 });
@@ -484,6 +506,7 @@ const G = 'js/gamen-room.mjs';
 const MUT = [
   { file: G, from: "const seats = lgT ? nextSeats(st, table.table_id, n, { league: true }) || (ls && ls.length !== n ? ls : null) : kSeats || ls || preSeats();", to: 'const seats = kSeats || ls || preSeats();', name: 'リーグの日も前の半荘の人（L1）', only: 'L1' },
   { file: G, from: "const seats = lgT ? nextSeats(st, table.table_id, n, { league: true })", to: "const seats = lgT ? (ls && ls.length === n ? ls : null)", name: '他の卓と重なっても前の半荘で始める（L1）', only: 'L1' },
+  { file: G, from: "if (ops.some((o) => o.op === 'table_seats')) {", to: 'if (false) {', name: '4n 人を替えた組も開き直して替えた人を落とす（L11）', only: 'L11' },
   { file: G, from: "const tSeats = lgDay(t) && isL() &&", to: 'const tSeats = false &&', name: 'L の［人を替える］で卓の席を送らない（L2）', only: 'L2' },
   { file: G, from: "if (e.tSeats && lgDay(tOf(e.tid)) && isL()) {", to: 'if (lgDay(tOf(e.tid))) {', name: 'L でない人の［人を替える］でも卓の席を送る（L3）', only: 'L3' },
   { file: G, from: "'<p class=\"r-hint\" id=\"pOnly\">この半荘だけ</p>'", to: "''", name: '「この半荘だけ」を出さない（L3）', only: 'L3' },

@@ -145,6 +145,9 @@ async function run(br, port) {
   // 点を入れる（map＝席→点・入れない席は空のまま）
   const fill = async (pg, map) => { for (const [i, v] of Object.entries(map)) await put(pg, Number(i), v); await kpk(pg, 'ok'); };
   const enter = async (pg, map) => { await pg.click('#rAdd'); await pg.waitForSelector('[data-c="0"]'); await fill(pg, map); await pg.click('#eOk'); await pg.waitForSelector('#vRoom .r-top'); };
+  // 4n：他の端末の回を手元の写しへ読ませる（online で読み直し）→ 写しに入ったのを待つ（手元の門で弾かせるため・freeze しない）
+  const pull = async (pg, hid) => { await pg.evaluate(() => window.dispatchEvent(new Event('online'))); return waitFor(async () => pg.evaluate((h) => Object.keys(localStorage).some((k) => k.startsWith('mj-room:') && (localStorage.getItem(k) || '').includes(h)), hid), 8000); };
+  const T7TXT = '他の端末が先に 1回目を入れました。打った点は残しています。';
   const only = process.env.ONLY || '';
   const want = (k) => !only || only.split(',').includes(k);
   try {
@@ -249,6 +252,82 @@ async function run(br, port) {
       const hs = opsOf('A7', 'hanchan_start');
       ok('T7 入れ直しは seen_n 1 で倉庫に入る', hs.length === 2 && hs[1].seen_n === 1 && DB.get('p7').st.hanchans.length === 2, hs.map((o) => o.seen_n));
     }
+    // T6L 4n：手元の写しで始めがぶつかる（open）＝生の JSON を出さず、倉庫の conflict と同じにその回を開く・倉庫へは1つも書かない
+    if (want('T6L')) {
+      mkRoom('q6', base());
+      const A = await device('A6L', 'u1', seedOf('u1', 'q6'));
+      await openR(A.pg, 'q6');
+      await A.pg.click('#rAdd'); await A.pg.waitForSelector('[data-c="0"]');
+      dbApply('q6', [HS('h1', [40000, 25000, null, null])]);
+      ok('T6L h1 が手元の写しに入った（押す前）', (await pull(A.pg, 'h1')) >= 0);
+      await fill(A.pg, { 0: 30000, 2: 20000 }); await A.pg.click('#eOk');
+      const t = await waitFor(async () => has(A.pg, '#eNote'), 8000);
+      ok('T6L h1 の直す頁が開く（字が出る）', t >= 0, await txt(A.pg, '#eErr'));
+      ok('T6L 字「他の端末が先に 1回目を入れました（山田 40,000点）」', (await txt(A.pg, '#eNote')) === '他の端末が先に 1回目を入れました（山田 40,000点）', await txt(A.pg, '#eNote'));
+      ok('T6L 箱＝40000・25000＋打った 20000・空', JSON.stringify(await boxes(A.pg)) === JSON.stringify(['40000', '25000', '20000', '']), await boxes(A.pg));
+      const er = (await txt(A.pg, '#eErr')) || '';
+      ok('T6L 生の JSON・conflict の字を出さない', !er.includes('conflict') && !er.includes('{'), er);
+      await sleep(500);
+      ok('T6L 倉庫へ1つも書かない（手元の道）', writes('A6L').length === 0, writes('A6L').length);
+      await A.pg.click('#eOk'); await A.pg.waitForSelector('#vRoom .r-top');
+      await waitFor(async () => DB.get('q6').st.hanchans[0].cells[2] === 20000, 5000);
+      const cs = opsOf('A6L', 'cell_set');
+      ok('T6L 入れる＝cell_set 席2・20000', cs.length === 1 && cs[0].seat === 2 && cs[0].value === 20000, cs);
+      ok('T6L 倉庫の回は1つ', DB.get('q6').st.hanchans.length === 1, DB.get('q6').st.hanchans.length);
+    }
+    // T7L 4n 止め1：開いた後に全部埋まった回が届く→押す＝手元で new（seen_n は開いた時の数）＝黙って2回目に入れない
+    if (want('T7L')) {
+      mkRoom('q7', base());
+      const A = await device('A7L', 'u1', seedOf('u1', 'q7'));
+      await openR(A.pg, 'q7');
+      await A.pg.click('#rAdd'); await A.pg.waitForSelector('[data-c="0"]');
+      dbApply('q7', [HS('h1', [40000, 30000, 20000, 10000])]);
+      ok('T7L h1 が手元の写しに入った（押す前）', (await pull(A.pg, 'h1')) >= 0);
+      await fill(A.pg, { 0: 35000, 1: 30000, 2: 25000, 3: 10000 }); await A.pg.click('#eOk');
+      const t = await waitFor(async () => has(A.pg, '#eNote'), 8000);
+      ok('T7L 字が出る（T7 と同じ）', t >= 0 && (await txt(A.pg, '#eNote')) === T7TXT, [await txt(A.pg, '#eNote'), await txt(A.pg, '#eErr')]);
+      ok('T7L 題は 2回目', ((await txt(A.pg, '#title')) || '').startsWith('2回目'), await txt(A.pg, '#title'));
+      ok('T7L 打った点が残る', JSON.stringify(await boxes(A.pg)) === JSON.stringify(['35000', '30000', '25000', '10000']), await boxes(A.pg));
+      await sleep(500);
+      ok('T7L 倉庫へ1つも書かない', writes('A7L').length === 0, writes('A7L').length);
+      await A.pg.click('#eOk'); await A.pg.waitForSelector('#vRoom .r-top');
+      await waitFor(async () => DB.get('q7').st.hanchans.length === 2, 5000);
+      const hs = opsOf('A7L', 'hanchan_start');
+      ok('T7L 入れ直しは seen_n 1 で入る', hs.length === 1 && hs[0].seen_n === 1 && DB.get('q7').st.hanchans.length === 2, hs.map((o) => o.seen_n));
+    }
+    // T7K 4n v3（T7L'）：［人を替える］で選ぶ頁にいる間に全部埋まった回が届く→［始める］→［入れる］＝手元で new
+    if (want('T7K')) {
+      mkRoom('q7k', base());
+      const A = await device('A7K', 'u1', seedOf('u1', 'q7k'));
+      await openR(A.pg, 'q7k');
+      await A.pg.click('#rAdd'); await A.pg.waitForSelector('#ePeople');
+      await A.pg.click('#ePeople'); await A.pg.waitForSelector('#pGo');
+      dbApply('q7k', [HS('h1', [40000, 30000, 20000, 10000])]);
+      ok('T7K h1 が手元の写しに入った（選ぶ頁で）', (await pull(A.pg, 'h1')) >= 0);
+      await A.pg.click('#pGo'); await A.pg.waitForSelector('[data-c="0"]');
+      await fill(A.pg, { 0: 35000, 1: 30000, 2: 25000, 3: 10000 }); await A.pg.click('#eOk');
+      const t = await waitFor(async () => has(A.pg, '#eNote'), 8000);
+      ok('T7K 字が出る（T7 と同じ）', t >= 0 && (await txt(A.pg, '#eNote')) === T7TXT, [await txt(A.pg, '#eNote'), await txt(A.pg, '#eErr')]);
+      await sleep(500);
+      ok('T7K 倉庫へ1つも書かない', writes('A7K').length === 0, writes('A7K').length);
+    }
+    // T7P 4n v3.1（T7L''）：前の席が無い卓＝［点を入れる］で選ぶ頁（pickOf）→ その間に全部埋まった回が届く→人を選んで［始める］→［入れる］＝手元で new
+    if (want('T7P')) {
+      mkRoom('q7p', base().filter((o) => o.op !== 'table_seats'));
+      const A = await device('A7P', 'u1', seedOf('u1', 'q7p'));
+      await openR(A.pg, 'q7p');
+      await A.pg.click('#rAdd'); await A.pg.waitForSelector('#pGo');
+      ok('T7P 前の席が無い＝選ぶ頁（点の頁でない）', !(await has(A.pg, '[data-c="0"]')));
+      dbApply('q7p', [HS('h1', [40000, 30000, 20000, 10000])]);
+      ok('T7P h1 が手元の写しに入った（選ぶ頁で）', (await pull(A.pg, 'h1')) >= 0);
+      for (const m of M4) { if ((await A.pg.getAttribute('#pBase [data-pick="' + m + '"]', 'aria-pressed')) !== 'true') await A.pg.$eval('#pBase [data-pick="' + m + '"]', (b) => b.click()); }
+      await A.pg.click('#pGo'); await A.pg.waitForSelector('[data-c="0"]');
+      await fill(A.pg, { 0: 35000, 1: 30000, 2: 25000, 3: 10000 }); await A.pg.click('#eOk');
+      const t = await waitFor(async () => has(A.pg, '#eNote'), 8000);
+      ok('T7P 字が出る（T7 と同じ）', t >= 0 && (await txt(A.pg, '#eNote')) === T7TXT, [await txt(A.pg, '#eNote'), await txt(A.pg, '#eErr')]);
+      await sleep(500);
+      ok('T7P 倉庫へ1つも書かない', writes('A7P').length === 0, writes('A7P').length);
+    }
     // T8 繋がらない間に始め＋同じ回の cell_set を打った → 繋がると始めがぶつかる＝両方消し、両方の数を空いた箱へ（見ないまま捨てない）
     if (want('T8')) {
       mkRoom('p8', base());
@@ -284,13 +363,17 @@ const MUT = [
   { file: G, from: "if (op) hid = op.hanchan_id; }", to: 'if (false) hid = op.hanchan_id; }', name: '開いている回が在っても新しい回を開く（T3・T8）', only: 'T3,T8' },
   { file: G, from: "base_version: h.cell_ver[i] ?? 0 });", to: 'base_version: h.cell_ver[i] });', name: '行が無い席の版を0にしない（T3・T6）', only: 'T3,T6' },
   { file: G, from: "if (e.hanchan_id && blank.some((b, i) => b && e.orig.cells[i] !== null)) return err(", to: "if (false) return err(", name: '入っている点を消せる（T4）', only: 'T4' },
-  { file: G, from: ", seen_n: seenN(e.tid) };", to: ' };', name: 'seen_n を送らない（T1・T5・T7）', only: 'T1,T5,T7' },
-  { file: G, from: "return st.hanchans.filter((h) => ch.includes(h.table_id)).length; };", to: 'return st.hanchans.filter((h) => ch.includes(h.table_id) && !h.voided).length; };', name: 'seen_n に取り消した回を数えない（T5）', only: 'T5' },
+  { file: G, from: ", seen_n: Number.isInteger(e.seen0) ? e.seen0 : seenN(e.tid) };", to: ' };', name: 'seen_n を送らない（T1・T5・T7）', only: 'T1,T5,T7' },
+  { file: G, from: "return st.hanchans.filter((h) => ch.includes(h.table_id)).length; }", to: 'return st.hanchans.filter((h) => ch.includes(h.table_id) && !h.voided).length; }', name: 'seen_n に取り消した回を数えない（T5）', only: 'T5' },
   { file: G, from: "if (s.kind === 'conflict' && startConflict(head, s)) return;", to: '', name: '始めのぶつかりを止める（held）（T6・T7）', only: 'T6,T7' },
   { file: G, from: "if (x.cells[i] === null) entry.cells[i] = boxNum(t);", to: 'if (false) entry.cells[i] = boxNum(t);', name: '打った数を空いた箱へ入れない（T6）', only: 'T6' },
   { file: G, from: "if (e.note) h += '<p class=\"r-check mada\" id=\"eNote\">' + esc(e.note) + '</p>';", to: '', name: 'ぶつかった字を出さない（T6・T7）', only: 'T6,T7' },
   { file: G, from: "entry.seats.forEach((m, i) => { const t = typed(m); if (t !== null) entry.cells[i] = boxNum(t); });", to: '', name: 'new の時に打った点を残さない（T7）', only: 'T7' },
   { file: G, from: "if (o.op === 'cell_set' && Number.isInteger(o.seat) && o.seat >= 0 && o.seat < cells.length) cells[o.seat] = o.value;", to: '', name: '後の cell_set の数を拾わない（T8）', only: 'T8' },
+  { file: G, from: "if (r.err === 'conflict' && localConflict(ops, r)) return; ", to: '', name: '4n 手元の始めのぶつかりで開かない（T6L・T7L）', only: 'T6L,T7L' },
+  { file: G, from: ", tobiR: [], yakiR: [], seen0: seenN(table.table_id) };", to: ", tobiR: [], yakiR: [] };", name: '4n 止め1 開いた時に seen_n を数えない（T7L）', only: 'T7L' },
+  { file: G, from: "({ seen0: seenN(table.table_id), ...o,", to: "({ ...o,", name: '4n v3 選ぶ頁を開いた時に数えない（T7P）', only: 'T7P' },
+  { file: G, from: "seen0 = Number.isInteger(picking.seen0) ? picking.seen0 : seenN(t.table_id); // 4n v3 (4)", to: "seen0 = seenN(t.table_id); // 4n v3 (4)", name: '4n v3［始める］の時に数える（T7K・T7P）', only: 'T7K,T7P' },
   { file: G, from: "if (page === 'edit') render(); // startEntry", to: 'if (false) render(); // startEntry', name: '打った数を入れた後に描き直さない（T6・T7）', only: 'T6,T7' },
 ];
 (async () => {
