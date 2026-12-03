@@ -29,6 +29,7 @@ const openHist = new Set(); // 名の key＋卓の鍵
 
 /* ── 字の形 ── */
 const minus = '−';
+const num = (n) => (n < 0 ? minus : '') + Math.abs(n).toLocaleString('ja-JP'); // 4m：素点のマイナスも全角（部屋の表 boxNum と同じ字）
 export function fmtV(v, m) {
   if (v === 0) return '0';
   const a = Math.abs(v);
@@ -262,7 +263,7 @@ function histHtml(gs, key) {
     const k = r.k;
     h += '<tr class="s-tap" data-hist="' + esc(k) + '"><td>' + md(r.date) + ' ' + esc(roomName(r.room)) + (r.label ? '・' + esc(r.label) : '') + '</td><td>' + (r.n ? r.n + '回' : 'チップ・祝儀だけ') + '</td><td class="' + cls(r.v) + '">' + fmtV(r.v, mode) + ' ›</td></tr>';
     if (openHist.has(k)) {
-      const d = r.games.sort((a, b) => a.no - b.no).map((x) => '<div class="s-dt">' + x.no + '回目　' + (x.rank + 1) + '位 ' + Number(x.cell).toLocaleString('ja-JP') + '<span class="' + cls(x.v) + '"> ' + fmtV(x.v, mode) + '</span></div>').join('')
+      const d = r.games.sort((a, b) => a.no - b.no).map((x) => '<div class="s-dt">' + x.no + '回目　' + (x.rank + 1) + '位 ' + num(Number(x.cell)) + '<span class="' + cls(x.v) + '"> ' + fmtV(x.v, mode) + '</span></div>').join('')
         + (r.ex !== 0 ? '<div class="s-dt" data-ex="1">チップ・祝儀<span class="' + cls(r.ex) + '"> ' + fmtV(r.ex, mode) + '</span></div>' : '');
       h += '<tr class="s-open"><td colspan="3">' + d + '</td></tr>';
     }

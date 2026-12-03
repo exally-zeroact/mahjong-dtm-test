@@ -427,7 +427,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (!x.voided && x.cells.some((v) => v === null)) {
       startEntry(x.hanchan_id);
       const other = [];
-      entry.seats.forEach((m, i) => { const t = typed(m); if (t === null) return; if (x.cells[i] === null) entry.cells[i] = boxNum(t); else if (x.cells[i] !== t) other.push(nameOf(m) + ' ' + x.cells[i].toLocaleString('ja-JP') + '点'); });
+      entry.seats.forEach((m, i) => { const t = typed(m); if (t === null) return; if (x.cells[i] === null) entry.cells[i] = boxNum(t); else if (x.cells[i] !== t) other.push(nameOf(m) + ' ' + boxNum(x.cells[i]) + '点'); });
       if (!entry.yakiR.length && p.yakiR.length) entry.yakiR = yakiMove(p.yakiR, p.seats, entry.seats); // A29 §5：他の端末がやきとりを付けていなければ打った印を入れる（付けていればその印＝空いた箱だけ埋める点と同じ）
       entry.note = other.length ? '他の端末が先に ' + no + '回目を入れました（' + other.join('・') + '）' : '他の端末が先に ' + no + '回目を始めました。空いた所に打った点を入れました。';
     } else {
@@ -1600,7 +1600,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   const HIST_LIMIT = 50; // 1回の読みの組の数（倉庫の上限＝50）・頁は［もっと見る］で全部まで（上限なし・11-23）
   const pad2 = (n) => String(n).padStart(2, '0');
   const histAt = (at) => { const d = new Date(at); return isNaN(d) ? '' : pad2(d.getMonth() + 1) + '/' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()); };
-  const histNum = (v) => (Number.isSafeInteger(v) ? v.toLocaleString('ja-JP') : '—');
+  const histNum = (v) => (Number.isSafeInteger(v) ? boxNum(v) : '—'); // 4m：マイナスは全角
   function histNo(H) {
     const h = st.hanchans.find((x) => x.hanchan_id === H);
     if (!h) return null;
@@ -1650,9 +1650,9 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       else if (r.tbl === 'cells') out.push(histHan(k.hanchan_id) + ' ' + histSeat(k.hanchan_id, k.seat) + ' ' + histNum(r.before_value) + '→' + histNum(r.after_value));
       else if (r.tbl === 'extras') {
         const b = Number.isSafeInteger(r.before_value) ? r.before_value : 0, d = Number.isSafeInteger(r.after_value) ? r.after_value - b : null;
-        if (k.kind === 'mochi_chip') out.push('対局前のチップ ' + nameOf(k.member_id) + ' ' + (d === null ? '—' : (d > 0 ? '+' : '') + d.toLocaleString('ja-JP') + '枚')); // 4k
+        if (k.kind === 'mochi_chip') out.push('対局前のチップ ' + nameOf(k.member_id) + ' ' + (d === null ? '—' : fmt(d) + '枚')); // 4k
         else if (k.kind === 'mochi') out.push('対局前の得点 ' + nameOf(k.member_id) + ' ' + (d === null ? '—' : fmtPt(d) + 'pt')); // mochi §8-2：pt で出す
-        else out.push((KN[k.kind] || k.kind || '') + ' ' + nameOf(k.member_id) + ' ' + (d === null ? '—' : (d > 0 ? '+' : '') + d.toLocaleString('ja-JP')));
+        else out.push((KN[k.kind] || k.kind || '') + ' ' + nameOf(k.member_id) + ' ' + (d === null ? '—' : fmt(d)));
       } else if (r.tbl === 'tables' && r.col === 'mochi_rate') { const rt = (x) => (x === null || x === undefined ? 'レートなし' : Number.isSafeInteger(x) ? x.toLocaleString('ja-JP') : '?'); out.push('対局前のレート ' + rt(r.before_value) + '→' + rt(r.after_value)); // mochi §8-2
       } else if (r.tbl === 'tables' && r.col === 'mochi_chip_pt10') { const cv = (x) => (x === null || x === undefined ? 'なし' : Number.isSafeInteger(x) ? fmtPt(x) + 'pt' : '?'); out.push('対局前のチップ1枚 ' + cv(r.before_value) + '→' + cv(r.after_value)); // 4k
       } else if (r.tbl === 'members' && r.col === 'name') out.push('名前 ' + (r.before_value ?? '—') + '→' + (r.after_value ?? '—'));
@@ -2301,7 +2301,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   function sumLine(c) {
     const W = c.want.toLocaleString('ja-JP');
     if (c.filled && c.got === c.want) return '<p class="r-check ok" id="eSum">✓ 素点の合計 ' + W + '</p>';
-    if (c.filled) return '<p class="r-check bad" id="eSum">素点の合計 ' + c.got.toLocaleString('ja-JP') + '・' + W + ' より ' + Math.abs(c.got - c.want).toLocaleString('ja-JP') + (c.got > c.want ? ' 多い' : ' 少ない') + '</p>';
+    if (c.filled) return '<p class="r-check bad" id="eSum">素点の合計 ' + boxNum(c.got) + '・' + W + ' より ' + Math.abs(c.got - c.want).toLocaleString('ja-JP') + (c.got > c.want ? ' 多い' : ' 少ない') + '</p>';
     return '<p class="r-check mada" id="eSum">素点の合計 ' + W + (c.nums ? '・残り ' + (c.rest < 0 ? '−' : '') + Math.abs(c.rest).toLocaleString('ja-JP') : '') + '</p>';
   }
   const sugText = (c, i) => (c.sug === i ? boxNum(c.rest) : '');
