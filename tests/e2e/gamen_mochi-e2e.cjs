@@ -63,7 +63,8 @@ async function run(br, port) {
   const sepLine = (nm) => pg.$$eval('.r-w', (ws, n) => { const w = ws.find((x) => x.querySelector('.r-w-name')?.textContent === n); const l = w && w.querySelector('.r-w-mochi'); return l ? l.textContent : null; }, nm);
   const rowCell = (i) => pg.$$eval('#rMochiRow td b', (bs, j) => (bs[j] ? bs[j].textContent : null), i);
   const chipCell = (i) => pg.$$eval('#rMochiChipRow td b', (bs, j) => (bs[j] ? bs[j].textContent : null), i);
-  const keiCell = (i) => pg.$$eval('.r-hyou tfoot td b', (bs, j) => (bs[j] ? bs[j].textContent : null), i);
+  const keiCell = (i) => pg.$eval('.r-hyou tfoot td b', (bs, j) => (bs[j] ? bs[j].textContent : null), i);
+  const colOf = (nm) => pg.$eval('.r-hyou thead th', (ts, n) => ts.slice(1).findIndex((t) => t.textContent === n), nm); // 半荘0の卓の表は出てくる人だけ＝列は名前で引く
   const outOps = () => pg.evaluate(() => JSON.parse(localStorage.getItem('mj-outbox:u1:r1') || '[]').flatMap((g) => g.ops));
   const fill3 = async () => { // 山田 +30.5・鈴木 −10.2・佐藤 −20.3（高橋 0）
     await type('[data-mo="m1"]', ['3', '0', 'dot', '5']);
@@ -97,7 +98,7 @@ async function run(br, port) {
     await pg.click('#rMochiTg');
     ok('M4 開き直すと今の値 30.5', (await val('[data-mo="m1"]')) === '30.5', await val('[data-mo="m1"]'));
     await type('[data-mo="m1"]', ['4', '0']);
-    ok('M4 欄の合計違い +9.5', (await txt('#mSum')) === '合計が +9.5 pt 合いません', await txt('#mSum'));
+    ok('M4 欄の合計違い +9.5', (await txt('#mSum')) === '得点の合計が +9.5 pt 合いません', await txt('#mSum'));
     await pg.click('#rMochiGo');
     ok('M4 ✓ の行が止めの字', ((await txt('.r-check.bad')) || '').includes('対局前の得点の合計が +9.5 pt 合いません'), await txt('.r-check'));
     // M5 卓のレートなし＝窓の大きい数に足さず別の行（pt）・レートの既定は空
@@ -177,8 +178,9 @@ async function run(br, port) {
     await type('[data-mc="m1"]', ['neg', '2']);
     await pg.click('#rMochiGo');
     ok('C6 得点の行なし', (await pg.$('#rMochiRow')) === null);
-    ok('C6 チップの行 高橋 +2', (await chipCell(3)) === '+2', await chipCell(3));
-    ok('C6 計 高橋 +4.0', (await keiCell(3)) === '+4.0', await keiCell(3));
+    const c6 = await colOf('高橋');
+    ok('C6 チップの行 高橋 +2', c6 >= 0 && (await chipCell(c6)) === '+2', [c6, await chipCell(c6)]);
+    ok('C6 計 高橋 +4.0', c6 >= 0 && (await keiCell(c6)) === '+4.0', [c6, await keiCell(c6)]);
     ok('C6 窓の大きい数 高橋 +200', (await big('高橋')) === '+200', await big('高橋'));
     // ── 4k §3 変な使い方（12-02 司さん「いらんなパターンもシミュレーションで試してから」）
     // C7 打ちかけ＝何も送らない・開き直す（読み直し）と打ちかけは残らず表にも出ない
