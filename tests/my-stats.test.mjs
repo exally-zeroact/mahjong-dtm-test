@@ -138,7 +138,9 @@ async function run(L, quiet) {
   ok('レート 50 だけ：n4・レートなしの組＝3人だけ', S('pt', { filter: { rate: 50 } }).groups[4].n === 4 && S('pt', { filter: { rate: null } }).groups[3].n === 1 && !S('pt', { filter: { rate: null } }).groups[4]);
   ok('場所 雀荘A：n1', S('pt', { filter: { place: '雀荘A' } }).groups[4].n === 1);
   ok('リーグ無しの日だけ（league null）＝全部', S('pt', { filter: { league: null } }).groups[4].n === 5);
-  ok('players 3 だけ', (() => { const r = S('pt', { players: 3 }); return r.ok && !r.groups[4] && r.groups[3].n === 1; })());
+  ok('5s リーグ全体（inLeague）＝リーグの日 s2 だけ n4・リーグの無い時は0', (() => { const s5 = build(); s5.sessions.find((s) => s.session_id === 's2').league_id = 'L1'; const r = L.myStats(pagesOf([inRow(s5)]), { mode: 'pt', filter: { inLeague: true } }); const r0 = S('pt', { filter: { inLeague: true } }); return r.ok && r.groups[4].n === 4 && !r.groups[3] && r0.ok && !r0.groups[4] && !r0.groups[3]; })());
+  ok('5s inLeague は true だけ（false・1 は止める）', S('pt', { filter: { inLeague: false } }).err === 'filter' && S('pt', { filter: { inLeague: 1 } }).err === 'filter');
+  ok('players 3 だけ',(() => { const r = S('pt', { players: 3 }); return r.ok && !r.groups[4] && r.groups[3].n === 1; })());
   ok('形の違う mode・players・filter は止める', S('x').err === 'mode' && S('pt', { players: 5 }).err === 'players' && S('pt', { filter: { from: '11/21' } }).err === 'filter' && S('pt', { filter: { zz: 1 } }).err === 'filter');
   if (!quiet) console.log('■ 出た後の印（afterLeave＝al.h のうち groups に足した半荘だけ）');
   const AL = { t: ['t4', 't6'], h: ['h6', 'h3b', 'h9'] };
@@ -250,6 +252,8 @@ if (!self) {
     ['more を見ない', 'if (d.more !== !last) return', 'if (false) return'],
     ['at を見ない', "else if (canon(d.at) !== canon(at)) return { ok: false, err: 'unloaded' };", ''],
     ['out にも相性を作る', "if (row.side === 'in') {", 'if (true) {'],
+    ['5s inLeague を見ない', "if (f.inLeague === true && !isStr(s.league_id)) return false;", ''],
+    ['5s inLeague に何でも通す', "if (f.inLeague !== undefined && f.inLeague !== true) return false;", ''],
     ['2頁目からも unlinked を求める', 'if (i === 0 && !v2 && !(isObj(d.unlinked)', 'if (!v2 && !(isObj(d.unlinked)'],
   ];
   let p = 0, f = 0;

@@ -1,5 +1,6 @@
 /* gamen-senseki.mjs — ★C2-3 戦績の画面★（定め memory/mahjong_tataki_2026-11-20/c2_sadame.md v9.4 §3・絵 mahjong_senseki_tochu_v158 ①②）
  * =============================================================================
+ * ★12-04 5s 戦績 v2（memory/mahjong_tataki_2026-11-20/5s_senseki_v2_sadame.md・司さんの絵 senseki_v2_tsukasa_e1）＝上の1行［全期間 ▼］［リーグ］［絞り込み］・組の札・全レートの表＋レートごとの表・名の下に祝儀／チップ／やきとり／飛びの数★
  * ★12-02 見せ方 v1（senseki_misekata_sadame_v1.md・司さん「ごちゃごちゃ」）＝絞りは1行＋下からの欄・本画面は順位表1枚・名前を押すと人の頁（下の「描く」）★
  * ★12-02 v7.1 §3（memory/mahjong_tataki_2026-11-20/jidou_link_sadame_v7.md）＝名前ごと★：読みは v:2・数は myNameStats・絞りの下に名前ごとの段を全部開いて並べる（半荘の多い順）。
  *   ［あなたの名前を選ぶ］・出た部屋／出た後・自分の名は無い（本人を決めない・司さん 12-02）。押す物は足さない。
@@ -17,7 +18,7 @@ import { COMBO_LABEL } from '../lib/players-label.mjs';
 import { setBack, fitBar } from './appbar.mjs'; // 4j：人の名前の題が長い時
 
 const MODE_LABEL = [['pt', 'pt だけ'], ['extras', 'チップ祝儀込'], ['ten', '点']];
-const DIMS = [['league', 'リーグ'], ['rate', 'レート'], ['period', '期間'], ['place', '場所']];
+const DIMS = [['place', '場所']]; // 5s：期間・リーグ・人数は本画面へ（欄に残すのは表示と場所）・レートは表を分ける
 const READ_FAIL = '戦績を全部読めていません';
 
 let pages = null;      // 読み切った頁（myComplete が ok の物だけ置く）
@@ -78,7 +79,7 @@ function choices() {
   const leagues = new Map(), rates = new Set(), months = new Set(), places = new Set();
   let noLeague = false;
   for (const pg of pages) for (const row of pg.data.rows) {
-    for (const l of row.leagues || []) if (l && l.league_id) leagues.set(l.league_id, leagueLabel(l));
+    for (const l of row.leagues || []) if (l && l.league_id) leagues.set(l.league_id, { label: leagueLabel(l), at: typeof l.created_at === 'string' ? l.created_at : '' });
     const ses = new Map((row.st.sessions || []).map((s) => [s.session_id, s]));
     for (const s of row.st.sessions || []) {
       if (s.voided) continue;
@@ -93,7 +94,7 @@ function choices() {
     }
   }
   return {
-    league: [...[...leagues].map(([id, name]) => [id, name]), ...(noLeague ? [[null, 'リーグ無し']] : [])],
+    league: [...[...leagues].sort((a, b) => (a[1].at < b[1].at ? 1 : a[1].at > b[1].at ? -1 : 0)).map(([id, x]) => [id, x.label]), ...(noLeague ? [[null, 'リーグ無し']] : [])], // 5s：新しく作った順
     rate: [...rates].sort((a, b) => (a === null ? 1 : b === null ? -1 : b - a)).map((r) => [r, rateText(r)]),
     period: [...months].sort().reverse().map((m) => [m, m.slice(0, 4) + '年' + Number(m.slice(5, 7)) + '月']),
     place: [...places].sort((a, b) => (a === null ? 1 : b === null ? -1 : a < b ? -1 : 1)).map((p) => [p, p === null || p === '' ? '場所無し' : p]),
@@ -118,11 +119,12 @@ function filterObj(extra) {
  * 数は v7.1 と同じ lib の呼び（players＝今の組）＝見せ方だけを替える。
  */
 const PL_CHOICE = [[4, COMBO_LABEL[4] + '打ち'], [3, COMBO_LABEL[3] + '打ち'], ['4y', COMBO_LABEL['4y']]];
-const plText = (k) => (PL_CHOICE.find((x) => String(x[0]) === String(k)) || [0, '?'])[1];
 const COLS = [['name', '名前'], ['v', '合計'], ['avg', '平均順位'], ['n', '半荘']];
 const SORT_DIR = { name: 1, v: -1, avg: 1, n: -1 }; // 初めに押した時の向き（1＝小さい順）
 let sort = { col: 'v', dir: -1 };
-let sheet = null;      // 絞り込みの欄を開いている時の下書き { players, mode, filt }
+let sheet = null;      // 絞り込みの欄を開いている時の下書き { mode, filt }
+let lgView = false;    // 5s：［リーグ］＝リーグの対局だけ
+let lgPick = undefined; // 5s：リーグを選ぶ（undefined＝全部のリーグ）
 let person = null;     // 人の頁の名の key（null＝本画面）
 let mainScroll = 0;
 const openAcc = new Set();
@@ -132,25 +134,21 @@ function failHtml(newer) {
   return newer ? '<div class="r-red" id="sFail"><b>' + esc(NEWER_TEXT) + '</b></div>'
     : '<div class="r-red" id="sFail"><b>' + READ_FAIL + '</b><button class="btn btn-line" type="button" id="sRetry">もう一度</button></div>';
 }
-/* 組を決めていない時（開いた時）＝半荘の多い組（同じなら 4人・4人3打ち・3人の順） */
-function pickDefaultPlayers() {
-  const all = myNameStats(pages, { filter: filterObj(), mode, players: 'all' });
-  if (!all.ok) return 4;
-  let best = 4, bn = -1;
-  for (const k of [4, '4y', 3]) {
-    const n = all.names.reduce((a, x) => a + ((x.groups[k] && x.groups[k].n) || 0), 0);
-    if (n > bn) { best = k; bn = n; }
-  }
-  return best;
+/* 5s：今の見方の絞り（［リーグ］の時＝リーグ全体 か 選んだリーグ） */
+const baseF = () => (lgView ? (lgPick === undefined ? { inLeague: true } : { league: lgPick }) : {});
+/* 組ごとの半荘の数（組の札と、開いた時の組＝半荘の多い組・同じなら 4人・4人3打ち・3人の順） */
+function groupNs() {
+  const all = myNameStats(pages, { filter: filterObj(baseF()), mode, players: 'all' });
+  const o = { 4: 0, '4y': 0, 3: 0 };
+  if (all.ok) for (const x of all.names) for (const k of Object.keys(o)) o[k] += (x.groups[k] && x.groups[k].n) || 0;
+  return o;
 }
-function filterText(ch) {
-  const parts = [plText(players)];
-  const on = DIMS.filter(([k]) => filt[k] !== undefined);
-  if (on.length) for (const [k] of on) parts.push((ch[k].find((x) => x[0] === filt[k]) || [0, '?'])[1]);
-  else parts.push('全部の期間');
-  parts.push((MODE_LABEL.find((x) => x[0] === mode) || [0, ''])[1]);
-  return parts.join('・');
-}
+/* 5s：数（祝儀・チップ＝卓ごとの枚の±の和／やきとり＝回／飛び＝自分が飛んだ半荘）＝lib の組の数のまま */
+const CNT = [['shugi', '祝儀', true], ['chip', 'チップ', true], ['yaki', 'やきとり', false], ['tobi', '飛び', false]];
+const cntOf = (g, k) => (k === 'tobi' ? g.tobi : g.extras[k]) || 0;
+const sgn = (n) => (n > 0 ? '+' : n < 0 ? minus : '') + Math.abs(n);
+const cntText = (g, keys) => keys.map(([k, lb, sg]) => lb + ' ' + (sg ? sgn(cntOf(g, k)) : cntOf(g, k))).join('・');
+const rowsOf = (f) => { const r = myNameStats(pages, { filter: filterObj(f), mode, players }); return r.ok ? r.names.map((x) => ({ x, g: x.groups[players] })).filter((y) => y.g && y.g.n > 0) : []; };
 function setBar(pname) {
   const a = document.querySelector('.appbar .back'), t = document.querySelector('.appbar h1');
   if (t) t.textContent = person === null ? '戦績' : pname || '戦績';
@@ -165,35 +163,75 @@ function draw(o) {
   main.hidden = false;
   if (o.loading) { main.innerHTML = '<p class="empty" id="sLoading">読み込んでいます</p>'; return; }
   if (o.fail) { main.innerHTML = failHtml(false); $('sRetry').onclick = () => loadAll(); return; }
-  if (players === null) players = pickDefaultPlayers();
-  const res = myNameStats(pages, { filter: filterObj(), mode, players });
+  const ch = choices();
+  if (lgPick !== undefined && !ch.league.some(([id]) => id === lgPick)) lgPick = undefined;
+  const ns = groupNs();
+  const have = [4, '4y', 3].filter((k) => ns[k] > 0);
+  if (players === null || (have.length && !have.includes(players))) players = have.length ? have.reduce((b, k) => (ns[k] > ns[b] ? k : b), have[0]) : players ?? 4;
+  const res = myNameStats(pages, { filter: filterObj(baseF()), mode, players });
   if (!res.ok) {
     main.innerHTML = failHtml(res.err === 'newer');
     const b = $('sRetry'); if (b) b.onclick = () => loadAll();
     return;
   }
-  const ch = choices();
   const unit = mode === 'ten' ? '点' : 'pt';
   const K = players;
-  let h = '<div class="s-fl" id="sFl"><span id="sFlText">' + esc(filterText(ch)) + '</span><button type="button" class="s-fl-b" id="sFlOpen">絞り込み</button></div>';
   const rows = res.names.map((x) => ({ x, g: x.groups[K] })).filter((y) => y.g && y.g.n > 0);
   const P = person === null ? null : rows.find((y) => y.x.key === person) || null;
   const pname = person === null ? '' : P ? P.x.name : (res.names.find((x) => x.key === person) || { name: '' }).name;
   setBar(pname);
-  if (person === null) h += rankHtml(rows, unit);
-  else if (!P) h += '<p class="empty" id="sEmpty">この絞りでは半荘がありません</p>';
+  let h = ctlHtml(ch); // 5s：人の頁でも上の1行（期間・リーグ・絞り込み）で見方を変える
+  if (person === null) {
+    if (have.length >= 2) h += '<div class="seg s-pl" id="sPl">' + PL_CHOICE.filter(([v]) => have.includes(v)).map(([v, lb]) => '<button type="button" data-v="' + v + '" aria-pressed="' + (String(v) === String(K)) + '">' + esc(lb) + '</button>').join('') + '</div>';
+    h += lgView ? leagueBody(ch, unit) : section({}, ch, unit) || emptyP();
+  } else if (!P) h += '<p class="empty" id="sEmpty">この絞りでは半荘がありません</p>';
   else h += personHtml(P.x, P.g, unit, ch);
   if (sheet) h += sheetHtml(ch);
   main.innerHTML = h;
   fitNums(main, '.s-big b'); // 4g
   wire(ch);
 }
+const emptyP = () => '<p class="empty" id="sEmpty">' + (filt.period !== undefined || filt.place !== undefined || lgView ? 'この絞りでは半荘がありません' : 'まだ戦績はありません') + '</p>';
+/* 5s：上の1行＝［全期間 ▼］（月ごと）｜［リーグ］｜［絞り込み］（表示・場所）。［リーグ］の時は右上に［全部のリーグ ▼］ */
+function ctlHtml(ch) {
+  let h = '<div class="s-fl" id="sFl"><select class="s-sel" id="sPer" aria-label="期間"><option value="">全期間</option>' + ch.period.map(([v, l]) => '<option value="' + esc(v) + '"' + (filt.period === v ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select>';
+  h += '<button type="button" class="s-fl-b s-lg" id="sLg" aria-pressed="' + lgView + '">リーグ</button><span class="s-sp"></span><button type="button" class="s-fl-b" id="sFlOpen">絞り込み</button></div>';
+  const note = [mode !== 'pt' ? (MODE_LABEL.find((x) => x[0] === mode) || [0, ''])[1] : '', filt.place !== undefined ? (ch.place.find((x) => x[0] === filt.place) || [0, '?'])[1] : ''].filter(Boolean).join('・');
+  if (note) h += '<p class="s-note" id="sFlText">' + esc(note) + '</p>';
+  if (lgView) {
+    const ls = ch.league.filter(([id]) => id !== null);
+    if (ls.length) h += '<div class="s-lgrow"><select class="s-sel" id="sLgPick" aria-label="リーグを選ぶ"><option value="">全部のリーグ</option>' + ls.map(([id, l]) => '<option value="' + esc(id) + '"' + (lgPick === id ? ' selected' : '') + '>' + esc(l) + '</option>').join('') + '</select></div>';
+  }
+  return h;
+}
+/* 5s：全レートの表＋打ったレートごとの表（大きい順・レート無しは最後・2つ以上の時だけ） */
+function section(extra, ch, unit) {
+  const top = rowsOf(extra);
+  if (!top.length) return '';
+  let h = cardHtml('全レート', top, unit, 'sRank');
+  const rs = ch.rate.map(([r, lb]) => [r, lb, rowsOf({ ...extra, rate: r })]).filter((x) => x[2].length);
+  if (rs.length >= 2) for (const [r, lb, rows] of rs) h += cardHtml(lb, rows, unit, null, r);
+  return h;
+}
+function leagueBody(ch, unit) {
+  const ls = ch.league.filter(([id]) => id !== null);
+  if (!ls.length) return '<p class="empty" id="sEmpty">リーグの対局はまだありません</p>';
+  if (lgPick !== undefined) return section({ league: lgPick }, ch, unit) || emptyP();
+  const top = rowsOf({ inLeague: true });
+  if (!top.length) return emptyP();
+  let h = cardHtml('リーグ全体', top, unit, 'sRank');
+  for (const [id, lb] of ls) { const rows = rowsOf({ league: id }); if (rows.length) h += cardHtml(lb, rows, unit, null, undefined, id); }
+  return h;
+}
+function cardHtml(title, rows, unit, id, rate, lg) {
+  return '<div class="card s-rank"' + (rate !== undefined ? ' data-rate="' + (rate === null ? 'none' : rate) + '"' : '') + (lg !== undefined ? ' data-lg="' + esc(lg) + '"' : '') + '><p class="s-ttl">' + esc(title) + '</p>' + rankHtml(rows, unit, id) + '</div>';
+}
 
-function rankHtml(rows, unit) {
-  if (!rows.length) return '<p class="empty" id="sEmpty">まだ戦績はありません</p>';
+function rankHtml(rows, unit, id) {
   const val = (y, c) => (c === 'v' ? y.g.v : c === 'avg' ? y.g.rankSum / y.g.n : c === 'n' ? y.g.n : 0);
   const list = rows.slice().sort((a, b) => (sort.col === 'name' ? nameCmp(a.x, b.x) * sort.dir : (val(a, sort.col) - val(b, sort.col)) * sort.dir) || nameCmp(a.x, b.x));
-  let h = '<div class="card s-rank"><table class="s-tb s-rk" id="sRank"><thead><tr><th>順位</th>';
+  const keys = CNT.filter(([k]) => rows.some((y) => cntOf(y.g, k) !== 0)); // 5s：誰かに数が在る項目だけ（在れば 0 の人も 0 と出す）
+  let h = '<table class="s-tb s-rk"' + (id ? ' id="' + id + '"' : '') + '><thead><tr><th>順位</th>';
   for (const [c, lb] of COLS) h += '<th><button type="button" class="s-sort" data-sort="' + c + '" aria-sort="' + (sort.col === c ? (sort.dir < 0 ? 'descending' : 'ascending') : 'none') + '">' + (c === 'v' ? '合計' + unit : lb) + (sort.col === c ? (sort.dir < 0 ? ' ▼' : ' ▲') : '') + '</button></th>';
   h += '</tr></thead><tbody>';
   let rk = 0, prev = null;
@@ -201,9 +239,9 @@ function rankHtml(rows, unit) {
     const k = sort.col === 'name' ? i : val(y, sort.col);
     if (i === 0 || k !== prev) rk = i + 1;
     prev = k;
-    h += '<tr class="s-tap s-row" data-person="' + esc(y.x.key) + '"><td>' + rk + '</td><td class="s-nmc">' + esc(y.x.name) + '</td><td class="' + cls(y.g.v) + '">' + fmtV(y.g.v, mode) + '</td><td>' + avg(y.g.rankSum, y.g.n) + '</td><td>' + y.g.n + '</td></tr>';
+    h += '<tr class="s-tap s-row" data-person="' + esc(y.x.key) + '"><td>' + rk + '</td><td class="s-nmc">' + esc(y.x.name) + (keys.length ? '<small class="s-cnt">' + cntText(y.g, keys) + '</small>' : '') + '</td><td class="' + cls(y.g.v) + '">' + fmtV(y.g.v, mode) + '</td><td>' + avg(y.g.rankSum, y.g.n) + '</td><td>' + y.g.n + '</td></tr>';
   });
-  return h + '</tbody></table></div>';
+  return h + '</tbody></table>';
 }
 
 function personHtml(x, g, unit, ch) {
@@ -211,6 +249,8 @@ function personHtml(x, g, unit, ch) {
   let h = '<div class="card s-grp" data-pl="' + g.key + '"><div class="s-big"><div><b class="' + cls(g.v) + '">' + fmtV(g.v, mode) + '</b><small>合計' + unit + '</small></div>' +
     '<div><b>' + avg(g.rankSum, g.n) + '</b><small>平均順位</small></div><div><b>' + g.n + '</b><small>半荘</small></div></div>';
   h += '<p class="s-rate2">トップ率 <b>' + pct(g.top, g.n) + '</b>　ラス率 <b>' + pct(g.last, g.n) + '</b></p>';
+  const pk = CNT.filter(([k]) => cntOf(g, k) !== 0);
+  if (pk.length) h += '<p class="s-rate2 s-cnt2">' + cntText(g, pk) + '</p>'; // 5s
   h += '<p class="sec-h s-sub">順位の分布</p><div class="s-dist">';
   g.rankCounts.forEach((c, i) => { if (c > 0) h += '<span class="s-r' + (i === PN - 1 ? 'L' : i) + '" style="flex:' + c + '">' + (i + 1) + '位 ' + c + '</span>'; });
   h += '</div></div>';
@@ -239,7 +279,7 @@ function rateHtml(key, K, unit, ch) {
   if (filt.rate !== undefined || !ch.rate.length) return '';
   let rows = '';
   for (const [r, lb] of ch.rate) {
-    const x = myNameStats(pages, { filter: filterObj({ rate: r }), mode, players });
+    const x = myNameStats(pages, { filter: filterObj({ ...baseF(), rate: r }), mode, players });
     const y = x.ok ? x.names.find((z) => z.key === key) : null;
     const q = y && y.groups[K];
     if (!q || !q.n) continue;
@@ -275,7 +315,7 @@ function histHtml(gs, key) {
 function sheetHtml(ch) {
   const d = sheet;
   const seg = (id, list, cur) => '<div class="seg" id="' + id + '">' + list.map(([v, lb]) => '<button type="button" data-v="' + v + '" aria-pressed="' + (String(v) === String(cur)) + '">' + esc(lb) + '</button>').join('') + '</div>';
-  let h = '<div class="s-sh-bg" id="sShBg"></div><div class="s-sh" id="sSheet" role="dialog" aria-label="絞り込み"><p class="sec">人数</p>' + seg('sPl', PL_CHOICE, d.players) + '<p class="sec">表示</p>' + seg('sMode', MODE_LABEL, d.mode);
+  let h = '<div class="s-sh-bg" id="sShBg"></div><div class="s-sh" id="sSheet" role="dialog" aria-label="絞り込み"><p class="sec">表示</p>' + seg('sMode', MODE_LABEL, d.mode);
   for (const [k, lb] of DIMS) {
     h += '<p class="sec">' + lb + '</p><div class="chips" data-dim="' + k + '"><button type="button" data-pick="__none" aria-pressed="' + (d.filt[k] === undefined) + '">絞らない</button>';
     ch[k].forEach(([v, l], i) => { h += '<button type="button" data-pick="' + i + '" aria-pressed="' + (d.filt[k] === v) + '">' + esc(l) + '</button>'; });
@@ -285,7 +325,11 @@ function sheetHtml(ch) {
 }
 
 function wire(ch) {
-  $('sFlOpen').onclick = () => { sheet = { players, mode, filt: { ...filt } }; draw({}); };
+  if ($('sFlOpen')) $('sFlOpen').onclick = () => { sheet = { mode, filt: { ...filt } }; draw({}); };
+  if ($('sPer')) $('sPer').onchange = (e) => { filt.period = e.target.value === '' ? undefined : e.target.value; draw({}); };
+  if ($('sLg')) $('sLg').onclick = () => { lgView = !lgView; lgPick = undefined; draw({}); };
+  if ($('sLgPick')) $('sLgPick').onchange = (e) => { lgPick = e.target.value === '' ? undefined : e.target.value; draw({}); };
+  for (const b of document.querySelectorAll('#sPl button')) b.onclick = () => { players = b.dataset.v === '4y' ? '4y' : Number(b.dataset.v); draw({}); };
   for (const b of document.querySelectorAll('[data-sort]')) b.onclick = () => {
     const c = b.dataset.sort;
     sort = sort.col === c ? { col: c, dir: -sort.dir } : { col: c, dir: SORT_DIR[c] };
@@ -299,14 +343,13 @@ function wire(ch) {
   for (const tr of document.querySelectorAll('[data-hist]')) tr.onclick = () => { const k = tr.dataset.hist; openHist.has(k) ? openHist.delete(k) : openHist.add(k); draw({}); };
   if (!sheet) return;
   $('sShBg').onclick = () => { sheet = null; draw({}); };
-  for (const b of document.querySelectorAll('#sPl button')) b.onclick = () => { sheet.players = b.dataset.v === '4y' ? '4y' : Number(b.dataset.v); draw({}); };
   for (const b of document.querySelectorAll('#sMode button')) b.onclick = () => { sheet.mode = b.dataset.v; draw({}); };
   for (const box of document.querySelectorAll('#sSheet [data-dim]')) for (const b of box.querySelectorAll('button')) b.onclick = () => {
     const k = box.dataset.dim;
     sheet.filt[k] = b.dataset.pick === '__none' ? undefined : ch[k][Number(b.dataset.pick)][0];
     draw({});
   };
-  $('sShGo').onclick = () => { players = sheet.players; mode = sheet.mode; for (const [k] of DIMS) filt[k] = sheet.filt[k]; sheet = null; draw({}); };
+  $('sShGo').onclick = () => { mode = sheet.mode; for (const [k] of DIMS) filt[k] = sheet.filt[k]; sheet = null; draw({}); };
 }
 if (typeof window !== 'undefined') window.addEventListener('popstate', () => {
   if (person === null) return;
