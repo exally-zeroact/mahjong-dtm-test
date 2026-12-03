@@ -123,4 +123,5 @@ OLD.forEach(([fl, t], i) => {
 });
 ok('自己確認：直す前の字を1つずつ戻すと赤 ' + red + '/' + OLD.length, red === OLD.length);
 console.log(p + ' ok / ' + f + ' ng');
+console.log('KEKKA ' + JSON.stringify({ passed: p, failed: f, mimiso: 0 }));   // ci-3tsu の約束の行（4o の段が「読めない」だった）
 process.exitCode = f ? 1 : 0;

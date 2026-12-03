@@ -73,4 +73,5 @@ ok('(f) 4o の字 ' + changed.length + ' 本：次の手（ください）を言
 ok('壊し：英字の語を見つける', !!ascii('止まりました（conflict）') && !ascii('チップ1枚の pt・URL・QR'));
 ok('壊し：知らない鍵がそのまま出たら (b) が見つける', !!ascii('ルールの「zz_new」が入れられません。'));
 console.log(p + ' ok / ' + f + ' ng');
+console.log('KEKKA ' + JSON.stringify({ passed: p, failed: f, mimiso: 0 }));   // ci-3tsu の約束の行（4o の段が「読めない」だった）
 process.exitCode = f ? 1 : 0;
