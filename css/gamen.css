@@ -384,6 +384,13 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .s-sort[aria-sort="ascending"], .s-sort[aria-sort="descending"] { color: var(--c-kon); font-weight: 700; }
 .s-rk td { height: 44px; padding: 6px 3px; font-size: 15px; }
 .s-rk td:first-child { width: 36px; color: var(--c-ji-usui); }
+/* 5t：どの表も列の位置を同じに（全レート・レートごと・月・リーグで 合計／平均順位／半荘 がずれない）＝幅を決めて名前の列が残りを取る */
+.s-rk { table-layout: fixed; }
+.s-rk th:nth-child(1) { width: 36px; }
+.s-rk th:nth-child(3) { width: 84px; }
+.s-rk th:nth-child(4) { width: 72px; }
+.s-rk th:nth-child(5) { width: 44px; }
+.s-ci { white-space: nowrap; }
 .s-rk th:nth-child(2), .s-rk td.s-nmc { text-align: left; font-weight: 700; }
 .s-rate2 { margin: 8px 4px 0; font-size: 14px; color: var(--c-ji-usui); }
 .s-rate2 b { color: var(--c-ji); font-variant-numeric: tabular-nums; }

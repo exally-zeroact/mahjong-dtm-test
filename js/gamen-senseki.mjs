@@ -147,7 +147,7 @@ function groupNs() {
 const CNT = [['shugi', '祝儀', true], ['chip', 'チップ', true], ['yaki', 'やきとり', false], ['tobi', '飛び', false]];
 const cntOf = (g, k) => (k === 'tobi' ? g.tobi : g.extras[k]) || 0;
 const sgn = (n) => (n > 0 ? '+' : n < 0 ? minus : '') + Math.abs(n);
-const cntText = (g, keys) => keys.map(([k, lb, sg]) => lb + ' ' + (sg ? sgn(cntOf(g, k)) : cntOf(g, k))).join('・');
+const cntText = (g, keys) => keys.map(([k, lb, sg]) => '<span class="s-ci">' + lb + ' ' + (sg ? sgn(cntOf(g, k)) : cntOf(g, k)) + '</span>').join('・'); // 5t：項目の中で折り返さない（「や/きとり」）・項目の間でだけ折る
 const rowsOf = (f) => { const r = myNameStats(pages, { filter: filterObj(f), mode, players }); return r.ok ? r.names.map((x) => ({ x, g: x.groups[players] })).filter((y) => y.g && y.g.n > 0) : []; };
 function setBar(pname) {
   const a = document.querySelector('.appbar .back'), t = document.querySelector('.appbar h1');
