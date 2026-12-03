@@ -118,6 +118,10 @@ jobs:
         run: node tests/aizu-read.test.mjs
       - name: 合図で読む束ねの自己確認（lib をわざと壊して赤になるか）
         run: node tests/aizu-read.test.mjs --self-test
+      - name: 並べ読み（lib/read-pool.mjs・4l）＝期待値（同時3本・順・席待ち read_one だけ3回まで読み直す・量の門は読み直さない）
+        run: node tests/read-pool.test.mjs
+      - name: 並べ読みの自己確認（lib をわざと壊して赤になるか）
+        run: node tests/read-pool.test.mjs --self-test
       - name: 人の名前を直す・外す・戻すの部品（lib/meibo.mjs・A25）＝期待値（字・名の確かめ・op・点の回数と今の席・確かめの字・押した時の id）
         run: node tests/meibo.test.mjs
       - name: 人の部品の自己確認（lib をわざと壊して赤になるか）

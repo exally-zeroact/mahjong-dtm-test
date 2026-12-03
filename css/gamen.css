@@ -260,6 +260,7 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .view .btn { width: 100%; }
 .h-kyk .btn { width: auto; }
 .li > span:first-child { flex: none; white-space: nowrap; }
+.li > span.err:first-child { flex: 1 1 auto; min-width: 0; white-space: normal; } /* 4l：「混んでいます…」等の長い字は折り返し、右の［読み直す］を押し出さない */
 .li-v { flex-wrap: wrap; justify-content: flex-end; }
 #pCand > .btn { margin-top: 8px; }
 /* リーグ（D1・絵 mahjong_league_v157 ①・一覧は今の部品の型＝.list・.li・.btn-s・.sec） */

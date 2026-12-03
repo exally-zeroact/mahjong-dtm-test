@@ -34,6 +34,7 @@
 import { emptyState, applyOps, tableView, chainView, tableChain, needOf, WHO, sessionSeisan, sessionBreakdown, tenChanged, tableRate, rateModeOf, checkEntry, pickSession, sessionSig, migrateState, readArgs, sessionOfRef, roomGate, gateText, orderIdx, canon, tobiUsed, yakiUsed, yakiR, yakiV, OPS_MAX, CELL_MAX, LOST_MAX, sameKey } from '../lib/room-state.mjs';
 import { heldInfo, outboxStep, retryDelay, holdHead, dropHead, canSend, heldClosed, aizuSendV, aizuReadV, AIZU_GAP_MS, unholdBusy, heldAny, stripOldHuman } from '../lib/outbox.mjs';
 import { fromMarks, marksFromOrder, sameTie, tapMark, labels } from '../lib/kamicha.mjs';
+import { poolMap, seatBusy } from '../lib/read-pool.mjs'; // 4l：倉庫の読みの席（人ごとに同時4本）を踏まない並べ読み
 import { orderCovered } from '../lib/needs-order.mjs'; // A13 §6：保存した人が見た同点の組だけ ton_order が効く
 import { nameKey } from '../lib/name-key.mjs';
 import { leagueRank, tableChains, tableRank, completeOf } from '../lib/league-rank.mjs'; // D3（d3_sadame v1.3）：リーグの途中経過
@@ -1931,7 +1932,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (dead || !mb || mb.seq !== seq) return;
     if (r.error || !d || d.ok !== true || !d.st) { mb.mm = { err: true }; meDraw(); return; }
     const live = (Array.isArray(d.leagues) ? d.leagues : []).filter((l) => !l.voided);
-    const got = await Promise.all(live.map((l) => readLeague(rid, l.league_id, null)));
+    const got = await poolMap(live, (l) => readLeague(rid, l.league_id, null), { isSeatBusy: (x) => !!x && !!x.data && seatBusy(x.data) }); // 4l
     if (dead || !mb || mb.seq !== seq) return;
     if (got.some((x) => !x || x.error || !x.data || x.data.ok !== true || !x.data.st)) { mb.mm = { err: true }; meDraw(); return; }
     mb.mm = { room: d.st, sts: got.map((x) => x.data.st) };

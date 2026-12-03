@@ -8,10 +8,10 @@
  * ★install は続きの置き場を作らない★（swupd_sadame v1.3.1 §1：WebKit は落ちた install だけが触った控えを中身ごと捨て、名前だけ残して以後の put を黙って捨てる＝11-27 測った）。
  * 入れ替え：install で skipWaiting しない。画面の［入れ替える］で SKIP_WAITING が来た時だけ（js/sw-reg.js）。
  */
-const VER = '5dd4b4041599';
+const VER = '5e25d29c8fb0';
 const ASSETS = /*ASSETS-BEGIN*/[
   ['/css/app.css', '82e16f8a0e06722365c084d040b73b9fff7c5785eddc4703fbad62324b3c8bc6'],
-  ['/css/gamen.css', 'f29376c9725fe4afab088e561c31b4f83abf86c751ded8046cbd154a5bcf370e'],
+  ['/css/gamen.css', '790f731aa36f394a7dd31a7af2de24abc692de58457ef3d67763bf34b6ad4340'],
   ['/hayami.html', 'c7bc810ac6db0b854f1c390ed4eeaba37c95f4c4685d4ad8f50db8f36d598cc4'],
   ['/icons/apple-touch-icon.png', '21c5521d6542c0ba80efacadf3821ee9a56c499a008619075f75f6c6d9f56ff0'],
   ['/icons/icon-192.png', '5857277bafb6ddcbfa834336110ec15859121db6bc7371f4bab8021fc5b6dc6a'],
@@ -23,8 +23,8 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/js/fit-num.mjs', '88f70792cae3b8220667ac610300a743014202febc28f63e7cf2225a5a4d17b1'],
   ['/js/gamen-core.mjs', '68cf4be0c78644246dae47d4c1b7f28944485a32debc7f1a8f94e65378d7bef8'],
   ['/js/gamen-home.mjs', 'f25bb4e0812271145be8e38d168507603a272849c90b4f7c720a7abc4f4e62d7'],
-  ['/js/gamen-league.mjs', '1bb770c91e4cd3ebf05cb0ac92bf2a93ab3308d4398dc7cdb6c65ef99dee962d'],
-  ['/js/gamen-room.mjs', '74a833a5aa838f979d3b873f87fe2e02ec40c6f1c34a841a9ed25009b84b583c'],
+  ['/js/gamen-league.mjs', '274f46c7450713c4d1516acb005e35dd962b812d064536f991e618f679fab37c'],
+  ['/js/gamen-room.mjs', 'db2af098eb69aabe19dbffbe4c6868d351e658aaadf97d4157bbe33977fc7b0f'],
   ['/js/gamen-rules.mjs', 'ff9e2c0ff8a493c699c248c9fe62c1576ca560ed3aa695018fae0d6a40f0688b'],
   ['/js/gamen-senseki.mjs', '96051ad85aa55acd73dc71d8bcf7cc287cd7be1be55ca05159071ffd0c865ac4'],
   ['/js/gamen-taikyoku.mjs', 'd4e4b51614cbbae39c9788e0084de14e70180dcb7e657d4738309a1414d7fa3d'],
@@ -49,6 +49,7 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/lib/needs-order.mjs', 'ce391d9728b7d0b7697b40a83452f23395c12277997351ca4396166d95e5f2e2'],
   ['/lib/outbox.mjs', 'fce5629bc2999d283adc6c25725219affb939e8ec2d226682c27131ce7173dad'],
   ['/lib/players-label.mjs', '87a7305f8e48aed623ac23ccca49de55c9f1be3a49bcff8f8b16626d7662a554'],
+  ['/lib/read-pool.mjs', '4e21759eda65ab84afb6f7315c8766cdbd7c2f4f4d198f126b88efe05a93e826'],
   ['/lib/revert.mjs', '1834aa91d22aa9c4b2a299105ba18c9938986169007f449b6e0c9025b0354dd6'],
   ['/lib/room-state.mjs', '21773b28bee28323f1b6d39f49ce0190976f7dbe6fc7697d8035dfd160f80839'],
   ['/lib/rules.mjs', '637c30d72677bf957c2a320802163a1a674c55b24d4db5118ae4f1947dcfdb88'],

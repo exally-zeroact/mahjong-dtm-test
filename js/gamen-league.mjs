@@ -23,6 +23,7 @@ import { playersLabel } from '../lib/players-label.mjs'; // yon3 §4 止め6
 import { mountRules, RULE_ERR, umaText } from './gamen-rules.mjs';
 import { keypadHtml, wireKeypad } from './kenban.mjs';
 import { makeAizuRead } from '../lib/aizu-read.mjs';
+import { poolMap } from '../lib/read-pool.mjs'; // 4l：倉庫の読みの席（人ごとに同時4本）を踏まない並べ読み
 import { meiboErr, nameCheck, memberOp, memberUse, offText, pressOp, keepId } from '../lib/meibo.mjs';
 
 const LOGIN = new Set(['mj_reauth', 'mj_session']);
@@ -98,6 +99,7 @@ async function readOne(rid) {
   const e = (d && d.err) || 'net';
   if (e === 'gone') { dropRoom(rid); return 'gone'; }
   x.err = e;
+  x.errWhat = (d && d.what) || null; // 4l：busy の中で席の空き待ち（read_one）だけ読み直す
   return e;
 }
 async function loadAll() {
@@ -122,7 +124,7 @@ async function loadAll() {
       before = { at: last.last_write_at || last.created_at, id: last.room_id };
     }
   }
-  const got = await Promise.all(order.map((rid) => readOne(rid)));
+  const got = await poolMap(order, (rid) => readOne(rid), { isSeatBusy: (k, rid) => k === 'busy' && (rooms.get(rid) || {}).errWhat === 'read_one' }); // 4l：同時3本・席待ちだけ読み直す
   if (seq !== loadSeq) return;
   if (got.includes('mj_session')) relogin(() => loadAll());
   if (only && got[0] === 'gone') listMsg = { text: errText({ err: 'gone' }, 'league') };
@@ -243,7 +245,7 @@ async function rosterLoad(rid) {
   const x = rooms.get(rid); if (!x || !x.read) return;
   const seq = (x.rseq = (x.rseq || 0) + 1);
   const live = x.read.leagues.filter((l) => !l.voided);
-  const got = await Promise.all(live.map((l) => rpc('mj_read', { p_room_id: rid, p_what: 'league', p_args: { league_id: l.league_id } })));
+  const got = await poolMap(live, (l) => rpc('mj_read', { p_room_id: rid, p_what: 'league', p_args: { league_id: l.league_id } })); // 4l
   if (rooms.get(rid) !== x || x.rseq !== seq) return;
   if (got.some((r) => !r || r.ok !== true || !r.st)) { x.mm = { err: true }; renderList(); return; }
   x.mm = { sts: got.map((r) => r.st) };
