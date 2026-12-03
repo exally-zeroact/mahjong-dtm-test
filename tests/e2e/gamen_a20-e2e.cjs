@@ -189,9 +189,8 @@ async function run(br, port) {
       ok('A 他の鍵は卓のまま（レート 100・チップ 2.0）', r && r.rate === 100 && r.chip_pt10 === 20, r);
       await A.pg.waitForSelector('#pGo'); // NINZUU-KAE §2：組を替えた直後に人を選ぶ頁（部屋の頁を通らない）
       ok('A 印（字は出さない）「今の回から3人です。打つ人を選んでください。」', (await rn(A.pg)) === 'new:3人', await rn(A.pg));
-      ok('A 選び直すまで押せない（4人選んだまま）', (await disabled(A.pg, '#pGo')) === true);
-      await A.pg.click('#pBase [data-pick="m4"]');
-      ok('A 1人外すと押せる', (await disabled(A.pg, '#pGo')) === false);
+      const pk = await A.pg.evaluate(() => [...document.querySelectorAll('#pBase [data-pick][aria-pressed="true"]')].map((b) => b.dataset.pick));
+      ok('A(4d) 開いた時に押されているのは3人（前の4人の席の順で先の3人）・［始める］が押せる', JSON.stringify(pk) === JSON.stringify(['m1', 'm2', 'm3']) && (await disabled(A.pg, '#pGo')) === false, pk);
       await A.pg.click('#pGo'); await A.pg.waitForSelector('[data-c="0"]');
       ok('A 点の箱は3つ', (await A.pg.locator('[data-c]').count()) === 3);
       await put(A.pg, 0, '45000'); await put(A.pg, 1, '30000'); await put(A.pg, 2, '15000'); await kpk(A.pg, 'ok');
