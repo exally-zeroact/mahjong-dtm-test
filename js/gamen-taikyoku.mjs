@@ -9,7 +9,7 @@
 import { needLogin, showLogin, rpc, errText, rememberRoom, patchRoom, myRooms, roomUrl, tokenFromPath, $, esc, uuid } from './gamen-core.mjs';
 import { rulesOk, defaultRules } from '../lib/rules.mjs';
 import { setBack, fitBar } from './appbar.mjs'; // 4j：‹戻る と題を重ねない
-import { mountRules, RULE_ERR } from './gamen-rules.mjs';
+import { mountRules, ruleKeyErr } from './gamen-rules.mjs';
 import { pickStart } from './rules-memory.mjs';
 import { newToken, tokenHash } from '../lib/url-token.mjs';
 import { mountRoom, readRoom, readLeague, saveLeagueInfo, hasLeagueInfo, markSynced, leaveRoom } from './gamen-room.mjs'; // 静的 import（sw が先に持てる形・麻雀-計算 の相談 11-20）
@@ -98,7 +98,7 @@ async function doCreate() {
   // やきとりの門（gamen_32b_sadame.md v1.1 止め1）＝rulesOk は pt 0 を通す（古い部屋のため）＝画面からは on で 1〜999 の整数でない部屋を作らせない（黙って0円の種にしない）
   if (rules.yakitori === true && !(Number.isInteger(rules.yakitori_pt) && rules.yakitori_pt >= 1 && rules.yakitori_pt <= 999)) { $('cErr').textContent = 'やきとり1枚の pt は 1〜999 です（整数）。'; return; }
   const chk = rulesOk(rules);
-  if (!chk.ok) { $('cErr').textContent = RULE_ERR[chk.err] || ('ルールの「' + chk.err + '」が入れられません。'); return; }
+  if (!chk.ok) { $('cErr').textContent = ruleKeyErr(chk.err); return; }
   // 送り直しの印：同じ中身なら同じ op_id と token（返事が切れた時に部屋を2つ作らない）
   const body = JSON.stringify({ name, pass, rules });
   if (lastMade && lastMade.body === body) { made(lastMade.room, pass); return; }
@@ -339,4 +339,4 @@ $('btnJoin').onclick = doJoin;
 $('btnLoginOpen').onclick = () => showLogin(start);
 
 // 2b：ログインの箱は「ログインしていない」と決まった時だけ出す（先に出すと読みのたびに一瞬出る）
-needLogin(start, () => show('vLogin')).catch((e) => { obi('止まりました：' + esc(e.message), 'err'); });
+needLogin(start, () => show('vLogin')).catch((e) => { obi('読み込めませんでした。電波を確かめて、頁を読み直してください。', 'err'); console.warn('[mj load]', e); });

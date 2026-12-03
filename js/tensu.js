@@ -135,7 +135,7 @@ function resultHTML() {
   const left = maxHand() - st.hand.length;
   if (left > 0) return `<p class="empty">あと ${left} 枚入れてください。</p>`;
   const r = score(input(), R);
-  if (!r.ok) return `<p class="err" id="err">${ERR[r.err] || r.err}${r.err === 'flags' && r.why ? '：' + (WHY[r.why] || r.why) : ''}</p>`;
+  if (!r.ok) return `<p class="err" id="err">${ERR[r.err] || '点数を出せませんでした。牌を入れ直してください。'}${r.err === 'flags' && r.why ? '：' + (WHY[r.why] || '同時には付かない組み合わせです。役を選び直してください。') : ''}</p>`;
   let h;
   if (r.yakuman.length) {
     h = `<div class="res-top"><span>${r.pts.name}</span><span class="big" id="pts">${label(r.pts)}</span></div><div class="yk yk2">`;

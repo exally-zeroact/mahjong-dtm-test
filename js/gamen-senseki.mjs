@@ -316,5 +316,5 @@ if (typeof window !== 'undefined') window.addEventListener('popstate', () => {
 function start() { $('vLogin').hidden = true; loadAll(); }
 if (typeof document !== 'undefined' && document.getElementById('vStats')) {
   $('btnLoginOpen').onclick = () => showLogin(start);
-  needLogin(start).catch((e) => { $('vStats').hidden = false; $('vStats').innerHTML = '<p class="err">止まりました：' + esc(e.message) + '</p>'; });
+  needLogin(start).catch((e) => { $('vStats').hidden = false; $('vStats').innerHTML = '<p class="err">読み込めませんでした。電波を確かめて、頁を読み直してください。</p>'; console.warn('[mj load]', e); });
 }

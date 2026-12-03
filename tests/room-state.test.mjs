@@ -609,7 +609,7 @@ console.log('■ ③-0 境目の門（roomGate＝部屋ごとに1回・newer／r
   ].every((fn) => { const g = tw(fn); return g.mode === 'rules_bad' && g.why === 'yakitori'; }));
   ok('2c-3c：cells が壊れた半荘にやきとりの欄が在っても門は落ちない', (() => { try { const g = tw((x) => { x.hanchans[0].cells = null; x.hanchans[0].yakitori = [0]; x.hanchans[0].yakitori_version = 1; }); return g.mode === 'ok'; } catch (e) { return false; } })());
   ok('部屋の rules（roomRules）に知らない鍵 → newer・roomRules を渡さなければ部屋の判じは飛ばす', migrateState(clone(st), { ...rules, zzz: 1 }).gate.mode === 'newer' && migrateState(clone(st)).gate.mode === 'ok');
-  ok('帯の字', gateText({ mode: 'newer' }) === NEWER_TEXT && gateText({ mode: 'rules_bad', why: 'aka' }) === 'この部屋のルールが読めません（aka）');
+  ok('帯の字', gateText({ mode: 'newer' }) === NEWER_TEXT && gateText({ mode: 'rules_bad', why: 'aka' }) === 'この部屋のルールが読めません。アプリを新しくして、部屋を開き直してください。' && !gateText({ mode: 'rules_bad', why: 'aka' }).includes('aka'));
   const part = clone(st); part.tables[0].rules = { players: 4, rate: 100 }; const keepP = J(part);
   const mp = migrateState(part);
   ok('足りない卓の rules は43鍵に埋める・元の写しは触らない・埋めは migrated を立てない', mp.gate.mode === 'ok' && Object.keys(mp.st.tables[0].rules).length === 43 && J(part) === keepP && !mp.migrated);

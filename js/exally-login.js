@@ -148,7 +148,8 @@
       return "メールの確認がまだです。届いたメールを開いてください";
     if (/Failed to fetch|NetworkError|fetch failed/i.test(m))
       return "つながりませんでした。電波を確かめてください";
-    return m;
+    try { console.warn("[login]", m); } catch (_) {}
+    return "うまくいきませんでした。少し待ってもう一度押してください"; // 4o：生の英語を出さない
   }
 
   /* ★メールから戻ってきた人の見分け方を3通り持つ（2026-08-23）★

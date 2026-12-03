@@ -20,7 +20,7 @@ import { needLogin, showLogin, rpc, errText, sb, $, esc, uuid, namesRename } fro
 import { rulesOk, defaultRules } from '../lib/rules.mjs';
 import { setBack, fitBar } from './appbar.mjs'; // 4j
 import { playersLabel } from '../lib/players-label.mjs'; // yon3 §4 止め6
-import { mountRules, RULE_ERR, umaText } from './gamen-rules.mjs';
+import { mountRules, ruleKeyErr, umaText } from './gamen-rules.mjs';
 import { keypadHtml, wireKeypad } from './kenban.mjs';
 import { makeAizuRead } from '../lib/aizu-read.mjs';
 import { poolMap } from '../lib/read-pool.mjs'; // 4l：倉庫の読みの席（人ごとに同時4本）を踏まない並べ読み
@@ -438,14 +438,14 @@ function readForm() {
   const rr = form.ctl.read();
   if (rr.yakitori === true && !(Number.isInteger(rr.yakitori_pt) && rr.yakitori_pt >= 1 && rr.yakitori_pt <= 999)) return { err: 'やきとり1枚の pt は 1〜999 です（整数）。' };
   const chk = rulesOk(rr);
-  if (!chk.ok) return { err: RULE_ERR[chk.err] || ('ルールの「' + chk.err + '」が入れられません。') };
+  if (!chk.ok) return { err: ruleKeyErr(chk.err) };
   let rules_alt = null;
   if (form.alt.on) {
     const a = form.alt;
     const o2 = { ...chk.rules, players: 7 - chk.rules.players, start_pts: a.start_pts, return_pts: a.return_pts, uma: a.uma.slice() };
     if (o2.players === 4 && a.yon3) o2.yon3 = true; else delete o2.yon3; // yon3 §4 止め2：主の yon3 を写さず必ず書き直す
     const c2 = rulesOk(o2);
-    if (!c2.ok) return { err: RULE_ERR[c2.err] || ('ルールの「' + c2.err + '」が入れられません。') };
+    if (!c2.ok) return { err: ruleKeyErr(c2.err) };
     rules_alt = c2.rules;
   }
   // A24①（司さん 11-27 23時で取り消し）：同じ名前のリーグも作れる・直せる（打つ人・日付・時間で分かる）＝名の重なりは止めない
@@ -573,4 +573,4 @@ $('btnLoginOpen').onclick = () => showLogin(start);
 
 only = new URLSearchParams(location.search).get('room') || null;
 // 2b：ログインの箱は「ログインしていない」と決まった時だけ出す
-needLogin(start, () => show('vLogin')).catch((e) => { $('vList').hidden = false; $('vList').innerHTML = '<p class="err">止まりました：' + esc(e.message) + '</p>'; });
+needLogin(start, () => show('vLogin')).catch((e) => { $('vList').hidden = false; $('vList').innerHTML = '<p class="err">読み込めませんでした。電波を確かめて、頁を読み直してください。</p>'; console.warn('[mj load]', e); });

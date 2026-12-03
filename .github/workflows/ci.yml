@@ -144,6 +144,10 @@ jobs:
         run: node tests/my-name-stats.test.mjs --self-test
       - name: 部屋の中の状態（lib/room-state.mjs）＝op を当てる・版の conflict・組ごと当てる・半荘の表・人ごとの窓・チップ祝儀・精算
         run: node tests/room-state.test.mjs
+      - name: 4o 客に英字のコードを見せない（js/ と lib/ の字の出る所を6つの形で数える・直す前の33行を戻すと赤 33/33）
+        run: node tests/err-ji-sites.test.mjs
+      - name: 4o 誤りの字（errText 全部の err×道・ruleKeyErr・closeErrText・gateText）に英字の語なし・4o の字は次の手を言う
+        run: node tests/err-ji.test.mjs
       - name: 続きの部屋のカードの数と終えた判じ（lib cardCounts・roomEnded）＝倉庫と同じ表 tests/fixtures/card-counts.json（a15_sadame §1.3）
         run: node tests/card-counts.test.mjs
       - name: 額の守り（lib/safe-int.mjs）＝±2,000,000,000 の外は null・null は持ち回す・精算は big・窓は bigNg（a18_sadame v5 §2・§5）
@@ -385,7 +389,7 @@ jobs:
           - { name: kenban, script: tests/e2e/gamen_kenban-e2e.cjs, yuka: 8 }
           - { name: c4, script: tests/e2e/gamen_c4-e2e.cjs, yuka: 22 }  # 3l F1 +1 / 3v +1
           - { name: d2, script: tests/e2e/gamen_d2-e2e.cjs, yuka: 31 }  # 3p T12 +4・3r T13 +2
-          - { name: e2, script: tests/e2e/gamen_e2-e2e.cjs, yuka: 16 }  # 3m F6 +1
+          - { name: e2, script: tests/e2e/gamen_e2-e2e.cjs, yuka: 17 }  # 3m F6 +1・4o T10L +1
           - { name: f7, script: tests/e2e/gamen_f7-e2e.cjs, yuka: 10 }  # F7 この部屋を出る（f7_sadame v4）・v7.1 §3 で名前の帯の壊しを外して 11→10
           - { name: c23, script: tests/e2e/gamen_c23-e2e.cjs, yuka: 25 }  # 見せ方 v1（12-02）：順位表・人の頁・絞りの欄の壊し 25（名前の段の壊しは外した）・3s T12 +2・v7.1 §3 名前ごと：出た部屋／名前を選ぶの壊し4つを外し名前の段の壊し3つ（19→18）
           - { name: l, script: tests/e2e/gamen_l-e2e.cjs, yuka: 26 }

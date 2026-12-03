@@ -25,7 +25,7 @@ export function swapPlayers(r, n, m) {
   return out;
 }
 import { keypadHtml, wireKeypad } from './kenban.mjs';
-import { esc } from './gamen-core.mjs';
+import { esc, ruleLabel } from './gamen-core.mjs';
 
 const RATES = [null, 50, 100, 200, 500];
 // 人数の釦の data の値＝4｜3｜"4y"（前からの data-players="4"・"3" を変えない）
@@ -40,7 +40,14 @@ export const RULE_ERR = {
   chip_pt10: 'チップ1枚の pt は 0.1〜999.9 です（0.1 単位）。',
   shugi_pt10: '祝儀1枚の pt は 0.1〜999.9 です（0.1 単位）。',
   yon3: '3人打ちでは4人3打ちを選べません。', // yon3 v1.1 §4 止め3
+  players: '人数は3人か4人です。', // 4o
 };
+// 4o（4o_sadame v5.1）：rulesOk の err（ルールの鍵）の字＝英字の鍵を出さない・次の手を言う
+export function ruleKeyErr(k) {
+  if (Object.prototype.hasOwnProperty.call(RULE_ERR, k)) return RULE_ERR[k];
+  const lb = ruleLabel(k);
+  return lb ? 'ルールの「' + lb + '」が入れられません。ルールを開いて「' + lb + '」を入れ直してください。' : 'ルールの中に入れられない値があります。ルールを開き直して入れ直してください。';
+}
 // A9（11-23 司さん・絵に赤線）＝［詳しいルール］の節を消す。箱下と0点ちょうどは飛び賞のすぐ下に並べる（この並びの順）。
 // 端数と終局の供託は選びを隠す（新しいルールは lib の既定＝丸めない・トップ）。鍵は残す＝保存は下の out で今の値をそのまま写す（古い部屋のルールも読める）
 const DETAIL = [

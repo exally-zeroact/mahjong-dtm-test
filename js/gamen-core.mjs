@@ -169,7 +169,7 @@ export function errText(res, way) {
     // 上限を外した後（caps_sadame v1.1 §3）：full は書きの op_results の mj_caps 行の欠けだけ＝入る・作る・名簿・管・名乗りの「いっぱい」は倉庫がもう返さない
     case 'full': return '倉庫で止まりました。もう一度押しても同じです。';
     case 'mismatch': case 'mj_op_other_user': return '送り直しが合いませんでした。もう一度最初から押してください。';
-    case 'range': return 'その数は入れられません（範囲）' + (res.key ? '：' + ruleLabel(res.key) : '');
+    case 'range': { const lb = res.key ? ruleLabel(res.key) : ''; return 'その数は入れられません' + (lb ? '：' + lb : '') + '。範囲の中の数で入れ直してください。'; } // 4o：知らない鍵は出さない
     case 'busy':
       // user＝入るの打ち間違い（ufail1m）だけ残る・作る／共有の1日の数（u1d）は外した（caps_sadame v1.1 §3）
       if (w === 'user' && join) return '打ち間違いが続いたので、1分待ってもう一度。';
@@ -180,7 +180,7 @@ export function errText(res, way) {
       // P6g §5（p6g_sadame v1.1）：書きの窓（write:*）は what で字を分ける＝1日の窓で「1分待って」を出さない・頼める人がいない道もあるので「他の人に」は言わない
       if (typeof w === 'string' && w.startsWith('write:')) {
         if (['write:un1d', 'write:uk1d', 'write:u1d', 'write:rk1d', 'write:rn1d'].includes(w)) return '24時間に書ける数を越えたので、今は送れません。時間をおいてもう一度押してください。';
-        if (!['write:rn1m', 'write:u1m', 'write:ur1m'].includes(w)) return '書ける数を越えました（' + w + '）。時間をおいてもう一度押してください。';
+        if (!['write:rn1m', 'write:u1m', 'write:ur1m'].includes(w)) { warnCode(e, w); return '書ける数を越えました。時間をおいてもう一度押してください。'; }
       }
       return '混んでいます。1分待ってもう一度押してください。';
     case 'bad':
@@ -188,11 +188,21 @@ export function errText(res, way) {
       if (w === 'pass') return 'パスは数字4つで入れてください。';
       if (w === 'kind') return '送り直しが合いませんでした。もう一度最初から押してください。';
       if (w === 'key') return 'URL が途中で切れています。もらった URL をそのまま開いてください。';
-      return '入れた物が足りません（' + (w || '?') + '）。';
-    case 'server': return '倉庫で止まりました（' + (res.detail || '') + '）。';
-    default: return '止まりました（' + (e || '?') + '）。';
+      warnCode(e, w); return '入れた物が足りません。画面を開き直して、もう一度入れてください。';
+    case 'server': warnCode(e, res.detail); return '倉庫で止まりました。少し待ってもう一度押してください。';
+    // 4o（4o_sadame v5.1）：客にコードを見せない＝起きた事＋次の手。コードは console だけ
+    case 'conflict': return '他の端末が先に変えました。画面を開き直して、もう一度押してください。';
+    case 'unloaded': return 'まだ読み込んでいます。少し待ってもう一度押してください。';
+    case 'newer': return 'この部屋は新しい版のアプリで書かれています。アプリを読み直してください。';
+    case 'rules_bad': return 'ルールが読めません。画面を開き直してください。';
+    case 'settled': return 'この日は終わっています。';
+    case 'voided': return 'この対局は取り消されています。ホームに戻って、別の対局を開いてください。';
+    case 'held': return '止まっている点を先に片付けてください';
+    case 'closing': return '対局終了を送っている最中です。終わるまで待ってください。';
+    default: warnCode(e, w); return 'うまくいきませんでした。画面を開き直して、もう一度押してください。';
   }
 }
+function warnCode(e, x) { try { console.warn('[mj err]', e, x === undefined ? '' : x); } catch (_) { /* console が無い */ } } // 4o：サポート用にコードは console へ
 const untilOk = (t) => t !== undefined && t !== null && t !== '' && !isNaN(new Date(t)); // until が読めない時は時刻を出さない
 function hhmm(t) {
   const d = new Date(t);
@@ -203,7 +213,7 @@ const RULE_LABEL = {
   players: '人数', rate: 'レート', start_pts: '持ち点', return_pts: '返し', uma: 'ウマ',
   chip_pt10: 'チップ1枚の pt', shugi_pt10: '祝儀1枚の pt', tobi_pt: '飛び賞', '(unknown)': '知らない設定', '(object)': 'ルール',
 };
-export function ruleLabel(k) { return RULE_LABEL[k] || k; }
+export function ruleLabel(k) { return Object.prototype.hasOwnProperty.call(RULE_LABEL, k) ? RULE_LABEL[k] : ''; } // 4o：知らない鍵は '' （英字の鍵を出さない）
 
 /* ── ログイン ── */
 let loginUi = null;
