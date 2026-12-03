@@ -3037,7 +3037,7 @@ begin
     if pg_catalog.char_length(v_s) not between 1 and 20 then perform mahjong_private.mj_w_bad(p_i, 'name'); end if;
     v_key := mahjong_private.mj_name_key(v_s);
     if v_key is null or pg_catalog.char_length(v_key) not between 1 and 40 then perform mahjong_private.mj_w_bad(p_i, 'name'); end if;
-    select m.id, m.name into c from mahjong.members m where m.room_id = p_room and m.active and m.name_key = v_key limit 1;
+    select m.id, m.name into c from mahjong.members m where m.room_id = p_room and m.name_key = v_key order by m.active desc, m.created_at desc limit 1;   -- 3x（12-02）：消した人の名前も同じ人（司さん「名前は入っとるやつで判断しろ」）＝足さずに dup（今いる人を先に返す）
     if found then
       perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'dup', 'i', p_i, 'at', 'name',
         'member_id', c.id, 'name', c.name));
@@ -3532,7 +3532,8 @@ begin
     select x.* into v_m from mahjong.members x where x.id = v_id and x.room_id = p_room for update;
     if not found then perform mahjong_private.mj_w_bad(p_i, 'member_id'); end if;
     -- リーグの日に出た人（取り消した半荘・卓・開催日・リーグも含む）＝owner_or_sole_L・出ていなければ who_plain（2c-2d1 mj_w_role）
-    perform mahjong_private.mj_w_role(p_room, v_op, null, v_id, p_me, p_role, p_i);
+    -- 3x R3b（12-02）：戻す（active true）は名前を足すのと同じ役＝同じ名前の人を足せる人は戻せる。消す・名前を直すは今の役のまま
+    perform mahjong_private.mj_w_role(p_room, case when v_op = 'member_active' and p_o -> 'active' = 'true'::jsonb then 'member_add' else v_op end, null, v_id, p_me, p_role, p_i);
     if v_op = 'member_rename' then
       if pg_catalog.jsonb_typeof(p_o -> 'name') is distinct from 'string' then perform mahjong_private.mj_w_bad(p_i, 'name'); end if;
       v_s := pg_catalog.btrim(p_o ->> 'name', c_trim);
@@ -3543,7 +3544,7 @@ begin
         return pg_catalog.jsonb_build_object('r', pg_catalog.jsonb_build_object('i', p_i, 'v', v_m.version), 'made', 0, 'hist', 0);
       end if;
       -- 自分を除く（'Ab' → 'aB' は key が同じでも自分なので通る）
-      select x.id, x.name into c from mahjong.members x where x.room_id = p_room and x.active and x.name_key = v_key and x.id <> v_m.id limit 1;
+      select x.id, x.name into c from mahjong.members x where x.room_id = p_room and x.name_key = v_key and x.id <> v_m.id order by x.active desc, x.created_at desc limit 1;   -- 3x：消した人の名前へも直せない
       if found then
         perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'dup', 'i', p_i, 'at', 'name',
           'member_id', c.id, 'name', c.name));

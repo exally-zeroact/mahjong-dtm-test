@@ -95,6 +95,7 @@ const st8 = (key, body) => `
 
 /* ── 部屋の中の id（JS で作る） ── */
 const MA = [U(), U(), U(), U(), U()];         // A の人（4 は席にいない人）
+const X3N = U(), X3O = U();   // 3x：消した人と同じ名で足す新しい id・古いデータの消した同じ名の行
 const SA = U(), TA = U(), HA1 = U(), HA2 = U();
 const MB = [U(), U(), U()], SB = U(), TB = U(), HB = U();
 const MC = [U(), U(), U(), U()], SC = U(), MEm = [U(), U(), U(), U()], SE = U(), MF = [U(), U(), U(), U()], SF = U();
@@ -359,7 +360,7 @@ const body = `
   ${W('hr1', 2, 'ra', A(O('session_add', { session_id: U(), date: '2026-11-28', rate: null }), O('history_revert')))}
   ${asWho(2)}
   arr := '{}';
-  for nm in select name from mahjong.mj_ops where name not in (${NAMES31.map((n) => `'${n}'`).join(', ')}) order by name loop
+  for nm in select name from mahjong.mj_ops where name not in (${[...NAMES31, 'mochi_chip', 'mochi_rate'].map((n) => `'${n}'`).join(', ')}) order by name loop   /* 4k の後：mochi_chip・mochi_rate は作った op（not_yet でない・試験は mochi.live／mochichip.live） */
     r := public.mj_write(ra, gen_random_uuid(), jsonb_build_array(jsonb_build_object('op', nm)));
     arr := arr || jsonb_build_object(nm, r);
   end loop;
@@ -715,6 +716,7 @@ const body = `
     ${W('km5', 2, 'ra', A(O('member_rename', { member_id: K1, name: ' 　' })))}
     ${W('km6', 2, 'ra', A(O('member_active', { member_id: K2, active: false })))}
     ${W('km7', 2, 'ra', A(O('member_rename', { member_id: K1, name: 'Cd' })))}
+    update mahjong.members set name = 'Cd', name_key = (select name_key from mahjong.members where id = '${K2}') where id = '${K1}';   /* 3x の前の古いデータ（消した人の名へ直せた）＝km8 の dup at active を見るため直に書く */
     ${W('km8', 2, 'ra', A(O('member_active', { member_id: K2, active: true })))}
     ${W('km9', 2, 'ra', A(O('member_active', { member_id: K2, active: 'yes' })))}
     ${W('kma', 2, 'ra', A(O('member_rename', { member_id: MB[0], name: 'よそ' })))}
@@ -730,7 +732,18 @@ const body = `
     ${W('kl5', 2, 'ra', A(O('table_edit', { table_id: TA, label: 'x' })))}
     ${W('kl6', 1, 'ra', A(O('session_edit', { session_id: SA, place: 'x' })))}
     ${W('kl7', 1, 'ra', A(O('table_edit', { table_id: TA, label: 'x' })))}
-    ${W('kl8', 1, 'ra', A(O('member_rename', { member_id: MA[0], name: 'リーグL' })))}`)}
+    ${W('kl8', 1, 'ra', A(O('member_rename', { member_id: MA[0], name: 'リーグL' })))}
+    /* 3x（3x_sadame v2 R1・R3b・R5・S5〜S7・S9・S10）：リーグの日に出た人を持ち主が消す→入は同じ名（全角・かなの違いも同じ鍵）で足せない（dup）・別の人を同じ名へ直せない（dup）・戻すは足すと同じ役で通る・消す/直すは今の役のまま・古いデータ（今いる人＋消した同じ名）は戻すと dup */
+    ${W('kl9', 1, 'ra', A(O('member_active', { member_id: MA[0], active: false })))}
+    ${W('kla', 2, 'ra', A(O('member_add', { member_id: X3N, name: 'リーグＬ' })))}
+    ${W('klb', 2, 'ra', A(O('member_rename', { member_id: MA[4], name: 'リーグL' })))}
+    ${ROW('kl_n', `select count(*) from mahjong.members where room_id = ra and name_key = (select name_key from mahjong.members where id = '${MA[0]}')`)}
+    ${W('klc', 2, 'ra', A(O('member_active', { member_id: MA[0], active: true })))}
+    ${ROW('kl_r', MR(MA[0]))}
+    ${W('kld', 2, 'ra', A(O('member_active', { member_id: MA[0], active: false })))}
+    ${W('kle', 2, 'ra', A(O('member_rename', { member_id: MA[0], name: 'リーグZ' })))}
+    insert into mahjong.members (id, room_id, name, name_key, active) values ('${X3O}', ra, 'リーグL', (select name_key from mahjong.members where id = '${MA[0]}'), false);
+    ${W('klf', 2, 'ra', A(O('member_active', { member_id: X3O, active: true })))}`)}
   /* ⑪ 開催日を直す */
   ${RS}
   ${undo('ke', `${W('ke0', 1, 'ra', A(...mkT(KT, C4D), ...mkT(KN, [25000, 25000, 25000, 24000]), ...mkT(KQ, C4D), ...mkT(KR, C4D)))}
@@ -1546,12 +1559,17 @@ function check(out, lib, say) {
   ok('⑪ member_rename：同じ名前 → ok・書かない（v2）', isOk('km3') && v1('km3', 2) && has('km3', { hc: 0, h: 0 }), J([R('km3'), d('km3')]));
   ok('⑪ member_rename：無い人・よその部屋の人 → bad at member_id', isErr('km4', 'bad', { at: 'member_id' }) && isErr('kma', 'bad', { at: 'member_id' }), J([R('km4'), R('kma')]));
   ok('⑪ member_rename：空白だけ → bad at name', isErr('km5', 'bad', { at: 'name' }) && has('km5', rejNyu), J([R('km5'), d('km5')]));
-  ok('⑪ member_active：false → ok・inactive の人の名は使える（K1 を Cd に）', isOk('km6') && isOk('km7'), J([R('km6'), R('km7')]));
+  ok('3x ⑪ member_active：false → ok・消した人の名へは直せない（K1 を Cd に → dup・相手は K2）', isOk('km6') && isErr('km7', 'dup', { at: 'name', member_id: K2 }), J([R('km6'), R('km7')]));
   ok('⑪ member_active：true に戻す時だけ同じ名の active な人 → dup at active', isErr('km8', 'dup', { at: 'active' }) && R('km8').member_id === K1 && out.km_r2?.active === false, J([R('km8'), out.km_r2]));
   ok('⑪ member_active：boolean でない → bad at active', isErr('km9', 'bad', { at: 'active' }), J(R('km9')));
-  ok('⑪ member_rename の履歴は col name で2行・版3', Number(out.km_h) === 2 && out.km_r?.v === 3 && out.km_r?.name === 'Cd', J([out.km_h, out.km_r]));
+  ok('3x ⑪ member_rename の履歴は col name で1行・版2（km7 は dup で書かない・Cd は直に書いた古いデータ）', Number(out.km_h) === 1 && out.km_r?.v === 2 && out.km_r?.name === 'Cd', J([out.km_h, out.km_r]));
   ok('⑪ リーグの日に出た人の rename・active：持ち主でも唯一の L でもない入 → mj_role need owner_or_sole_L', isErr('kl1', 'mj_role', { need: 'owner_or_sole_L' }) && isErr('kl2', 'mj_role', { need: 'owner_or_sole_L' }), J([R('kl1'), R('kl2'), out.kl_err]));
   ok('⑪ リーグの日に出ていない人の rename は通る', isOk('kl3'), J(R('kl3')));
+  ok('3x ⑪ 持ち主が消した人と同じ名（全角の Ｌ）を入が足す → dup・行は増えない', isOk('kl9') && isErr('kla', 'dup', { at: 'name', member_id: MA[0] }) && Number(out.kl_n) === 1, J([R('kl9'), R('kla'), out.kl_n, out.kl_err]));
+  ok('3x ⑪ 別の人を消した人の名へ直す → dup', isErr('klb', 'dup', { at: 'name', member_id: MA[0] }), J(R('klb')));
+  ok('3x ⑪ リーグの日に出た消した人を入が戻す（足すと同じ役）→ ok・active', isOk('klc') && out.kl_r?.active === true, J([R('klc'), out.kl_r]));
+  ok('3x ⑪ 戻した後も入の消す・名前直し → mj_role need owner_or_sole_L', isErr('kld', 'mj_role', { need: 'owner_or_sole_L' }) && isErr('kle', 'mj_role', { need: 'owner_or_sole_L' }), J([R('kld'), R('kle')]));
+  ok('3x ⑪ 古いデータ：今いる同じ名が居る時に消した同じ名を戻す → dup（R5 のまま）', isErr('klf', 'dup'), J(R('klf')));
   ok('⑪ リーグの日の session_edit・table_edit：L でない入 → mj_role need L', isErr('kl4', 'mj_role', { need: 'L' }) && isErr('kl5', 'mj_role', { need: 'L' }), J([R('kl4'), R('kl5')]));
   ok('⑪ リーグの日の session_edit・table_edit・rename：L（持ち主）は通る', ['kl6', 'kl7', 'kl8'].every(isOk), J(['kl6', 'kl7', 'kl8'].map(R)));
   ok('⑪ session_edit：place → ok・履歴1', isOk('ke1') && has('ke1', { hc: 1, h: 1 }), J([R('ke1'), d('ke1')]));
@@ -1929,6 +1947,10 @@ const WAZA = [
   ["E2：戻す時の門を外す", "mahjong_private.mj_w_op", "\n      if v_h2 is not null then", "\n      if false then", null, "⑤'' E2 点がまだの回を戻す"],
   ["④を残す（飛んだら why tobi で待つ）", "mahjong_private.mj_w_hstate", "    v_st := 'ok'; v_why := null;", "    v_st := case when exists (select 1 from pg_catalog.jsonb_array_elements(mahjong_private.mj_w_busted(p_hid)) t(v) where not (h.tobi_to ? (t.v::text))) then 'input' else 'ok' end; v_why := case when v_st = 'input' then 'tobi' end;", null, "⑤ 飛んだ席の鍵が無くても ok"],
   ["段1 で tobi_set を捨てる", "mahjong_private.mj_w_op", "update mahjong.hanchans x set tobi_to = v_j, tobi_version = x.tobi_version + 1 where x.id = h.id;", "update mahjong.hanchans x set tobi_to = x.tobi_to where x.id = h.id;", null, "⑤ tobi_set で入れて ok"],
+  /* 3x（3x_sadame v2）：消した人の名も同じ人・戻すは足すと同じ役 */
+  ['3x：member_add が今いる人だけを見る', 'mahjong_private.mj_w_op', "where m.room_id = p_room and m.name_key = v_key order by m.active desc, m.created_at desc limit 1;", "where m.room_id = p_room and m.active and m.name_key = v_key limit 1;", null, '3x ⑪ 持ち主が消した人と同じ名'],
+  ['3x：member_rename が今いる人だけを見る', 'mahjong_private.mj_w_op', "where x.room_id = p_room and x.name_key = v_key and x.id <> v_m.id order by x.active desc, x.created_at desc limit 1;", "where x.room_id = p_room and x.active and x.name_key = v_key and x.id <> v_m.id limit 1;", null, '3x ⑪ 別の人を消した人の名へ直す'],
+  ['3x：戻す役を owner_or_sole_L へ戻す', 'mahjong_private.mj_w_op', "case when v_op = 'member_active' and p_o -> 'active' = 'true'::jsonb then 'member_add' else v_op end", 'v_op', null, '3x ⑪ リーグの日に出た消した人を入が戻す'],
   /* ── ⑰ B1 卓の席 op table_seats（b1_sadame_v2.md v2.1）── */
   ['正味の門が卓の席を見ない', 'public.mj_write', "\n           and not exists (select 1 from mahjong.tables y, pg_catalog.jsonb_array_elements_text(y.seats) s\n                            where y.id = any (v_ch) and s.value = e.m)", '', null, '⑰ 卓の席の人に半荘0の卓で chip +3'],
   ['table_seats が長さを見ない', 'mahjong_private.mj_w_op', " or pg_catalog.jsonb_array_length(v_j) <> t.players then", ' then', null, '⑰ table_seats：長さ違い'],

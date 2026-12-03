@@ -39,7 +39,7 @@ function build() {
   let r3 = room({ c1: '田中', c2: '佐々木', c3: 'P', c4: 'Q' }, 's3');
   r3 = apply(r3, [hs('h5', 's3t', ['c1', 'c2', 'c3', 'c4'], [40000, 30000, 20000, 10000]), chip('s3t', 'c1', 2), chip('s3t', 'c2', -2)]);
   r3 = apply(r3, [{ op: 'member_active', member_id: 'c1', active: false }]);
-  r3 = apply(r3, [{ op: 'member_rename', member_id: 'c2', name: '田中' }]);
+  { const c1 = r3.members.find((m) => m.member_id === 'c1'), c2 = r3.members.find((m) => m.member_id === 'c2'); c2.name = c1.name; c2.name_key = c1.name_key; } // 3x の前の古いデータ（消した人の名へ直せた）＝今は op で作れないので写しを直に書く
   return { r1: strip(r1), r2: strip(r2), r3: strip(r3) };
 }
 const row = (st, id, name) => ({ room_id: id, kind: 'shared', name, side: 'in', st });

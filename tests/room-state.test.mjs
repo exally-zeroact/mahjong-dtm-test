@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import {
   emptyState, applyOp, applyOps, tableView, hanchanView, tobiShapeOk, sessionSeisan, checkEntry, pickSession, sessionSig,
   migrateState, tobiSetOp, roomGate, tableRate, tenChanged, sessionBreakdown, canon, NEWER_TEXT, gateText, OP_NAMES, OPS_MAX, CELL_MAX, LOST_MAX, EXTRA_MAX,
-  kindOf, yakiUsed, tobiUsed, readArgs, sessionOfRef, tableChain, followT, chainView, PERSON_OPS, LEAGUE_OPS, WHO, WHO_LEAGUE, ROLE_AT_GATE, RE, needOf, reauthOk, REAUTH_SEC, KEYS_OF,
+  kindOf, yakiUsed, tobiUsed, readArgs, sessionOfRef, tableChain, followT, chainView, PERSON_OPS, LEAGUE_OPS, WHO, WHO_LEAGUE, ROLE_AT_GATE, RE, needOf, reauthOk, REAUTH_SEC, KEYS_OF, sameKey,
 } from '../lib/room-state.mjs';
 import { readOps } from './mj-ops.test.mjs';
 import { hanchanPt } from '../lib/hanchan-pt.mjs';
@@ -139,7 +139,13 @@ console.log('■ 名簿');
   ok('名は trim して残す', r4.ok && st.members.find((m) => m.member_id === 'm12').name === '伊藤');
   const st2 = base();
   st2.members.find((m) => m.member_id === 'm1').active = false;
-  ok('active でない人と同じ名前は通る', applyOp(st2, { op: 'member_add', member_id: 'm13', name: '山田' }).ok);
+  const r5 = applyOp(st2, { op: 'member_add', member_id: 'm13', name: '山田' });
+  ok('3x：active でない人と同じ名前は dup（消した人の id・足さない）', !r5.ok && r5.err === 'dup' && r5.member_id === 'm1' && !st2.members.some((m) => m.member_id === 'm13'), J(r5));
+  /* 3x：sameKey＝今いる人を先・消した人だけなら後ろ（新しい）方 */
+  const sk = { members: [{ member_id: 'a', name_key: 'x', active: false }, { member_id: 'b', name_key: 'x', active: false }, { member_id: 'c', name_key: 'y', active: false }] };
+  ok('3x sameKey：消した人が2人なら後ろ（新しい）方・自分は除く・無ければ null', sameKey(sk, 'x', null).member_id === 'b' && sameKey(sk, 'x', sk.members[1]).member_id === 'a' && sameKey(sk, 'z', null) === null);
+  sk.members.unshift({ member_id: 'd', name_key: 'x', active: true });
+  ok('3x sameKey：今いる人が居れば前でも今いる人', sameKey(sk, 'x', null).member_id === 'd');
 }
 
 console.log('■ 半荘を入れる・組ごと当てる・版は1始まり');
@@ -437,8 +443,10 @@ console.log('■ 直す op 6個（2c-2a2＝倉庫 schema.sql の mj_write と同
   r = one(st, { op: 'member_active', member_id: 'm2', active: false });
   ok('member_active：使わない印にできる', r.ok && M(r.state, 'm2').active === false);
   const off = applyOps(r.state, [{ op: 'member_add', member_id: 'm6', name: '鈴木' }]);
-  const on = off.ok ? one(off.state, { op: 'member_active', member_id: 'm2', active: true }) : null;
-  ok('使わない人と同じ名の人は作れる・戻すと dup（at active・相手の id）', off.ok && on && err(on) === 'dup@active' && on.res.member_id === 'm6', J(on && on.res));
+  ok('3x：使わない人と同じ名の人は作れない（dup・相手は使わない人）', !off.ok && off.res.err === 'dup' && off.res.member_id === 'm2', J(off.res || off));
+  const old = JSON.parse(JSON.stringify(r.state)); old.members.push({ member_id: 'm6', name: '鈴木', name_key: M(r.state, 'm2').name_key, active: true }); // 古いデータ（3x の前に足せた今いる同じ名）
+  const on = one(old, { op: 'member_active', member_id: 'm2', active: true });
+  ok('古いデータ：今いる同じ名が居る時に戻すと dup（at active・相手の id）', err(on) === 'dup@active' && on.res.member_id === 'm6', J(on && on.res));
   ok('member_active：同じ値は ok・boolean でないと bad', one(st, { op: 'member_active', member_id: 'm1', active: true }).ok && err(one(st, { op: 'member_active', member_id: 'm1', active: 'false' })) === 'bad@active' && err(one(st, { op: 'member_active', member_id: 'm1', active: null })) === 'bad@active');
   // session_edit
   r = one(st, { op: 'session_edit', session_id: 's1', rate: 50, place: '駅前' });
