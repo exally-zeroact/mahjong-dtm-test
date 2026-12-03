@@ -386,6 +386,16 @@ async function run(br, port) {
       ok('H7f 何も作らない', sesAdds('H7f') === 0 && (await obSes(A.pg, 'sf')) === 0);
       ctl('H7f').holdRead = false;
     });
+    await step('H7f2', async () => { // S11b（4i 自己確認の穴）：読んだことの無い端末・最初の読みが弾かれて待ちが終わった後に押す（onLine は true）＝known() が偽なので端末で作らない
+      mkRoom('sf2', { kind: 'solo', extra: [SNAP('s1')] }); MY.set('u1', [row('sf2', { kind: 'solo', name: null, hanchan_n: 1 })]);
+      ctl('H7f2').failRead = true;
+      const A = await device('H7f2', 'u1', { 'mj-rooms:u1': [ctlRoom('sf2', 100)] });
+      await A.pg.goto(`http://127.0.0.1:${port}/taikyoku.html?room=sf2`);
+      await A.pg.waitForSelector('#rAdd'); await sleep(1500);
+      await A.pg.click('#rAdd'); await sleep(2500);
+      ok('H7f2 最初の読みが弾かれた後に押しても端末で作らない（送らない・並びに無い）', sesAdds('H7f2') === 0 && (await obSes(A.pg, 'sf2')) === 0, [sesAdds('H7f2'), await obSes(A.pg, 'sf2')]);
+      ctl('H7f2').failRead = false;
+    });
     await step('H7i', async () => { // S16（v6 止め2）：SYNCED の古い写し・待ちの間に押した後に電波が切れて読みが通らない＝読まずに作らない
       const old = night2('si');
       ctl('H7i').holdRead = true;
@@ -405,7 +415,7 @@ const GH = 'js/gamen-home.mjs', GC = 'js/gamen-core.mjs', GT = 'js/gamen-taikyok
 const MUT = [
   { file: 'js/gamen-room.mjs', from: "if (!create && !st.needs_upload && firstWait) return null; // 4i", to: "if (false) return null; // 4i", name: '4i solo を開いた時に作る', only: 'H7,H7d' },
   { file: 'js/gamen-room.mjs', from: "if (k === 'ok' && !table) setTable(ensureTable(true));", to: "if (!table) setTable(ensureTable(true));", name: '4i 読めない時も開いた時に作る', only: 'H7d' },
-  { file: 'js/gamen-room.mjs', from: "if (known() && (offline() || fresh())) {", to: "if (offline() || fresh() || true) {", name: '4i 読んだことの無い端末でも端末で作る', only: 'H7f' },
+  { file: 'js/gamen-room.mjs', from: "if (known() && (offline() || fresh())) {", to: "if (offline() || fresh() || true) {", name: '4i 読んだことの無い端末でも端末で作る', only: 'H7f2' },
   { file: 'js/gamen-room.mjs', from: "if (known() && (offline() || fresh())) {", to: "if (known()) {", name: '4i 電波がある時も読まずに作る', only: 'H7b' },
   { file: 'js/gamen-room.mjs', from: "const fresh = () => okAt > 0 && Date.now() - okAt <= STALE_MS;", to: "const fresh = () => Date.now() - lastIn <= STALE_MS;", name: '4i fresh を lastIn で数える', only: 'H7b' },
   { file: 'js/gamen-room.mjs', from: "else startShared(() => { if (page === pf.pg) pf.t(); else rerender(); });", to: "else needTable(pf.t);", name: '4i 読みを約束した押しを読まずに作る', only: 'H7i' },
