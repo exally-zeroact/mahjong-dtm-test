@@ -18,6 +18,7 @@
  */
 import { needLogin, showLogin, rpc, errText, sb, $, esc, uuid, namesRename } from './gamen-core.mjs';
 import { rulesOk, defaultRules } from '../lib/rules.mjs';
+import { setBack, fitBar } from './appbar.mjs'; // 4j
 import { playersLabel } from '../lib/players-label.mjs'; // yon3 §4 止め6
 import { mountRules, RULE_ERR, umaText } from './gamen-rules.mjs';
 import { keypadHtml, wireKeypad } from './kenban.mjs';
@@ -51,9 +52,10 @@ const playersText = (lg) => (lg.rules && typeof lg.rules === 'object' ? playersL
 function show(id) { for (const v of VIEWS) $(v).hidden = v !== id; window.scrollTo(0, 0); }
 function bar(back, title, onBack) {
   const b = $('barBack');
-  b.textContent = '‹ ' + back;
+  setBack(b, back);
   b.onclick = onBack ? (ev) => { ev.preventDefault(); onBack(); } : null;
   $('title').textContent = title;
+  fitBar(); // 4j
 }
 
 /* ── 印（部屋ごと・localStorage）＝{ create: {op_id, op}|null, save: {lid: {op_id, op}}, owner: {lid: {op_id, op}} } ── */

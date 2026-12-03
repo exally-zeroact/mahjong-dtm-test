@@ -14,6 +14,7 @@ import { myComplete, myNameStats, histTables } from '../lib/my-stats.mjs';
 import { NEWER_TEXT, tableRate } from '../lib/room-state.mjs';
 import { addS } from '../lib/safe-int.mjs';
 import { COMBO_LABEL } from '../lib/players-label.mjs';
+import { setBack, fitBar } from './appbar.mjs'; // 4j：人の名前の題が長い時
 
 const MODE_LABEL = [['pt', 'pt だけ'], ['extras', 'チップ祝儀込'], ['ten', '点']];
 const DIMS = [['league', 'リーグ'], ['rate', 'レート'], ['period', '期間'], ['place', '場所']];
@@ -153,8 +154,9 @@ function setBar(pname) {
   const a = document.querySelector('.appbar .back'), t = document.querySelector('.appbar h1');
   if (t) t.textContent = person === null ? '戦績' : pname || '戦績';
   if (!a) return;
-  if (person !== null) { a.textContent = '‹ 戦績'; a.onclick = (e) => { e.preventDefault(); history.back(); }; }
-  else { a.textContent = '‹ ホーム'; a.onclick = null; }
+  if (person !== null) { setBack(a, '戦績'); a.onclick = (e) => { e.preventDefault(); history.back(); }; }
+  else { setBack(a, 'ホーム'); a.onclick = null; }
+  fitBar(); // 4j
 }
 
 function draw(o) {

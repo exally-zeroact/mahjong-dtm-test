@@ -551,6 +551,20 @@ async function run(br, port) {
       await waitFor(async () => (await tabs(A.pg)).some((x) => x.t === '卓4' && x.on), 5000);
       ok('T13 足した卓4が開く', (await tabs(A.pg)).some((x) => x.t === '卓4' && x.on), await tabs(A.pg));
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
+    // T14（4j・総当たり2 N3-08）リーグの名前が長い（19字）＝‹戻る の字は題の左で … に切れ重ならない・題は全部・戻るの全部の名は title で読める
+    if (want('T14')) try { NM = 'T14';
+      const LONG = 'kz2g5N3リーグ-59139ながい';
+      mkRoom('r14'); mkLeague('r14', { league_id: LID, rules: LR4, name: LONG });
+      seed('r14', [day(S1), tb(T(1), S1, '卓1')]);
+      const A = await device('A14', 'u1', seedOf('u1', 'r14'));
+      await openL(A.pg, 'r14'); await A.pg.waitForSelector('#rTaku [data-tk]');
+      await waitFor(async () => ((await txt(A.pg, '#barBack')) || '').includes(LONG), 5000);
+      const g = await A.pg.evaluate(() => { const bk = document.getElementById('barBack'), t = document.getElementById('title'), s = bk.querySelector('.back-t') || bk; const a = s.getBoundingClientRect(), c = t.getBoundingClientRect(); return { br: a.right, tl: c.left, tr: c.right, vw: window.innerWidth, tt: t.textContent, tsw: t.scrollWidth, tcw: t.clientWidth, bt: bk.title }; });
+      ok('T14 ‹戻る の字が題に重ならない（右端 < 題の左端）', g.br <= g.tl - 4, g);
+      ok('T14 題は全部見える（切れていない）', g.tsw <= g.tcw + 1 && g.tl >= 0 && g.tr <= g.vw, g);
+      ok('T14 戻るの全部の名は title で読める', g.bt === LONG, g);
+      await shot(A.pg, 'nagai-league');
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 6).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
   return { pass, fail, bad, hold };
@@ -558,6 +572,7 @@ async function run(br, port) {
 
 const G = 'js/gamen-room.mjs';
 const MUT = [
+  { file: 'js/gamen-taikyoku.mjs', from: '  fitBar(); // 4j\n}', to: '}', name: '‹戻る の幅を題に合わせない（T14）', only: 'T14' },
   { file: G, from: "      if (cur && cur.session_id === sid && !cur.voided) { setTable(cur); return; }\n", to: '', name: '読み直しで選んだ卓を残さない（T2・T8）', only: 'T2,T8' },
   { file: G, from: "table_id: e.tid, seats: e.seats,", to: 'table_id: table.table_id, seats: e.seats,', name: '保存を開いた時の卓でなく今の卓へ（T8）', only: 'T8' },
   { file: G, from: "outbox = outbox.map((g) => (g && g.open ? closeOpen(g) : g));", to: "outbox = outbox.map((g) => (g && g.open ? { ...closeOpen(g), ops: g.ops.map((o) => (o.op === 'extra_add' ? { ...o, table_id: table.table_id } : o)) } : g));", name: '± を流す時に今の卓へ（T3）', only: 'T3' },

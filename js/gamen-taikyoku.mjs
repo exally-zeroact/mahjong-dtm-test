@@ -8,6 +8,7 @@
  */
 import { needLogin, showLogin, rpc, errText, rememberRoom, patchRoom, myRooms, roomUrl, tokenFromPath, $, esc, uuid } from './gamen-core.mjs';
 import { rulesOk, defaultRules } from '../lib/rules.mjs';
+import { setBack, fitBar } from './appbar.mjs'; // 4j：‹戻る と題を重ねない
 import { mountRules, RULE_ERR } from './gamen-rules.mjs';
 import { pickStart } from './rules-memory.mjs';
 import { newToken, tokenHash } from '../lib/url-token.mjs';
@@ -296,7 +297,7 @@ function bar({ back = 'ホーム', onBack, title = '', right, onRight, ten } = {
   t.hidden = !ten;
   if (ten) t.href = ten; else t.removeAttribute('href');
   const b = $('barBack');
-  b.textContent = '‹ ' + back;
+  setBack(b, back);
   b.onclick = onBack ? (ev) => { ev.preventDefault(); onBack(); } : null;
   if ($('title').textContent !== title) window.scrollTo(0, 0); // 画面が替わったら上から（同じ画面の描き直しでは動かさない）
   $('title').textContent = title;
@@ -304,6 +305,7 @@ function bar({ back = 'ホーム', onBack, title = '', right, onRight, ten } = {
   r.hidden = !right;
   r.textContent = right || '';
   r.onclick = right && onRight ? onRight : null;
+  fitBar(); // 4j
 }
 
 /* ── 始め ── */
