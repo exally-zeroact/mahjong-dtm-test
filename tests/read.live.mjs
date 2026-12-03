@@ -286,6 +286,7 @@ begin
     ${T('dl_r1', RDL(L1))}
     ${T('dl_r0', RD('rg'))}
     ${T('dl_same', `public.mj_read(rg, 'league', jsonb_build_object('league_id', ${lit(L1)}, 'since', (select read_ver from mahjong.rooms where id = rg)))`)}
+    ${RS} ${T('dl_st', WR('rg', [{ op: 'settle_snap', session_id: DS1, rev: 1, content: { ten: {} }, used: {}, missing: [] }]))} /* A35 §6：開いている日は新しい版へ移る＝前の版が残るのは締めた日 */
     ${RS} ${T('dl_sv', WR('rg', [{ op: 'league_save', league_id: L1, base_version: 1, rules: { players: 4, rate: 200 }, rules_alt: { players: 3, rate: 300 } }]))}
     ${T('dl_r2', RDL(L1))}
     update mahjong.leagues set voided = true where id = ${lit(L2)}::uuid;
@@ -452,8 +453,8 @@ function check(o) {
     && dl1.days[0].rules_alt && dl1.days[0].rules_alt.players === 3, J(dl1.days));
   ok("D2 room の st にリーグの日が出ない", isOk(o.dl_r0) && !ids(o.dl_r0).includes(DS1) && !ids(o.dl_r0).includes(DS2) && !tids(o.dl_r0).includes(DT1), J(ids(o.dl_r0)));
   ok('D2 since が今の版 → same', o.dl_same && o.dl_same.ok === true && o.dl_same.same === true, J(o.dl_same));
-  ok('D2 league_save の後も前の日の days は前の版（league は新しい版 rate 200）', isOk(o.dl_sv) && dl2.days && dl2.days[0].rules.rate === 100 && dl2.days[0].rules_alt.rate !== 300
-    && dl2.league && dl2.league.rules.rate === 200, J([o.dl_sv, dl2.days, dl2.league && dl2.league.rules]));
+  ok('D2 league_save の後も締めた日の days は前の版（league は新しい版 rate 200）', isOk(o.dl_st) && isOk(o.dl_sv) && dl2.days && dl2.days[0].rules.rate === 100 && dl2.days[0].rules_alt.rate !== 300
+    && dl2.league && dl2.league.rules.rate === 200, J([o.dl_st, o.dl_sv, dl2.days, dl2.league && dl2.league.rules]));
   ok('D2 主だけのリーグの日は rules_alt null・取り消したリーグも読める', isOk(o.dl_r3) && o.dl_r3.days.length === 1 && o.dl_r3.days[0].rules_alt === null && o.dl_r3.league.voided === true
     && J(ids(o.dl_r3)) === J([DS2]), J(o.dl_r3 && [o.dl_r3.days, o.dl_r3.league]));
   ok('D2 入でない人 → gone', isErr(o.dl_g, 'gone'), J(o.dl_g));
@@ -521,10 +522,10 @@ const WZ = [
     ['§4-2 出された人の印が在れば']],
   ['W5 since を見ない', () => brk('public.mj_read', [['if v_since is not null and (v_since::text)::numeric = r.read_ver then', 'if false then']]),
     ['§4-2 since が今の版']],
-  ['W6 cells を席の順でなく版の順に並べる', () => brk('public.mj_read', [["'cells', (select pg_catalog.jsonb_agg(c.value order by c.seat)", "'cells', (select pg_catalog.jsonb_agg(c.value order by c.version desc, c.seat desc)"]]),
+  ['W6 cells を席の順でなく逆の順に並べる（E2 で generate_series の席になった）', () => brk('public.mj_read', [["'cells', (select pg_catalog.jsonb_agg(c.value order by g.s)", "'cells', (select pg_catalog.jsonb_agg(c.value order by g.s desc)"]]),
     ['§4-1 流れ 5 cell を2つ直す']],
   ['W7 extras の値を版に替える', () => brk('public.mj_read', [["'kind', e.kind, 'value', e.value,", "'kind', e.kind, 'value', e.version,"]]),
-    ['§4-1 流れ 10 extras 全種']],
+    ['§4-1 流れ 11 extras 全種']],
   ['W8 leagues の段を外す', () => brk('public.mj_read', [["'st', v_st, 'leagues', v_lg);", "'st', v_st);"]]),
     ['D1 リーグの段は st の外']],
   ['W9 l を常に true', () => brk('public.mj_read', [["'l', l.owner_user_id = v_me or", "'l', true or"]]),
@@ -536,7 +537,7 @@ const WZ = [
   ['W12 league の where league_id を外す（部屋の全部の日）', () => brk('public.mj_read', [['x.league_id is not distinct from v_lid', '(v_lid is not null or x.league_id is null)']]),
     ['D2 st はそのリーグの日だけ']],
   ['W13 days を今のリーグの版にする', () => brk('public.mj_read', [["'rules', (select q.rules from mahjong.rule_sets q where q.id = x.rule_set_id and q.version = x.rule_version),", "'rules', (select q.rules from mahjong.rule_sets q join mahjong.leagues l2 on l2.id = x.league_id where q.id = l2.rule_set_id and q.version = l2.rule_version),"]]),
-    ['D2 league_save の後も前の日']],
+    ['D2 league_save の後も締めた日']],
   ['W14 他の部屋のリーグを通す', () => brk('public.mj_read', [['where l.id = v_lid and l.room_id = p_room_id) then', 'where l.id = v_lid) then']]),
     ['D2 他の部屋のリーグ']],
   ['W15 P5 (a) の 3 を 2 に', () => brk('public.mj_read', [['order by y.created_at desc, y.id desc limit 3)', 'order by y.created_at desc, y.id desc limit 2)']]),
