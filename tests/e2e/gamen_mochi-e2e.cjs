@@ -63,8 +63,8 @@ async function run(br, port) {
   const sepLine = (nm) => pg.$$eval('.r-w', (ws, n) => { const w = ws.find((x) => x.querySelector('.r-w-name')?.textContent === n); const l = w && w.querySelector('.r-w-mochi'); return l ? l.textContent : null; }, nm);
   const rowCell = (i) => pg.$$eval('#rMochiRow td b', (bs, j) => (bs[j] ? bs[j].textContent : null), i);
   const chipCell = (i) => pg.$$eval('#rMochiChipRow td b', (bs, j) => (bs[j] ? bs[j].textContent : null), i);
-  const keiCell = (i) => pg.$eval('.r-hyou tfoot td b', (bs, j) => (bs[j] ? bs[j].textContent : null), i);
-  const colOf = (nm) => pg.$eval('.r-hyou thead th', (ts, n) => ts.slice(1).findIndex((t) => t.textContent === n), nm); // 半荘0の卓の表は出てくる人だけ＝列は名前で引く
+  const keiCell = (i) => pg.$$eval('.r-hyou tfoot td b', (bs, j) => (bs[j] ? bs[j].textContent : null), i);
+  const colOf = (nm) => pg.$$eval('.r-hyou thead th', (ts, n) => ts.slice(1).findIndex((t) => t.textContent === n), nm); // 半荘0の卓の表は出てくる人だけ＝列は名前で引く
   const outOps = () => pg.evaluate(() => JSON.parse(localStorage.getItem('mj-outbox:u1:r1') || '[]').flatMap((g) => g.ops));
   const fill3 = async () => { // 山田 +30.5・鈴木 −10.2・佐藤 −20.3（高橋 0）
     await type('[data-mo="m1"]', ['3', '0', 'dot', '5']);
