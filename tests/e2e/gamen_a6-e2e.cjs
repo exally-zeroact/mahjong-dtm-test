@@ -598,7 +598,7 @@ const GR = 'js/gamen-room.mjs', GH = 'js/gamen-home.mjs', HM = 'js/heya-modosu.m
 const MUT = [
   // A27 §1-2（置き場）
   { file: GR, from: "close + delHtml() + leaveHtml(); // F7", to: "close + leaveHtml(); // 壊し", name: 'ルールの頁に箱を出さない', only: 'D1,D8,D14' },
-  { file: GR, from: "    el.innerHTML = h;\n    const wrap", to: "    h += delHtml();\n    el.innerHTML = h;\n    const wrap", name: '部屋の頁にも箱を出す（A6 の形）', only: 'D1,D6' },
+  { file: GR, from: "    el.innerHTML = h;\n    fitNums(el, ", to: "    h += delHtml();\n    el.innerHTML = h;\n    fitNums(el, ", name: '部屋の頁にも箱を出す（A6 の形）', only: 'D1,D6' },
   { file: GR, from: "h += '<button class=\"btn btn-main\" id=\"rEnd\"'", to: "h += '<button class=\"btn btn-main\" id=\"rEndX\"'", name: '部屋の頁に［対局終了］を出さない', only: 'D1,E1' },
   { file: GR, from: "if (table && !room.closed && !st.settles.some((x) => x.session_id === sid)) {", to: "if (table && !st.settles.some((x) => x.session_id === sid)) {", name: '終えた部屋にも［対局終了］を出す', only: 'D14' },
   { file: GR, from: "closeErr = null; endAsk = true; render(); };", to: "closeErr = null; render(); };", name: '［対局終了］が精算を開くだけで締めない', only: 'E1' },
