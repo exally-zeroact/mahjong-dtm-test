@@ -146,6 +146,8 @@ jobs:
         run: node tests/room-state.test.mjs
       - name: 4o 客に英字のコードを見せない（js/ と lib/ の字の出る所を6つの形で数える・直す前の33行を戻すと赤 33/33）
         run: node tests/err-ji-sites.test.mjs
+      - name: 5w 半荘の名（「N回戦 M回目」）は gamen-room の hanText・newText・rowText の3つだけ（外で番号に回目・回を付ける式 0・前の字を足すと赤 4/4）
+        run: node tests/kai-ji.test.mjs
       - name: 4o 誤りの字（errText 全部の err×道・ruleKeyErr・closeErrText・gateText）に英字の語なし・4o の字は次の手を言う
         run: node tests/err-ji.test.mjs
       - name: 続きの部屋のカードの数と終えた判じ（lib cardCounts・roomEnded）＝倉庫と同じ表 tests/fixtures/card-counts.json（a15_sadame §1.3）
