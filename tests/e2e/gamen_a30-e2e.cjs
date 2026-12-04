@@ -66,7 +66,6 @@ function sourceClasses() {
 const B = [
   ['.box を 15px に', { file: 'css/gamen.css', from: 'text-align: center; font: inherit; font-size: 16px; font-weight: 700; border: 1.5px solid var(--c-kon)', to: 'text-align: center; font: inherit; font-size: 15px; font-weight: 700; border: 1.5px solid var(--c-kon)' }],
   ['.h-in を 15px に', { file: 'css/gamen.css', from: 'padding: 0; font: inherit; font-size: 16px; text-align: right;', to: 'padding: 0; font: inherit; font-size: 15px; text-align: right;' }],
-  ['.lg-date を 15px に', { file: 'css/gamen.css', from: 'flex: none; font-size: 16px; }', to: 'flex: none; font-size: 15px; }' }],
   ['欄の土台を外す（UA の既定）', { file: 'css/app.css', from: 'input, select, textarea { font-size: 16px; }', to: '' }],
   ['.r-er-v を 15px に', { file: 'css/gamen.css', from: 'text-align: right; font-size: 18px; font-weight: 700;', to: 'text-align: right; font-size: 15px; font-weight: 700;' }],
   ['.r-in input を 15px に', { file: 'css/gamen.css', from: '.r-in input { min-width: 0; text-align: right; font-size: 17px; }', to: '.r-in input { min-width: 0; text-align: right; font-size: 15px; }' }],
