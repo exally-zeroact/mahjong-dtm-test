@@ -161,7 +161,7 @@ async function run(br, port) {
       await A.pg.keyboard.press('Escape'); await sleep(200);
       ok('I1 Esc でも名前の画面のまま（飛ばせない）', (await has(A.pg, '#nmGate')) && !(await has(A.pg, '#rAdd')));
       await A.pg.fill('#nmIn', '　つかさ ');
-      await A.pg.evaluate(() => { const b = document.getElementById('nmGo'); b.click(); b.click(); });
+      await A.pg.evaluate(() => { const b = document.getElementById('nmGo'), i = document.getElementById('nmIn'), E = () => i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); b.click(); E(); E(); }); // 押した後の Enter は disabled に止められない＝busy の守りだけが効く
       await A.pg.waitForSelector('#rAdd');
       const w = calls('I1', 'mj_my_name').filter((x) => x.args.p_name !== null);
       ok('I1 2度押しは1回だけ書く・字は前後の空白を落とす', w.length === 1 && w[0].args.p_name === 'つかさ', w.map((x) => x.args));
@@ -256,6 +256,10 @@ async function run(br, port) {
       const B = await device('I7b', 'u2', 'r7');
       await open(B.pg, '#vRoom .r-top, #rEmpty');
       ok('I7 入には終えた部屋の名簿が出ない', !(await has(B.pg, '#tgBox')));
+      mkRoom('r7d', { closed: true, day: true, links: { m3: 'u9' } }); // 卓の在る終えた部屋（表の下に名簿＝卓の無い部屋とは別の道）
+      const C = await device('I7c', 'u1', 'r7d');
+      await open(C.pg, '#vRoom .r-top');
+      ok('I7 卓の在る終えた部屋でも持ち主に名簿と［招待］［つながりを外す］', (await txt(C.pg, '[data-tginv="m1"]')) === '招待' && (await txt(C.pg, '[data-tgun="m3"]')) === 'つながりを外す');
     });
     // I8 招待の URL で入る（§3）：/r/#i=<token>＝mj_room_join invite・入れたら部屋（URL は ?room=）・つながった1行・切れた招待＝字
     await step('I8', async () => {
@@ -290,6 +294,7 @@ const MUT = [
   { file: GR, from: "mid ? { p_room: rid, p_member: mid, p_none: false } : { p_room: rid, p_member: null, p_none: true }", to: "{ p_room: rid, p_member: mid, p_none: false }", name: '［いない］で p_none を送らない', only: 'I5' },
   { file: GR, from: "const tgKan = () => !VIEW && (room.owner === true || room.role === 'kan');", to: 'const tgKan = () => !VIEW;', name: '入にも招待を出す', only: 'I6,I7' },
   { file: GR, from: "    h += tgClosedHtml(); // ID-TSUNAGU", to: '    // ID-TSUNAGU', name: '終えた部屋の名簿を出さない', only: 'I7' },
+  { file: GR, from: "'</p>' + tgClosedHtml(); wireBands(); return; }", to: "'</p>'; wireBands(); return; }", name: '卓の無い終えた部屋の名簿を出さない', only: 'I7' },
   { file: 'lib/tsunagi.mjs', from: "+ '/r/#i=' + token", to: "+ '/r/' + token", name: '招待の URL をハッシュにしない', only: 'I6' },
   { file: 'js/gamen-taikyoku.mjs', from: '  if (inv) { inviteJoin(inv); return; }', to: '', name: '招待の URL で入らない', only: 'I8' },
   { file: 'js/gamen-core.mjs', from: "case 'invite_gone': return", to: "case 'invite_gone_x': return", name: '切れた招待の字を出さない', only: 'I8' },
