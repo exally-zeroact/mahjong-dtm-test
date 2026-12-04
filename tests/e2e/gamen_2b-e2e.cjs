@@ -138,11 +138,11 @@ async function run(br) {
       if (!want('T1')) break;
       fresh();
       cur = await open({ stored: 'expired', page: pgName }); const { pg } = cur;
-      const noRead = pgName === '/taikyoku.html'; // A28 §3：対局の頁（作る・入る）は消した部屋の一覧を外した＝開いただけでは倉庫を読まない（押した時に読む）＝読み0・古い鍵で投げた読みも0 が正
+      const noRead = pgName === '/taikyoku.html'; // ID-TSUNAGU §1：ログインの後の名前の門（mj_my_name）だけは読む＝それ以外の読み0｜A28 §3：対局の頁（作る・入る）は消した部屋の一覧を外した＝開いただけでは倉庫を読まない（押した時に読む）＝読み0・古い鍵で投げた読みも0 が正
       const got = noRead ? (await sleep(3000), true) : await until(pg, async () => S.calls.some((c) => c.valid), 20000);
       await sleep(800);
       const sn = await seen(pg);
-      ok('T1 ' + pgName + (noRead ? ' 開いただけでは読まない（古い鍵の読みも無い）' : ' 新しい鍵で読んだ'), noRead ? S.calls.length === 0 : got && S.refreshHits >= 1, { hits: S.refreshHits, calls: S.calls.map((c) => c.fn + ':' + c.st) });
+      ok('T1 ' + pgName + (noRead ? ' 開いただけでは部屋を読まない（名前の門 mj_my_name の他は0）' : ' 新しい鍵で読んだ'), noRead ? S.calls.filter((c) => c.fn !== 'mj_my_name').length === 0 : got && S.refreshHits >= 1, { hits: S.refreshHits, calls: S.calls.map((c) => c.fn + ':' + c.st) });
       ok('T1 ' + pgName + ' 重ねもログインの箱も出ない', sn.ov === 0 && sn.vl === 0, sn);
       await cur.ctx.close(); cur = null;
     }

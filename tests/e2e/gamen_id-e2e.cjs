@@ -49,9 +49,11 @@ const NAMES = ['山田', '鈴木', '佐藤', '高橋'];
 const M = NAMES.map((_, i) => 'm' + (i + 1));
 const TOK = 'Abcdefghijklmnopqrstuvwxyz0123456789_-ABCDE'; // 43字（base64url）
 const roleOf = (R, uid) => (uid === R.owner ? 'owner' : R.roles[uid] || null);
-function mkRoom(rid, { closed = false, links = {} } = {}) {
+const TODAY = (() => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); })();
+function mkRoom(rid, { closed = false, links = {}, day = false } = {}) {
   let st = LIB.emptyState(); st.rules = RULES;
   st = LIB.applyOps(st, NAMES.map((nm, i) => ({ op: 'member_add', member_id: M[i], name: nm })), { roomRules: RULES, now: NOW(), role: 'kan' }).state;
+  if (day) st = LIB.applyOps(st, [{ op: 'session_add', session_id: 's1', date: TODAY, rate: 100 }, { op: 'table_add', table_id: 't1', session_id: 's1', label: '卓1' }], { roomRules: RULES, now: NOW(), role: 'kan' }).state; // 今日の卓が在る部屋（偽の倉庫の mj_write は卓を作る op を持たない＝［点を入れる］で作りに行かせない）
   DB.set(rid, { kind: 'shared', name: '会' + rid, closed, read_ver: 1, channel_key: 'ch-' + rid, st, results: new Map(), roles: { u1: 'kan', u2: 'nyu' }, owner: 'u1', links: { ...links } });
 }
 function mjRead(uid, a) {
@@ -224,7 +226,7 @@ async function run(br, port) {
     });
     // I6 名簿の［招待］［つながりを外す］（§3・§4・持ち主と管だけ）：招待＝/r/#i=<token>・つながっている名は［つながりを外す］・入（nyu）には出ない
     await step('I6', async () => {
-      mkRoom('r6', { links: { m2: 'u9' } });
+      mkRoom('r6', { links: { m2: 'u9' }, day: true });
       const A = await device('I6', 'u1', 'r6');
       await open(A.pg, '#rAdd');
       await A.pg.click('#rAdd'); await A.pg.waitForSelector('#pGo, #ePeople'); if (!(await has(A.pg, '#pGo'))) await A.pg.click('#ePeople');

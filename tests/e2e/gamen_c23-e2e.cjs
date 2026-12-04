@@ -43,7 +43,7 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 /* v1 の頁 → v2 の頁（倉庫の my_stats v:2 の形＝v7.1 §2） */
 const V2 = (d) => { const x = clone(d); x.v = 2; delete x.unlinked; x.rows = x.rows.filter((r) => r.side === 'in').map((r) => { delete r.me; delete r.al; return r; }); return x; };
 const FX = { ra: V2(FX0.ra), rc: V2(FX0.rc), pages: FX0.pages.map((p) => ({ after: p.after, data: V2(p.data) })) };
-const MEK = FX0.ra.rows[0].st.members.find((m) => m.member_id === FX0.ra.rows[0].me[0]).name_key; // もとの自分の名（山田）
+const MEK = FX0.ra.rows[0].st.members.find((m) => m.member_id === FX0.ra.rows[0].me[0]).me === true ? 'm ' : null; // 自分の行の鍵＝ID-TSUNAGU §5 の ME_KEY（lib/my-stats.mjs personKey：me:true の名＝'m '・名の字ではない）
 const ROWM = '#sRank tr[data-person="' + MEK + '"]';
 // 順位表の行（手で数えた：卓ごとの点の順＝山田 順位の和9・鈴木 3・佐藤 15・伊藤 12・高橋 21＝60）
 const RANK_PT = ['1|山田|+180.0|1.50|6', '2|鈴木|+150.0|1.00|3', '3|佐藤|−30.0|2.50|6', '4|伊藤|−120.0|4.00|3', '5|高橋|−180.0|3.50|6'];
