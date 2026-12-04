@@ -266,8 +266,8 @@ if (!self) {
     ['5s 半荘のやきとりを数えない', 'if (b.yaki) g.extras.yaki++;', ''],
     ['5s inLeague に何でも通す', "if (f.inLeague !== undefined && f.inLeague !== true) return false;", ''],
     ['2頁目からも unlinked を求める', 'if (i === 0 && !v2 && !(isObj(d.unlinked)', 'if (!v2 && !(isObj(d.unlinked)'],
-    ['5t 全体の v を足さない', 'm.n += g.n; m.v = addS(m.v, g.v);', 'm.n += g.n;'],
-    ['5t on を OR しない', 'if (g.on && g.on[k]) m.on[k] = true;', 'if (false) m.on[k] = true;'],
+    ['5t 全体の v を足さない', 'mg.n += g.n; mg.v = addS(mg.v, g.v);', 'mg.n += g.n;'],
+    ['5t on を OR しない', 'if (g.on && g.on[k]) mg.on[k] = true;', 'if (false) mg.on[k] = true;'],
   ];
   let p = 0, f = 0;
   console.log('[my-stats --self-test] lib をわざと壊して赤になるか');
