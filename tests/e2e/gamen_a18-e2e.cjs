@@ -57,7 +57,7 @@ async function run(br, port) {
     let w = await wins();
     ok('A 窓4つに額', w.length === 4 && w.every((x) => x.big !== null), w);
     ok('A 帯なし', (await has('#rMadoBig')) === 0);
-    await pg.click('#rSeisan');
+    await pg.click('#rEnd'); await pg.waitForSelector('#vRoom .r-top, #sClose2, #sBig').catch(() => {}); await new Promise((s) => setTimeout(s, 300)); // 12-04：卓の頁の［精算を見る］は無い＝［対局終了］で精算（結果）の頁へ
     ok('A 精算 札4つ', (await has('.r-card')) === 4, await has('.r-card'));
     ok('A 精算 帯なし', (await has('#sBig')) === 0, await reds());
     // B rate 20億・1回＝safe の内（1.8e15）＝そのまま出る
@@ -66,7 +66,7 @@ async function run(br, port) {
     ok('B 窓に額 +1,800,040,000,000,000', w[0] && w[0].big === '+1,800,040,000,000,000', w[0]);
     ok('B チップ1枚＝2,000,000,000', w[0] && w[0].k.some((k) => k.includes('1枚＝2,000,000,000')), w[0] && w[0].k);
     ok('B 帯なし', (await has('#rMadoBig')) === 0);
-    await pg.click('#rSeisan');
+    await pg.click('#rEnd'); await pg.waitForSelector('#vRoom .r-top, #sClose2, #sBig').catch(() => {}); await new Promise((s) => setTimeout(s, 300)); // 12-04：卓の頁の［精算を見る］は無い＝［対局終了］で精算（結果）の頁へ
     ok('B 精算 札4つ・帯なし', (await has('.r-card')) === 4 && (await has('#sBig')) === 0, await reds());
     // C 6回＝山田の額が safe の外（bigNg）＝窓は名前だけ＋帯・精算は帯だけ
     await open('rate=2000000000&n=6&big=1&chip=10');
@@ -74,7 +74,7 @@ async function run(br, port) {
     ok('C 窓は名前4つだけ（額・行なし）', w.length === 4 && w.every((x) => x.big === null && x.k.length === 0) && w.map((x) => x.n).join() === '山田,鈴木,佐藤,高橋', w);
     ok('C 帯「' + BIG + '」', (await pg.textContent('#rMadoBig').catch(() => null)) === BIG);
     ok('C ± の釦なし', (await has('.r-pm')) === 0, await has('.r-pm'));
-    await pg.click('#rSeisan');
+    await pg.click('#rEnd'); await pg.waitForSelector('#vRoom .r-top, #sClose2, #sBig').catch(() => {}); await new Promise((s) => setTimeout(s, 300)); // 12-04：卓の頁の［精算を見る］は無い＝［対局終了］で精算（結果）の頁へ
     ok('C 精算 帯 #sBig「' + BIG + '」', ((await pg.textContent('#sBig').catch(() => '')) || '').trim() === BIG, await reds());
     ok('C 精算 札も払いも出さない', (await has('.r-card')) === 0 && (await has('.r-pay')) === 0, [await has('.r-card'), await has('.r-pay')]);
     ok('C 精算 内部の字（big）を出さない', !(await pg.textContent('#app')).includes('（big）'));

@@ -188,7 +188,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   let confirming = false; // 入っていない物があるまま終える時の確かめ（開いている画面の間だけ）
   let endAsk = false;     // A27 §1：部屋の頁の［対局終了］を押した印＝精算の頁を描いた1回だけ使う（頭で必ず下ろす・精算の頁を離れたら下ろす）
   let closeErr = null;    // 対局終了を残せなかった時の err
-  let goHome = false;     // A11：［対局終了］の後、並びを送り切ったらホームへ（端末に残さない・送れずに止まったら精算に残る）
+  let goHome = false;     // A11→12-04：［対局終了］の送りの最中（押し手を止める）。送り切っても結果の画面に残る（司さん「結果の画面にいくやろが」＝自動でホームへ行かない）
   let lgDone = false; // D3 §2：リーグの記録を全部読めた印＝st の外・頁の中だけ（保存しない・開いた時は false・completeOf で読みのたびに決める）
   let takuDel = null; // L §1 A25：［卓を消す］の確かめを出している卓（鎖の頭）
   let tKai = null; // 5w §4（v2.3 §3）：途中経過で卓ごとに選んだ回戦＝Map(鎖の頭→no)・null／無い・範囲の外＝その卓の一番新しい
@@ -343,12 +343,12 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (patch.closed) { try { localStorage.removeItem(PCLOSE); } catch { /* 読めなくても closed が勝つ */ } if (!table && !closedHold()) setTable(closedTable()); } // 終わった＝終える送りの印は要らない
     if ((patch.channel_key || patch.closed) && mounted) joinChan(); // 2c-2f：新しい名へ付け直す（古い名は外す）・終えた部屋は外すだけ
   }
-  /* A11 §1：送り切った（並び・1秒まとめ・続きが全部空）時だけホームへ。done 以外で終わった道は homeOff で落とす */
+  /* A11 §1→12-04：送り切った（並び・1秒まとめ・続きが全部空）時に送りの印を下ろして結果の画面を描き直す（ホームへは飛ばない・［対局を続ける］［ホームへ戻る］は人が押す）。done 以外で終わった道は homeOff で落とす */
   function homeOff() { if (!goHome) return; goHome = false; rerender(); }
   function homeTry() {
     if (!goHome || dead || page !== 'seisan' || outbox.length || st.needs_upload || pendingRule || pendingStart) return false;
     if (fixing) { homeOff(); return false; } // A11-v2-1：［直す］の欄を開いて打っている間はホームへ飛ばない（打った枚を捨てない）
-    goHome = false; location.assign('/'); return true;
+    goHome = false; rerender(); return true; // 12-04 司さん：結果の画面に残る（location.assign('/') をしない）
   }
   function loginStop(err) { homeOff(); stopped = 'login'; loginErr = err || 'mj_session'; clearTimeout(retryTimer); rerender(); }
   function goneStop() {
@@ -620,7 +620,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       if (nOpen) open.push(lb + ' は点がまだの回が ' + nOpen + ' つあります');
     }
     return '<div class="r-white" id="' + pre + 'LgAsk"><b>全部の卓を締めます（' + esc(parts.join('・')) + '）。まだ打っている卓はありませんか</b>' + open.map((x) => '<span>' + esc(x) + '</span>').join('') + '</div>' +
-      '<button class="btn btn-main" id="' + pre + 'LgGo"' + (closingOn() || goHome ? ' disabled' : '') + '>締めてホームへ</button><button class="btn btn-line" id="' + pre + 'LgNo">戻る</button>';
+      '<button class="btn btn-main" id="' + pre + 'LgGo"' + (closingOn() || goHome ? ' disabled' : '') + '>全部の卓を締める</button><button class="btn btn-line" id="' + pre + 'LgNo">戻る</button>';
   }
   const dayOf = (sid) => (lgInfo && Array.isArray(lgInfo.days) ? lgInfo.days.find((d) => d && d.session_id === sid) : null) || null;
   const mainN = (sid) => { const d = dayOf(sid); const r = (d && d.rules) || (lgInfo && lgInfo.league && lgInfo.league.rules); return r && Number.isInteger(r.players) ? r.players : null; };
@@ -920,16 +920,22 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     h += staleHtml(); // 窓の上（2d §3 読めない時）
     // B1：席だけの卓（行がまだ無い）も窓と ± を出す＝並べは seatWin（画面だけ）。✓ と［精算を見る］は今まで通り windows が在る時だけ
     if (v.windows.length || v.seatPeople.length) h += renderWindows(v);
-    if (v.windows.length) h += renderCheck(v) + (pmErr ? '<p class="r-check bad" id="rPmErr">' + esc(pmErr) + '</p>' : '') + '<button class="btn btn-line" id="rSeisan">精算を見る（誰が誰に）</button>';
+    // 12-04 司さん「清算ボタンも結果画面に移して」：［対局終了］（リーグは［リーグを終了］）が出る人には［精算を見る］を出さない＝精算は終えた後の結果の画面で見る。
+    // 終える釦が出ない人（リーグの L でない人・締めた部屋・見るだけ）は精算を見る道が他に無い＝今まで通り［精算を見る］を出す
+    const sid = table && table.session_id;
+    const endL = !!(table && !shut() && lgEndSid(sid) && isL() && chainHeads(sid).some((hd) => { const cv = chainView(st, hd); return !!cv && cv.windows.length > 0; }));
+    const endN = !!(table && !shut() && !lgEndSid(sid) && v.windows.length);
+    if (v.windows.length) h += renderCheck(v) + (pmErr ? '<p class="r-check bad" id="rPmErr">' + esc(pmErr) + '</p>' : '') + (endL || endN ? '' : '<button class="btn btn-line" id="rSeisan">精算を見る（誰が誰に）</button>');
     else if (pmErr) h += '<p class="r-check bad" id="rPmErr">' + esc(pmErr) + '</p>';
     // A27 §1（司さん 11-26「ここに出すなら対局終了ボタンやろが」）：頁の一番下は［対局終了］＝精算の頁の［対局終了］と同じ道（出す条件も同じ・押したら精算の頁で押す）
     // L §1 A23：リーグの日は［リーグを終了］＝L だけ（L でない人は ‹ で戻る）・その日のどの卓かに回が在れば出す・下に字
-    const sid = table && table.session_id;
-    if (table && !shut() && !st.settles.some((x) => x.session_id === sid)) {
+    // 12-04：終えた後も［対局終了］を出す（精算を見る道がここだけになった）。終えた後に押す＝結果の画面へ（変わっていれば「今の中身で対局終了し直す」）
+    const settled = st.settles.some((x) => x.session_id === sid);
+    if (table && !shut()) {
       if (lgEndSid(sid)) {
-        if (isL() && !writeBlocked()) h += takuGoneHtml(sid); // NEXT2 §3：頁の下は消した卓の［戻す］だけ（［卓Nを消す］は札の右の［…］）・L だけ・日が開いている時
-        if (isL() && chainHeads(sid).some((hd) => { const cv = chainView(st, hd); return !!cv && cv.windows.length > 0; })) h += (lgAsk === 'room' ? lgAskHtml(sid, 'r') : '<button class="btn btn-main" id="rEnd"' + (closingOn() || goHome ? ' disabled' : '') + '>リーグを終了</button>') + '<p class="r-hint" id="rLgHint">' + LG_HINT + '</p>';
-      } else if (v.windows.length) h += '<button class="btn btn-main" id="rEnd"' + (closingOn() || goHome ? ' disabled' : '') + '>対局終了</button>';
+        if (isL() && !writeBlocked() && !settled) h += takuGoneHtml(sid); // NEXT2 §3：頁の下は消した卓の［戻す］だけ（［卓Nを消す］は札の右の［…］）・L だけ・日が開いている時
+        if (endL) h += (lgAsk === 'room' ? lgAskHtml(sid, 'r') : '<button class="btn btn-main" id="rEnd"' + (closingOn() || goHome ? ' disabled' : '') + '>リーグを終了</button>') + '<p class="r-hint" id="rLgHint">' + LG_HINT + '</p>';
+      } else if (endN) h += '<button class="btn btn-main" id="rEnd"' + (closingOn() || goHome ? ' disabled' : '') + '>対局終了</button>';
     }
     el.innerHTML = h;
     fitNums(el, '.r-w-big, .r-hyou td b'); // 4g
@@ -2632,6 +2638,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     }
     if (!viewSnap) h += splitHtml(d.sid, partial);
     if (viewSnap) h += '<button class="btn btn-line" id="sNow">今の数に戻る</button>';
+    else if (last && !goHome) h += (shut() ? '' : '<button class="btn btn-main" id="sCont">対局を続ける</button>') + '<button class="btn btn-line" id="sHome">ホームへ戻る</button>'; // 12-04 司さん：終えた後は結果の画面に残る・続ける＝同じ部屋の卓へ（終えた控えはそのまま）
     else if (!last && !shut()) {
       h += errLine + closeArea('対局終了');
       h += lgEndSid(d.sid) ? (isL() ? '<p class="r-hint" id="sLgHint">' + LG_HINT + '</p>' : '') : '<p class="r-hint">対局終了すると、次に開いた時は新しい対局になる（この対局の点は消えない）。単位は点（円は出さない）。</p>';
@@ -2742,6 +2749,8 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       doClose();
     };
     if (q('#sClose')) q('#sClose').onclick = pressClose;
+    if (q('#sCont')) q('#sCont').onclick = () => toRoom(); // 12-04：対局を続ける＝同じ部屋の卓の頁
+    if (q('#sHome')) q('#sHome').onclick = () => location.assign('/'); // 12-04：ホームへ戻る（人が押した時だけ）
     if (q('#sLgGo')) q('#sLgGo').onclick = () => { if (goHome || closingOn()) return; lgAsk = false; lgOk = true; pressClose(); };
     if (q('#sLgNo')) q('#sLgNo').onclick = () => { lgAsk = false; lgOk = false; render(); };
     if (q('#sClose2')) q('#sClose2').onclick = () => { if (confirming && !goHome) doClose(); };

@@ -133,17 +133,17 @@ async function run(br, port) {
       ok('G 昔の tobi の行：門を通る', !(await a.pg.evaluate(() => document.body.dataset.err)) && (await a.pg.$$('#rGate')).length === 0, await a.pg.evaluate(() => document.body.dataset.err));
       ok('G 窓に飛び賞の ± が無い', (await a.pg.$$('.r-pm[data-k="tobi"]')).length === 0);
       ok('G 窓と✓に飛び賞の字・ヒントが無い', !/飛び賞/.test(await all(a.pg, '.r-w, .r-check')) && (await a.pg.$$('#rTobiHint')).length === 0, await all(a.pg, '.r-w, .r-check'));
-      await a.pg.click('#rSeisan');
+      await a.pg.click('#rEnd'); await a.pg.waitForSelector('.r-card'); // 12-04：卓の頁の［精算を見る］は無い＝［対局終了］で精算（結果）の頁へ
       const bigA = await all(a.pg, '.r-card .r-card-big'), subA = await all(a.pg, '.r-card .r-card-sub, .r-check');
       await a.ctx.close();
       ok('G 精算の札が4枚出る（昔の行で止めない）', bigA.split('|').filter(Boolean).length === 4, bigA);
       ok('G 精算の内訳・✓に飛び賞が無い', !/飛び賞/.test(subA), subA); }
     // G2 昔の tobi の行は 0＝行が無い時と同じ額
-    { const a = await open('ex=1'); await a.pg.click('#rSeisan'); const x = await all(a.pg, '.r-card .r-card-big'); await a.ctx.close();
+    { const a = await open('ex=1'); await a.pg.click('#rEnd'); await a.pg.waitForSelector('.r-card'); const x = await all(a.pg, '.r-card .r-card-big'); await a.ctx.close();
       const b = await open('ex=0'); await b.pg.click('#rAdd'); await b.pg.waitForSelector('[data-c="0"]');
       for (const [i, v] of [50000, 30000, 25000, -5000].entries()) { await b.pg.click('[data-c="' + i + '"]'); await b.pg.keyboard.type(String(v)); }
       await b.pg.keyboard.press('Escape'); await b.pg.click('#eOk'); await b.pg.waitForSelector('table.r-hyou');
-      await b.pg.click('#rSeisan'); const y = await all(b.pg, '.r-card .r-card-big'); await b.ctx.close();
+      await b.pg.click('#rEnd'); await b.pg.waitForSelector('.r-card'); const y = await all(b.pg, '.r-card .r-card-big'); await b.ctx.close();
       ok('G2 昔の tobi の行は 0（行の無い同じ回と同じ額）', x === y && !!x, [x, y]); }
   } catch (e) { fail++; bad.push('例外 ' + String(e.message).split('\n')[0]); }
   return { pass, fail, bad };

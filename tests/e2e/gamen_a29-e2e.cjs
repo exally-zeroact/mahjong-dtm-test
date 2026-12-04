@@ -314,7 +314,7 @@ async function run(br, port) {
       const Y10T = '前の形のやきとりの枚数が残っているので、やきとりを数えられません';
       const ck = await txt(A.pg, '#vRoom .r-check');
       ok('Y10 部屋の確かめは bad で字（緑の ✓ を出さない）', ck === Y10T && (await has(A.pg, '#vRoom .r-check.bad')), ck);
-      await A.pg.click('#rSeisan'); await A.pg.waitForSelector('#sGo');
+      await A.pg.click('#rEnd'); await A.pg.waitForSelector('#sGo'); // 12-04：卓の頁の［精算を見る］は無い＝［対局終了］で精算（結果）の頁へ
       const sg = await txt(A.pg, '#sGo');
       ok('Y10 精算は止めて「入っていない物」に字', !!sg && sg.includes(Y10T), sg);
     }

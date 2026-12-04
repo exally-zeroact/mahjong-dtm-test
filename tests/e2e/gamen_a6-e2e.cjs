@@ -487,10 +487,10 @@ async function run(br, port) {
       const A = await device('E3A', 'u1', unloadedSeed('e3'));
       await openR(A.pg, 'e3'); await roomReady(A.pg);
       await A.pg.click('#rEnd'); await A.pg.waitForSelector('#sLoading');
-      await A.pg.click('#barBack'); await A.pg.waitForSelector('#rSeisan');
+      await A.pg.click('#barBack'); await A.pg.waitForSelector('#rEnd');
       ctl('E3A').readHold = null; go(); await sleep(1200);
-      await A.pg.click('#rSeisan'); await A.pg.waitForSelector('#sClose'); await sleep(800);
-      ok('E3 ［対局終了］→読み込み中→戻る→［精算を見る］＝締めない（settle_snap 0・精算の頁に残る）', snapW('E3A').length === 0 && !atHome(A.pg) && (await has(A.pg, '#sClose')), [snapW('E3A').length, A.pg.url()]);
+      await sleep(800); // 12-04：卓の頁の［精算を見る］は無い＝［対局終了］で精算（結果）の頁へ
+      ok('E3 ［対局終了］→読み込み中→戻る＝締めない（settle_snap 0・卓の頁に残り［対局終了］が在る）', snapW('E3A').length === 0 && !atHome(A.pg) && (await has(A.pg, '#rEnd')), [snapW('E3A').length, A.pg.url()]);
     });
     await step('E4', async () => {
       mkRoom('e4');
@@ -600,7 +600,7 @@ const MUT = [
   { file: GR, from: "close + delHtml() + leaveHtml(); // F7", to: "close + leaveHtml(); // 壊し", name: 'ルールの頁に箱を出さない', only: 'D1,D8,D14' },
   { file: GR, from: "    el.innerHTML = h;\n    fitNums(el, ", to: "    h += delHtml();\n    el.innerHTML = h;\n    fitNums(el, ", name: '部屋の頁にも箱を出す（A6 の形）', only: 'D1,D6' },
   { file: GR, from: "h += '<button class=\"btn btn-main\" id=\"rEnd\"'", to: "h += '<button class=\"btn btn-main\" id=\"rEndX\"'", name: '部屋の頁に［対局終了］を出さない', only: 'D1,E1' },
-  { file: GR, from: "if (table && !shut() && !st.settles.some((x) => x.session_id === sid)) {", to: "if (table && !st.settles.some((x) => x.session_id === sid)) {", name: '終えた部屋にも［対局終了］を出す', only: 'D14' },
+  { file: GR, from: "const endN = !!(table && !shut() && !lgEndSid(sid) && v.windows.length);", to: "const endN = !!(table && !lgEndSid(sid) && v.windows.length);", also: ["    if (table && !shut()) {", "    if (table) {"], name: '終えた部屋にも［対局終了］を出す', only: 'D14' },
   { file: GR, from: "closeErr = null; endAsk = true; render(); };", to: "closeErr = null; render(); };", name: '［対局終了］が精算を開くだけで締めない', only: 'E1' },
   { file: GR, from: "const ask = endAsk; endAsk = false; // A27", to: "const ask = endAsk; // A27", name: '精算の頁の頭で印を下ろさない（止め1 の前の形）', only: 'E4' },
   { file: GR, from: "const ask = endAsk; endAsk = false; // A27", to: "const ask = endAsk; // A27", also: [["picking.seats.slice()); tKai = null; takuMenu = null; takuDel = null; endAsk = false; ", "picking.seats.slice()); tKai = null; takuMenu = null; takuDel = null; "], ["    if (page !== 'seisan') endAsk = false;", "    //"]], name: '印を一度も下ろさない', only: 'E3' },

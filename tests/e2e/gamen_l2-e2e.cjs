@@ -316,7 +316,7 @@ async function run(br, port) {
 
     const settles = (dev) => opsOf(dev, 'settle_snap');
     const atHome = (pg) => { const u = new URL(pg.url()); return u.pathname === '/' || u.pathname === '/index.html'; };
-    // L4 A23［リーグを終了］（卓1つ）：L にだけ・［対局終了］の字は出さない・下に字・押すと締めてホームへ
+    // L4 A23［リーグを終了］（卓1つ）：L にだけ・［対局終了］の字は出さない・下に字・押すと締めて結果の画面に残る（12-04）
     if (want('L4')) try { NM = 'L4';
       mkRoom('l4'); mkLeague('l4', { league_id: LID, rules: LR4 });
       seed('l4', [day(S1), tb(T(1), S1, '卓1'), seats(T(1), M.slice(0, 4)), H(U(331), T(1), M.slice(0, 4), [40000, 30000, 20000, 10000])]);
@@ -327,12 +327,12 @@ async function run(br, port) {
       ok('L4 リーグの日は［対局終了］の字を出さない', !((await vtxt(A.pg)) || '').includes('対局終了'));
       await shot(A.pg, 'l4_end');
       await A.pg.click('#rEnd');
-      await waitFor(() => settles('L4').length > 0 && atHome(A.pg), 8000);
+      await waitFor(() => settles('L4').length > 0, 8000); await sleep(1200);
       ok('L4 卓1つの日は確かめ無しで締める（settle_snap 1つ）', settles('L4').length === 1 && settles('L4')[0].session_id === S1, settles('L4'));
-      ok('L4 締めたらホームへ', atHome(A.pg), A.pg.url());
+      ok('L4 締めても結果の画面に残る・［対局を続ける］［ホームへ戻る］（12-04 司さん）', !atHome(A.pg) && (await has(A.pg, '#sCont')) && (await has(A.pg, '#sHome')), A.pg.url());
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
-    // L5 A23［リーグを終了］（卓2つ・v1.2 止め2）：押すと必ず1回確かめ（卓ごとの回の数・点がまだの回）・［戻る］は何も締めない・［締めてホームへ］で締める
+    // L5 A23［リーグを終了］（卓2つ・v1.2 止め2）：押すと必ず1回確かめ（卓ごとの回の数・点がまだの回）・［戻る］は何も締めない・［全部の卓を締める］で締める
     if (want('L5')) try { NM = 'L5';
       mkRoom('l5'); mkLeague('l5', { league_id: LID, rules: LR4 });
       seed('l5', [day(S1), tb(T(1), S1, '卓1'), tb(T(2), S1, '卓2'), seats(T(1), M.slice(0, 4)), seats(T(2), M.slice(4, 8)),
@@ -354,8 +354,8 @@ async function run(br, port) {
       ok('L5 入っていない物の確かめも［リーグを終了］の字', ((await txt(A.pg, '#sClose2')) || '').endsWith('件のままリーグを終了'), await txt(A.pg, '#sClose2'));
       ok('L5 精算の頁にも［対局終了］の字を出さない', !((await vtxt(A.pg)) || '').includes('対局終了'));
       await A.pg.click('#sClose2');
-      await waitFor(() => settles('L5').length > 0 && atHome(A.pg), 8000);
-      ok('L5［締めてホームへ］＝その日を締める（settle_snap 1つ）→ホーム', settles('L5').length === 1 && settles('L5')[0].session_id === S1 && atHome(A.pg), { s: settles('L5'), u: A.pg.url() });
+      await waitFor(() => settles('L5').length > 0, 8000); await sleep(1200);
+      ok('L5［全部の卓を締める］＝その日を締める（settle_snap 1つ）→結果の画面に残る', settles('L5').length === 1 && settles('L5')[0].session_id === S1 && !atHome(A.pg) && (await has(A.pg, '#sHome')), { s: settles('L5'), u: A.pg.url() });
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
     // L6 A23 L でない人には［リーグを終了］も［対局終了］も出さない（部屋の頁・精算の頁）
@@ -640,7 +640,7 @@ const MUT = [
   { file: G, from: "'>リーグを終了</button>') + '<p class=\"r-hint\" id=\"rLgHint\">'", to: "'>対局終了</button>') + '<p class=\"r-hint\" id=\"rLgHint\">'", name: 'リーグの日も［対局終了］（L4）', only: 'L4' },
   { file: G, from: "const lgNeedAsk = (sid) => lgEndSid(sid) && chainHeads(sid).length > 1;", to: 'const lgNeedAsk = (sid) => false;', name: '卓2つでも確かめずに締める（L5）', only: 'L5' },
   { file: G, from: "if (q('#rLgNo')) q('#rLgNo').onclick = () => { lgAsk = false; lgOk = false; render(); };", to: "if (q('#rLgNo')) q('#rLgNo').onclick = () => { lgAsk = false; lgOk = true; toEnd(); };", name: '［戻る］で締める（L5）', only: 'L5' },
-  { file: G, from: "if (isL() && chainHeads(sid).some(", to: 'if (chainHeads(sid).some(', name: 'L でない人にも［リーグを終了］（L6）', only: 'L6' },
+  { file: G, from: "const endL = !!(table && !shut() && lgEndSid(sid) && isL() && chainHeads(sid).some(", to: 'const endL = !!(table && !shut() && lgEndSid(sid) && chainHeads(sid).some(', name: 'L でない人にも［リーグを終了］（L6）', only: 'L6' },
   { file: G, from: "(shut() || (lgEndSid(d.sid) && !isL()) ?", to: '(room.closed ?', name: 'L でない人の精算の頁に締める釦（L6）', only: 'L6' },
   { file: G, from: "['room', 'seisan', 'rules', 'tochu'].includes(page)) render(); }", to: "['room', 'seisan', 'rules'].includes(page)) render(); }", name: '途中経過を読み直しで描き直さない（L7）', only: 'L7' },
   { file: G, from: "for (const x of r.rows) {", to: 'for (const x of r.rows.slice().reverse()) {', name: '全体の順位を逆に並べる（L7）', only: 'L7' },

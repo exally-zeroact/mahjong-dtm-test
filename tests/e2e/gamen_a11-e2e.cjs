@@ -158,14 +158,16 @@ async function run(br, port) {
   const why = (pg) => pg.evaluate(() => { const v = document.querySelector('#vRoom'); return v ? { white: [...v.querySelectorAll('.r-white,.r-red b')].map((x) => x.textContent), btns: [...v.querySelectorAll('button')].map((x) => x.id || x.textContent) } : null; });
   // A11 v2.2：［対局終了］を書いた後の精算は「HH:MM に対局終了」の行に変わり #sClose/#sClose2 は出ない（last が在る時 closeArea を出さない）
   const endView = (pg) => pg.evaluate(() => { const v = document.querySelector('#vRoom'); if (!v) return false; return [...v.querySelectorAll('.r-white,.r-red b')].some((x) => /に対局終了/.test(x.textContent)) && !v.querySelector('#sClose,#sClose2'); });
-  const toSeisan = async (pg) => { await pg.click('#rSeisan'); await pg.waitForSelector('#sClose, #sClose2'); };
+  // 12-04 司さん「対局終了押したら結果の画面にいくやろが」：送り切った後も結果の画面に残る・［対局を続ける］［ホームへ戻る］が出る（自動でホームへ行かない）
+  const stayView = async (pg) => atRoom(pg) && (await endView(pg)) && (await has(pg, '#sCont')) && (await has(pg, '#sHome'));
+  const toSeisan = async (pg) => { await pg.waitForSelector('#rEnd'); }; // 12-04 司さん「清算ボタンも結果画面に移して」：卓の頁に［精算を見る］は無い＝［対局終了］（#rEnd）で精算の頁へ行き、そこで終える
   const home = async (pg) => { await pg.waitForSelector('#btnOut'); await sleep(150); return pg.evaluate(() => { const b = document.getElementById('tsuzuki'); const c = b.querySelector('.h-cont') || b; return { hidden: b.hidden, href: c.getAttribute('href'), name: (b.querySelector('.h-r') || {}).textContent || null, owari: !!document.getElementById('hOwari') }; }); };
   const goHomePage = async (pg) => { await pg.goto(`http://127.0.0.1:${port}/index.html`); return home(pg); };
   const only = process.env.ONLY || '';
   const want = (k) => !only || only.split(',').includes(k);
   const step = async (k, f) => { if (!want(k)) return; try { await f(); } catch (e) { fail++; let pv = ''; if (process.env.DBG && lastPg) pv = '  頁=' + (await lastPg.evaluate(() => location.pathname + ' ' + document.body.innerText.slice(0, 400)).catch(() => '?')); bad.push('止まった(' + k + '): ' + String(e.message || e).split('\n')[0].slice(0, 300) + pv); } };
   try {
-    // ── S1 ひとりの対局で点を入れて精算→［対局終了］→ settle_snap が着いた後に / ・ホームに出ない ──
+    // ── S1 ひとりの対局で点を入れて精算→［対局終了］→ 送り切っても結果の画面に残る（12-04）→［ホームへ戻る］→ホームに出ない（A11 の残り半分） ──
     await step('S1', async () => {
       mkRoom('a1');
       const A = await device('A1', 'u1', seedOf(['a1']));
@@ -176,21 +178,22 @@ async function run(br, port) {
       await waitFor(() => DB.get('a1').st.hanchans.length === 2, 6000);
       ok('S1 点（2回目）が倉庫に入る', DB.get('a1').st.hanchans.length === 2, DB.get('a1').st.hanchans.length);
       await waitFor(async () => ((await ls(A.pg, OUT('a1'))) || [1]).length === 0, 6000);
-      await A.pg.waitForSelector('#rSeisan'); await toSeisan(A.pg);
+      await A.pg.waitForSelector('#rEnd'); await toSeisan(A.pg);
       ctl('A1').delayWrite = 700; // 着く前に飛ばないかを見る
       let navAt = 0; A.pg.on('framenavigated', (f) => { if (f === A.pg.mainFrame() && atHome(A.pg) && !navAt) navAt = Date.now(); });
-      await A.pg.click('#sClose');
+      await A.pg.click('#rEnd');
       await sleep(250);
       ok('S1 送りの間は精算に残る・「に対局終了」の行・押し手は出ない', (atRoom(A.pg) && (await endView(A.pg))), [A.pg.url(), await why(A.pg)]);
-      await A.pg.waitForURL((u) => ['/', '/index.html'].includes(u.pathname), { timeout: SELF ? 5000 : 10000 }).catch(() => {});
-      ok('S1 URL が / になる', atHome(A.pg), A.pg.url());
+      await waitFor(() => snapW('A1').some((x) => x.done), 5000); await sleep(SELF ? 1200 : 2000);
       const sw = snapW('A1');
       ok('S1 settle_snap は1回・倉庫に settle が1つ', sw.length === 1 && DB.get('a1').st.settles.length === 1, [sw.length, DB.get('a1').st.settles.length]);
-      ok('S1 ホームへ行ったのは settle_snap が着いた後', sw.length === 1 && sw[0].done && navAt >= sw[0].done, [sw[0] && sw[0].done, navAt]);
+      ok('S1 送り切った後も結果の画面に残る（ホームへ飛ばない・12-04）', navAt === 0 && (await stayView(A.pg)), [A.pg.url(), navAt, await why(A.pg)]);
+      ok('S1 端末の並びは空', ((await ls(A.pg, OUT('a1'))) || []).length === 0);
+      await A.pg.click('#sHome'); await A.pg.waitForURL((u) => ['/', '/index.html'].includes(u.pathname), { timeout: 8000 }).catch(() => {});
+      ok('S1［ホームへ戻る］で / になる', atHome(A.pg), A.pg.url());
       if (atHome(A.pg)) {
         const h = await home(A.pg);
-        ok('S1 ホームの #tsuzuki は hidden（他に部屋が無い）', h.hidden === true, h);
-        ok('S1 端末の並びは空', ((await ls(A.pg, OUT('a1'))) || []).length === 0);
+        ok('S1 A11 の残り半分：終えた対局はホームの続きに出ない（#tsuzuki hidden）', h.hidden === true, h);
       }
     });
 
@@ -222,10 +225,10 @@ async function run(br, port) {
         const rid = 'a3' + k; mkRoom(rid);
         const dev = 'A3' + k;
         const A = await device(dev, 'u1', seedOf([rid]));
-        await openR(A.pg, rid); await A.pg.waitForSelector('#rSeisan'); await sleep(300);
+        await openR(A.pg, rid); await A.pg.waitForSelector('#rEnd'); await sleep(300);
         await toSeisan(A.pg);
         ctl(dev).force = [res];
-        await A.pg.click('#sClose');
+        await A.pg.click('#rEnd');
         await waitFor(async () => { const o = await ls(A.pg, OUT(rid)); return o && o[0] && o[0].held; }, 5000);
         await sleep(1500);
         const o = await ls(A.pg, OUT(rid));
@@ -242,10 +245,10 @@ async function run(br, port) {
       const ob = [{ op_id: U(9400), ops: [{ op: 'extra_add', table_id: 't1', member_id: 'm1', kind: 'chip', add: 1 }, { op: 'extra_add', table_id: 't1', member_id: 'm2', kind: 'chip', add: -1 }], sent_at: new Date(Date.now() - 7 * 86400e3).toISOString() }];
       const copy = LIB.applyOps(clone(DB.get('a4').st), ob[0].ops, { roomRules: RULES, now: NOW() }).state;
       const A = await device('A4', 'u1', seedOf(['a4'], { [KEY('a4')]: copy, [OUT('a4')]: ob }), { fakeOff: true });
-      await openR(A.pg, 'a4'); await A.pg.waitForSelector('#rSeisan'); await sleep(300);
+      await openR(A.pg, 'a4'); await A.pg.waitForSelector('#rEnd'); await sleep(300);
       ok('S4 開いた時は offline と見る（並びは送らない）', writes('A4').length === 0 && !(await has(A.pg, '#rHeld')), writes('A4').length);
       await toSeisan(A.pg);
-      await A.pg.click('#sClose'); await sleep(200);
+      await A.pg.click('#rEnd'); await sleep(200);
       ok('S4 押した後（offline）＝精算に残る・「に対局終了」の行', (atRoom(A.pg) && (await endView(A.pg))), await why(A.pg));
       await A.pg.evaluate(() => { sessionStorage.setItem('__on', '1'); window.__on = true; window.dispatchEvent(new Event('online')); });
       await waitFor(async () => { const o = await ls(A.pg, OUT('a4')); return o && o[0] && o[0].held; }, 4000);
@@ -261,31 +264,31 @@ async function run(br, port) {
     await step('S5', async () => {
       mkRoom('a5');
       const A = await device('A5', 'u1', seedOf(['a5']));
-      await openR(A.pg, 'a5'); await A.pg.waitForSelector('#rSeisan'); await sleep(400);
+      await openR(A.pg, 'a5'); await A.pg.waitForSelector('#rEnd'); await sleep(400);
       await toSeisan(A.pg);
       await A.ctx.setOffline(true); await sleep(200);
-      await A.pg.click('#sClose'); await sleep(1500);
+      await A.pg.click('#rEnd'); await sleep(1500);
       ok('S5 offline＝精算に残る・「に対局終了」の行', (atRoom(A.pg) && (await endView(A.pg))), [A.pg.url(), await why(A.pg)]);
       ok('S5 offline の間は送らない', snapW('A5').length === 0);
       ok('S5 並びに settle_snap が1つ', JSON.stringify(((await ls(A.pg, OUT('a5'))) || []).map((x) => x.ops[0].op)) === '["settle_snap"]', await ls(A.pg, OUT('a5')));
       await A.ctx.setOffline(false);
-      await A.pg.waitForURL((u) => ['/', '/index.html'].includes(u.pathname), { timeout: SELF ? 5000 : 10000 }).catch(() => {});
-      ok('S5 online で送ってホームへ', atHome(A.pg) && snapW('A5').length === 1 && DB.get('a5').st.settles.length === 1, [A.pg.url(), snapW('A5').length]);
-      if (atHome(A.pg)) ok('S5 ホームに出ない', (await home(A.pg)).hidden === true);
+      await waitFor(() => DB.get('a5').st.settles.length === 1, 8000); await sleep(800);
+      ok('S5 online で送って結果の画面に残る', snapW('A5').length === 1 && DB.get('a5').st.settles.length === 1 && (await stayView(A.pg)), [A.pg.url(), snapW('A5').length, await why(A.pg)]);
+      ok('S5 ホームに出ない', (await goHomePage(A.pg)).hidden === true);
     });
 
     // ── S6 送りが retry（server 500）→busy のまま→次の送りで ok→ホームへ ──
     await step('S6', async () => {
       mkRoom('a6');
       const A = await device('A6', 'u1', seedOf(['a6']));
-      await openR(A.pg, 'a6'); await A.pg.waitForSelector('#rSeisan'); await sleep(400);
+      await openR(A.pg, 'a6'); await A.pg.waitForSelector('#rEnd'); await sleep(400);
       await toSeisan(A.pg);
       ctl('A6').force = [{ __http: 500 }];
-      await A.pg.click('#sClose');
+      await A.pg.click('#rEnd');
       await waitFor(() => snapW('A6').length >= 1, 3000); await sleep(600);
       ok('S6 1回目は 500＝精算に残る・「に対局終了」の行', snapW('A6').length === 1 && (atRoom(A.pg) && (await endView(A.pg))), [snapW('A6').length, await why(A.pg)]);
-      await A.pg.waitForURL((u) => ['/', '/index.html'].includes(u.pathname), { timeout: SELF ? 6000 : 10000 }).catch(() => {});
-      ok('S6 次の送りで ok→ホームへ（同じ op_id）', atHome(A.pg) && snapW('A6').length === 2 && snapW('A6')[0].op_id === snapW('A6')[1].op_id && DB.get('a6').st.settles.length === 1, [A.pg.url(), snapW('A6').map((x) => x.op_id)]);
+      await waitFor(() => DB.get('a6').st.settles.length === 1, SELF ? 6000 : 10000); await sleep(800);
+      ok('S6 次の送りで ok→結果の画面に残る（同じ op_id）', (await stayView(A.pg)) && snapW('A6').length === 2 && snapW('A6')[0].op_id === snapW('A6')[1].op_id && DB.get('a6').st.settles.length === 1, [A.pg.url(), snapW('A6').map((x) => x.op_id)]);
     });
 
     // ── S7 送り中に pendingRule→ホームへ行かず押し手が戻る ──
@@ -293,11 +296,11 @@ async function run(br, port) {
     await step('S7', async () => {
       mkRoom('a7', { kind: 'shared' });
       const A = await device('A7', 'u1', seedOf(['a7']));
-      await openR(A.pg, 'a7'); await A.pg.waitForSelector('#rSeisan'); await sleep(400);
+      await openR(A.pg, 'a7'); await A.pg.waitForSelector('#rEnd'); await sleep(400);
       await toSeisan(A.pg);
       ctl('A7').delayWrite = 4000;
-      await A.pg.click('#sClose'); await sleep(150);
-      await A.pg.click('#barBack'); await A.pg.waitForSelector('#rSeisan'); // 精算の頁にはルールの入口が無い＝部屋へ戻ってから
+      await A.pg.click('#rEnd'); await sleep(150);
+      await A.pg.click('#barBack'); await A.pg.waitForSelector('#rEnd'); // 精算の頁にはルールの入口が無い＝部屋へ戻ってから
       await A.pg.click('#barR'); await A.pg.waitForSelector('#rRuleGo');
       await A.pg.click('#rRuleGo');
       const rm = await txt(A.pg, '#rRuleMsg');
@@ -308,9 +311,9 @@ async function run(br, port) {
       ok('S7 settle_snap の後に table_rules を送る', snapW('A7').length === 1 && writes('A7').some((x) => x.ops.includes('table_rules')), writes('A7').map((x) => x.ops));
       ok('S7 ホームへ行かない', atRoom(A.pg), A.pg.url());
       if ((await txt(A.pg, '#title')) === 'ルール') await A.pg.click('#barBack');
-      await A.pg.waitForSelector('#rSeisan'); await A.pg.click('#rSeisan'); await sleep(300);
-      const b = (await btn(A.pg, '#sClose')) || (await btn(A.pg, '#sClose2'));
-      ok('S7 精算の押し手が戻る（在れば disabled でない・aria-busy=false）', b === null || JSON.stringify(b) === JSON.stringify({ dis: false, busy: 'false' }), b);
+      await A.pg.waitForSelector('#rEnd'); await sleep(300);
+      const b = await btn(A.pg, '#rEnd'); // 12-04：卓の頁に［精算を見る］は無い＝［対局終了］の押し手の形を見る
+      ok('S7［対局終了］の押し手が戻る（disabled でない）', !!b && b.dis === false, b);
       ok('S7 帰っても並びは空', ((await ls(A.pg, OUT('a7'))) || []).length === 0);
     });
 
@@ -341,26 +344,30 @@ async function run(br, port) {
     await step('S9', async () => {
       mkRoom('a9', { extra: [{ op: 'extra_add', table_id: 't1', member_id: 'm1', kind: 'chip', add: 1 }] });
       const A = await device('A9', 'u1', seedOf(['a9']));
-      await openR(A.pg, 'a9'); await A.pg.waitForSelector('#rSeisan'); await sleep(400);
+      await openR(A.pg, 'a9'); await A.pg.waitForSelector('#rEnd'); await sleep(400);
       await toSeisan(A.pg);
-      await A.pg.click('#sClose'); await A.pg.waitForSelector('#sClose2');
+      await A.pg.click('#rEnd'); await A.pg.waitForSelector('#sClose2');
       ok('S9 1回目は確かめ（［1件のまま対局終了］）', ((await txt(A.pg, '#sClose2')) || '') === '1件のまま対局終了', await txt(A.pg, '#sClose2'));
       ctl('A9').delayWrite = 500;
       await A.pg.click('#sClose2'); await sleep(150);
       ok('S9 送りの間は精算に残る・「に対局終了」の行（入っていない物 1件）', (atRoom(A.pg) && (await endView(A.pg))) && ((await why(A.pg)).white || []).some((x) => /入っていない物 1件のまま/.test(x)), await why(A.pg));
-      await A.pg.waitForURL((u) => ['/', '/index.html'].includes(u.pathname), { timeout: SELF ? 5000 : 10000 }).catch(() => {});
-      ok('S9 ホームへ・settle の missing が1件', atHome(A.pg) && DB.get('a9').st.settles.length === 1 && DB.get('a9').st.settles[0].missing.length === 1, [A.pg.url(), DB.get('a9').st.settles.length]);
-      if (atHome(A.pg)) ok('S9 ホームに出ない', (await home(A.pg)).hidden === true);
+      await waitFor(() => DB.get('a9').st.settles.length === 1, 6000); await sleep(800);
+      ok('S9 結果の画面に残る・settle の missing が1件', (await stayView(A.pg)) && DB.get('a9').st.settles.length === 1 && DB.get('a9').st.settles[0].missing.length === 1, [A.pg.url(), DB.get('a9').st.settles.length]);
+      // S9b［対局を続ける］＝同じ部屋の卓の頁・終えた控えは消えない
+      await A.pg.click('#sCont'); await A.pg.waitForSelector('#rEnd', { timeout: 5000 }).catch(() => {});
+      ok('S9［対局を続ける］で同じ部屋の卓の頁へ（URL も同じ部屋）', atRoom(A.pg) && A.pg.url().includes('room=a9') && (await has(A.pg, '#rEnd')), [A.pg.url(), await why(A.pg)]);
+      await sleep(400);
+      ok('S9 続けても終えた控え（settle）は消えない', DB.get('a9').st.settles.length === 1 && snapW('A9').length === 1, [DB.get('a9').st.settles.length, snapW('A9').length]);
     });
 
     // ── S10 offline で［対局終了］→手で / を開く→並びが残る部屋は出る／pending-close・needs_upload の部屋も出る ──
     await step('S10', async () => {
       mkRoom('a10');
       const A = await device('A10', 'u1', seedOf(['a10']));
-      await openR(A.pg, 'a10'); await A.pg.waitForSelector('#rSeisan'); await sleep(400);
+      await openR(A.pg, 'a10'); await A.pg.waitForSelector('#rEnd'); await sleep(400);
       await toSeisan(A.pg);
       await A.ctx.setOffline(true); await sleep(200);
-      await A.pg.click('#sClose'); await sleep(800);
+      await A.pg.click('#rEnd'); await sleep(800);
       const ob = await ls(A.pg, OUT('a10')), cp = await ls(A.pg, KEY('a10'));
       ok('S10 並びに settle_snap・写しは終えた形（pickSession＝null）', ob && ob.length === 1 && ob[0].ops[0].op === 'settle_snap' && cp && LIB.pickSession(cp) === null, [ob, cp && cp.settles]);
       await A.pg.route('**/__rpc', (rt) => rt.abort()); // 頁を移る間に送らせない（並びを残したまま / を開く）
@@ -389,10 +396,10 @@ async function run(br, port) {
     await step('S11', async () => {
       mkRoom('a11');
       const A = await device('A11', 'u1', seedOf(['a11']));
-      await openR(A.pg, 'a11'); await A.pg.waitForSelector('#rSeisan'); await sleep(400);
+      await openR(A.pg, 'a11'); await A.pg.waitForSelector('#rEnd'); await sleep(400);
       await toSeisan(A.pg);
       await A.ctx.setOffline(true); await sleep(200);
-      await A.pg.click('#sClose'); await sleep(500);
+      await A.pg.click('#rEnd'); await sleep(500);
       ok('S11 offline で精算に残る・「に対局終了」の行', (atRoom(A.pg) && (await endView(A.pg))), await why(A.pg));
       await A.pg.click('#barBack'); await A.pg.waitForSelector('#rAdd');
       await A.pg.click('#rAdd'); await A.pg.waitForSelector('[data-c="0"]');
@@ -412,10 +419,13 @@ async function run(br, port) {
 }
 
 // v2.2 で外した壊し3つ：aria-busy・disabled（［対局終了］を書くと押し手ごと消える＝見えない）・held で goHome を落とさない（held の間は並びが空にならず homeTry が飛ばない＝外から同じ）。
-// pendingRule の守りと render() 先頭の page 条件、homeTry の page 条件と render の page 条件はそれぞれ二重の守り＝片方だけ消す壊しは効かない（外した）・両方を消す形で回す。
+// pendingRule の守りと render() 先頭の page 条件は二重の守り。12-04 からホームへ飛ばない（描き直すだけ）ので、page 条件の壊し（S7,S11）は外から見えない＝外した。
 const GR = 'js/gamen-room.mjs', GH = 'js/gamen-home.mjs';
 const MUT = [
-  { file: GR, from: "goHome = false; location.assign('/'); return true;", to: 'goHome = false; return false;', name: 'location.assign(/) を消す', only: 'S1,S5,S6,S9' },
+  { file: GR, from: "goHome = false; rerender(); return true;", to: "goHome = false; location.assign('/'); return true;", name: '12-04 戻り止め：送り切ったらホームへ飛ぶ（A11 の古い飛び）', only: 'S1,S5,S6,S9' },
+  { file: GR, from: "(shut() ? '' : '<button class=\"btn btn-main\" id=\"sCont\">対局を続ける</button>')", to: "''", name: '［対局を続ける］を出さない', only: 'S1,S9' },
+  { file: GR, from: "if (q('#sCont')) q('#sCont').onclick = () => toRoom();", to: "if (q('#sCont')) q('#sCont').onclick = () => location.assign('/');", name: '［対局を続ける］でホームへ行く', only: 'S9' },
+  { file: GR, from: "if (q('#sHome')) q('#sHome').onclick = () => location.assign('/');", to: '', name: '［ホームへ戻る］が効かない', only: 'S1' },
   { file: GH, from: 'return local.filter((x) => !finished(uid, x)).map', to: 'return local.map', name: 'ホームを myRooms[0] に戻す', only: 'S1,S2,S8' },
   { file: GR, from: 'function homeOff() { if (!goHome) return; goHome = false; rerender(); }', to: 'function homeOff() {}', name: 'homeOff を空にする', only: 'S4' },
   { file: GR, from: 'if (pendingStart || pendingRule) { homeOff(); kick(); return; }', to: "if (goHome) { goHome = false; location.assign('/'); return; } if (pendingStart || pendingRule) { homeOff(); kick(); return; }", also: ["if (goHome && page !== 'seisan') goHome = false;", ''], name: 'pendingRule が在ってもホームへ（render の page 条件も消す＝二重の守りの片方だけでは効かない）', only: 'S7' },
@@ -430,7 +440,6 @@ const MUT = [
   { file: GH, from: "!!pc || !!(m && m.st && m.st.needs_upload)", to: "!!(m && m.st && m.st.needs_upload)", name: 'unsent が pending-close を見ない', only: 'S10' },
   { file: GH, from: "!!pc || !!(m && m.st && m.st.needs_upload)", to: '!!pc', name: 'unsent が needs_upload を見ない', only: 'S10' },
   { file: GH, from: "const m = copyOf(uid, r.room_id);\n  if (unsent(uid, r.room_id, m)) return false;\n  if (r.closed === true) return true;", to: "if (r.closed === true) return true;\n  const m = copyOf(uid, r.room_id);\n  if (unsent(uid, r.room_id, m)) return false;", name: 'closed を unsent より先に見る', only: 'S10' },
-  { file: GR, from: "if (goHome && page !== 'seisan') goHome = false;", to: '', also: ["if (!goHome || dead || page !== 'seisan' ||", 'if (!goHome || dead ||'], name: 'page 条件を両方消す', only: 'S7,S11' },
 ];
 (async () => {
   LIB = await import(pathToFileURL(path.join(ROOT, 'lib/room-state.mjs')).href);

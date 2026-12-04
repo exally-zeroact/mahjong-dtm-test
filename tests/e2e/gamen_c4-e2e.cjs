@@ -214,7 +214,7 @@ async function run(br, port) {
       ok('C3 台：鍵が違う区切り＝枚は前の卓に残る', DB.get('c1').st.extras.every((x) => x.table_id === 't1') && DB.get('c1').st.tables.find((t) => t.table_id === 't1').split_same === false);
       const A = await device('A3', 'u1', seedOf('u1', 'c1'));
       await openR(A.pg, 'c1'); await sleep(300);
-      await A.pg.click('#rSeisan'); await A.pg.waitForSelector('[data-fix]');
+      await A.pg.click('#rEnd'); await A.pg.waitForSelector('[data-fix]');
       const F = '[data-fixrow="t1|m1|chip"]';
       ok('C3 前の卓の m1 チップの欄に今の値 +2 と［直す］', (await txt(A.pg, F + ' .r-fixv')) === '+2' && await has(A.pg, F + ' [data-fix]'), await txt(A.pg, F));
       ok('C3 新しい卓の欄には［直す］が無い', !(await has(A.pg, '[data-fix^="' + T2 + '|"]')));
@@ -233,7 +233,7 @@ async function run(br, port) {
       ok('C3 台：鍵が同じ区切り＋前の卓に行', DB.get('c2').st.tables.find((t) => t.table_id === 't1').split_same === true && DB.get('c2').st.extras.some((x) => x.table_id === 't1'));
       const B = await device('B3', 'u1', seedOf('u1', 'c2'));
       await openR(B.pg, 'c2'); await sleep(300);
-      await B.pg.click('#rSeisan'); await B.pg.waitForSelector('[data-part="1"]');
+      await B.pg.click('#rEnd'); await B.pg.waitForSelector('[data-part="1"]');
       ok('C3 鍵が同じ区切りは［直す］を出さない（内訳は区切りごとに出る）', !(await has(B.pg, '[data-fix]')) && (await txt(B.pg, '[data-part="0"]')) === '1回目' && (await txt(B.pg, '[data-part="1"]')) === '2回目から', [await txt(B.pg, '[data-part="0"]'), await txt(B.pg, '[data-part="1"]')]);
     }
 
@@ -242,7 +242,7 @@ async function run(br, port) {
       mkRoom('c3', [...base(), H1, split(chipR(30))]);
       const C = await device('C3b', 'u1', seedOf('u1', 'c3'));
       await openR(C.pg, 'c3'); await sleep(300);
-      await C.pg.click('#rSeisan'); await C.pg.waitForSelector('[data-part="1"]');
+      await C.pg.click('#rEnd'); await C.pg.waitForSelector('[data-part="1"]');
       ok('C3b 鍵が違う区切り・前の卓に行が無い＝［直す］なし', DB.get('c3').st.tables.find((t) => t.table_id === 't1').split_same === false && !(await has(C.pg, '[data-fix]')));
     }
 
@@ -254,20 +254,20 @@ async function run(br, port) {
       mkRoom('c5', [...base(), H1, ...ex, split(chipR(30))]);
       const A = await device('A5', 'u1', seedOf('u1', 'c5'));
       await openR(A.pg, 'c5'); await sleep(300);
-      await A.pg.click('#rSeisan'); await A.pg.waitForSelector(F + ' [data-fix]');
+      await A.pg.click('#rEnd'); await A.pg.waitForSelector(F + ' [data-fix]');
       await A.ctx.setOffline(true); await sleep(200);
-      await A.pg.click('#sClose'); await sleep(300); if (await has(A.pg, '#sClose2')) await A.pg.click('#sClose2'); await sleep(1200);
+      if (await has(A.pg, '#sClose')) await A.pg.click('#sClose'); await sleep(300); if (await has(A.pg, '#sClose2')) await A.pg.click('#sClose2'); await sleep(1200);
       ok('C5 offline で［対局終了］＝精算に残る・［直す］は押せない', !home(A.pg) && (await A.pg.$eval(F + ' [data-fix]', (b) => b.disabled).catch(() => 'none')) === true, [A.pg.url(), await A.pg.$eval(F + ' [data-fix]', (b) => b.disabled).catch(() => 'none')]);
       await A.ctx.setOffline(false);
-      await A.pg.waitForURL((u) => ['/', '/index.html'].includes(u.pathname), { timeout: SELF ? 6000 : 10000 }).catch(() => {});
-      ok('C5 online で送ってホームへ', home(A.pg) && DB.get('c5').st.settles.length === 1, [A.pg.url(), DB.get('c5').st.settles.length]);
+      await waitFor(() => DB.get('c5').st.settles.length === 1, SELF ? 6000 : 10000); await sleep(800);
+      ok('C5 online で送って結果の画面に残る（12-04 ホームへ飛ばない）', !home(A.pg) && DB.get('c5').st.settles.length === 1 && (await has(A.pg, '#sHome')), [A.pg.url(), DB.get('c5').st.settles.length]);
       mkRoom('c6', [...base(), H1, ...ex, split(chipR(30))]);
       const B = await device('B5', 'u1', seedOf('u1', 'c6'));
       await openR(B.pg, 'c6'); await sleep(300);
-      await B.pg.click('#rSeisan'); await B.pg.waitForSelector(F + ' [data-fix]');
+      await B.pg.click('#rEnd'); await B.pg.waitForSelector(F + ' [data-fix]');
       await B.pg.click(F + ' [data-fix]'); await B.pg.waitForSelector('#sFixV');
       await B.ctx.setOffline(true); await sleep(200);
-      await B.pg.click('#sClose'); await sleep(300); if (await has(B.pg, '#sClose2')) await B.pg.click('#sClose2'); await sleep(800);
+      if (await has(B.pg, '#sClose')) await B.pg.click('#sClose'); await sleep(300); if (await has(B.pg, '#sClose2')) await B.pg.click('#sClose2'); await sleep(800);
       await B.pg.fill('#sFixV', '7');
       await B.ctx.setOffline(false);
       await waitFor(() => DB.get('c6').st.settles.length === 1, 8000); await sleep(1500);
@@ -365,7 +365,7 @@ async function run(br, port) {
       await waitFor(() => has(E.pg, '.r-check.bad'), 8000);
       const ck = (await E.pg.evaluate(() => [...document.querySelectorAll('.r-check.bad')].map((x) => x.textContent).join('|'))) || '';
       ok('C3d 止めの字「ルールを変える前のチップの合計が +1 合いません」・0回目と言わない', ck.includes('ルールを変える前のチップの合計が +1 合いません') && !ck.includes('0回目'), ck);
-      await E.pg.click('#rSeisan'); await E.pg.waitForSelector('[data-part="1"]');
+      await E.pg.click('#rEnd'); await E.pg.waitForSelector('[data-part="1"]');
       ok('C3d 内訳の前の部分は「ルールを変える前（半荘なし）」・次は「1回目から」', (await txt(E.pg, '[data-part="0"]')) === 'ルールを変える前（半荘なし）' && (await txt(E.pg, '[data-part="1"]')) === '1回目から', [await txt(E.pg, '[data-part="0"]'), await txt(E.pg, '[data-part="1"]')]);
     }
 
@@ -379,7 +379,7 @@ async function run(br, port) {
       await waitFor(() => has(H.pg, '.r-check.bad'), 8000);
       const ck = (await H.pg.evaluate(() => [...document.querySelectorAll('.r-check.bad')].map((x) => x.textContent).join('|'))) || '';
       ok('C3e 止めの字は部分ごとに別の名（前＝+1・1度目の後＝+2）', ck.includes('ルールを変える前のチップの合計が +1 合いません') && ck.includes('1度目のルール変更の後のチップの合計が +2 合いません'), ck);
-      await H.pg.click('#rSeisan'); await H.pg.waitForSelector('[data-part="2"]');
+      await H.pg.click('#rEnd'); await H.pg.waitForSelector('[data-part="2"]');
       const pn = [await txt(H.pg, '[data-part="0"]'), await txt(H.pg, '[data-part="1"]'), await txt(H.pg, '[data-part="2"]')];
       ok('C3e 内訳の3つの名が別々（前・1度目の後・1回目から）', JSON.stringify(pn) === JSON.stringify(['ルールを変える前（半荘なし）', '1度目のルール変更の後（半荘なし）', '1回目から']), pn);
     }
@@ -394,7 +394,7 @@ async function run(br, port) {
       ok('C3c 台：c:ab12 +1 片側のまま鍵が違う区切りが通る・枚は前の卓', DB.get('c3c').st.tables.find((t) => t.table_id === T2).next_table_id === T3 && DB.get('c3c').st.extras.every((x) => x.table_id === T2));
       const D = await device('C3c', 'u1', seedOf('u1', 'c3c'));
       await openR(D.pg, 'c3c'); await sleep(300);
-      await D.pg.click('#rSeisan'); await D.pg.waitForSelector('[data-fix]');
+      await D.pg.click('#rEnd'); await D.pg.waitForSelector('[data-fix]');
       const F1 = '[data-fixrow="' + T2 + '|m1|c:ab12"]', F2 = '[data-fixrow="' + T2 + '|m2|c:ab12"]';
       ok('C3c 前の卓の m1 花の欄に +1 と［直す］・名は 花', (await txt(D.pg, F1 + ' .r-fixv')) === '+1' && await has(D.pg, F1 + ' [data-fix]') && ((await txt(D.pg, F1)) || '').startsWith('花'), await txt(D.pg, F1));
       ok('C3c 前の卓の m2 花の欄は 0 と［直す］', (await txt(D.pg, F2 + ' .r-fixv')) === '0' && await has(D.pg, F2 + ' [data-fix]'), await txt(D.pg, F2));
@@ -432,7 +432,6 @@ const MUT = [
   { file: G, from: " && st.extras.some((e) => e.table_id === p.table_id);", to: ';', name: '前の卓に行が無くても［直す］を出す（C3b）', only: 'C3' },
   { file: G, from: "base_version: row ? row.version : 0 }", to: 'base_version: 0 }', name: '［直す］の base_version を写しの版にしない（C3）', only: 'C3' },
   { file: G, from: "(closingOn() || goHome ? ' disabled' : '') + '>直す</button>'", to: "(closingOn() ? ' disabled' : '') + '>直す</button>'", name: 'A11-v2-1 送りの間も［直す］を押せる（C5）', only: 'C5' },
-  { file: G, from: "    if (fixing) { homeOff(); return false; }", to: '', name: 'A11-v2-1 打っている間もホームへ飛ぶ（C5）', only: 'C5' },
   { file: G, from: "if (!dead && page === 'seisan' && fixing && el.querySelector('#sFixV')) return;", to: '', name: 'A11-v2-1 打っている間も描き直す（C5）', only: 'C5' },
   { file: G, from: "  function setTable(t) { table = chainLast(t);", to: '  function setTable(t) { table = t || null;', name: '卓を鎖の最後にしない（C2・C4）', only: 'C2,C4' },
   { file: G, from: "    if (was && table && table.table_id !== was && tableChain(st, table.table_id).includes(was)) ruleNote", to: '    if (false) ruleNote', name: '区切られた時に帯を出さない（C4）', only: 'C4' },
