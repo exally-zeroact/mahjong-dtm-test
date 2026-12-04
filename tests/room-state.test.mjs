@@ -47,7 +47,7 @@ ok('素点は ±2,000,000,000（A18 機械の限界）', CELL_MAX === 2e9);
 ok('消えた供託は 2,000,000,000 まで（A18）', LOST_MAX === 2e9);
 ok('チップ・祝儀は ±999', EXTRA_MAX === 999);
 ok('1つの組は30個まで', OPS_MAX === 30);
-ok('op は33個（B1 で table_seats を足した・2c-2a2 の直す op 6個・2c-2b の人の op 5個・2c-2c の部屋の op 4個・2c-2d1 のリーグの op 3個・段C の room_share・room_close を足した・2c-3c’ で yakitori_set を外した・C4 で table_rules を足した・A29 で yaki_set を足した・mochi で mochi_rate を足した・4k で mochi_chip を足した）', OP_NAMES.length === 37 && J([...OP_NAMES].sort()) === J(['account_remove', 'cell_set', 'extra_add', 'extra_set', 'hanchan_order', 'hanchan_seats', 'hanchan_start', 'hanchan_unvoid', 'hanchan_void', 'kyotaku_set', 'league_create', 'league_owner_set', 'league_save', 'member_active', 'member_add', 'member_link', 'member_relink', 'member_rename', 'member_unlink', 'mochi_chip', 'mochi_rate', 'role_set', 'room_close', 'room_delete', 'room_leave', 'room_secret', 'room_share', 'room_undelete', 'session_add', 'session_edit', 'settle_snap', 'table_add', 'table_edit', 'table_rules', 'table_seats', 'tobi_set', 'yaki_set']), J(OP_NAMES));
+ok('op は33個（B1 で table_seats を足した・2c-2a2 の直す op 6個・2c-2b の人の op 5個・2c-2c の部屋の op 4個・2c-2d1 のリーグの op 3個・段C の room_share・room_close を足した・2c-3c’ で yakitori_set を外した・C4 で table_rules を足した・A29 で yaki_set を足した・mochi で mochi_rate を足した・4k で mochi_chip を足した・5w で table_next を足した）', OP_NAMES.length === 38 && J([...OP_NAMES].sort()) === J(['account_remove', 'cell_set', 'extra_add', 'extra_set', 'hanchan_order', 'hanchan_seats', 'hanchan_start', 'hanchan_unvoid', 'hanchan_void', 'kyotaku_set', 'league_create', 'league_owner_set', 'league_save', 'member_active', 'member_add', 'member_link', 'member_relink', 'member_rename', 'member_unlink', 'mochi_chip', 'mochi_rate', 'role_set', 'room_close', 'room_delete', 'room_leave', 'room_secret', 'room_share', 'room_undelete', 'session_add', 'session_edit', 'settle_snap', 'table_add', 'table_edit', 'table_next', 'table_rules', 'table_seats', 'tobi_set', 'yaki_set']), J(OP_NAMES));
 
 console.log('■ 範囲の端の表（tests/fixtures/write-cases.json＝倉庫の試験と同じ表）');
 {
@@ -616,7 +616,7 @@ console.log('■ ③-0 境目の門（roomGate＝部屋ごとに1回・newer／r
   const bad = clone(st); bad.tables[0].rules.zzz = 1; const keepB = J(bad);
   let all = true;
   for (const name of OP_NAMES) { const r = applyOps(bad, [{ op: name }]); if (r.ok || r.res.err !== 'newer' || r.state !== bad || r.idx !== 0) all = false; }
-  ok('newer の部屋へ ' + OP_NAMES.length + ' の op 全部 → 何も当たらない（{ok:false, idx:0, res:{err:newer}, state}）', all && J(bad) === keepB && OP_NAMES.length === 37);
+  ok('newer の部屋へ ' + OP_NAMES.length + ' の op 全部 → 何も当たらない（{ok:false, idx:0, res:{err:newer}, state}）', all && J(bad) === keepB && OP_NAMES.length === 38);
   ok('opts.roomRules に知らない鍵 → newer で組ごと止まる', applyOps(st, [{ op: 'member_add', member_id: 'm9', name: '新' }], { roomRules: { ...rules, zzz: 1 } }).res.err === 'newer');
   ok('opts に roomRules が無ければ部屋の判じは飛ばす（st.rules の知らない鍵は今の table_add の bad）', (() => { const x = clone(st); x.rules = { ...rules, zzz: 1 }; const r = applyOps(x, [{ op: 'table_add', table_id: 'tz', session_id: 's1', label: '卓9' }]); return !r.ok && r.res.err === 'bad'; })());
   ok('tobiSetOp は opts を applyOps へ渡す（roomRules が newer なら試し当てが当たらない）', (() => { const h = st.hanchans[0]; const ops = [{ op: 'cell_set', hanchan_id: h.hanchan_id, seat: 0, value: h.cells[0] + 100, base_version: h.cell_ver[0] }]; const a = tobiSetOp(st, ops, h.hanchan_id, h.tobi_to); const b = tobiSetOp(st, ops, h.hanchan_id, h.tobi_to, { roomRules: { ...rules, zzz: 1 } }); return a === null && b === null; })());
@@ -1007,7 +1007,7 @@ console.log("■ 2c-2d1 リーグの op 3つ・③' は who_league が same か 
     J(KEYS_OF('league_owner_set')) === J(['league_id']));
   ok('リーグの op は PERSON_OPS（direct）・WHO＝kan/none/owner・RE＝no/no/no（A31）', LEAGUE_OPS.every((n) => PERSON_OPS.includes(n)) && J(LEAGUE_OPS.map((n) => WHO[n])) === J(['kan', 'none', 'owner']) && J(LEAGUE_OPS.map((n) => RE[n])) === J(['no', 'no', 'no']));
   const SKIP = OP_NAMES.filter((n) => !ROLE_AT_GATE(n)).sort();
-  ok("③' を飛ばす op＝10（session_add・session_edit・table_add・table_edit・table_seats・table_rules（A35）・hanchan_seats・member_rename・member_active・league_save）", J(SKIP) === J(['hanchan_seats', 'league_save', 'member_active', 'member_rename', 'session_add', 'session_edit', 'table_add', 'table_edit', 'table_rules', 'table_seats']), J(SKIP));
+  ok("③' を飛ばす op＝11（session_add・session_edit・table_add・table_edit・table_seats・table_next（5w）・table_rules（A35）・hanchan_seats・member_rename・member_active・league_save）", J(SKIP) === J(['hanchan_seats', 'league_save', 'member_active', 'member_rename', 'session_add', 'session_edit', 'table_add', 'table_edit', 'table_next', 'table_rules', 'table_seats']), J(SKIP));
   const LC = { op: 'league_create', league_id: L1, name: 'リーグ', date_from: '2026-11-01', date_to: null, rank_by: 'pt', min_games: 0, players_main: 4, rules: {}, rules_alt: null };
   const cases = [
     ["league_save を nyu（who_plain none）→ ③' で止めない＝ok（L は倉庫だけ）", [{ op: 'league_save', league_id: L1, base_version: 1 }], { role: 'nyu' }, 'ok'],
@@ -1496,5 +1496,56 @@ console.log('■ E2（A21）1人でも点を入れる・空いた席は null・�
   ok('E2 §3 鎖の前の卓に開いている回が在れば、区切った後の始めも conflict open', er(e1) === 'conflict@' + J({ what: 'open', hanchan_id: 'h1' }), er(e1));
 }
 
+console.log('■ 5w 回戦 kai（5w_sadame v3.6 §1＝倉庫と同じ答え）');
+{
+  const LG = '0b9d2f1e-5c4a-4e8b-9f3d-2a1c7e6b5d40', NT = '00000000-0000-4000-8000-0000000000f1';
+  const E = (r) => (r.ok ? 'ok' : r.res.err + (r.res.at ? '@' + (typeof r.res.at === 'object' ? J(r.res.at) : r.res.at) : '') + (r.res.cur ? '=' + J(r.res.cur) : '') + (r.res.need ? ':' + r.res.need : '') + (r.res.table_id && r.res.err === 'settled' ? '@' + r.res.table_id : ''));
+  const lg = (kaiKey = true) => { const x = structuredClone(base()); x.sessions.find((y) => y.session_id === 's1').league_id = LG; if (kaiKey) x.tables.find((t) => t.table_id === 't1').kai = 1; return x; };
+  const go = (x, ops, o = {}) => { const r = applyOps(x, ops, { now: '2026-12-04T21:00:00+09:00', ...o }); if (!r.ok) throw new Error('5w の台が当たらない：' + J(r.res)); return r.state; };
+  const tn = (kai, tid = 't1') => ({ op: 'table_next', table_id: tid, kai });
+  const T = (x, id = 't1') => x.tables.find((t) => t.table_id === id);
+  const H = (x, id) => x.hanchans.find((h) => h.hanchan_id === id);
+  const k1 = go(lg(), [hs('h1', [40000, 30000, 20000, 10000])]);
+  ok('5w kai を付けない hanchan_start＝回戦1・半荘に kai の鍵を持たない（倉庫は 1 の時出さない）', !Object.hasOwn(H(k1, 'h1'), 'kai'));
+  const k2 = go(k1, [tn(2)]);
+  ok('5w table_next kai 2 → ok・卓の kai＝2', T(k2).kai === 2);
+  for (const [name, st, ops, want, o] of [
+    ['5w 2台目の table_next kai 2 → conflict what:kai cur{2,2}・何も書かない', k2, [tn(2)], 'conflict@' + J({ table_id: 't1', what: 'kai' }) + '=' + J({ value: 2, version: 2 })],
+    ['5w table_next kai 1（古い）→ conflict what:kai', k2, [tn(1)], 'conflict@' + J({ table_id: 't1', what: 'kai' }) + '=' + J({ value: 2, version: 2 })],
+    ['5w table_next 飛ばし kai 3（今 1）→ bad@kai', k1, [tn(3)], 'bad@kai'],
+    ['5w table_next kai 0 → bad@kai', k1, [tn(0)], 'bad@kai'],
+    ['5w table_next kai "2" → bad@kai', k1, [tn('2')], 'bad@kai'],
+    ['5w 今の回戦に半荘が無い（空の回戦を重ねない）→ bad@kai', k2, [tn(3)], 'bad@kai'],
+    ['5w 今の回戦の半荘が全部取り消し → bad@kai', go(k1, [{ op: 'hanchan_void', hanchan_id: 'h1' }]), [tn(2)], 'bad@kai'],
+    ['5w 鎖に開いている半荘（点がまだ）→ bad@kai', go(lg(), [hs('h1', [40000, null, 20000, 10000])]), [tn(2)], 'bad@kai'],
+    ['5w リーグでない日の卓 → bad@table_id', go(base(), [hs('h1', [40000, 30000, 20000, 10000])]), [tn(2)], 'bad@table_id'],
+    ['5w 無い卓 → bad@table_id', k1, [tn(2, 'tz')], 'bad@table_id'],
+    ['5w 取り消した卓 → bad@table_id', (() => { const x = structuredClone(k1); T(x).voided = true; return x; })(), [tn(2)], 'bad@table_id'],
+    ['5w 締めた日 → settled', (() => { const x = structuredClone(k1); x.settles = [{ session_id: 's1', rev: 1, at: '2026-12-04T20:00:00+09:00', content: {}, used: {}, missing: [] }]; return x; })(), [tn(2)], 'settled@t1'],
+    ['5w scope で L でない → mj_role:L', k1, [tn(2)], 'mj_role:L', { scope: { league_id: LG, isL: false, rules, rules_alt: null, days: [] } }],
+    ['5w kai の鍵の無い卓（5w 前の倉庫の写し）→ bad@kai', go(lg(false), [hs('h1', [40000, 30000, 20000, 10000])]), [tn(2)], 'bad@kai'],
+    ['5w kai の鍵の無い卓に kai を付けた hanchan_start → bad@kai', lg(false), [hs('h1', [40000, 30000, 20000, 10000], { kai: 1 })], 'bad@kai'],
+    ['5w hanchan_start kai 3（今 2）→ bad@kai', k2, [hs('h2', [40000, 30000, 20000, 10000], { kai: 3 })], 'bad@kai'],
+    ['5w hanchan_start kai 0 → bad@kai', k2, [hs('h2', [40000, 30000, 20000, 10000], { kai: 0 })], 'bad@kai'],
+  ]) {
+    const keep = J(st);
+    const r = applyOps(st, ops, { now: '2026-12-04T21:00:00+09:00', ...(o || {}) });
+    ok(name, E(r) === want && !r.ok && r.state === st && J(st) === keep, E(r));
+  }
+  const k2b = go(k2, [hs('h2', [40000, 30000, 20000, 10000]), hs('h3', [10000, 20000, 30000, 40000], { kai: 1 }), hs('h4', [10000, 20000, 30000, 40000], { kai: null })]);
+  ok('5w kai 無し＝鎖の最後の卓の kai（2）・遅れて届いた kai 1 は回戦1（鍵なし）・null も今の kai', H(k2b, 'h2').kai === 2 && !Object.hasOwn(H(k2b, 'h3'), 'kai') && H(k2b, 'h4').kai === 2, J(k2b.hanchans.map((h) => [h.hanchan_id, h.kai])));
+  ok('5w kai 2 の半荘が在れば table_next kai 3 → ok', T(go(k2b, [tn(3)])).kai === 3);
+  const kr = go(k2b, [{ op: 'table_rules', table_id: 't1', new_table_id: NT, rules: { ...rules, uma: [30, 10, -10, -30] } }], { direct: true, role: 'kan' });
+  ok('5w table_rules（区切り）で新しい卓も kai 2 を運ぶ', T(kr, NT).kai === 2 && T(kr).kai === 2);
+  const kr2 = go(kr, [hs('h5', [40000, 30000, 20000, 10000], { follow: true })]);
+  ok('5w 区切った後の hanchan_start は鎖の最後の卓の kai（2）', H(kr2, 'h5').table_id === NT && H(kr2, 'h5').kai === 2);
+  ok('5w 区切られた前の卓に table_next → conflict what:next', E(applyOps(kr2, [tn(3)])) === 'conflict@' + J({ table_id: 't1', what: 'next' }) + '=' + J({ next_table_id: NT }), E(applyOps(kr2, [tn(3)])));
+  ok('5w 鎖の最後の卓へ table_next（前の卓の半荘も今の回戦に数える）→ ok', T(go(kr, [tn(3, NT)]), NT).kai === 3);
+  const kr3 = go(kr, [hs('h6', [40000, null, 20000, 10000], { follow: true })]);
+  ok('5w 鎖の最後の卓に開いた半荘 → bad@kai', E(applyOps(kr3, [tn(3, NT)])) === 'bad@kai', E(applyOps(kr3, [tn(3, NT)])));
+  ok('5w 卓の写しに kai が在れば table_add の卓も kai:1・無ければ鍵なし（5w 前の倉庫）', T(go(k1, [{ op: 'table_add', table_id: 't9', session_id: 's1', label: '卓9' }]), 't9').kai === 1 && !Object.hasOwn(T(go(base(), [{ op: 'table_add', table_id: 't9', session_id: 's1', label: '卓9' }]), 't9'), 'kai'));
+  ok('5w 半荘の kai は newer にしない（KNOWN_H）', roomGate(k2b).mode === 'ok', J(roomGate(k2b)));
+  ok('5w KEYS：table_next＝[table_id,kai]・hanchan_start の最後に kai・WHO nyu／WHO_LEAGUE L', J(KEYS_OF('table_next')) === J(['table_id', 'kai']) && KEYS_OF('hanchan_start').at(-1) === 'kai' && WHO.table_next === 'nyu' && WHO_LEAGUE.table_next === 'L');
+}
 console.log(`\n${p} passed, ${f} failed`);
 process.exitCode = f ? 1 : 0;

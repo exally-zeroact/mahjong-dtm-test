@@ -4,6 +4,7 @@
  *     取り消した卓＝bad at table_id／鎖の最後でない＝conflict what:next／今の回戦の半荘が前の卓だけでも空と数えない／
  *     hanchan_start の kai（無い・null＝鎖の今の kai／≤今＝その kai／大きい・0・字＝bad at kai）／table_rules・league_save で区切っても kai が続く／
  *     day_ver＝新しい read_ver／読み3か所（mj_read room・league v2・league v3・mj_account）で卓は kai をいつも・半荘は kai>1 だけ
+ *   C 写し（lib/room-state）：A と同じ歩を写しでも回し、歩ごとの答え（err・at・cur）と kai の値が倉庫と同じ（L でない人の歩と league_save は写しが決めない＝外す）
  *   B §1b：今の形の行を積み、kai の列を落としてから schema.sql の一度きりの区画を当てて kai を期待値で数える・もう一度当てても変わらない・
  *     当てる前の read_ver を since にした mj_read（league v2・v3）が 'same' でなく kai を返す
  * 全部を1つの塊の中で書いて戻す（倉庫に何も残さない・最後に残りを数える）。★khaw だけ★（ref の指紋と env:'test' を見てから1行目を呼ぶ）
@@ -16,6 +17,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { stripJsComments } from '../scripts/apply-schema.mjs';
 import { rulesOk, defaultRules } from '../lib/rules.mjs';
+import { emptyState, applyOps, canon } from '../lib/room-state.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const src = stripJsComments(fs.readFileSync(path.join(ROOT, 'js/supa-config.js'), 'utf8'));
@@ -291,6 +293,43 @@ const pick = (rd) => { const t = {}, h = {}; walk(rd, (o) => { if (typeof o.hanc
 const isBad = (x, at) => x?.ok === false && x?.err === 'bad' && x?.at === at;
 const okW = (x) => x?.ok === true;
 
+/* C 写しの歩（blockA の W と同じ ops・同じ順） */
+const LIB_STEPS = [
+  ['b', BASE_A], ['bv', [{ op: 'table_edit', table_id: TV, voided: true }]], ['e_empty', [nx(T1, 2)]], ['h1', [hs(H[0], T1, F1)]],
+  ['h2', [{ ...hs(H[1], T1, F1), cells: [40000, null, null, null] }]], ['e_open', [nx(T1, 2)]], ['h2v', [{ op: 'hanchan_void', hanchan_id: H[1] }]],
+  ['f_str', [nx(T1, '2')]], ['f_0', [nx(T1, 0)]], ['f_skip', [nx(T1, 3)]], ['f_none', [nx(T1)]], ['f_frac', [nx(T1, 1.5)]], ['f_key', [{ ...nx(T1, 2), seats: F2 }]],
+  ['ok1', [nx(T1, 2)]], ['c_same', [nx(T1, 2)]], ['c_low', [nx(T1, 1)]], ['c_grp', [nx(T1, 2), { op: 'table_seats', table_id: T1, seats: F2 }]], ['e_empty2', [nx(T1, 3)]],
+  ['k_none', [hs(H[2], T1, F1)]], ['k_1', [hs(H[3], T1, F1, { kai: 1 })]], ['k_3', [hs(H[4], T1, F1, { kai: 3 })]], ['k_0', [hs(H[4], T1, F1, { kai: 0 })]], ['k_s', [hs(H[4], T1, F1, { kai: 'a' })]],
+  ['k_null', [hs(H[5], T1, F1, { kai: null })]], ['sp', [{ op: 'table_rules', table_id: T1, new_table_id: T2, rules: R2 }]], ['c_next', [nx(T1, 3)]], ['ok2', [nx(T2, 3)]],
+  ['k_f', [hs(H[6], T1, F1, { follow: true })]], ['k_late', [hs(H[7], T1, F1, { follow: false, kai: 2 })]],
+  ['e_plain', [nx(TP, 2)]], ['e_settled', [nx(TS, 2)]], ['e_void', [nx(TV, 2)]],
+];
+const LIBOPT = { direct: true, role: 'owner', now: '2026-11-20T12:00:00+09:00' };
+const libRun = (() => {
+  let st = emptyState(); st.rules = R4; const res = {}, kt = {}, kh = {};
+  for (const [k, ops0] of LIB_STEPS) {
+    // 台：リーグの日の卓は scope の無い写しでは作れない＝league_create を外し、日は league_id 無しで作ってから league_id を付ける（倉庫を読んだ後の写しと同じ形）
+    const ops = k === 'b' ? ops0.filter((o) => o.op !== 'league_create').map((o) => (o.op === 'session_add' && o.league_id ? (({ league_id, ...x }) => x)(o) : o)) : ops0;
+    const r = applyOps(st, ops, LIBOPT);
+    res[k] = r.ok ? { ok: true } : r.res;
+    if (r.ok) st = r.state;
+    if (k === 'ok1') kt.ok1_t = st.tables.find((t) => t.table_id === T1)?.kai;
+    if (k === 'b' && r.ok) { for (const t of st.tables) t.kai ??= 1; for (const x of st.sessions) if (x.session_id === S1 || x.session_id === SS) x.league_id = L1; }   // 倉庫は卓に kai をいつも出す＝写しは mj_read を読んだ後と同じ形にする（ops だけで作った写しには鍵が無い）
+  }
+  for (const [n, id] of [['k_none_h', H[2]], ['k_1_h', H[3]], ['k_null_h', H[5]], ['k_f_h', H[6]], ['k_late_h', H[7]], ['h1k', H[0]]]) { const h = st.hanchans.find((x) => x.hanchan_id === id); kh[n] = h ? { kai: h.kai ?? 1, table_id: h.table_id } : null; }
+  kt.ok2_t1 = st.tables.find((t) => t.table_id === T1)?.kai; kt.ok2_t2 = st.tables.find((t) => t.table_id === T2)?.kai;
+  return { res, kt, kh };
+})();
+const ansKey = (r) => (!r ? null : r.ok === true ? 'ok' : canon({ err: r.err, at: r.at ?? null, cur: r.cur ?? null, need: r.need ?? null }));
+
+function checkC(o) {
+  const L = []; const ok = (n, c, info) => L.push([n, !!c, info]);
+  for (const [k] of LIB_STEPS) ok('C 写しと倉庫が同じ答え：' + k, ansKey(o[k]) === ansKey(libRun.res[k]), '写し ' + J(libRun.res[k]).slice(0, 200) + ' 倉庫 ' + J(o[k]).slice(0, 200));
+  ok('C 卓の kai（ok1 後の T1・ok2 後の T1/T2）が倉庫と同じ', libRun.kt.ok1_t === o.ok1_t?.kai && libRun.kt.ok2_t1 === o.ok2_t1?.kai && libRun.kt.ok2_t2 === o.ok2_t2?.kai, J([libRun.kt, o.ok1_t, o.ok2_t1, o.ok2_t2]));
+  for (const n of Object.keys(libRun.kh)) ok('C 半荘の kai と卓が倉庫と同じ：' + n, J(libRun.kh[n]) === J(o[n] ? { kai: o[n].kai, table_id: o[n].table_id } : null), J([libRun.kh[n], o[n]]));
+  return L;
+}
+
 function checkA(o) {
   const L = []; const ok = (n, c, info) => L.push([n, !!c, info]);
   const errs = Object.keys(o).filter((k) => k.endsWith('_err'));
@@ -382,7 +421,7 @@ let pass = 0, fail = 0;
 const say = (name, c, info) => { if (c) { pass++; console.log('  ✓ ' + name); } else { fail++; console.log('  ✗ ' + name + (info ? ' — ' + String(info).slice(0, 900) : '')); } };
 for (const [w, ck] of [['A', checkA], ['B', checkB]]) {
   const x = await run(w);
-  if (x.err) say(w + ' 塊が回った', false, x.err); else for (const [n, c, info] of ck(x.out)) say(n, c, info);
+  if (x.err) say(w + ' 塊が回った', false, x.err); else { for (const [n, c, info] of ck(x.out)) say(n, c, info); if (w === 'A') for (const [n, c, info] of checkC(x.out)) say(n, c, info); }
 }
 {
   const { text } = await mq(`select (select count(*)::int from auth.users where email like '%@${MAIL}') as u, (select count(*)::int from mahjong.rooms where name like '${NB}%') as r,
