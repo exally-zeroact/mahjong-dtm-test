@@ -233,7 +233,7 @@ function rankHtml(rows, unit, id) {
   const val = (y, c) => (c === 'v' ? y.g.v : c === 'avg' ? y.g.rankSum / y.g.n : c === 'n' ? y.g.n : 0);
   const list = rows.slice().sort((a, b) => (sort.col === 'name' ? nameCmp(a.x, b.x) * sort.dir : (val(a, sort.col) - val(b, sort.col)) * sort.dir) || nameCmp(a.x, b.x));
   const keys = CNT.filter(([k]) => rows.some((y) => onOf(y.g, k))); // 5t §3：表の範囲の卓にその項目のルールが在れば（または数≠0）出す・出す時は 0 の人も 0
-  let h = '<table class="s-tb s-rk"' + (id ? ' id="' + id + '"' : '') + '><thead><tr><th>順位</th>';
+  let h = '<table class="s-tb s-rk' + (keys.length ? ' s-rkc' : '') + '"' + (id ? ' id="' + id + '"' : '') + '><thead><tr><th>順位</th>';
   for (const [c, lb] of COLS) h += '<th><button type="button" class="s-sort" data-sort="' + c + '" aria-sort="' + (sort.col === c ? (sort.dir < 0 ? 'descending' : 'ascending') : 'none') + '">' + (c === 'v' ? '合計' + unit : lb) + (sort.col === c ? (sort.dir < 0 ? ' ▼' : ' ▲') : '') + '</button></th>';
   h += '</tr></thead><tbody>';
   let rk = 0, prev = null;

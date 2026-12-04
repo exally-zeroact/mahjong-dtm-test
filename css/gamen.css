@@ -404,3 +404,6 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .s-sh { position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; max-height: 80vh; overflow: auto; padding: 8px 16px calc(16px + env(safe-area-inset-bottom)); background: var(--c-haikei); border-radius: 16px 16px 0 0; box-shadow: 0 -2px 12px var(--c-kage); }
 .s-sh .seg { margin: 0 0 4px; }
 .s-sh-go { width: 100%; margin-top: 16px; }
+/* 5u（コンサル 12-04）：名の下の数は名前の列から表の右端まで1行で（名前の列が狭く1項目1行＝15人で頁が長い）＝行は分けない（tbody tr の数を変えない）・数の行だけ右の3列（84+72+44＝200px）の下まではみ出す・数の列は上にそろえて数の行と重ねない */
+.s-rkc td { vertical-align: top; }
+.s-rkc td.s-nmc .s-cnt { width: calc(100% + 200px); }
