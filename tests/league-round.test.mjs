@@ -111,39 +111,51 @@ async function run(L, quiet) {
     eq('鎖の最後の卓が空 → 鎖の前の半荘', L.nextSeats(st2, 't4', 4, lg), A4);
   }
 
-  if (!quiet) console.log('[rounds]（NEXT2 §0：1半荘＝1回戦）');
+  if (!quiet) console.log('[rounds / hanPos / newPos / hasKai]（5w v3.6 §2：回戦＝倉庫の kai）');
   const ids = (rs) => rs.map((r) => [r.no, r.hanchanIds, r.members]);
-  eq('半荘無し → []', L.rounds(mk(), 't1'), []);
+  const K = (st, map) => { for (const [hid, k] of Object.entries(map)) st.hanchans.find((h) => h.hanchan_id === hid).kai = k; return st; };
+  const TK = (st, tid, k) => { st.tables.find((t) => t.table_id === tid).kai = k; return st; };
+  eq('半荘無し → 空の1回戦', ids(L.rounds(mk(), 't1')), [[1, [], []]]);
   eq('卓が無い → []', L.rounds(mk(), 'zz'), []);
-  { // 替わる・替わらない（同じ顔ぶれでも1半荘ごとに回戦）
-    const st = mk([hs('h1', 't1', A4), hs('h2', 't1', A4), hs('h3', 't1', ['m1', 'm2', 'm3', 'm5'])]);
-    eq('3半荘 → 3回戦・席の順', ids(L.rounds(st, 't1')), [[1, ['h1'], A4], [2, ['h2'], A4], [3, ['h3'], ['m1', 'm2', 'm3', 'm5']]]);
+  { // 同じ4人で3半荘＝1回戦に3行（1半荘＝1回戦 にしない）
+    const st = mk([hs('h1', 't1', A4), hs('h2', 't1', A4), hs('h3', 't1', A4)]);
+    eq('kai が無い3半荘 → 1回戦に3行', ids(L.rounds(st, 't1')), [[1, ['h1', 'h2', 'h3'], A4]]);
+    eq('newPos＝1回戦 4回目・many なし', L.newPos(st, 't1'), { kai: 1, m: 4, many: false });
+    eq('hanPos h2', L.hanPos(st, 't1', 'h2'), { kai: 1, m: 2, many: false });
     eq('別の卓の半荘は入らない', L.rounds(mk([hs('h1', 't1', A4), hs('h9', 't2', B4)]), 't2').map((r) => r.hanchanIds), [['h9']]);
   }
-  { // 取り消しが間・頭・終わり
-    const st = mk([hs('h1', 't1', A4), hs('h2', 't1', B4), hs('h3', 't1', A4), hs('h4', 't1', B4)]);
-    st.hanchans.find((h) => h.hanchan_id === 'h2').voided = true;
-    eq('間の取り消し → 直前の回戦へ・数えない', ids(L.rounds(st, 't1')), [[1, ['h1', 'h2'], A4], [2, ['h3'], A4], [3, ['h4'], B4]]);
-    st.hanchans.find((h) => h.hanchan_id === 'h1').voided = true;
-    eq('頭の取り消し → 1回戦へ', ids(L.rounds(st, 't1')), [[1, ['h1', 'h2', 'h3'], A4], [2, ['h4'], B4]]);
-    st.hanchans.find((h) => h.hanchan_id === 'h4').voided = true;
-    eq('終わりの取り消し → 前の回戦へ', ids(L.rounds(st, 't1')), [[1, ['h1', 'h2', 'h3', 'h4'], A4]]);
+  { // 顔ぶれが替わっても kai が同じなら同じ回戦（機械が区切らない）
+    const st = mk([hs('h1', 't1', A4), hs('h2', 't1', B4)]);
+    eq('顔ぶれ違い・kai 同じ → 1回戦', ids(L.rounds(st, 't1')), [[1, ['h1', 'h2'], A4]]);
+  }
+  { // ［次の対局へ］の後＝卓の kai 2・半荘0 → 空の2回戦（顔ぶれ＝t.seats）
+    const st = TK(mk([hs('h1', 't1', A4), hs('h2', 't1', A4)], [seat('t1', B4)]), 't1', 2);
+    eq('次の対局への後 → 空の2回戦・t.seats', ids(L.rounds(st, 't1')), [[1, ['h1', 'h2'], A4], [2, [], B4]]);
+    eq('newPos＝2回戦 1回目・many', L.newPos(st, 't1'), { kai: 2, m: 1, many: true });
+    eq('hanPos h2＝1回戦 2回目・many', L.hanPos(st, 't1', 'h2'), { kai: 1, m: 2, many: true });
+    eq('hasKai（卓に kai の鍵）', L.hasKai(st, 't1'), true);
+    eq('hasKai（鍵なし＝今の倉庫）', L.hasKai(mk([hs('h1', 't1', A4)]), 't1'), false);
+  }
+  { // 取り消しは自分の kai・回戦の数は卓の kai
+    const st = TK(K(mk([hs('h1', 't1', A4), hs('h2', 't1', A4), hs('h3', 't1', ['m1', 'm6', 'm7', 'm8']), hs('h4', 't1', B4)]), { h3: 2, h4: 2 }), 't1', 2);
     st.hanchans.find((h) => h.hanchan_id === 'h3').voided = true;
-    eq('全部取り消し → []', L.rounds(st, 't1'), []);
+    eq('取り消しも自分の回戦・顔ぶれは取り消していない半荘', ids(L.rounds(st, 't1')), [[1, ['h1', 'h2'], A4], [2, ['h3', 'h4'], B4]]);
+    eq('hanPos 取り消しも数える', L.hanPos(st, 't1', 'h4'), { kai: 2, m: 2, many: true });
   }
-  { // 打ち途中（点がまだ）も1回戦
-    const st = mk([hs('h1', 't1', A4), hs('h2', 't1', B4, [30000, null, null, 20000])]);
-    eq('点がまだの半荘も回戦', ids(L.rounds(st, 't1')), [[1, ['h1'], A4], [2, ['h2'], B4]]);
+  { // 写しが古い（卓の kai より半荘の kai が大きい）＝大きい方
+    const st = K(mk([hs('h1', 't1', A4), hs('h2', 't1', B4)]), { h2: 2 });
+    eq('半荘の kai が卓より大 → 2回戦まで', ids(L.rounds(st, 't1')), [[1, ['h1'], A4], [2, ['h2'], B4]]);
   }
-  { // 3人の席の卓（顔ぶれの数は席の数）
+  { // 3人の席の卓
     const st = mk([hs('h1', 't1', A4)], (x) => { x.hanchans.push({ hanchan_id: 'h2', table_id: 't2', seats: ['m5', 'm6', 'm7'], cells: [50000, 30000, 25000] }); });
     eq('4人の卓', L.rounds(st, 't1').map((r) => r.members.length), [4]);
     eq('3人の卓', L.rounds(st, 't2').map((r) => r.members), [['m5', 'm6', 'm7']]);
   }
-  { // 鎖（t3→t4）＝鎖の順・通しで数える・頭でも最後でも同じ
-    const st = mk([hs('h3', 't3', A4)], link, [hs('h4', 't4', ['m1', 'm2', 'm3', 'm5'])]);
-    eq('鎖を通して2回戦', ids(L.rounds(st, 't3')), [[1, ['h3'], A4], [2, ['h4'], ['m1', 'm2', 'm3', 'm5']]]);
+  { // 鎖（t3→t4）＝回戦は鎖をまたいで続く・頭でも最後でも同じ
+    const st = TK(TK(K(mk([hs('h3', 't3', A4)], link, [hs('h4', 't4', A4), hs('h5', 't4', ['m1', 'm2', 'm3', 'm5'])]), { h5: 2 }), 't3', 1), 't4', 2);
+    eq('鎖をまたいで1回戦に2行・2回戦', ids(L.rounds(st, 't3')), [[1, ['h3', 'h4'], A4], [2, ['h5'], ['m1', 'm2', 'm3', 'm5']]]);
     eq('鎖の最後の卓から引いても同じ', J(L.rounds(st, 't4')) === J(L.rounds(st, 't3')), true);
+    eq('hasKai は鎖の最後の卓で見る', L.hasKai(st, 't3'), true);
   }
   return { p, f };
 }
@@ -163,10 +175,12 @@ if (!self) {
     ['league:false でも t.seats を使う', 'if (!opts || opts.league !== true) {', 'if (false) {'],
     ['前の半荘の inactive を通す', 'return !!x && x.active !== false;', 'return !!x;'],
     ['取り消した半荘も見る', '.filter((h) => ch.has(h.table_id) && !h.voided)', '.filter((h) => ch.has(h.table_id))'],
-    ['取り消しも回戦に数える', 'if (r.voided) { if (list.length)', 'if (false) { if (list.length)'],
-    ['先頭の取り消しを捨てる', 'hanchanIds: [...lead, r.hanchan_id]', 'hanchanIds: [r.hanchan_id]'],
-    ['取り消しを次の回戦へ', 'list[list.length - 1].hanchanIds.push(r.hanchan_id); else lead.push(r.hanchan_id); continue;', 'lead.push(r.hanchan_id); continue;'],
-    ['顔ぶれを空にする', 'members: h && isArr(h.seats) ? h.seats.slice() : []', 'members: []'],
+    ['kai を見ず全部1回戦', 'const kaiOf = (o) => (o && Number.isInteger(o.kai) && o.kai >= 1 ? o.kai : 1);', 'const kaiOf = (o) => 1;'],
+    ['空の今の回戦を出さない', 'const n = curKai(st, tableId);', 'const n = Math.max(1, ...cv.rows.map((r) => kaiOf((st.hanchans || []).find((x) => x.hanchan_id === r.hanchan_id))));'],
+    ['今の回戦の顔ぶれに t.seats を使わない', 'if (last && !last.members.length && t && isArr(t.seats)) last.members = t.seats.slice();', ''],
+    ['取り消しの顔ぶれを使う', 'if (!e.members.length && !r.voided && h && isArr(h.seats))', 'if (!e.members.length && h && isArr(h.seats))'],
+    ['newPos の m を回戦でなく鎖で数える', 'return { kai: r.no, m: r.hanchanIds.length + 1, many: rs.length >= 2 };', 'return { kai: r.no, m: rs.reduce((a, x) => a + x.hanchanIds.length, 0) + 1, many: rs.length >= 2 };'],
+    ['hasKai が鍵を見ない', "Object.prototype.hasOwnProperty.call(t, 'kai') && Number.isInteger(t.kai) && t.kai >= 1", 'true'],
   ];
   let p = 0, f = 0;
   console.log('[league-round --self-test] lib をわざと壊して赤になるか');
