@@ -565,6 +565,46 @@ async function run(br, port) {
       ok('T14 戻るの全部の名は title で読める', g.bt === LONG, g);
       await shot(A.pg, 'nagai-league');
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
+    // T15（5v・5v_sadame_v2 §2〜§4）戦績の［内容］＝view=1 でリーグの対局を見るだけ：入れる釦なし・L が開いても日も卓も増えない・mj_write 0・
+    //   写し（mj-league）と並び（mj-league-out）を端末に保存しない（S2）・止めた組の帯に釦なし（S1）・日が2つ＝#rDay で替わる・‹ 戦績
+    if (want('T15')) try { NM = 'T15';
+      const S15a = U(1510), S15b = U(1511);
+      mkRoom('r15'); mkLeague('r15', { league_id: LID, rules: LR4 });
+      seed('r15', [day(S15a, '2026-11-20'), tb(T(51), S15a, '卓1'), seats(T(51), M.slice(0, 4)), H(U(1501), T(51), M.slice(0, 4), [40000, 30000, 20000, 10000]),
+        { op: 'settle_snap', session_id: S15a, rev: 1, content: { ten: {} }, used: {}, missing: [] },
+        day(S15b), tb(T(52), S15b, '卓1'), tb(T(53), S15b, '卓2'), seats(T(52), M.slice(0, 4)), H(U(1502), T(52), M.slice(0, 4), [35000, 30000, 25000, 10000])]);
+      const n0 = () => { const s = DB.get('r15').st; return s.sessions.length + '/' + s.tables.length + '/' + s.hanchans.length + '/' + s.extras.length; };
+      const before = n0();
+      const OUTK = 'mj-league-out:u1:' + LID, KEYK = 'mj-league:u1:' + LID;
+      const held = [{ op_id: U(1599), ops: [{ op: 'extra_add', table_id: T(52), member_id: 'm1', kind: 'chip', n: 1 }], held: { err: 'stale' } }];
+      const A = await device('A15', 'u1', { ...seedOf('u1', 'r15'), [OUTK]: held });
+      await A.pg.goto(`http://127.0.0.1:${port}/taikyoku.html?room=r15&league=${LID}&view=1`);
+      await A.pg.waitForSelector('#rTaku [data-tk]');
+      await waitFor(() => reads('A15') >= 1, 5000); await sleep(800);
+      ok('T15 開くと一番新しい日の卓1', (await onTab(A.pg)) === T(52), await tabs(A.pg));
+      const none = [];
+      for (const s of ['#rAdd', '#rTakuAdd', '#rEnd', '#rHistGo', '.r-pm', '#rTkMore']) if (await has(A.pg, s)) none.push(s);
+      ok('T15 入れる釦が無い（点・±・＋卓・対局終了・変更履歴・卓の…）', none.length === 0, none);
+      ok('T15 止めた組の帯は字だけ（釦なし・S1）', (await has(A.pg, '#rHeld')) && (await A.pg.evaluate(() => document.querySelectorAll('#rHeld button').length)) === 0, await txt(A.pg, '#rHeld'));
+      ok('T15 ‹ 戦績', ((await txt(A.pg, '#barBack')) || '').includes('戦績'), await txt(A.pg, '#barBack'));
+      const ops = await A.pg.evaluate(() => [...document.querySelectorAll('#rDay option')].map((o) => o.value));
+      ok('T15 日を選ぶ＝2つ・新しい順', ops.length === 2 && ops[0] === S15b && ops[1] === S15a, ops);
+      await A.pg.selectOption('#rDay', S15a);
+      ok('T15 前の日を選ぶ＝その日の卓1', (await waitFor(async () => (await onTab(A.pg)) === T(51), 5000)) >= 0, await tabs(A.pg));
+      await sleep(500);
+      ok('T15 倉庫の日・卓・半荘・チップの数は前と同じ', n0() === before, [before, n0()]);
+      ok('T15 mj_write は1本も飛ばない', writes('A15').length === 0, writes('A15').length);
+      ok('T15 写しを端末に保存しない（S2）', (await ls(A.pg, KEYK)) === null, !!(await ls(A.pg, KEYK)));
+      ok('T15 並びは開く前のまま（S2）', canon(await ls(A.pg, OUTK)) === canon(held), await ls(A.pg, OUTK));
+      ok('T15 控えの部屋の一覧に足さない', !((await ls(A.pg, 'mj-rooms:u1')) || []).some((r) => r.room_id === 'r15' && r.league));
+      await shot(A.pg, 'view');
+      // 止めていない並びも送らない（S2・sendOutbox の頭）
+      const B = await device('B15', 'u1', { ...seedOf('u1', 'r15'), [OUTK]: [{ op_id: U(1598), ops: [{ op: 'extra_add', table_id: T(52), member_id: 'm1', kind: 'chip', n: 1 }] }] });
+      await B.pg.goto(`http://127.0.0.1:${port}/taikyoku.html?room=r15&league=${LID}&view=1`);
+      await B.pg.waitForSelector('#rTaku [data-tk]');
+      await waitFor(() => reads('B15') >= 1, 5000); await sleep(1500);
+      ok('T15 止めていない並びも見るだけでは送らない', writes('B15').length === 0 && n0() === before, [writes('B15').length, n0()]);
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 6).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
   return { pass, fail, bad, hold };
@@ -572,6 +612,12 @@ async function run(br, port) {
 
 const G = 'js/gamen-room.mjs';
 const MUT = [
+  { file: G, from: '  const keep = (k, v) => { if (!VIEW) save(k, v); };', to: '  const keep = (k, v) => { save(k, v); };', name: '5v S2 見るだけでも写し・並びを保存する（T15）', only: 'T15' },
+  { file: G, from: '    if (VIEW) return; // 5v S2', to: '    if (false) return; //', name: '5v S2 見るだけでも並びを送る（T15）', only: 'T15' },
+  { file: G, from: "return VIEW ? h.replace(/<button[^>]*>[\\s\\S]*?<\\/button>/g, '') : h;", to: 'return h;', name: '5v S1 見るだけでも帯に釦（T15）', only: 'T15' },
+  { file: G, from: 'const shut = () => !!room.closed || VIEW;', to: 'const shut = () => !!room.closed;', name: '5v 見るだけでも入れる釦（T15）', only: 'T15' },
+  { file: G, from: "    if (ss.length < 2) return '';", to: "    return '';", name: '5v 日を選ぶ欄を出さない（T15）', only: 'T15' },
+  { file: G, from: "back: VIEW ? '戦績'", to: "back: false ? '戦績'", name: '5v ‹ 戦績 にしない（T15）', only: 'T15' },
   { file: 'js/gamen-taikyoku.mjs', from: '  fitBar(); // 4j\n}', to: '}', name: '‹戻る の幅を題に合わせない（T14）', only: 'T14' },
   { file: G, from: "      if (cur && cur.session_id === sid && !cur.voided) { setTable(cur); return; }\n", to: '', name: '読み直しで選んだ卓を残さない（T2・T8）', only: 'T2,T8' },
   { file: G, from: "table_id: e.tid, seats: e.seats,", to: 'table_id: table.table_id, seats: e.seats,', name: '保存を開いた時の卓でなく今の卓へ（T8）', only: 'T8' },
