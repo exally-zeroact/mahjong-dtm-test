@@ -75,7 +75,7 @@ function fakeApply(R, ops, uid) {
       const mine = st.sessions.filter((s) => s.league_id === lg.league_id && !s.voided);
       const last = mine[mine.length - 1];
       if (last && !(st.settles || []).some((x) => x.session_id === last.session_id)) return { ok: false, err: 'dup', what: 'session', session_id: last.session_id };
-      if ((lg.date_from && op.date < lg.date_from) || (lg.date_to && op.date > lg.date_to)) return { ok: false, err: 'bad', what: 'date' };
+      // 5x §9：倉庫 session_add の期間の門は外した（列 date_from/date_to は読まない）
       if (op.rate !== undefined && op.rate !== (lg.rules.rate ?? null)) return { ok: false, err: 'bad', what: 'rate' };
       delete op.league_id;
     } else if (L_OPS.has(op.op)) {
@@ -206,6 +206,17 @@ mjWrite = async function (dev, uid, a) {
     R.read_ver++;
     const r = { ok: true, read_ver: R.read_ver }; R.results.set(a.p_op_id, r); return r;
   }
+  // 5x league_delete（schema の枝を写す＝無い→bad at league_id・L でない→mj_role need L・消し済み→bad at league・閉じた部屋でも league_delete だけの組は通す）
+  if (R && !c.forceWrite.length && a.p_ops.length === 1 && a.p_ops[0].op === 'league_delete') {
+    if (R.results.has(a.p_op_id)) return R.results.get(a.p_op_id);
+    const lg = R.leagues.find((l) => l.league_id === a.p_ops[0].league_id);
+    let r;
+    if (!lg) r = { ok: false, err: 'bad', at: 'league_id' };
+    else if (lg.l_uid !== uid) r = { ok: false, err: 'mj_role', need: 'L' };
+    else if (lg.voided) r = { ok: false, err: 'bad', at: 'league' };
+    else { lg.voided = true; lg.version++; R.read_ver++; r = { ok: true, read_ver: R.read_ver }; }
+    R.results.set(a.p_op_id, r); return r;
+  }
   return mjWriteD2(dev, uid, a);
 };
 
@@ -273,6 +284,7 @@ async function run(br, port) {
       await A.pg.waitForURL(/taikyoku\.html/, { timeout: SELF ? 6000 : 15000 }).catch(() => {});
       const cr = opsOf('A1', 'league_create')[0];
       ok('L1 送る min_games は 0', cr && cr.min_games === 0, cr && cr.min_games);
+      ok('L1 5x 期間は null で送る・期間の欄は無い', cr && cr.date_from === null && cr.date_to === null && !(await has(A.pg, '#fFrom')) && !(await has(A.pg, '#fTo')), cr && [cr.date_from, cr.date_to]);
       const want3 = [10, ...Array(Math.max(0, n3 - 2)).fill(0), -10];
       ok('L1 もう一方の持ち点とウマが送られる', cr && cr.rules_alt && cr.rules_alt.start_pts === 35000 && JSON.stringify(cr.rules_alt.uma) === JSON.stringify(want3), cr && cr.rules_alt);
       const u = new URL(A.pg.url());
@@ -422,6 +434,53 @@ async function run(br, port) {
       ok('L5t 読み直した後も字が残り・確かめは閉じ・行は名簿に残る', ((await txt(A.pg, '[data-redmsg]')) || '') === 'アカウントにつながっている人です。部屋の画面の［つながりを外して消す］から消してください' && !(await has(A.pg, '[data-offt]')) && (await has(A.pg, '[data-mem="m2"]')));
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
     LINK = null;
+
+    // L6 5x（12-04 司さん「消すとこないし期間とかあるしのけろ」）：一覧に期間を出さない・L は［設定を変える］の頁の下で消す（確かめ→やめる／作った人だけの字・同じ op_id で送り直し）→一覧から消える・L でない人は［設定を変える］が押せない・直すは日付の鍵を送らない・終えた部屋は行の［リーグを消す］
+    if (want('L6')) try { NM = 'L6';
+      DB.clear(); mkRoom('ra'); mkLeague('ra', { league_id: LID, name: '金曜リーグ', rules: LR4, date_from: '2026-11-01', date_to: '2026-11-30' });
+      mkLeague('ra', { league_id: LID_ALT, name: '土曜リーグ', rules: LR4, l_uid: 'u2' });
+      mkRoom('rc', { closed: true }); mkLeague('rc', { league_id: LID_TERM, name: '終わったリーグ', rules: LR4 }); mkLeague('rc', { league_id: U(903), name: '人のリーグ', rules: LR4, l_uid: 'u2' });
+      const A = await device('A6', 'u1');
+      const rowsOf = (pg) => pg.evaluate(() => [...document.querySelectorAll('.lg-row')].map((r) => r.dataset.lg + '|' + r.querySelector('.row-sub').textContent));
+      await openList(A.pg);
+      const rs = await rowsOf(A.pg);
+      ok('L6 一覧に期間（〜・日付）を出さない', rs.length === 2 && rs.every((t) => !t.includes('〜') && !/11\/1|11\/30|2026/.test(t)), rs);
+      ok('L6 L でないリーグの［設定を変える］は押せない', await A.pg.$eval('[data-edit="' + LID_ALT + '"]', (b) => b.disabled), null);
+      ok('L6 開いている部屋の行に［リーグを消す］は無い', !(await has(A.pg, '[data-ldel]')));
+      // 直す＝日付の鍵を送らない
+      await A.pg.click('[data-edit="' + LID + '"]'); await A.pg.waitForSelector('#vForm:not([hidden]) #fGo');
+      ok('L6 直す頁に期間の欄が無い', !(await has(A.pg, '#fFrom')) && !(await has(A.pg, '#fTo')));
+      ctl('A6').forceWrite.push({ ok: true, read_ver: 50 });
+      await A.pg.click('#fGo'); await waitFor(() => opsOf('A6', 'league_save').length >= 1, 5000);
+      const sv = opsOf('A6', 'league_save')[0];
+      ok('L6 league_save は date_from・date_to の鍵を送らない', !!sv && !('date_from' in sv) && !('date_to' in sv), sv && Object.keys(sv));
+      await A.pg.waitForSelector('#vList [data-edit="' + LID + '"]');
+      // 消す：確かめ→やめる
+      await A.pg.click('[data-edit="' + LID + '"]'); await A.pg.waitForSelector('#vForm:not([hidden]) #fDelOpen');
+      await A.pg.click('#fDelOpen'); await A.pg.waitForSelector('#lDelQ');
+      ok('L6 確かめの字', (await txt(A.pg, '#lDelQ')) === 'リーグを消すと、入っていた人も誰も開けなくなります。消したリーグは戻せません。このリーグの半荘は全員の戦績から消えます。', await txt(A.pg, '#lDelQ'));
+      await shot(A.pg, 'del_q');
+      await A.pg.click('#lDelNo');
+      ok('L6［やめる］＝送らず［このリーグを消す］に戻る', (await has(A.pg, '#fDelOpen')) && opsOf('A6', 'league_delete').length === 0);
+      // 作った人だけの字（mj_role）→ 確かめに残る → もう一度押すと同じ op_id で送る
+      await A.pg.click('#fDelOpen'); await A.pg.waitForSelector('#lDelGo');
+      ctl('A6').forceWrite.push({ ok: false, err: 'mj_role', need: 'L' });
+      await A.pg.click('#lDelGo'); await waitFor(() => has(A.pg, '#lDelMsg'), 5000);
+      ok('L6 mj_role＝「リーグを消せるのは作った人だけです。」・確かめに残る', (await txt(A.pg, '#lDelMsg')) === 'リーグを消せるのは作った人だけです。' && (await has(A.pg, '#lDelGo')), await txt(A.pg, '#lDelMsg'));
+      await A.pg.click('#lDelGo');
+      await A.pg.waitForSelector('#vList #lAdd'); await waitFor(async () => !(await A.pg.$('[data-lg="' + LID + '"]')), 5000);
+      const dl = writes('A6').filter((w) => w.ops.some((o) => o.op === 'league_delete'));
+      ok('L6 送り直しは同じ op_id・league_delete 1つの組', dl.length === 2 && dl[0].op_id === dl[1].op_id && dl.every((w) => w.ops.length === 1 && w.ops[0].league_id === LID), dl.map((w) => w.op_id));
+      ok('L6 倉庫で消えた（voided）', DB.get('ra').leagues.find((l) => l.league_id === LID).voided === true);
+      ok('L6 消した後の一覧＝金曜リーグが消え土曜リーグは残る・畳みも出さない', (await rowsOf(A.pg)).map((t) => t.split("|")[0]).join() === LID_ALT && !(await has(A.pg, '[data-dead]')), await rowsOf(A.pg));
+      await shot(A.pg, 'del_after');
+      // 終えた部屋：L の行にだけ［リーグを消す］→ 確かめ → 消える
+      await openList(A.pg, 'rc');
+      ok('L6 終えた部屋＝L の行にだけ［リーグを消す］', (await A.pg.$$eval('[data-ldel]', (bs) => bs.map((b) => b.dataset.ldel))).join() === LID_TERM, await A.pg.$$eval('[data-ldel]', (bs) => bs.map((b) => b.dataset.ldel)));
+      await A.pg.click('[data-ldel="' + LID_TERM + '"]'); await A.pg.waitForSelector('#lDelBox #lDelQ');
+      await A.pg.click('#lDelGo'); await waitFor(async () => !(await A.pg.$('[data-lg="' + LID_TERM + '"]')), 5000);
+      ok('L6 終えた部屋でも消える（行が無くなる・人のリーグは残る）', DB.get('rc').leagues.find((l) => l.league_id === LID_TERM).voided === true && !(await has(A.pg, '[data-lg="' + LID_TERM + '"]')) && (await has(A.pg, '[data-lg="' + U(903) + '"]')));
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 6).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
   return { pass, fail, bad, hold };
@@ -429,6 +488,14 @@ async function run(br, port) {
 
 const G = 'js/gamen-league.mjs';
 const MUT = [
+  { file: G, from: "    const live = x.read.leagues.filter((l) => !l.voided);\n    liveAll", to: "    const live = x.read.leagues;\n    liveAll", name: '5x 消したリーグも一覧に出す（L6）', only: 'L6' },
+  { file: G, from: "const sub = [playersText(l), made]", to: "const sub = [(l.date_from || '') + '〜' + (l.date_to || ''), playersText(l), made]", name: '5x 一覧に期間を出す（L6）', only: 'L6' },
+  { file: G, from: "op: 'league_save', league_id: f.lid, base_version: lg.version, name: v.name,", to: "op: 'league_save', league_id: f.lid, base_version: lg.version, name: v.name, date_from: null, date_to: null,", name: '5x 直すで日付の鍵を送る（L6）', only: 'L6' },
+  { file: G, from: "if (closed && l.l === true && !delHere)", to: "if (closed && !delHere)", name: '5x 終えた部屋で L でない行にも［リーグを消す］（L6）', only: 'L6' },
+  { file: G, from: "  if (go) go.onclick = () => sendDel();", to: "  if (go) go.onclick = () => { ldel.op_id = uuid(); sendDel(); };", name: '5x 送り直しで op_id を変える（L6）', only: 'L6' },
+  { file: G, from: "  d.msg = errText(res, 'league_delete');", to: "  d.msg = errText(res, 'league');", name: '5x 消すの誤りをリーグの字で出す（L6）', only: 'L6' },
+  { file: G, from: "このリーグの半荘は全員の戦績から消えます。';", to: "';", name: '5x 確かめに戦績から消える字が無い（L6）', only: 'L6' },
+  { file: G, from: "  if (no) no.onclick = () => { if (ldel && ldel.busy) return; ldel = null; delRender(); };", to: "  if (no) no.onclick = () => sendDel();", name: '5x［やめる］で送る（L6）', only: 'L6' },
   { file: 'league.html', from: '<div class="list" id="fAlt"></div>', to: '<div class="list" id="fAlt"></div><input class="box" id="fMin" value="10">', name: '規定の半荘数の欄を戻す（L1）', only: 'L1' },
   { file: G, from: 'min_games: 0, players_main: chk.rules.players', to: 'min_games: 10, players_main: chk.rules.players', name: 'min_games を 10 で送る（L1）', only: 'L1' },
   { file: G, from: "boxes: () => [...$('fAlt').querySelectorAll('input.box')]", to: "boxes: () => [...$('fAlt').querySelectorAll('input.box[data-auma]')]", name: '持ち点の箱をアプリの鍵盤につながない（L1）', only: 'L1' },
@@ -438,7 +505,7 @@ const MUT = [
   { file: G, from: "    if (made) { form = null; location.href =", to: "    if (false) { form = null; location.href =", name: '作れたら一覧に戻す（L1）', only: 'L1' },
   { file: G, from: "const twin = live.some((o) => o !== l && nk(o) === nk(l));", to: 'const twin = false;', name: '同じ名に作った日時を出さない（L2）', only: 'L2' },
   { file: G, from: "const twin = live.some((o) => o !== l && nk(o) === nk(l));", to: 'const twin = true;', name: '違う名にも作った日時を出す（L2）', only: 'L2' },
-  { file: G, from: "  return { val: { name, date_from, date_to, rank_by: form.rank,", to: "  if (rooms.get(form.rid).read.leagues.some((l) => !l.voided && String(l.name).trim() === name)) return { err: 'x' }; return { val: { name, date_from, date_to, rank_by: form.rank,", name: '同じ名の止めを戻す（L2）', only: 'L2' },
+  { file: G, from: "  return { val: { name, rank_by: form.rank,", to: "  if (rooms.get(form.rid).read.leagues.some((l) => !l.voided && String(l.name).trim() === name)) return { err: 'x' }; return { val: { name, rank_by: form.rank,", name: '同じ名の止めを戻す（L2）', only: 'L2' },
   { file: G, from: 'data-heya>部屋 \' + esc(roomName(x))', to: 'data-heya>\' + esc(roomName(x))', name: '見出しに「部屋」を付けない（L3）', only: 'L3' },
   { file: G, from: "const ROOM_DEFAULT = 'do the math';", to: "const ROOM_DEFAULT = '部屋';", name: '名の無い部屋を「部屋」と出す（L3）', only: 'L3' },
   { file: 'css/gamen.css', from: '.lg-heya { font-size: 12px;', to: '.lg-heya { font-size: 18px;', name: '見出しをリーグの名より大きくする（L3）', only: 'L3' },

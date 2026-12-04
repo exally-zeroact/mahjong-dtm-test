@@ -77,7 +77,7 @@ function fakeApply(R, ops, uid) {
       const mine = st.sessions.filter((s) => s.league_id === lg.league_id && !s.voided);
       const last = mine[mine.length - 1];
       if (last && !(st.settles || []).some((x) => x.session_id === last.session_id)) return { ok: false, err: 'dup', what: 'session', session_id: last.session_id };
-      if ((lg.date_from && op.date < lg.date_from) || (lg.date_to && op.date > lg.date_to)) return { ok: false, err: 'bad', what: 'date' };
+      // 5x §9：倉庫 session_add の期間の門は外した（列 date_from/date_to は読まない）
       if (op.rate !== undefined && op.rate !== (lg.rules.rate ?? null)) return { ok: false, err: 'bad', what: 'rate' };
       delete op.league_id;
     } else if (L_OPS.has(op.op)) {

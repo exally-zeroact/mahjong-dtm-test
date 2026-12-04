@@ -78,7 +78,7 @@ function fakeApply(R, ops, uid) {
       const mine = st.sessions.filter((s) => s.league_id === lg.league_id && !s.voided);
       const last = mine[mine.length - 1];
       if (last && !(st.settles || []).some((x) => x.session_id === last.session_id)) return { ok: false, err: 'dup', what: 'session', session_id: last.session_id };
-      if ((lg.date_from && op.date < lg.date_from) || (lg.date_to && op.date > lg.date_to)) return { ok: false, err: 'bad', what: 'date' };
+      // 5x §9：倉庫 session_add の期間の門は外した（列 date_from/date_to は読まない）
       if (op.rate !== undefined && op.rate !== (lg.rules.rate ?? null)) return { ok: false, err: 'bad', what: 'rate' };
       delete op.league_id;
     } else if (L_OPS.has(op.op)) {
@@ -434,14 +434,24 @@ async function run(br, port) {
       ok('T8 取り消していない卓3は読み直しの後も残る（帯なし）', (await onTab(A.pg)) === T(3) && !(await has(A.pg, '#rTakuNote')), await tabs(A.pg));
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
-    // T9 L：期間の外は帯で作らない・倉庫の bad date／bad rate／mj_role need L の字（errText way 'league'）
+    // T9 L：5x 期間の門は外した＝期間の過ぎたリーグでも L は今日の日を作る（帯 term は出ない）・消したリーグは帯で作らない（5x §6）・倉庫の bad rate／mj_role need L の字（errText way 'league'）
     if (want('T9')) try { NM = 'T9';
       mkRoom('r9'); mkLeague('r9', { league_id: LID_TERM, rules: LR4, date_from: '2020-01-01', date_to: '2020-12-31' });
       const A = await device('A9', 'u1', seedOf('u1', 'r9'));
-      await openL(A.pg, 'r9', LID_TERM); await sleep(800);
-      ok('T9 期間の外＝帯「今日はこのリーグの期間の外です」', ((await txt(A.pg, '#rStartMsg')) || '') === '今日はこのリーグの期間の外です', await txt(A.pg, '#rStartMsg'));
-      ok('T9 期間の外は session_add を送らない', opsOf('A9', 'session_add').length === 0);
+      await openL(A.pg, 'r9', LID_TERM);
+      await waitFor(() => opsOf('A9', 'session_add').length >= 1, 8000);
+      await A.pg.waitForSelector('#rTaku [data-tk]', { timeout: SELF ? 6000 : 10000 }).catch(() => {}); await sleep(400);
+      const sa = opsOf('A9', 'session_add');
+      ok('T9 期間の過ぎたリーグでも L は今日の日を作る（session_add 1つ・今日）', sa.length === 1 && sa[0].date === TODAY && sa[0].league_id === LID_TERM, sa);
+      ok('T9 倉庫に日が1つ・卓が開く', DB.get('r9').st.sessions.filter((s) => !s.voided).length === 1 && (await tabs(A.pg)).length >= 1, [DB.get('r9').st.sessions.length, await tabs(A.pg)]);
+      ok('T9 帯「期間の外」は出ない', !(await has(A.pg, '#rStartMsg')), await txt(A.pg, '#rStartMsg'));
       await shot(A.pg, 'kikan');
+      mkRoom('r9g'); const lgG = mkLeague('r9g', { league_id: LID_ALT, rules: LR4 }); lgG.voided = true;
+      const G9 = await device('A9g', 'u1', seedOf('u1', 'r9g'));
+      await openL(G9.pg, 'r9g', LID_ALT); await waitFor(() => has(G9.pg, '#rLgGone'), 5000); await sleep(800);
+      ok('T9 消したリーグ＝帯「このリーグは消されました。」', (await txt(G9.pg, '#rLgGone')) === 'このリーグは消されました。', await txt(G9.pg, '#rLgGone'));
+      ok('T9 消したリーグは L でも session_add を送らない', opsOf('A9g', 'session_add').length === 0, opsOf('A9g', 'session_add'));
+      await shot(G9.pg, 'kieta');
       mkRoom('r9b'); mkLeague('r9b', { league_id: LID, rules: LR4 });
       ctl('A9b').forceWrite.push({ ok: false, err: 'bad', what: 'rate' });
       const A2 = await device('A9b', 'u1', seedOf('u1', 'r9b'));
@@ -626,7 +636,7 @@ const MUT = [
   { file: G, from: "      if (!nonL(t) && (none(ch) ||", to: '      if ((none(ch) ||', name: 'L でない人の1回目にも table_seats（T4）', only: 'T4' },
   { file: G, from: "picking = pickOf({ seats: preSeats() || [], only: !nonL(table) });", to: 'picking = pickOf({ seats: preSeats() || [], only: true });', name: 'L でない人の名前の列を「決める」だけにする（T4）', only: 'T4' },
   { file: G, from: "    const canAdd = isL() && !shut()", to: '    const canAdd = !room.closed', name: 'L でない人にも［＋卓］（T6）', only: 'T6' },
-  { file: G, from: "(isL() ? (outOfTerm() ? 'term' : null) : 'wait')", to: "(true ? (outOfTerm() ? 'term' : null) : 'wait')", name: 'L でない入も日を作る（T6）', only: 'T6' },
+  { file: G, from: "(lgGone() ? 'gone' : isL() ? null : 'wait')", to: "(lgGone() ? 'gone' : true ? null : 'wait')", name: 'L でない入も日を作る（T6）', only: 'T6' },
   { file: G, from: "    if (isAlt(table)) h +=", to: '    if (false) h +=', name: 'もう一方の卓の帯を出さない（T7）', only: 'T7' },
   { file: G, from: "(alt ? '<small>（' + esc(playersLabel(chainLast(t).rules)) + '）</small>' : '')", to: "''", name: '卓の名に（3人）を付けない（T7）', only: 'T7' },
   { file: G, from: "if (d && d.rules_alt) { takuPick = !takuPick; render(); return; }", to: '', name: 'rules_alt の日でも選ばずに足す（T7）', only: 'T7' },
@@ -638,7 +648,9 @@ const MUT = [
   { file: G, from: "st.tables.filter((t) => t.session_id === sid && !t.voided && !st.tables.some(", to: 'st.tables.filter((t) => t.session_id === sid && !st.tables.some(', name: '取り消した卓も並べる（T8）', only: 'T8' },
   { file: G, from: "rate: sc && sc.rules && sc.rules.rate !== undefined ? sc.rules.rate : null, league_id: LG }", to: 'rate: room.rules.rate, league_id: LG }', name: 'リーグの日の rate を部屋の値にする（T5）', only: 'T5' },
   { file: G, from: "if (d && d.ok === false && d.err === 'dup' && d.what === 'session') {", to: 'if (false) {', name: 'dup で読み直して開かない（T5）', only: 'T5' },
-  { file: G, from: "      if (lgw === 'term') fail = errText(", to: "      if (lgw === 'term' && false) fail = errText(", name: '期間の外でも作りに行く（T9）', only: 'T9' },
+  { file: G, from: "(lgGone() ? 'gone' : isL() ? null : 'wait')", to: "(lgGone() ? 'gone' : isL() ? ((lgInfo.league.date_to && today() > lgInfo.league.date_to) ? 'term' : null) : 'wait')", name: '5x 期間の門を戻す（T9）', only: 'T9' },
+  { file: G, from: "(lgGone() ? 'gone' : isL()", to: "(false ? 'gone' : isL()", name: '5x 消したリーグでも日を作る（T9）', only: 'T9' },
+  { file: G, from: "if (lgGone()) h += '<div class=\"r-red\" id=\"rLgGone\">", to: "if (false) h += '<div class=\"r-red\" id=\"rLgGone\">", name: '5x 消したリーグの帯を出さない（T9）', only: 'T9' },
   { file: G, from: "p_what: 'league', p_args:", to: "p_what: 'room', p_args:", name: 'リーグの対局を room で読む（T10・T2）', only: 'T10,T2' },
   { file: G, from: "  const KEYR = LG ? 'mj-league:' + uid + ':' + LG : KEY(uid, rid);", to: '  const KEYR = KEY(uid, rid);', name: 'リーグの写しを部屋の鍵に置く（T10）', only: 'T10' },
   { file: G, from: "    if (!LG || !table) return '';", to: "    if (!table) return '';", name: 'ふつうの部屋にも卓の並び（T11）', only: 'T11' },
