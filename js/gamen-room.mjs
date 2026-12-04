@@ -153,6 +153,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   let viewSid = null; // 5v §3：見るだけの時に選んだ日（null＝一番新しい日）
   const KEYR = LG ? 'mj-league:' + uid + ':' + LG : KEY(uid, rid);
   const OUTR = LG ? 'mj-league-out:' + uid + ':' + LG : OUT(uid, rid);
+  const keep = (k, v) => { if (!VIEW) save(k, v); }; // 5v S2：見るだけは並び（OUTR）・写し（KEYR）を端末に保存しない（読んだ物はこの頁の中だけ）
   let lgInfo = LG ? load(LINFO(uid, LG), null) : null; // { league, days }
   const isL = () => !!(lgInfo && lgInfo.league && lgInfo.league.l === true);
   const scope = () => (LG && lgInfo && lgInfo.league ? { league_id: LG, isL: isL(), rules: lgInfo.league.rules, rules_alt: lgInfo.league.rules_alt || null, days: lgInfo.days || [] } : null);
@@ -168,16 +169,16 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     el.innerHTML = '<div class="r-red" id="rGate"><b>' + esc(gateText(g)) + '</b></div>';
   };
   // P-a §1-4：保存した並びに open の組が在る＝前の頁が 0.3秒の間に落ちた→open を消して普通の組（gateOnly の早い return より前で消す）
-  { const o0 = load(OUTR, []); if (Array.isArray(o0) && o0.some((g) => g && g.open)) save(OUTR, o0.map((g) => (g && g.open ? closeOpen(g) : g))); }
+  { const o0 = load(OUTR, []); if (Array.isArray(o0) && o0.some((g) => g && g.open)) keep(OUTR, o0.map((g) => (g && g.open ? closeOpen(g) : g))); }
   if (mig.gate.mode !== 'ok') { gateOnly(mig.gate); return; }
   let st = mig.st;
   if (!st.settles) st.settles = [];
   let outbox = mig.migrated ? [] : load(OUTR, []);
-  { const f = ndFix(outbox); if (f !== outbox) { outbox = f; save(OUTR, outbox); } } // P-b §1-1(c)：開いた時
+  { const f = ndFix(outbox); if (f !== outbox) { outbox = f; keep(OUTR, outbox); } } // P-b §1-1(c)：開いた時
   const ndAt = () => outbox.findIndex((it) => !!it.namedup); // P-b：印の組（無ければ -1）
   let ndDraft = null, ndErr = null, ndFocus = false; // P-b §1-4：新しい名前の打ちかけ（描き直しでも残す）
-  { const o2 = stripOldHuman(outbox); if (o2 !== outbox) { outbox = o2; save(OUTR, outbox); } } // P10b §3：古い端末の held human は印だけ外して普通に送る（点は捨てない）
-  if (mig.migrated) { save(OUTR, outbox); save(KEYR, st); }
+  { const o2 = stripOldHuman(outbox); if (o2 !== outbox) { outbox = o2; keep(OUTR, outbox); } } // P10b §3：古い端末の held human は印だけ外して普通に送る（点は捨てない）
+  if (mig.migrated) { keep(OUTR, outbox); keep(KEYR, st); }
   let page = first || 'room'; // room | edit | pick | seisan | rules
   let entry = null;
   let prefill = null; // E2 §6：始めがぶつかった（open／new）＝読み直した後にその回を開いて、この端末が打った数を空いた箱へ入れる
@@ -228,7 +229,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   const shared = room.kind !== 'solo'; // 古い控えは kind 無し＝shared
   // ★2d より前の写しと並び（v1.1 naoshi の止め）★：印が無く、写しに人か開催が在るか並びが空でない＝端末だけの物＝needs_upload（送らない・置き換えない・2e で上げる）
   if (WRITE_READY && !LG && !localStorage.getItem(SYNCED(uid, rid)) && !st.needs_upload && (st.members.length || st.sessions.length || outbox.length)) {
-    st.needs_upload = true; save(KEYR, st);
+    st.needs_upload = true; keep(KEYR, st);
   }
 
   // ── 送りと読み（2d §3）──
@@ -318,8 +319,8 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     }
     st = r.state; takeDays(r);
     // needs_upload の部屋（古い写しを直した部屋）は写しが唯一の元＝並びに積まない（2d が写しから作る）
-    if (!st.needs_upload) { outbox.push({ op_id: uuid(), ops }); save(OUTR, outbox); }
-    save(KEYR, st); // ★並びを先・写しを後★
+    if (!st.needs_upload) { outbox.push({ op_id: uuid(), ops }); keep(OUTR, outbox); }
+    keep(KEYR, st); // ★並びを先・写しを後★
     ruleNote = null; takuNote = null;
     sendOutbox();
     return { ok: true };
@@ -364,6 +365,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
 
   /* 送り（約束⑤＝rpcRaw（sb().rpc と同じ {data,error,status}）を outboxStep へ） */
   async function sendOutbox() {
+    if (VIEW) return; // 5v S2：見るだけは並びを送らない（何も倉庫へ書かない）
     if (!WRITE_READY || !mounted || dead || stopped || lane || st.needs_upload) { if (!lane) homeOff(); return; } // lane＝送りの最中（その返りが続ける）
     if (closedHold()) { homeOff(); return; } // 控えが closed で並びが在る＝送らない（倉庫は bad closed で返す・B3b-1 §0 止め3）
     if (!canSend(outbox)) { homeOff(); return; }
@@ -372,9 +374,9 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (offline()) return; // 'online' を待つ（先回りはここ・outboxStep は返しの判じだけ）
     let head = outbox[0];
     if (head.sent_at && Date.now() - Date.parse(head.sent_at) > SENT_MAX_MS) {
-      outbox = holdHead(outbox, 'stale'); save(OUTR, outbox); homeOff(); refreshTag(); return; // 倉庫に入ったか確かめられない＝自動で送り直さない
+      outbox = holdHead(outbox, 'stale'); keep(OUTR, outbox); homeOff(); refreshTag(); return; // 倉庫に入ったか確かめられない＝自動で送り直さない
     }
-    if (!head.sent_at) { head = { ...head, sent_at: new Date().toISOString() }; outbox = [head, ...outbox.slice(1)]; save(OUTR, outbox); } // ★送った印を先に保存★（v1 止め1）
+    if (!head.sent_at) { head = { ...head, sent_at: new Date().toISOString() }; outbox = [head, ...outbox.slice(1)]; keep(OUTR, outbox); } // ★送った印を先に保存★（v1 止め1）
     lane = true;
     let res;
     try { res = await rpcRaw('mj_write', { p_room_id: rid, p_op_id: head.op_id, p_ops: head.ops }); }
@@ -386,7 +388,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     const s = outboxStep(res);
     if (s.kind !== 'retry') { retryN = 0; clearTimeout(retryTimer); histSent(head.op_id); }
     if (s.kind === 'done') {
-      outbox = outbox.slice(1); save(OUTR, outbox);
+      outbox = outbox.slice(1); keep(OUTR, outbox);
       refreshTag();
       if (outbox.length) { sendOutbox(); return; }
       if (pendingStart || pendingRule) { homeOff(); kick(); return; }
@@ -397,16 +399,16 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (s.kind === 'login') { loginStop(s.err); return; }
     if (s.kind === 'reload') { goneStop(); return; }
     if (s.kind === 'closed') { // 足し①：黙って捨てない＝その組と後ろは並びに残し（送り直さない）、写しもそのまま。控えに closed
-      outbox = holdHead(outbox, 'closed'); save(OUTR, outbox);
+      outbox = holdHead(outbox, 'closed'); keep(OUTR, outbox);
       homeOff(); roomInfo({ closed: true }); pendingStart = null; rerender(); return;
     }
     if (s.kind === 'conflict' && startConflict(head, s)) return;
     if (s.kind === 'stop' && s.err === 'dup' && s.at === 'name') { // P-b §1-1(a)：同じ名前で組ごと弾かれた（倉庫は書いていない）＝印にして送らない・帯で選ぶ
       const o = ndOp(head, res && res.data && Number.isInteger(res.data.i) ? res.data.i : null);
-      if (o) { outbox = [ndMark(outbox[0], o), ...outbox.slice(1)]; save(OUTR, outbox); pendingStart = null; startMsg = null; goHome = false; rerender(); return; }
+      if (o) { outbox = [ndMark(outbox[0], o), ...outbox.slice(1)]; keep(OUTR, outbox); pendingStart = null; startMsg = null; goHome = false; rerender(); return; }
     }
     outbox = [{ ...outbox[0], held: { err: s.err, ...(s.at !== undefined ? { at: s.at } : {}), ...(s.what !== undefined ? { what: s.what } : {}) } }, ...outbox.slice(1)]; // conflict・stop＝先頭で止める（後ろは送らない）・P6g：what も残す（busy の字）
-    save(OUTR, outbox);
+    keep(OUTR, outbox);
     pendingStart = null; startMsg = null; goHome = false;
     rerender();
   }
@@ -421,7 +423,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     const cells = so.cells.slice(); let tobiR = so.tobi_to && Array.isArray(so.tobi_to.r) ? so.tobi_to.r.slice() : []; let yakiL = Array.isArray(so.yaki_r) ? so.yaki_r.slice() : []; // A29 §5：やきとりの印も tobi_to と同じに拾う
     for (const it of outbox) for (const o of it.ops) { if (o.hanchan_id !== gone) continue; if (o.op === 'cell_set' && Number.isInteger(o.seat) && o.seat >= 0 && o.seat < cells.length) cells[o.seat] = o.value; if (o.op === 'tobi_set' && o.tobi_to && Array.isArray(o.tobi_to.r)) tobiR = o.tobi_to.r.slice(); if (o.op === 'yaki_set' && Array.isArray(o.yaki_r)) yakiL = o.yaki_r.slice(); }
     outbox = outbox.map((it) => { const ops = it.ops.filter((o) => o.hanchan_id !== gone); return ops.length === it.ops.length ? it : { op_id: uuid(), ops }; }).filter((it) => it.ops.length);
-    save(OUTR, outbox);
+    keep(OUTR, outbox);
     prefill = { target: at.hanchan_id, seats: so.seats.slice(), cells, tobiR, yakiR: yakiL };
     pendingStart = null; startMsg = null; since = null;
     refreshTag(); sync();
@@ -537,7 +539,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     }
     unTry = 0; loadNote = false;
     outbox = nb; st = cur;
-    save(OUTR, outbox); save(KEYR, st); // ★並びを先・写しを後★
+    keep(OUTR, outbox); keep(KEYR, st); // ★並びを先・写しを後★
     since = typeof d.read_ver === 'number' ? d.read_ver : null;
     lastIn = Date.now();
     if (Array.isArray(st.loaded)) for (const x of [...want]) if (st.loaded.includes(x) || (Array.isArray(st.absent) && st.absent.includes(x))) want.delete(x); // P5：読めた開催は頼み終わり（並びが触る間は readArgs が頼み続ける）
@@ -746,7 +748,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
             aizuOut(d); // 2c-2f
             startOp = null;
             const a = applyOps(st, ops, aopts());
-            if (a.ok) { st = a.state; takeDays(a); save(KEYR, st); }
+            if (a.ok) { st = a.state; takeDays(a); keep(KEYR, st); }
             setTable(st.tables.find((t) => t.table_id === ids.tid) || null);
             if (!table && LG) { // 写しに当てられなかった（lib の scope の前など）＝倉庫に入った日を読み直して開く
               const k3 = takeRead(await readSt(null));
@@ -847,7 +849,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       const g = outbox[0], hs = g && g.ops.find((o) => o.op === 'hanchan_start');
       if (!hs) return;
       const t = tOf(hs.table_id);
-      dropAllAsk = false; outbox = dropHead(outbox); save(OUTR, outbox); since = null;
+      dropAllAsk = false; outbox = dropHead(outbox); keep(OUTR, outbox); since = null;
       if (!t) { rerender(); sync(); return; }
       const carry = {};
       hs.seats.forEach((m, i) => { const v = Array.isArray(hs.cells) ? hs.cells[i] : null; if (v !== null && v !== undefined) carry[m] = boxNum(Number(v)); });
@@ -855,10 +857,10 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       picking = { seats: hs.seats.filter(actOf), tid: t.table_id, n: t.rules.players, carry, tobiM: tr.map((i) => hs.seats[i]).filter(actOf), yakiM: (Array.isArray(hs.yaki_r) ? hs.yaki_r : []).map((i) => hs.seats[i]).filter(actOf), offB: hs.seats.filter((m) => !actOf(m)).map(nameOf), seen0: Number.isInteger(hs.seen_n) ? hs.seen_n : seenN(t.table_id) }; // 4n v3 (3)：外した組の seen_n を運ぶ
       entry = null; page = 'pick'; render(); sync();
     };
-    if (q('#rDrop')) q('#rDrop').onclick = () => { dropAllAsk = false; outbox = dropHead(outbox); save(OUTR, outbox); since = null; rerender(); sync(); }; // 後ろは held_after_drop＝読み直しで当て直してから送る（捨てた組は写しに当たっている＝since を戻して必ず置き換える）
+    if (q('#rDrop')) q('#rDrop').onclick = () => { dropAllAsk = false; outbox = dropHead(outbox); keep(OUTR, outbox); since = null; rerender(); sync(); }; // 後ろは held_after_drop＝読み直しで当て直してから送る（捨てた組は写しに当たっている＝since を戻して必ず置き換える）
     // P6g §3：［全部捨てる］は1段確かめる・merge も空にする（押す前の ± が後で黙って送られない）・［もう一度送る］は先頭の held busy を外して1回だけ送る
     if (q('#rDropAll')) q('#rDropAll').onclick = () => { dropAllAsk = true; rerender(); };
-    if (q('#rDropAll2')) q('#rDropAll2').onclick = () => { dropAllAsk = false; clearTimeout(mergeTimer); outbox = []; save(OUTR, outbox); since = null; rerender(); sync(); };
+    if (q('#rDropAll2')) q('#rDropAll2').onclick = () => { dropAllAsk = false; clearTimeout(mergeTimer); outbox = []; keep(OUTR, outbox); since = null; rerender(); sync(); };
     if (q('#rNdName')) { const ip = q('#rNdName'); ip.oninput = () => { ndDraft = ip.value; }; if (ndFocus) { ip.focus(); try { ip.setSelectionRange(ip.value.length, ip.value.length); } catch { /* 選べなくても打てる */ } } }
     if (q('#rNdSend')) q('#rNdSend').onclick = () => { // P-b §1-4：mA のまま member_add の名前を替え・新しい op_id で送る（まだ dup なら(a)で印に戻る）
       if (ndAt() !== 0 || heldInfo(outbox)) return;
@@ -869,10 +871,10 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       const g = outbox[0], mA = g.namedup.member_id;
       const { namedup, sent_at, held, ...rest } = g;
       outbox = [{ ...rest, op_id: uuid(), ops: g.ops.map((o) => (o.op === 'member_add' && o.member_id === mA ? { ...o, name: c.name } : o)) }, ...outbox.slice(1)];
-      save(OUTR, outbox); ndDraft = null; ndErr = null; retryN = 0; rerender(); sendOutbox();
+      keep(OUTR, outbox); ndDraft = null; ndErr = null; retryN = 0; rerender(); sendOutbox();
     };
-    if (q('#rNdDrop')) q('#rNdDrop').onclick = () => { if (ndAt() !== 0 || heldInfo(outbox)) return; ndDraft = null; ndErr = null; dropAllAsk = false; outbox = dropHead(outbox); save(OUTR, outbox); since = null; rerender(); sync(); }; // 外すのは印の組（＝先頭）だけ
-    if (q('#rResend')) q('#rResend').onclick = () => { dropAllAsk = false; outbox = unholdBusy(outbox); save(OUTR, outbox); retryN = 0; rerender(); sendOutbox(); };
+    if (q('#rNdDrop')) q('#rNdDrop').onclick = () => { if (ndAt() !== 0 || heldInfo(outbox)) return; ndDraft = null; ndErr = null; dropAllAsk = false; outbox = dropHead(outbox); keep(OUTR, outbox); since = null; rerender(); sync(); }; // 外すのは印の組（＝先頭）だけ
+    if (q('#rResend')) q('#rResend').onclick = () => { dropAllAsk = false; outbox = unholdBusy(outbox); keep(OUTR, outbox); retryN = 0; rerender(); sendOutbox(); };
     if (q('#rRelogin')) q('#rRelogin').onclick = () => relogin(() => { if (dead) return; stopped = null; loginErr = null; rerender(); kick(); sync(); });
   }
 
@@ -1062,7 +1064,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     const ss = st.sessions.filter((s) => !s.voided);
     if (ss.length < 2) return '';
     const cur = table ? table.session_id : null;
-    return '<div class="r-vday"><select class="s-sel" id="rDay" aria-label="日を選ぶ">' + ss.map((s, i) => ({ s, i })).reverse().map(({ s, i }) => '<option value="' + esc(s.session_id) + '"' + (s.session_id === cur ? ' selected' : '') + '>' + esc(md(s.date) || (i + 1) + '日目') + (s.place ? '（' + esc(s.place) + '）' : '') + '</option>').join('') + '</select></div>';
+    return '<div class="r-vday"><select class="s-sel" id="rDay" aria-label="日を選ぶ">' + ss.map((s, i) => ({ s, i })).reverse().map(({ s, i }) => '<option value="' + esc(s.session_id) + '"' + (s.session_id === cur ? ' selected' : '') + '>' + esc(md(s.date) || (i + 1) + '日目') + (s.place ? `（${esc(s.place)}）` : '') + '</option>').join('') + '</select></div>';
   }
   function takuHtml() {
     if (!LG || !table) return '';
@@ -1549,7 +1551,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   const ruleErrText = (r) => (r && r.err === 'settled' ? 'この日は終わっています。ルールは変えられません' : 'ルールを変えられません：' + (HELD_WHY[r && r.err] || errText(r || {}))); // 4o：コードを出さない // A35 2-4：締めた日の字 // A35 §7-4：倉庫・lib はルール変えをチップ等で止めない（bad at extras の字は無い）
   function ruleDone(next) {
     const was = table.table_id;
-    st = next; save(KEYR, st);
+    st = next; keep(KEYR, st);
     setTable(st.tables.find((t) => t.table_id === was));
     ruleCtl = null; ruleMsg = null; page = 'room'; ruleMem = null; ruleMemSeq++; ruleMemo = false; // 送った人数は倉庫が覚えた＝次に開く時に読み直す
     ruleNote = table.table_id !== was ? ruleChangedText(chainView(st, table.table_id)) : null; // 同じ rules＝区切らない＝何も変わらない
@@ -1998,7 +2000,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (s.kind === 'done') {
       aizuOut(d);
       const a = applyOps(st, ops, aopts({ direct: true, role: room.role })); // §1-5 v1 止め2：読みが skip でも写しは新しい
-      if (a.ok) { st = a.state; save(KEYR, st); }
+      if (a.ok) { st = a.state; keep(KEYR, st); }
       if (mb) mb.ed = null;
       if (kind === 'rename' && typeof ed.old === 'string') { const o = ops.find((x) => x.op === 'member_rename'); if (o) namesRename(uid, ed.old, o.name); } // A33 §1-1：倉庫が受けた後だけ・古い名前の枠を同じ枠で新しい名前に
       sync(); meDraw(); return;
@@ -2078,12 +2080,12 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (s.kind === 'done') {
       aizuOut(d);
       const a = applyOps(st, ops, aopts({ direct: true, role: room.role }));
-      if (a.ok) { st = a.state; save(KEYR, st); }
+      if (a.ok) { st = a.state; keep(KEYR, st); }
       const rs = d && Array.isArray(d.results) ? d.results : [];
       const last = rs[rs.length - 1];
       if (last && last.claimed === true) { meMsg = '『' + t.name + '』はほかの人がつないでいます。部屋の管に付け替えを頼んでください（名乗りを残しました）'; sync(); meDraw(); return; }
       for (const m of st.members) { if (m.member_id === t.mid) { m.me = true; delete m.taken; } else if (m.me === true) delete m.me; }
-      save(KEYR, st);
+      keep(KEYR, st);
       if (picking && t.add && picking.seats.length < picking.n && !picking.seats.includes(t.mid)) picking.seats.push(t.mid); // 足した自分はこの半荘に入れる
       meMsg = null; page = picking ? 'pick' : 'room'; sync(); render(); return;
     }
@@ -2196,7 +2198,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (s.kind === 'done') {
       aizuOut(d);
       const a = applyOps(st, ops, aopts({ direct: true, role: room.role }));
-      if (a.ok) { st = a.state; save(KEYR, st); }
+      if (a.ok) { st = a.state; keep(KEYR, st); }
       sync();
       if (!a.ok) { redraw(); return false; } // 写しに当たらない＝席に入れない（読み直しで合わせる）
       return true;
@@ -2702,8 +2704,8 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (!r.ok) { pmErr = r.res && r.res.at === 'member_id' ? 'この人はこの卓の席にいないので、入れられませんでした' : '入れられませんでした'; render(); return; }
     pmErr = null; ruleNote = null; takuNote = null;
     st = r.state;
-    if (!st.needs_upload) { addOpen(table.table_id, mid, kind, add); save(OUTR, outbox); } // P-a §1-1：押した時に並びへ（needs_upload の部屋は写しが元）
-    save(KEYR, st); // ★並びを先・写しを後★
+    if (!st.needs_upload) { addOpen(table.table_id, mid, kind, add); keep(OUTR, outbox); } // P-a §1-1：押した時に並びへ（needs_upload の部屋は写しが元）
+    keep(KEYR, st); // ★並びを先・写しを後★
     clearTimeout(mergeTimer);
     mergeTimer = setTimeout(flushMerge, 300); // 2c-2f：最後の押しから 0.3秒で並べる（1秒未満で他の端末へ）
     render();
@@ -2727,7 +2729,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (writeBlocked()) return blockRes(); // 閉じた部屋では open の組は並びに残る（closedHold が数える）
     if (!outbox.some((g) => g && g.open)) return; // 自分の並びに open の組が無い＝保存しない
     outbox = outbox.map((g) => (g && g.open ? closeOpen(g) : g));
-    save(OUTR, outbox);
+    keep(OUTR, outbox);
     if (noSend === true) return;
     sendOutbox(); if (!quiet && page === 'room') render();
   }

@@ -292,7 +292,7 @@ async function run(br, port) {
 
 const GR = 'js/gamen-room.mjs';
 const MUT = [
-  { file: GR, from: "if (!st.needs_upload) { addOpen(table.table_id, mid, kind, add); save(OUTR, outbox); }", to: "if (!st.needs_upload) { addOpen(table.table_id, mid, kind, add); }", name: '押した時に並びを保存しない（記憶だけ＝今の形）', only: 'P1,P2' },
+  { file: GR, from: "if (!st.needs_upload) { addOpen(table.table_id, mid, kind, add); keep(OUTR, outbox); }", to: "if (!st.needs_upload) { addOpen(table.table_id, mid, kind, add); }", name: '押した時に並びを保存しない（記憶だけ＝今の形）', only: 'P1,P2' },
   { file: GR, from: "    if (outbox[0].open) return; // P-a", to: "    // P-a", name: 'open の組でも送る', only: 'P2' },
   { file: GR, from: "if (!(last && last.open && !last.sent_at && !last.held))", to: "if (!(last && !last.sent_at && !last.held))", name: '閉じた組に足す', only: 'P4' },
   { file: GR, from: "if (Array.isArray(o0) && o0.some((g) => g && g.open))", to: "if (false)", name: '開いた時に open を残す', only: 'P1,P6' },

@@ -510,7 +510,7 @@ async function run(br, port) {
 const GR = 'js/gamen-room.mjs';
 const MUT = [
   { file: GR, from: "if (outbox.length) { kick(); return say('前に入れた点を送っています。送れたら、もう一度押してください。'); } // §1-5", to: "if (false) { kick(); return say(''); } // §1-5", name: '送り待ちが在っても送る', only: 'R7' },
-  { file: GR, from: 'if (a.ok) { st = a.state; save(KEYR, st); }\n      if (mb) mb.ed = null;', to: 'if (mb) mb.ed = null;', name: 'ok の後に写しへ当てない', only: 'R8' },
+  { file: GR, from: 'if (a.ok) { st = a.state; keep(KEYR, st); }\n      if (mb) mb.ed = null;', to: 'if (mb) mb.ed = null;', name: 'ok の後に写しへ当てない', only: 'R8' },
   { file: GR, from: 'if (!e.hanchan_id && e.seats.some((m) => !actOf(m))) return offPick();', to: 'void 0;', name: '［入れる］で active を見ない', only: 'R9' },
   { file: GR, from: 'const mbTie = (m) => m.taken === true || m.left === true || m.me === true;', to: 'const mbTie = (m) => m.taken === true || m.left === true;', name: '自分の行をつながりを外さず［消す］だけにする', only: 'R11' },
   { file: GR, from: "(mbTie(m) ? [{ op: 'member_unlink', member_id: mid }] : []).concat", to: '[].concat', name: 'taken の行で unlink を送らず active false だけ', only: 'R11' },
