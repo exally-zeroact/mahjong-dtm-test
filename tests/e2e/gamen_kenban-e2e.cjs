@@ -218,7 +218,7 @@ async function run(br, port) {
     ['下の空きを作らない', 'js/kenban.mjs', 'kp.hidden = false; if (sp) sp.hidden = false;', 'kp.hidden = false;'],
     ['机の鍵盤が効かない', 'js/kenban.mjs', 'ev.preventDefault(); press(k);', 'return;'],
     ['鍵の高さ 50', 'css/gamen.css', '.kp button { height: 60px;', '.kp button { height: 50px;'],
-    ['対局の押しに＋を戻す', 'js/gamen-room.mjs', `'>' + addNo(v) + '回目の点を入れる</button>'`, `'>＋ ' + addNo(v) + '回目の点を入れる</button>'`],
+    ['対局の押しに＋を戻す', 'js/gamen-room.mjs', "'>' + addText(v) + '</button>'", "'>＋ ' + addText(v) + '</button>'"],
     ['差に＋を付ける', 'js/gamen-room.mjs', "const diffText = (d) => Math.abs(d).toLocaleString('ja-JP')", 'const diffText = (d) => fmt(d)'],
   ];
   let red = 0;
