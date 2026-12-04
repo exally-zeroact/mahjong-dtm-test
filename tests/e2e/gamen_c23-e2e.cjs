@@ -354,6 +354,14 @@ async function run(br, port) {
       ok('T12 L2 まとめの表の pt を足すと0', (await sumV(pg, '#sRank')) === 0, await sumV(pg, '#sRank'));
       const nm = await pg.evaluate(() => [...document.querySelectorAll('.card.s-rank')].map((c) => { const a = c.querySelector('.s-naiyou'); return a ? a.getAttribute('href') : null; }));
       ok('T12 L2 まとめの表に［内容］は無い・各リーグの表に［内容］（新しい順に LB・LA）', nm.length === 3 && nm[0] === null && (nm[1] || '').includes('league=' + encodeURIComponent(LB)) && (nm[2] || '').includes('league=' + encodeURIComponent(LA)), nm);
+      // L2：まとめを選んだまま人の頁＝その名の全リーグの数（baseF→pickF の leagues・まとめの表と同じ数）
+      const pm = await open('T12m', [d]);
+      await pm.click('#sLg'); await pm.waitForSelector('#sLgPick');
+      await pm.selectOption('#sLgPick', mv);
+      await pm.waitForFunction((v) => document.getElementById('sLgPick').value === v, mv);
+      await toPerson(pm);
+      const pmn = await pm.evaluate(() => [...document.querySelectorAll('.s-grp .s-big b')].map((b) => b.textContent));
+      ok('T12 L2 まとめで開いた人の頁＝その名の全リーグの半荘（' + (na + nb) + '）', pmn[2] === String(na + nb), pmn);
       await pg.click('#sLg');
       await pg.waitForFunction(() => !document.getElementById('sLgPick'));
       ok('T12 ［リーグ］をもう1回＝全部の対局に戻る（山田 6）', (await nOf()) === 6 && canon(await ctlNow(pg)) === canon(['全期間', 'false']), [await myRow(pg), await ctlNow(pg)]);
