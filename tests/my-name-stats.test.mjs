@@ -87,6 +87,22 @@ async function run(L, quiet) {
   const ten = L.myNameStats(P, { mode: 'ten' });
   const Aten = ten.ok && ten.names.find((x) => x.key === 'a');
   ok('点：A＝300×10＋5×5＝3025', Aten && Aten.groups[4].v === 3025, J(Aten && Aten.groups[4].v));
+  if (!quiet) console.log('■ L2 同じ名前のリーグのまとめ（leagues）');
+  { const q = build(); q.r1.sessions[0].league_id = 'L1'; q.r2.sessions[0].league_id = 'L2'; q.r3.sessions[0].league_id = 'L3';
+    const Q = v2p([row(q.r1, 'r1', '金曜会'), row(q.r2, 'r2', '土曜会'), row(q.r3, 'r3', '日曜会')]);
+    const ns = (f) => L.myNameStats(Q, { mode: 'pt', filter: f });
+    const m = ns({ leagues: ['L1', 'L2'] }), a1 = ns({ league: 'L1' }), a2 = ns({ league: 'L2' });
+    const vOf = (x, k) => { const y = x.ok && x.names.find((z) => z.key === k); return y ? y.groups[4].v : 0; };
+    const nOf = (x, k) => { const y = x.ok && x.names.find((z) => z.key === k); return y ? y.n : 0; };
+    const Am = m.ok && m.names.find((z) => z.key === 'a');
+    ok('L2 まとめ L1+L2：A は 3 半荘 305（L1 の 300＋L2 の 5）・順位の和 1+1+1＝3', Am && Am.n === 3 && Am.groups[4].v === 305 && Am.groups[4].rankSum === 3, J(Am && { n: Am.n, v: Am.groups[4].v, rs: Am.groups[4].rankSum }));
+    const keys = new Set([...(a1.ok ? a1.names : []), ...(a2.ok ? a2.names : [])].map((z) => z.key));
+    ok('L2 まとめ＝ばら2つの和（名ごとに v も n も）・まとめの名の数＝ばらの名の和集合', m.ok && keys.size === 7 && m.names.length === keys.size && [...keys].every((k) => vOf(m, k) === vOf(a1, k) + vOf(a2, k) && nOf(m, k) === nOf(a1, k) + nOf(a2, k)), J(m.ok && m.names.map((z) => z.name + z.n + ':' + z.groups[4].v)));
+    ok('L2 まとめの pt の合計＝0', m.ok && m.names.length > 0 && m.names.reduce((t, z) => t + z.groups[4].v, 0) === 0);
+    ok('L2 まとめに入れないリーグ（L3 の田中）は出ない', m.ok && !m.names.some((z) => z.name === '田中'));
+    ok('L2 leagues [L1] ＝ league L1 と同じ', J(ns({ leagues: ['L1'] }).names.map((z) => z.key + z.groups[4].v)) === J(a1.names.map((z) => z.key + z.groups[4].v)));
+    ok('L2 leagues は1つ以上の字だけ（[]・字でない・配列でない→filter）', ns({ leagues: [] }).err === 'filter' && ns({ leagues: [1] }).err === 'filter' && ns({ leagues: 'L1' }).err === 'filter', J([ns({ leagues: [] }).err, ns({ leagues: [1] }).err]));
+  }
   if (!quiet) console.log('■ 門（試験 8・11）');
   const v1p = [{ after: null, data: { ok: true, rows: [{ ...row(r1, 'r1', '金曜会'), me: ['a1'] }], more: false, next_after: null, at: 'T0', unlinked: {} } }];
   ok('8 v1 の頁は myStats で今まで通り（A の 2 半荘 300）', (() => { const x = L.myStats(v1p, { mode: 'pt' }); return x.ok && x.groups[4].n === 2 && x.groups[4].v === 300; })());
@@ -123,6 +139,9 @@ if (!self) {
   const breaks = [
     ['first-match', "const mine = Object.keys(r.by).filter((k) => me.has(k));", "const mine = Object.keys(r.by).filter((k) => me.has(k)).slice(0, 1);"],
     ['部屋ごとの key', 'let K = byKey.get(k);', 'let K = byKey.get(x.row.room_id + k);'],
+    ['L2 leagues を見ない', "  if (f.leagues !== undefined && !f.leagues.includes(s.league_id)) return false;", ''],
+    ['L2 leagues の形を見ない', "if (f.leagues !== undefined && !(Array.isArray(f.leagues) && f.leagues.length > 0 && f.leagues.every(isStr))) return false;", ''],
+    ['L2 leagues を最初の1つだけ見る', '!f.leagues.includes(s.league_id)', 'f.leagues[0] !== s.league_id'],
     ['v の門なし', "if (c.v !== 2) return { ok: false, err: 'bad' };", ''],
     ['遅い（名前ごとになめ直す）', 'const w = walk(pages, filter, players, each);\n  if (w) return { ok: false, err: w };\n  const names = [];', 'for (let z = 0; z < 40; z++) walk(pages, filter, players, () => {}); const w = walk(pages, filter, players, each);\n  if (w) return { ok: false, err: w };\n  const names = [];'],
   ];

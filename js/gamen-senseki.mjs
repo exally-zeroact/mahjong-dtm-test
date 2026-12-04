@@ -71,13 +71,27 @@ function leagueLabel(l) {
   return at ? nm + '（作った ' + at + '）' : nm;
 }
 
+/* L2（12-04 司さん「同じ名前ならバラで見れたりまとめて見れたり」）：まとめの行＝[MG + 名, '名（まとめ）', 新しい順の league_id の並び]。ばらは [id, '名（作った M/D H:MM）'] のまま */
+const MG = 'mg:'; // league_id は uuid＝この頭とぶつからない
+const isMg = (v) => typeof v === 'string' && v.startsWith(MG);
+function lgList(sorted) {
+  const byName = new Map();
+  for (const [id, x] of sorted) { if (!byName.has(x.name)) byName.set(x.name, []); byName.get(x.name).push(id); }
+  const out = [], done = new Set();
+  for (const [id, x] of sorted) {
+    const ids = byName.get(x.name);
+    if (ids.length >= 2 && !done.has(x.name)) { done.add(x.name); out.push([MG + x.name, x.name + '（まとめ）', ids]); }
+    out.push([id, x.label]);
+  }
+  return out;
+}
 /* ── 絞りの候補（頁の中の開催と卓から拾うだけ） ── */
 function choices() {
   lgRoom.clear();
   const leagues = new Map(), rates = new Set(), months = new Set();
   let noLeague = false;
   for (const pg of pages) for (const row of pg.data.rows) {
-    for (const l of row.leagues || []) if (l && l.league_id) { leagues.set(l.league_id, { label: leagueLabel(l), at: typeof l.created_at === 'string' ? l.created_at : '' }); lgRoom.set(l.league_id, row.room_id); }
+    for (const l of row.leagues || []) if (l && l.league_id) { leagues.set(l.league_id, { label: leagueLabel(l), at: typeof l.created_at === 'string' ? l.created_at : '', name: l.name || '?' }); lgRoom.set(l.league_id, row.room_id); }
     const ses = new Map((row.st.sessions || []).map((s) => [s.session_id, s]));
     for (const s of row.st.sessions || []) {
       if (s.voided) continue;
@@ -91,7 +105,7 @@ function choices() {
     }
   }
   return {
-    league: [...[...leagues].sort((a, b) => (a[1].at < b[1].at ? 1 : a[1].at > b[1].at ? -1 : 0)).map(([id, x]) => [id, x.label]), ...(noLeague ? [[null, 'リーグ無し']] : [])], // 5s：新しく作った順
+    league: [...lgList([...leagues].sort((a, b) => (a[1].at < b[1].at ? 1 : a[1].at > b[1].at ? -1 : 0))), ...(noLeague ? [[null, 'リーグ無し']] : [])], // 5s：新しく作った順・L2：同じ名が2つ以上の時だけ、その名の一番新しい行の上に「名（まとめ）」
     rate: [...rates].sort((a, b) => (a === null ? 1 : b === null ? -1 : b - a)).map((r) => [r, rateText(r)]),
     period: [...months].sort().reverse().map((m) => [m, m.slice(0, 4) + '年' + Number(m.slice(5, 7)) + '月']),
   };
@@ -130,7 +144,9 @@ function failHtml(newer) {
     : '<div class="r-red" id="sFail"><b>' + READ_FAIL + '</b><button class="btn btn-line" type="button" id="sRetry">もう一度</button></div>';
 }
 /* 5s：今の見方の絞り（［リーグ］の時＝リーグ全体 か 選んだリーグ） */
-const baseF = () => (lgView ? (lgPick === undefined ? { inLeague: true } : { league: lgPick }) : {});
+let curLg = []; // L2：今の候補（draw の choices）
+const pickF = (v) => (isMg(v) ? { leagues: (curLg.find(([id]) => id === v) || [0, 0, []])[2] } : { league: v }); // L2：まとめ＝その名の全リーグ
+const baseF = () => (lgView ? (lgPick === undefined ? { inLeague: true } : pickF(lgPick)) : {});
 /* 組ごとの半荘の数（組の札と、開いた時の組＝半荘の多い組・同じなら 4人・4人3打ち・3人の順） */
 function groupNs() {
   const all = myNameStats(pages, { filter: filterObj(baseF()), mode: 'pt', players: 'all' });
@@ -161,6 +177,7 @@ function draw(o) {
   if (o.loading) { main.innerHTML = '<p class="empty" id="sLoading">読み込んでいます</p>'; return; }
   if (o.fail) { main.innerHTML = failHtml(false); $('sRetry').onclick = () => loadAll(); return; }
   const ch = choices();
+  curLg = ch.league;
   if (lgPick !== undefined && !ch.league.some(([id]) => id === lgPick)) lgPick = undefined;
   const ns = groupNs();
   const have = [4, '4y', 3].filter((k) => ns[k] > 0);
@@ -210,11 +227,19 @@ function section(extra, ch, unit) {
 function leagueBody(ch, unit) {
   const ls = ch.league.filter(([id]) => id !== null);
   if (!ls.length) return '<p class="empty" id="sEmpty">リーグの対局はまだありません</p>';
+  if (lgPick !== undefined && isMg(lgPick)) { // L2：まとめ＝足した順位表（［内容］は無い）＋その名の各リーグを新しい順（各［内容］）
+    const g = ls.find(([id]) => id === lgPick) || [0, '', []];
+    const rows = rowsOf({ leagues: g[2] });
+    if (!rows.length) return emptyP();
+    let h = cardHtml(g[1], rows, unit, 'sRank');
+    for (const id of g[2]) { const rs = rowsOf({ league: id }); if (rs.length) h += cardHtml((ls.find(([x]) => x === id) || [0, ''])[1], rs, unit, null, undefined, id); }
+    return h;
+  }
   if (lgPick !== undefined) { const rows = rowsOf({ league: lgPick }); return rows.length ? cardHtml((ls.find(([id]) => id === lgPick) || [0, ''])[1], rows, unit, 'sRank', undefined, lgPick) : emptyP(); } // 5t §2：リーグはレートで分けない
   const top = rowsOf({ inLeague: true });
   if (!top.length) return emptyP();
   let h = cardHtml('リーグ全体', top, unit, 'sRank');
-  for (const [id, lb] of ls) { const rows = rowsOf({ league: id }); if (rows.length) h += cardHtml(lb, rows, unit, null, undefined, id); }
+  for (const [id, lb] of ls) { if (isMg(id)) continue; const rows = rowsOf({ league: id }); if (rows.length) h += cardHtml(lb, rows, unit, null, undefined, id); }
   return h;
 }
 function cardHtml(title, rows, unit, id, rate, lg) {

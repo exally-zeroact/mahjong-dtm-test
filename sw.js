@@ -8,7 +8,7 @@
  * ★install は続きの置き場を作らない★（swupd_sadame v1.3.1 §1：WebKit は落ちた install だけが触った控えを中身ごと捨て、名前だけ残して以後の put を黙って捨てる＝11-27 測った）。
  * 入れ替え：install で skipWaiting しない。画面の［入れ替える］で SKIP_WAITING が来た時だけ（js/sw-reg.js）。
  */
-const VER = '9c6bc630b682';
+const VER = '39e7ab41aede';
 const ASSETS = /*ASSETS-BEGIN*/[
   ['/css/app.css', '82e16f8a0e06722365c084d040b73b9fff7c5785eddc4703fbad62324b3c8bc6'],
   ['/css/gamen.css', 'd3f78dd7a41e8e8b3bab3d930c6228afa5bcd84cc8446387326f04a6b73efad6'],
@@ -26,7 +26,7 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/js/gamen-league.mjs', 'f6e85b6ebe27e5e8ba7ce9bc6f563dc8d92bbdbfa079ba1716264a9f04e34b6e'],
   ['/js/gamen-room.mjs', 'b3617ea2a7233637b0f4059493cf586b530112d5b01a0b127938796b117eab04'],
   ['/js/gamen-rules.mjs', 'ef359404f7488fe60f837091f443e90c23b1f46999ddea302c02b3fe8e1eddb6'],
-  ['/js/gamen-senseki.mjs', '8d0bde6b904371ddd90697e38524860ee26d75ab9af85cd496828cc2a3daad12'],
+  ['/js/gamen-senseki.mjs', '198568d83cf58b83b0e839c2b05ae2598f9f80ac47b67295d2a0ac8b954d498e'],
   ['/js/gamen-taikyoku.mjs', '22c59085ca8dc0040b9da4b31327ce31efcf428828b91452be3b176b80ae912b'],
   ['/js/hayami.js', '167581be01dd85d035811d003ec14c8a3de274faf10b943d773c9c6db95ddeae'],
   ['/js/heya-modosu.mjs', 'b20a4fee6d28a8c9c7a2987c982658a29efdb8a20e6a5833e590eb95e4d7e283'],
@@ -43,7 +43,7 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/lib/league-rank.mjs', 'b581d6419d0e47096699ebd290a156aa2d027fb94eff5d0b420e899833401e57'],
   ['/lib/league-round.mjs', 'af5b84f663c2900ba0dab2a859918fdbeee5fe196b4c122a23e57154361b129d'],
   ['/lib/meibo.mjs', 'b7100c5ee8b3b885a0175705a44754b9814ea1f62a465e7d7fb8950323272369'],
-  ['/lib/my-stats.mjs', '33840d75b3486b08bfcb5eefbcaa444d2d0179b36ad3344b6db968a2a03460b6'],
+  ['/lib/my-stats.mjs', 'b4d6b4e87f57f20b1325071de2e710376da035ba39dd741408d0d99556d768f5'],
   ['/lib/name-hist.mjs', 'e54a1705339aba9cb6bd18021a3a5872ff228a35e7154c5dfe0a89dec2e29989'],
   ['/lib/name-key.mjs', '1e5f1c335584fc1b346706ffabc1a446a72496d9834600f4585dcb702f426b43'],
   ['/lib/needs-order.mjs', 'ce391d9728b7d0b7697b40a83452f23395c12277997351ca4396166d95e5f2e2'],

@@ -343,6 +343,17 @@ async function run(br, port) {
       await pg.waitForFunction((v) => document.getElementById('sLgPick').value === v, LB);
       const nb = await nOf();
       ok('T12 2つ目を選ぶ＝半荘は1つ目と別（足すと全部の6）', na > 0 && nb > 0 && na + nb === 6, [na, nb]);
+      // L2（12-04 司さん「同じ名前ならバラで見れたりまとめて見れたり」）：同じ名が2つ以上の時だけ「名（まとめ）」の行・その名の一番新しい行のすぐ上
+      const mg = '金曜リーグ（まとめ）';
+      ok('T12 L2 同じ名が2つの金曜リーグだけ（まとめ）の行が1つ・新しい方のすぐ上・1つだけの名（古い倉庫・読めない）には無い', lbs.filter((x) => x.endsWith('（まとめ）')).length === 1 && lbs.indexOf(mg) === lbs.indexOf(wb) - 1, lbs);
+      const mv = await pg.evaluate((t) => [...document.querySelectorAll('#sLgPick option')].find((o) => o.textContent === t)?.value, mg);
+      await pg.selectOption('#sLgPick', mv);
+      await pg.waitForFunction((v) => document.getElementById('sLgPick').value === v, mv);
+      ok('T12 L2 まとめを選ぶ＝まとめの表＋その名の各リーグを新しい順', canon(await cards(pg)) === canon([mg, wb + '#a002', wa + '#a001']), await cards(pg));
+      ok('T12 L2 まとめの山田＝ばら2つの和（' + na + '＋' + nb + '）', (await nOf()) === na + nb && na + nb === 6, await myRow(pg));
+      ok('T12 L2 まとめの表の pt を足すと0', (await sumV(pg, '#sRank')) === 0, await sumV(pg, '#sRank'));
+      const nm = await pg.evaluate(() => [...document.querySelectorAll('.card.s-rank')].map((c) => { const a = c.querySelector('.s-naiyou'); return a ? a.getAttribute('href') : null; }));
+      ok('T12 L2 まとめの表に［内容］は無い・各リーグの表に［内容］（新しい順に LB・LA）', nm.length === 3 && nm[0] === null && (nm[1] || '').includes('league=' + encodeURIComponent(LB)) && (nm[2] || '').includes('league=' + encodeURIComponent(LA)), nm);
       await pg.click('#sLg');
       await pg.waitForFunction(() => !document.getElementById('sLgPick'));
       ok('T12 ［リーグ］をもう1回＝全部の対局に戻る（山田 6）', (await nOf()) === 6 && canon(await ctlNow(pg)) === canon(['全期間', 'false']), [await myRow(pg), await ctlNow(pg)]);
@@ -418,7 +429,7 @@ const MUT = [
   { file: GS, from: "lgView = !lgView; lgPick = undefined;", to: "lgView = !lgView;", name: '［リーグ］を戻しても選んだリーグを覚えている（5s）', only: 'T12' },
   { file: GS, from: "lgPick = e.target.value === '' ? undefined : e.target.value;", to: "lgPick = undefined;", name: 'リーグを選んでも効かない（5s）', only: 'T12' },
   { file: GS, from: "rowsOf({ inLeague: true })", to: "rowsOf({})", name: 'リーグ全体にリーグ無しの対局も入れる（5s）', only: 'T15' },
-  { file: GS, from: "(lgPick === undefined ? { inLeague: true } : { league: lgPick })", to: "(lgPick === undefined ? {} : { league: lgPick })", name: '組の数でリーグ全体を絞らない（5s）', only: 'T15' },
+  { file: GS, from: "(lgPick === undefined ? { inLeague: true } : pickF(lgPick))", to: "(lgPick === undefined ? {} : pickF(lgPick))", name: '組の数でリーグ全体を絞らない（5s）', only: 'T15' },
   { file: GS, from: "(keys.length ? '<small class=\"s-cnt\">' + cntText(y.g, keys) + '</small>' : '')", to: "''", name: '名の下の数を出さない（5s）', only: 'T1' },
   { file: GS, from: "rows.some((y) => onOf(y.g, k))", to: "rows.every((y) => cntOf(y.g, k) !== 0)", name: '0の人がいると数の項目を落とす（5s）', only: 'T1' },
   { file: GS, from: "const sgn = (n) => (n > 0 ? '+' : n < 0 ? minus : '') + Math.abs(n);", to: "const sgn = (n) => String(Math.abs(n));", name: '枚の±を落とす（5s）', only: 'T1' },
@@ -435,6 +446,10 @@ const MUT = [
   { file: GS, from: "sort = sort.col === c ? { col: c, dir: -sort.dir } : { col: c, dir: SORT_DIR[c] };", to: 'void 0;', name: '見出しを押しても並べ替えない（見せ方 v1）', only: 'T3' },
   { file: GS, from: "person = null; draw({});", to: "draw({});", name: '戻っても人の頁のまま（見せ方 v1）', only: 'T13' },
   { file: GS, from: "if (!g.vs.length) return '';", to: "return '';", name: '相性を出さない', only: 'T1' },
+  { file: GS, from: "if (ids.length >= 2 && !done.has(x.name))", to: "if (false)", name: 'L2 まとめの行を出さない', only: 'T12' },
+  { file: GS, from: "{ leagues: (curLg.find(([id]) => id === v) || [0, 0, []])[2] }", to: "{ leagues: [(curLg.find(([id]) => id === v) || [0, 0, []])[2][0]] }", name: 'L2 まとめを一番新しい1つだけで数える', only: 'T12' },
+  { file: GS, from: "for (const id of g[2]) {", to: "for (const id of []) {", name: 'L2 まとめで各リーグの表を出さない', only: 'T12' },
+  { file: GS, from: "let h = cardHtml(g[1], rows, unit, 'sRank');", to: "let h = cardHtml(g[1], rows, unit, 'sRank', undefined, g[2][0]);", name: 'L2 まとめの表に［内容］を付ける', only: 'T12' },
 ];
 
 (async () => {
