@@ -224,8 +224,8 @@ async function run(br, port) {
       const xs = opsOf('A3', 'extra_set');
       ok('C3 extra_set は前の卓（t1）・base_version＝写しの行の版', xs.length === 1 && xs[0].table_id === 't1' && xs[0].value === 3 && xs[0].base_version === 1, xs);
       ok('C3 倉庫の前の卓の行が直った（鎖の最後へ行かない）', DB.get('c1').st.extras.some((x) => x.table_id === 't1' && x.member_id === 'm1' && x.value === 3) && !DB.get('c1').st.extras.some((x) => x.table_id === T2));
-      await waitFor(async () => (await txt(A.pg, F + ' .r-fixv')) === '+3', 4000);
-      ok('C3 内訳の値が変わる（+3）', (await txt(A.pg, F + ' .r-fixv')) === '+3', await txt(A.pg, F));
+      await waitFor(async () => /入っていない物が変わりました/.test((await txt(A.pg, '#vRoom')) || ''), 4000);
+      ok('C3 終えた後に直した＝結果の画面に「入っていない物が変わりました」（12-04 ［対局終了］で締めてから［直す］）', /入っていない物が変わりました/.test((await txt(A.pg, '#vRoom')) || ''), await txt(A.pg, '#vRoom'));
       ok('C3 前の卓の合計が0でない＝精算は止めて警告（入っていない物）', ((await txt(A.pg, '#sGo')) || '').includes('チップ'), await txt(A.pg, '#sGo'));
       // 鍵が同じ区切り
       mkRoom('c2', [...base(), H1, { op: 'extra_add', table_id: 't1', member_id: 'm1', kind: 'chip', add: 2 }, { op: 'extra_add', table_id: 't1', member_id: 'm2', kind: 'chip', add: -2 }, split(umaR([30, 10, -10, -30])),
@@ -254,9 +254,8 @@ async function run(br, port) {
       mkRoom('c5', [...base(), H1, ...ex, split(chipR(30))]);
       const A = await device('A5', 'u1', seedOf('u1', 'c5'));
       await openR(A.pg, 'c5'); await sleep(300);
-      await A.pg.click('#rEnd'); await A.pg.waitForSelector(F + ' [data-fix]');
-      await A.ctx.setOffline(true); await sleep(200);
-      if (await has(A.pg, '#sClose')) await A.pg.click('#sClose'); await sleep(300); if (await has(A.pg, '#sClose2')) await A.pg.click('#sClose2'); await sleep(1200);
+      await A.ctx.setOffline(true); await sleep(200); // 12-04：卓の頁の［対局終了］＝その場で締める＝offline にしてから押す
+      await A.pg.click('#rEnd'); await A.pg.waitForSelector(F + ' [data-fix]'); await sleep(1200);
       ok('C5 offline で［対局終了］＝精算に残る・［直す］は押せない', !home(A.pg) && (await A.pg.$eval(F + ' [data-fix]', (b) => b.disabled).catch(() => 'none')) === true, [A.pg.url(), await A.pg.$eval(F + ' [data-fix]', (b) => b.disabled).catch(() => 'none')]);
       await A.ctx.setOffline(false);
       await waitFor(() => DB.get('c5').st.settles.length === 1, SELF ? 6000 : 10000); await sleep(800);

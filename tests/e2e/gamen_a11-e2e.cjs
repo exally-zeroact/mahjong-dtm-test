@@ -159,6 +159,8 @@ async function run(br, port) {
   // A11 v2.2：［対局終了］を書いた後の精算は「HH:MM に対局終了」の行に変わり #sClose/#sClose2 は出ない（last が在る時 closeArea を出さない）
   const endView = (pg) => pg.evaluate(() => { const v = document.querySelector('#vRoom'); if (!v) return false; return [...v.querySelectorAll('.r-white,.r-red b')].some((x) => /に対局終了/.test(x.textContent)) && !v.querySelector('#sClose,#sClose2'); });
   // 12-04 司さん「対局終了押したら結果の画面にいくやろが」：送り切った後も結果の画面に残る・［対局を続ける］［ホームへ戻る］が出る（自動でホームへ行かない）
+  // 送りの最中は［対局を続ける］［ホームへ戻る］を出さない（押し手を止める＝goHome の間）
+  const sendView = async (pg) => (await endView(pg)) && !(await has(pg, '#sCont')) && !(await has(pg, '#sHome'));
   const stayView = async (pg) => atRoom(pg) && (await endView(pg)) && (await has(pg, '#sCont')) && (await has(pg, '#sHome'));
   const toSeisan = async (pg) => { await pg.waitForSelector('#rEnd'); }; // 12-04 司さん「清算ボタンも結果画面に移して」：卓の頁に［精算を見る］は無い＝［対局終了］（#rEnd）で精算の頁へ行き、そこで終える
   const home = async (pg) => { await pg.waitForSelector('#btnOut'); await sleep(150); return pg.evaluate(() => { const b = document.getElementById('tsuzuki'); const c = b.querySelector('.h-cont') || b; return { hidden: b.hidden, href: c.getAttribute('href'), name: (b.querySelector('.h-r') || {}).textContent || null, owari: !!document.getElementById('hOwari') }; }); };
@@ -183,7 +185,7 @@ async function run(br, port) {
       let navAt = 0; A.pg.on('framenavigated', (f) => { if (f === A.pg.mainFrame() && atHome(A.pg) && !navAt) navAt = Date.now(); });
       await A.pg.click('#rEnd');
       await sleep(250);
-      ok('S1 送りの間は精算に残る・「に対局終了」の行・押し手は出ない', (atRoom(A.pg) && (await endView(A.pg))), [A.pg.url(), await why(A.pg)]);
+      ok('S1 送りの間は精算に残る・「に対局終了」の行・押し手は出ない', (atRoom(A.pg) && (await sendView(A.pg))), [A.pg.url(), await why(A.pg)]);
       await waitFor(() => snapW('A1').some((x) => x.done), 5000); await sleep(SELF ? 1200 : 2000);
       const sw = snapW('A1');
       ok('S1 settle_snap は1回・倉庫に settle が1つ', sw.length === 1 && DB.get('a1').st.settles.length === 1, [sw.length, DB.get('a1').st.settles.length]);
@@ -268,7 +270,7 @@ async function run(br, port) {
       await toSeisan(A.pg);
       await A.ctx.setOffline(true); await sleep(200);
       await A.pg.click('#rEnd'); await sleep(1500);
-      ok('S5 offline＝精算に残る・「に対局終了」の行', (atRoom(A.pg) && (await endView(A.pg))), [A.pg.url(), await why(A.pg)]);
+      ok('S5 offline＝精算に残る・「に対局終了」の行', (atRoom(A.pg) && (await sendView(A.pg))), [A.pg.url(), await why(A.pg)]);
       ok('S5 offline の間は送らない', snapW('A5').length === 0);
       ok('S5 並びに settle_snap が1つ', JSON.stringify(((await ls(A.pg, OUT('a5'))) || []).map((x) => x.ops[0].op)) === '["settle_snap"]', await ls(A.pg, OUT('a5')));
       await A.ctx.setOffline(false);
@@ -286,7 +288,7 @@ async function run(br, port) {
       ctl('A6').force = [{ __http: 500 }];
       await A.pg.click('#rEnd');
       await waitFor(() => snapW('A6').length >= 1, 3000); await sleep(600);
-      ok('S6 1回目は 500＝精算に残る・「に対局終了」の行', snapW('A6').length === 1 && (atRoom(A.pg) && (await endView(A.pg))), [snapW('A6').length, await why(A.pg)]);
+      ok('S6 1回目は 500＝精算に残る・「に対局終了」の行', snapW('A6').length === 1 && (atRoom(A.pg) && (await sendView(A.pg))), [snapW('A6').length, await why(A.pg)]);
       await waitFor(() => DB.get('a6').st.settles.length === 1, SELF ? 6000 : 10000); await sleep(800);
       ok('S6 次の送りで ok→結果の画面に残る（同じ op_id）', (await stayView(A.pg)) && snapW('A6').length === 2 && snapW('A6')[0].op_id === snapW('A6')[1].op_id && DB.get('a6').st.settles.length === 1, [A.pg.url(), snapW('A6').map((x) => x.op_id)]);
     });
@@ -431,7 +433,7 @@ const MUT = [
   { file: GR, from: 'if (pendingStart || pendingRule) { homeOff(); kick(); return; }', to: "if (goHome) { goHome = false; location.assign('/'); return; } if (pendingStart || pendingRule) { homeOff(); kick(); return; }", also: ["if (goHome && page !== 'seisan') goHome = false;", ''], name: 'pendingRule が在ってもホームへ（render の page 条件も消す＝二重の守りの片方だけでは効かない）', only: 'S7' },
   { file: GR, from: "if (s.kind === 'retry') { clearTimeout(retryTimer);", to: "if (s.kind === 'retry') { homeOff(); clearTimeout(retryTimer);", name: 'retry で goHome を落とす', only: 'S6' },
   { file: GR, from: "if (offline()) return; // 'online' を待つ", to: "if (offline()) { homeOff(); return; } // 'online' を待つ", name: 'offline で goHome を落とす', only: 'S5' },
-  { file: GR, from: 'if (homeTry()) return; // A11', to: 'sync(); return; // 壊し', name: 'done で飛ばない', only: 'S1,S5,S6,S9' },
+  { file: GR, from: "goHome = false; rerender(); return true; // 12-04", to: "goHome = false; location.assign('/'); return true; // 壊し", name: '送り切ったらホームへ飛ぶ（12-04 の前の形）', only: 'S1,S5,S6,S9' },
   { file: 'lib/room-state.mjs', from: 'return (st.sessions || []).some((s) => !s.voided && s.league_id == null) && pickSession(st) === null;', to: 'return (st.settles || []).length > 0;', name: '終えた＝settle が1つでも在る（pickSession でない）', only: 'S8' },
   { file: 'lib/room-state.mjs', from: 'return (st.sessions || []).some((s) => !s.voided && s.league_id == null) && pickSession(st) === null;', to: 'return pickSession(st) === null;', name: '生きた開催 0 も終えたと見る', only: 'S8' },
   { file: GH, from: 'if (r.closed === true) return true;', to: '', name: 'closed を終えたと見ない', only: 'S2' },

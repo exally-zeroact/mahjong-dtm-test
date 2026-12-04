@@ -477,8 +477,10 @@ async function run(br, port) {
       const A = await device('E1A', 'u1', seedOf('u1', [rowOf('e1', 'u1', 9)]));
       await openR(A.pg, 'e1'); await roomReady(A.pg);
       ok('E1 #rEnd が在って押せる', (await has(A.pg, '#rEnd')) && !(await A.pg.$eval('#rEnd', (b) => b.disabled)));
-      await A.pg.click('#rEnd'); await waitHome(A.pg);
-      ok('E1 入っていない物 0＝そのまま締めて（settle_snap 1回）ホームへ（精算の頁の［対局終了］と同じ道）', atHome(A.pg) && snapW('E1A').length === 1, [A.pg.url(), snapW('E1A').length, await txt(A.pg, 'main')]);
+      await A.pg.click('#rEnd'); await A.pg.waitForSelector('#sHome', { timeout: 10000 }).catch(() => {});
+      ok('E1 入っていない物 0＝そのまま締めて（settle_snap 1回）結果の画面に残る（12-04 ホームへ飛ばない・［対局を続ける］［ホームへ戻る］）', !atHome(A.pg) && snapW('E1A').length === 1 && (await has(A.pg, '#sCont')) && (await has(A.pg, '#sHome')), [A.pg.url(), snapW('E1A').length, await txt(A.pg, 'main')]);
+      await A.pg.click('#sHome'); await waitHome(A.pg);
+      ok('E1［ホームへ戻る］でホームへ', atHome(A.pg), A.pg.url());
     });
     const unloadedSeed = (rid) => { const o = seedOf('u1', [rowOf(rid, 'u1', 9)]); o[KEY('u1', rid)] = { ...clone(DB.get(rid).st), loaded: [] }; return o; };
     await step('E3', async () => {
