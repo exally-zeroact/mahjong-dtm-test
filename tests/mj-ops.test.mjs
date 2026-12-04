@@ -66,6 +66,7 @@ export const FIXED = {
     role_set:         ['owner',        'same',            x, o, 'prev',          x, 'no'],
     account_remove:   ['kan',          'same',            x, o, 'none',          x, 'no'],
     league_owner_set: ['owner',        'owner',           x, o, 'prev',          x, 'no'],
+    league_delete:    ['none',         'L',               x, o, 'none',          x, 'no'],    // 5x
   },
 };
 

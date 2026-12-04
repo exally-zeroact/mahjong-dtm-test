@@ -720,7 +720,8 @@ insert into mahjong.mj_ops (name, who_plain, who_league, on_deleted, writes_hist
   ('room_close',       'owner',        'same',            false, true,  'none',          false, 'no'),   -- 段C＝［部屋を終える］
   ('role_set',         'owner',        'same',            false, true,  'prev',          false, 'no'),
   ('account_remove',   'kan',          'same',            false, true,  'none',          false, 'no'),
-  ('league_owner_set', 'owner',        'owner',           false, true,  'prev',          false, 'no')
+  ('league_owner_set', 'owner',        'owner',           false, true,  'prev',          false, 'no'),
+  ('league_delete',    'none',         'L',               false, true,  'none',          false, 'no')     -- 5x：リーグを消す（L だけ・voided を立てる・行は消さない）
 on conflict (name) do update set
   kan = null, nyu = null, needs_secret = null,
   who_plain = excluded.who_plain, who_league = excluded.who_league, on_deleted = excluded.on_deleted,
@@ -3156,9 +3157,7 @@ begin
       if v_ida is not null and not exists (select 1 from mahjong.settle_snaps z where z.session_id = v_ida) then
         perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'dup', 'i', p_i, 'what', 'session', 'session_id', v_ida));
       end if;
-      if (g.date_from is not null and v_d < g.date_from) or (g.date_to is not null and v_d > g.date_to) then
-        perform mahjong_private.mj_w_bad(p_i, 'date');
-      end if;
+      -- 5x：期間の門は外した（司さん 12-04「期間とかあるしのけろ」・列 date_from／date_to は残して読まない）
       select r.rules into v_rules from mahjong.rule_sets r where r.id = s.rule_set_id and r.version = s.rule_version;
       v_x := case when pg_catalog.jsonb_typeof(v_rules -> 'rate') = 'number' then (v_rules ->> 'rate')::int end;
       if v_rate is not null and v_rate is distinct from v_x then perform mahjong_private.mj_w_bad(p_i, 'rate'); end if;
@@ -4549,6 +4548,18 @@ begin
     perform mahjong_private.mj_w_hist(p_room, p_gid, v_op, p_me, p_role, 'leagues', pg_catalog.jsonb_build_object('id', v_id), 'owner_user_id',
       pg_catalog.to_jsonb(g.owner_user_id::text), pg_catalog.to_jsonb(p_me::text), g.version + 1);
     return pg_catalog.jsonb_build_object('r', pg_catalog.jsonb_build_object('i', p_i, 'v', g.version + 1), 'made', 0, 'hist', 1);
+
+  elsif v_op = 'league_delete' then
+    -- 5x（5x_sadame v2 ①）：L だけ（mj_w_role who_league L）・取り消し済み＝bad at league（mj_w_role）・印を立てるだけ（開催・卓・半荘は消さない）
+    --   戦績（mj_account my_stats）は voided のリーグの開催を集めない。日への書きは mj_w_role の voided の門で bad at league
+    v_id := mahjong_private.mj_w_uuid(p_o, 'league_id', p_i);
+    select x.* into g from mahjong.leagues x where x.id = v_id and x.room_id = p_room for update;
+    if not found then perform mahjong_private.mj_w_bad(p_i, 'league_id'); end if;
+    perform mahjong_private.mj_w_role(p_room, v_op, v_id, null, p_me, p_role, p_i);
+    update mahjong.leagues x set voided = true, version = x.version + 1 where x.id = v_id;
+    perform mahjong_private.mj_w_hist(p_room, p_gid, v_op, p_me, p_role, 'leagues', pg_catalog.jsonb_build_object('id', v_id), 'voided',
+      'false'::jsonb, 'true'::jsonb, g.version + 1);
+    return pg_catalog.jsonb_build_object('r', pg_catalog.jsonb_build_object('i', p_i, 'v', g.version + 1), 'made', 0, 'hist', 1);
   end if;
   raise exception 'mj_write: 当て方の無い op %', v_op;
 end $fn$;
@@ -4598,7 +4609,8 @@ declare
     "room_close": [],
     "league_create": ["league_id", "name", "date_from", "date_to", "rank_by", "min_games", "players_main", "rules", "rules_alt"],
     "league_save": ["league_id", "base_version", "name", "date_from", "date_to", "rank_by", "min_games", "rules", "rules_alt"],
-    "league_owner_set": ["league_id"]}'::jsonb;
+    "league_owner_set": ["league_id"],
+    "league_delete": ["league_id"]}'::jsonb;
   v_me uuid; v_role text; v_ret jsonb; v_o jsonb; v_x jsonb; v_name text; v_k text; v_uid uuid; v_i int; v_len int;
   v_n int := 0; v_made int := 0; v_items jsonb := '[]'::jsonb; v_gid uuid := pg_catalog.gen_random_uuid();
   v_b0 jsonb := '{}'::jsonb; v_hs jsonb := '{}'::jsonb; v_fresh jsonb := '{}'::jsonb; v_ts jsonb := '{}'::jsonb;
@@ -4803,7 +4815,8 @@ begin
     select x.channel_key into v_ch0 from mahjong.rooms x where x.id = p_room_id;   -- 2c-2f：組の頭の合図の名（room_secret・room_share で変わる）
     -- 段C §4 終えた shared で通る op＝room_leave・room_export・room_delete・room_undelete だけ（他は塊ごと bad closed）
     if r.closed_at is not null and exists (select 1 from pg_catalog.jsonb_array_elements(p_ops) t(o)
-                                            where (t.o ->> 'op') not in ('room_leave', 'room_export', 'room_delete', 'room_undelete')) then
+                                            where (t.o ->> 'op') not in ('room_leave', 'room_export', 'room_delete', 'room_undelete')
+                                              and not ((t.o ->> 'op') = 'league_delete' and pg_catalog.jsonb_array_length(p_ops) = 1)) then   -- 5x：終えた部屋でもリーグは消せる（1つだけの組）
       perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'at', 'closed'));
     end if;
     for v_i in 0 .. v_len - 1 loop
@@ -5506,6 +5519,7 @@ begin
                       or exists (select 1 from mahjong.extras e where e.table_id = t.id and e.member_id = any (v_mm) and e.value <> 0))
             left join mahjong.tables hd on hd.id = coalesce(t.chain_head, t.id)
            where s.room_id = r.id and s.created_at <= v_at
+             and (s.league_id is null or not exists (select 1 from mahjong.leagues lv where lv.id = s.league_id and lv.voided))   -- 5x：消したリーグの半荘は戦績に出さない
              and (r.id <> v_ar or v_ar is null or (s.created_at, s.id) > (v_acr, v_as) or (v_atid is not null and s.id = v_as))
         ), ch as (
           select tc.sid, tc.scr, tc.hcr, tc.hid,
