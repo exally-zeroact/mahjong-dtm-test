@@ -1,10 +1,10 @@
-// MEIBO-merge（memory/mahjong_tataki_2026-11-20/meibo_merge_sadame_v1.md v2.2 §4・§5）戦績の名前まとめの画面＝senseki.html＋js/gamen-senseki.mjs。
+// MEIBO-merge（memory/mahjong_tataki_2026-11-20/meibo_merge_sadame_v1.md v2.3 §4・§5）戦績の名前まとめの画面＝senseki.html＋js/gamen-senseki.mjs。
 // node gamen_mm-e2e.cjs <作業木> [--self] [--chromium] [--dry]（既定 WebKit・--dry＝画面を開かず壊しの字が配る中身に1つずつ在るかだけ）・ONLY=M1,M2・MUTONLY=<壊しの名の一部>
 // 台は gamen_c23-e2e.cjs と同じ（本物の senseki.html に、ログインと sb()／rpc() だけ差し替えた gamen-core を噛ませる）。偽の倉庫は my_stats v:2（lib の room-state で作った部屋）と
 //   mj_my_names／mj_name_group（定め §2 の rev・stale・key_unknown・group_gone・merge／rename／split を人ごとに持つ）。2台＝同じ人の2つの端末（倉庫の組を分け合う）。
 // 期待値は手で数えた（R4＝持ち点・返し 25000・ウマ0）：
 //   r1 金曜会 11-20：つかさ +15.0・A +5.0・B −5.0・C −15.0／r2 土曜会 11-25：A +15.0・森川 +10.0・B −10.0・D −15.0
-//   ＝一覧 6行（A +20.0・つかさ +15.0・森川 +10.0・B −15.0・C −15.0・D −15.0）→ つかさ＋森川をまとめる＝5行・つかさ +25.0 n2「2つの名前」
+//   ＝一覧 6行（A +20.0・つかさ +15.0・森川 +10.0・B −15.0・C −15.0・D −15.0）→ 一覧の［名前を統一］で つかさ＋森川をまとめる＝5行・つかさ +25.0 n2（「n つの名前」は出さない）
 //   r3 日曜会 11-28（同じ卓につかさと森川）＝まとめの止め（11/28 日曜会・卓1）・まとめた後に出た卓は元の名前の行に数える
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { pathToFileURL } = require('url');
@@ -158,63 +158,76 @@ async function run(br, port) {
   };
   const txt = (pg, s) => pg.evaluate((x) => { const e = document.querySelector(x); return e ? e.textContent.replace(/\s+/g, ' ').trim() : null; }, s);
   const has = async (pg, s) => !!(await pg.$(s));
-  /* 順位表の行＝「名前|合計|半荘|n つの名前」 */
-  const rows = (pg) => pg.evaluate(() => [...document.querySelectorAll('#sRank tbody tr')].map((tr) => { const n = tr.children[1]; const nn = n.querySelector('.s-nn'); return n.firstChild.textContent.trim() + '|' + tr.children[2].textContent + '|' + tr.children[4].textContent + (nn ? '|' + nn.textContent : ''); }));
+  /* 順位表の行＝「名前|合計|半荘」（v2.3：「n つの名前」は出さない） */
+  const rows = (pg) => pg.evaluate(() => [...document.querySelectorAll('#sRank tbody tr')].map((tr) => { const n = tr.children[1]; return n.firstChild.textContent.trim() + '|' + tr.children[2].textContent + '|' + tr.children[4].textContent; }));
   const keyOf = (pg, name) => pg.evaluate((nm) => { const tr = [...document.querySelectorAll('#sRank tbody tr')].find((x) => x.children[1].firstChild.textContent.trim() === nm); return tr ? tr.dataset.person : null; }, name);
   const toPerson = async (pg, name) => { const k = await keyOf(pg, name); await pg.click('#sRank tr[data-person="' + k + '"]'); await pg.waitForSelector('.s-grp'); };
   const title = (pg) => txt(pg, '.appbar h1');
   const big = (pg) => pg.evaluate(() => [...document.querySelectorAll('.s-grp .s-big b')].map((b) => b.textContent));
   const writes = (dev) => LOG.filter((x) => x.dev === dev && x.fn === 'mj_name_group');
   const reads = (dev, fn) => LOG.filter((x) => x.dev === dev && x.fn === fn).length;
-  const pick = async (pg, name) => { await pg.click('#sMg label.s-ck:has(input[data-mgk]):has-text("' + name + '")'); await pg.waitForSelector('#sMgNms'); };
+  /* 窓の名前に印を付ける（描き直しの後に印が付いているまで待つ） */
+  const pick = async (pg, name) => {
+    await pg.click('#sMg label.s-ck:has(input[data-mgk]):has-text("' + name + '")');
+    await pg.waitForFunction((nm) => [...document.querySelectorAll('#sMg label.s-ck')].some((l) => l.textContent.trim() === nm && l.querySelector('input[data-mgk]')?.checked), name);
+  };
   const backList = async (pg) => { await pg.click('.appbar .back'); await pg.waitForSelector('#sRank'); };
   const noBand = async (pg, name) => { const t = (await txt(pg, '#vStats')) || ''; ok(name + ' 警告・説明の字なし', !BAND_WORDS.some((w) => t.includes(w)), t.slice(0, 200)); };
   const until = async (f, ms = 8000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await f()) return true; await sleep(100); } return false; };
   const only = (k) => !process.env.ONLY || process.env.ONLY.split(',').includes(k);
   const step = async (k, fn) => { if (!only(k)) return; try { await fn(); } catch (e) { ok(k + ' 例外', false, String(e.message || e).slice(0, 300)); } };
   const BASE6 = ['A|+20.0|2', 'つかさ|+15.0|1', '森川|+10.0|1', 'B|−15.0|2', 'C|−15.0|1', 'D|−15.0|1'];
-  /* まとめる（人の頁から）＝つかさ の頁で 森川 を選び、出す名前 nm（候補）か own（自分で打つ） */
-  const merge = async (pg, from, other, own) => {
-    await toPerson(pg, from);
+  const sortedKeys = (op) => op && Array.isArray(op.keys) ? { ...op, keys: op.keys.slice().sort() } : op;
+  /* まとめる（v2.3：一覧の［名前を統一］から）＝a と b に印・出す名前は既定（初めに選んだ名）か own（自分で打つ） */
+  const merge = async (pg, a, b, own) => {
     await pg.click('#sMgOpen'); await pg.waitForSelector('#sMg');
-    await pick(pg, other);
+    await pick(pg, a); await pick(pg, b);
     if (own !== undefined) await pg.fill('#sMgIn', own);
     await pg.click('#sMgGo');
   };
+  const merged = async (pg) => { await pg.waitForFunction(() => !document.getElementById('sMg') && document.getElementById('sRank')); };
 
   try {
-    // M1 まとめる→一覧が1行になる（n つの名前）・相手も組で1行・倉庫へは merge 1回
+    // M1 一覧の［名前を統一］→窓で2つ選ぶ→［まとめる］＝一覧のまま1行になる・倉庫へは merge 1回・「n つの名前」は出さない
     await step('M1', async () => {
       const pg = await open('M1', PAGES.base);
-      ok('M1 初め＝6行（A・つかさ・森川・B・C・D）・「n つの名前」なし', canon(await rows(pg)) === canon(BASE6), await rows(pg));
+      ok('M1 初め＝6行（A・つかさ・森川・B・C・D）', canon(await rows(pg)) === canon(BASE6), await rows(pg));
+      ok('M1 全レートの表の題の右に［名前を統一］', (await txt(pg, '.s-rank .s-ttl #sMgOpen')) === '名前を統一' && (await pg.evaluate(() => document.getElementById('sMgOpen').closest('.s-rank').querySelector('#sRank') !== null)), await txt(pg, '.s-rank .s-ttl'));
       await toPerson(pg, 'つかさ');
       const acts = await pg.evaluate(() => [...document.querySelectorAll('#sAct button')].map((b) => b.textContent));
-      ok('M1 人の頁＝［同じ人をまとめる］［名前を変える］だけ（まとめていない名に［元の名前に分ける］は無い）', canon(acts) === canon(['同じ人をまとめる', '名前を変える']), acts);
+      ok('M1 人の頁＝［名前を変える］だけ（［同じ人をまとめる］は無い・まとめていない名に［元の名前に分ける］は無い）', canon(acts) === canon(['名前を変える']) && !(await has(pg, '#sMgOpen')), acts);
+      await backList(pg);
       await pg.click('#sMgOpen'); await pg.waitForSelector('#sMg');
       const cands = await pg.evaluate(() => [...document.querySelectorAll('#sMg [data-mgk]')].map((c) => c.closest('label').textContent.trim()));
-      ok('M1 候補＝他の5つの名前（自分は出さない）・［まとめる］は選ぶまで押せない', canon(cands.sort()) === canon(['A', 'B', 'C', 'D', '森川']) && (await pg.$eval('#sMgGo', (b) => b.disabled)), cands);
+      ok('M1 候補＝一覧の6つの名前・［まとめる］は選ぶまで押せない', canon(cands.sort()) === canon(['A', 'B', 'C', 'D', 'つかさ', '森川'].sort()) && (await pg.$eval('#sMgGo', (b) => b.disabled)), cands);
       ok('M1 窓の名前の行は高さ44（.s-ck の CSS が効いている＝注の閉じ忘れで消えない）', await pg.evaluate(() => [...document.querySelectorAll('#sMg label.s-ck')].every((l) => l.getBoundingClientRect().height >= 44)));
+      await pick(pg, 'つかさ');
+      ok('M1 1つだけ選ぶ＝［まとめる］は押せない・出す名前はまだ出ない', (await pg.$eval('#sMgGo', (b) => b.disabled)) && !(await has(pg, '#sMgNms')));
       await pick(pg, '森川');
       const nms = await pg.evaluate(() => [...document.querySelectorAll('input[name="sMgNm"]')].map((r) => r.value + (r.checked ? '*' : '')));
-      ok('M1 出す名前の候補＝まとめる名前の字（つかさ が選ばれている）・自分で打つ欄', canon(nms) === canon(['つかさ*', '森川']) && (await has(pg, '#sMgIn')), nms);
+      ok('M1 2つ選ぶ＝出す名前の候補＝選んだ名前の字（初めに選んだ つかさ が選ばれている）・自分で打つ欄・［まとめる］が押せる', canon(nms) === canon(['つかさ*', '森川']) && (await has(pg, '#sMgIn')) && !(await pg.$eval('#sMgGo', (b) => b.disabled)), nms);
       await pg.click('#sMgGo');
-      await pg.waitForFunction(() => !document.getElementById('sMg') && document.querySelector('.s-grp'));
+      await merged(pg);
       const w = writes('M1');
-      ok('M1 倉庫へ merge 1回（keys＝つかさ・森川・名＝つかさ・rev 0）', w.length === 1 && canon(w[0].args) === canon({ p_rev: 0, p_op: { op: 'merge', keys: [NK('つかさ'), NK('森川')], shown_name: 'つかさ' } }), w.map((x) => x.args));
-      ok('M1 まとめた後の人の頁＝つかさ・+25.0・半荘 2・［元の名前に分ける］が出る', (await title(pg)) === 'つかさ' && canon((await big(pg)).slice(0, 3)) === canon(['+25.0', '1.50', '2']) && (await has(pg, '#sSpOpen')), [await title(pg), await big(pg)]);
+      ok('M1 倉庫へ merge 1回（keys＝つかさ・森川・名＝つかさ・rev 0）', w.length === 1 && canon({ ...w[0].args, p_op: sortedKeys(w[0].args.p_op) }) === canon({ p_rev: 0, p_op: { op: 'merge', keys: [NK('つかさ'), NK('森川')].sort(), shown_name: 'つかさ' } }), w.map((x) => x.args));
+      ok('M1 まとめた後も一覧のまま（題＝戦績・人の頁へ行かない）', (await title(pg)) === '戦績' && !(await has(pg, '.s-grp')), await title(pg));
+      ok('M1 一覧が1行になる＝5行（つかさ +25.0 n2）', canon(await rows(pg)) === canon(['つかさ|+25.0|2', 'A|+20.0|2', 'B|−15.0|2', 'C|−15.0|1', 'D|−15.0|1']), await rows(pg));
+      ok('M1「n つの名前」はどこにも出ない', !((await txt(pg, '#vStats')) || '').includes('つの名前') && !(await has(pg, '.s-nn')));
+      await toPerson(pg, 'つかさ');
+      ok('M1 まとめた人の頁＝つかさ・+25.0・半荘 2・［元の名前に分ける］が出る', (await title(pg)) === 'つかさ' && canon((await big(pg)).slice(0, 3)) === canon(['+25.0', '1.50', '2']) && (await has(pg, '#sSpOpen')), [await title(pg), await big(pg)]);
+      ok('M1 人の頁にも「n つの名前」は出ない', !((await txt(pg, '#vStats')) || '').includes('つの名前'));
       await backList(pg);
-      ok('M1「n つの名前」は名前の下の行（.s-nn は block）', await pg.evaluate(() => { const e = document.querySelector('#sRank .s-nn'); return !!e && getComputedStyle(e).display === 'block'; }));
-      ok('M1 一覧が1行になる＝5行・まとめた行は「2つの名前」', canon(await rows(pg)) === canon(['つかさ|+25.0|2|2つの名前', 'A|+20.0|2', 'B|−15.0|2', 'C|−15.0|1', 'D|−15.0|1']), await rows(pg));
       await toPerson(pg, 'A');
       await pg.click('details[data-acc="vs"] summary');
       const vs = await pg.evaluate(() => [...document.querySelectorAll('.s-vs tr')].slice(1).map((tr) => tr.children[0].textContent + ':' + tr.children[1].textContent).sort());
       ok('M1 相手ごとも組の写し＝A の相手のつかさ（r1）と森川（r2）が「つかさ」1行 2（組に入れていない B は部屋ごとの2行のまま）', canon(vs) === canon(['B:1', 'B:1', 'C:1', 'D:1', 'つかさ:2']), vs);
       await noBand(pg, 'M1');
     });
-    // M2 名前を変える（組）→ 題と一覧が変わる・1名の組（名前を変えただけ）に［元の名前に分ける］は出ない・「n つの名前」も出ない
+    // M2 名前を変える（組）→ 題と一覧が変わる・1名の組（名前を変えただけ）に［元の名前に分ける］は出ない
     await step('M2', async () => {
       const pg = await open('M2', PAGES.base);
-      await merge(pg, 'つかさ', '森川');
+      await merge(pg, 'つかさ', '森川'); await merged(pg);
+      await toPerson(pg, 'つかさ');
       await pg.waitForSelector('#sSpOpen');
       await pg.click('#sRnOpen'); await pg.waitForSelector('#sRnIn');
       ok('M2 名前の欄は今の名前（つかさ）', (await pg.$eval('#sRnIn', (i) => i.value)) === 'つかさ');
@@ -224,18 +237,19 @@ async function run(br, port) {
       const w = writes('M2');
       ok('M2 倉庫へ rename（group_id・rev 1）・題＝司', w.length === 2 && w[1].args.p_rev === 1 && w[1].args.p_op.op === 'rename' && w[1].args.p_op.group_id === DB.M2.groups[0]?.group_id && w[1].args.p_op.shown_name === '司' && (await title(pg)) === '司', [w.map((x) => x.args), await title(pg)]);
       await backList(pg);
-      ok('M2 一覧の行も 司・2つの名前', (await rows(pg))[0] === '司|+25.0|2|2つの名前', await rows(pg));
+      ok('M2 一覧の行も 司', (await rows(pg))[0] === '司|+25.0|2', await rows(pg));
       await toPerson(pg, 'B');
       await pg.click('#sRnOpen'); await pg.fill('#sRnIn', 'ビー'); await pg.click('#sRnGo');
       await pg.waitForFunction(() => document.querySelector('.appbar h1').textContent === 'ビー');
       ok('M2 組の無い名の名前を変える＝key で送る・1名の組＝［元の名前に分ける］は出ない', canon(writes('M2')[2]?.args.p_op) === canon({ op: 'rename', key: NK('B'), shown_name: 'ビー' }) && !(await has(pg, '#sSpOpen')), writes('M2').map((x) => x.args));
       await backList(pg);
-      ok('M2 1名の組の行に「n つの名前」は出ない', (await rows(pg)).includes('ビー|−15.0|2'), await rows(pg));
+      ok('M2 名前を変えた1名の組の行＝ビー', (await rows(pg)).includes('ビー|−15.0|2'), await rows(pg));
     });
     // M3 分ける→2行に戻る（確かめの字→［分ける］→一覧へ戻る）
     await step('M3', async () => {
       const pg = await open('M3', PAGES.base);
-      await merge(pg, 'つかさ', '森川');
+      await merge(pg, 'つかさ', '森川'); await merged(pg);
+      await toPerson(pg, 'つかさ');
       await pg.waitForSelector('#sSpOpen');
       await pg.click('#sSpOpen'); await pg.waitForSelector('#sSp');
       ok('M3 確かめの字＝元の名前に分けますか・［やめる］［分ける］', (await txt(pg, '#sSp .s-q')) === '元の名前に分けますか' && (await has(pg, '#sSpGo')) && (await has(pg, '#sSp #sPnlNo')));
@@ -255,36 +269,35 @@ async function run(br, port) {
       DB.M4b = { rev: 3, groups: [{ group_id: '11111111-1111-4111-8111-111111111111', shown_name: '司', keys: [NK('つかさ'), NK('森川')].sort() }], forceW: {}, nW: 0, forceN: {}, nN: 0 };
       const p2 = await open('M4b', PAGES.three);
       const rs = await rows(p2);
-      ok('M4 まとめた後に出た同じ卓（r3）は元の名前の行＝司 +25.0 n2・つかさ +15.0 n1・森川 +5.0 n1', rs.includes('司|+25.0|2|2つの名前') && rs.includes('つかさ|+15.0|1') && rs.includes('森川|+5.0|1'), rs);
+      ok('M4 まとめた後に出た同じ卓（r3）は元の名前の行＝司 +25.0 n2・つかさ +15.0 n1・森川 +5.0 n1', rs.includes('司|+25.0|2') && rs.includes('つかさ|+15.0|1') && rs.includes('森川|+5.0|1'), rs);
     });
     // M5 2度押し・送り直し（1回目は着いて書けた・返しが落ち2回目が古い rev で stale）＝読み直して押した結果と同じ＝何も出さない
     await step('M5', async () => {
       const pg = await open('M5', PAGES.base);
       db('M5').forceW[1] = 'lost';
       await merge(pg, 'つかさ', '森川');
-      await pg.waitForFunction(() => !document.getElementById('sMg'));
-      ok('M5 stale でも押した結果と同じ＝「別の端末で変わりました」を出さない・まとめた人の頁', !(await has(pg, '#sMsg')) && (await has(pg, '#sSpOpen')) && (await title(pg)) === 'つかさ', await txt(pg, '#vStats'));
+      await merged(pg);
+      ok('M5 stale でも押した結果と同じ＝「別の端末で変わりました」を出さない・一覧のまま', !(await has(pg, '#sMsg')) && (await title(pg)) === '戦績', await txt(pg, '#vStats'));
       ok('M5 書きは1回・組を読み直した', writes('M5').length === 1 && reads('M5', 'mj_my_names') >= 2);
-      await backList(pg);
       ok('M5 一覧は5行（まとめが1つ）', (await rows(pg)).length === 5, await rows(pg));
     });
     // M6 2台で開いた時＝別の端末でまとめた後の古い rev の書きは stale＝読み直して「別の端末で変わりました」
     await step('M6', async () => {
       const a = await open('M6a', PAGES.base, 'M6');
       const b = await open('M6b', PAGES.base, 'M6');
-      await merge(a, 'つかさ', '森川');
-      await a.waitForSelector('#sSpOpen');
+      await merge(a, 'つかさ', '森川'); await merged(a);
       await toPerson(b, 'C');
       await b.click('#sRnOpen'); await b.fill('#sRnIn', 'シー'); await b.click('#sRnGo');
       await b.waitForSelector('#sMsg');
       ok('M6 古い端末の書き＝stale→読み直し→別の端末で変わりました・名前は変わらない', (await txt(b, '#sMsg')) === '別の端末で変わりました' && writes('M6b')[0]?.res?.err === 'stale' && (await title(b)) === 'C', [await txt(b, '#sMsg'), writes('M6b').map((x) => x.res)]);
       await backList(b);
-      ok('M6 戻ると読み直した組で一覧（つかさ 2つの名前）・帯は消える', (await rows(b))[0] === 'つかさ|+25.0|2|2つの名前' && !(await has(b, '#sMsg')), await rows(b));
+      ok('M6 戻ると読み直した組で一覧（つかさ +25.0 n2）・帯は消える', (await rows(b))[0] === 'つかさ|+25.0|2' && !(await has(b, '#sMsg')), await rows(b));
     });
     // M7 group_gone（別の端末でまとめ直した）＝別の端末で変わりました＋読み直し
     await step('M7', async () => {
       const pg = await open('M7', PAGES.base);
-      await merge(pg, 'つかさ', '森川');
+      await merge(pg, 'つかさ', '森川'); await merged(pg);
+      await toPerson(pg, 'つかさ');
       await pg.waitForSelector('#sSpOpen');
       db('M7').forceW[2] = { ok: false, err: 'group_gone' };
       const n0 = reads('M7', 'mj_my_names');
@@ -299,22 +312,19 @@ async function run(br, port) {
       await merge(pg, 'つかさ', '森川');
       await pg.waitForSelector('#sFail');
       ok('M8 回数の止め＝戦績を全部読めていません＋［もう一度］', (await txt(pg, '#sFail b')) === '戦績を全部読めていません' && (await has(pg, '#sRetry')));
-      await pg.click('#sRetry'); await pg.waitForSelector('.s-grp');
-      ok('M8 ［もう一度］＝読み直して押す前の人の頁（つかさ・まとめは入っていない＝［元の名前に分ける］なし）', (await title(pg)) === 'つかさ' && !(await has(pg, '#sSpOpen')), await title(pg));
-      await backList(pg);
-      ok('M8 一覧もまとめは入っていない＝6行', canon(await rows(pg)) === canon(BASE6), await rows(pg));
+      await pg.click('#sRetry'); await pg.waitForSelector('#sRank');
+      ok('M8 ［もう一度］＝読み直して押す前の一覧（まとめは入っていない＝6行・窓は閉じている）', canon(await rows(pg)) === canon(BASE6) && !(await has(pg, '#sMg')) && (await title(pg)) === '戦績', await rows(pg));
       DB.M8n = { rev: 0, groups: [], forceW: {}, nW: 0, forceN: { 1: { ok: false, err: 'busy', what: 'read' } }, nN: 0 };
       const p2 = await open('M8n', PAGES.base);
       ok('M8 組が読めない＝一覧を出さない（戦績を全部読めていません）', (await has(p2, '#sFail')) && !(await has(p2, '#sRank')), await txt(p2, '#vStats'));
       const p3 = await open('M8o', PAGES.base);
-      await toPerson(p3, 'つかさ'); await p3.click('#sMgOpen'); await pick(p3, '森川');
+      await p3.click('#sMgOpen'); await pick(p3, 'つかさ'); await pick(p3, '森川');
       await p3.__ctx.setOffline(true);
       await p3.click('#sMgGo'); await p3.waitForSelector('#sFail');
       ok('M8 電波が切れる＝戦績を全部読めていません・倉庫へは届かない', writes('M8o').length === 0 && (await txt(p3, '#sFail b')) === '戦績を全部読めていません');
       await p3.__ctx.setOffline(false);
-      await p3.click('#sRetry'); await p3.waitForSelector('.s-grp');
-      await backList(p3);
-      ok('M8 電波が戻って［もう一度］＝人の頁へ戻り、一覧は6行のまま', (await rows(p3)).length === 6);
+      await p3.click('#sRetry'); await p3.waitForSelector('#sRank');
+      ok('M8 電波が戻って［もう一度］＝一覧は6行のまま', (await rows(p3)).length === 6);
       const p4 = await open('M8s', PAGES.base);
       db('M8s').forceW[1] = { __status: 401 };
       await merge(p4, 'つかさ', '森川');
@@ -323,37 +333,50 @@ async function run(br, port) {
       db('M8k').forceW[1] = { ok: false, err: 'key_unknown', key: NK('森川') };
       const s0 = reads('M8k', 'mj_account');
       await merge(p5, 'つかさ', '森川');
-      ok('M8 key_unknown＝戦績も組も全部読み直して一覧', await until(async () => reads('M8k', 'mj_account') === s0 + 1 && ((await has(p5, '#sRank')) || (await has(p5, '.s-grp'))) && !(await has(p5, '#sFail'))), [reads('M8k', 'mj_account'), s0]);
+      ok('M8 key_unknown＝戦績も組も全部読み直して一覧', await until(async () => reads('M8k', 'mj_account') === s0 + 1 && (await has(p5, '#sRank')) && !(await has(p5, '#sFail'))), [reads('M8k', 'mj_account'), s0]);
     });
-    // M9 いらない操作：まとめる途中で戻る・空の名前・21字・2度押し（押せない）
+    // M9 いらない操作：まとめる途中で行を押して戻る・［やめる］・空の名前・21字・2度押し（押せない）
     await step('M9', async () => {
       const pg = await open('M9', PAGES.base);
-      await toPerson(pg, 'つかさ'); await pg.click('#sMgOpen'); await pick(pg, '森川');
+      await pg.click('#sMgOpen'); await pick(pg, 'つかさ'); await pick(pg, '森川');
+      await toPerson(pg, 'A');
       await pg.goBack(); await pg.waitForSelector('#sRank');
-      ok('M9 まとめる途中で戻る＝一覧・何も送らない', writes('M9').length === 0 && canon(await rows(pg)) === canon(BASE6));
-      await toPerson(pg, 'つかさ');
-      ok('M9 戻ってもう一度開く＝窓は閉じている', !(await has(pg, '#sMg')));
-      await pg.click('#sMgOpen'); await pick(pg, '森川');
+      ok('M9 まとめる途中で行を押して戻る＝一覧・窓は閉じている・何も送らない', writes('M9').length === 0 && canon(await rows(pg)) === canon(BASE6) && !(await has(pg, '#sMg')));
+      await pg.click('#sMgOpen'); await pick(pg, 'つかさ');
+      await pg.click('#sPnlNo');
+      ok('M9 ［やめる］＝窓が閉じる・何も送らない', !(await has(pg, '#sMg')) && writes('M9').length === 0);
+      await pg.click('#sMgOpen'); await pick(pg, 'つかさ');
+      await pg.click('#sLg'); await pg.waitForFunction(() => document.getElementById('sLg').getAttribute('aria-pressed') === 'true');
+      await pg.click('#sLg'); await pg.waitForSelector('#sRank');
+      ok('M9 ［リーグ］へ移って戻る＝窓は閉じている', !(await has(pg, '#sMg')));
+      await pg.click('#sMgOpen');
+      ok('M9 もう一度開く＝印は消えている', await pg.evaluate(() => [...document.querySelectorAll('#sMg input[data-mgk]')].every((c) => !c.checked)));
+      await pick(pg, 'つかさ'); await pick(pg, '森川');
       await pg.fill('#sMgIn', 'あ'.repeat(21)); await pg.click('#sMgGo'); await pg.waitForSelector('#sPnlErr');
       ok('M9 21字＝名前は1〜20字です・送らない', (await txt(pg, '#sPnlErr')) === '名前は1〜20字です' && writes('M9').length === 0);
       await pg.click('#sPnlNo');
+      await toPerson(pg, 'つかさ');
       await pg.click('#sRnOpen'); await pg.fill('#sRnIn', ' 　'); await pg.click('#sRnGo'); await pg.waitForSelector('#sPnlErr');
       ok('M9 空の名前＝名前は1〜20字です・送らない', (await txt(pg, '#sPnlErr')) === '名前は1〜20字です' && writes('M9').length === 0);
       await pg.click('#sPnlNo');
-      await pg.click('#sMgOpen'); await pick(pg, '森川');
+      await backList(pg);
+      await pg.click('#sMgOpen'); await pick(pg, 'つかさ'); await pick(pg, '森川');
       await pg.evaluate(() => { const b = document.getElementById('sMgGo'); b.click(); b.click(); });
-      await pg.waitForFunction(() => !document.getElementById('sMg'));
+      await merged(pg);
       await sleep(300);
       ok('M9 2度押し＝倉庫へは1回', writes('M9').length === 1, writes('M9').length);
     });
     // M10 ボタンの高さ（14px の字→36・押す所44は ::after／16px の字→44）・欄の字は 16px
     await step('M10', async () => {
       const pg = await open('M10', PAGES.base);
-      await merge(pg, 'つかさ', '森川');
+      const meas = (ids) => pg.evaluate((xs) => xs.map((id) => { const e = document.getElementById(id); const s = getComputedStyle(e), a = getComputedStyle(e, '::after'); return id + ':' + Math.round(e.getBoundingClientRect().height) + ':' + s.fontSize + ':' + (a.content !== 'none' ? Math.round(e.getBoundingClientRect().height - parseFloat(a.top) - parseFloat(a.bottom)) : '-'); }), ids);
+      const m0 = await meas(['sMgOpen']);
+      await merge(pg, 'つかさ', '森川'); await merged(pg);
+      await toPerson(pg, 'つかさ');
       await pg.waitForSelector('#sSpOpen');
       await pg.click('#sRnOpen'); await pg.waitForSelector('#sRnIn');
-      const m = await pg.evaluate(() => ['sMgOpen', 'sRnOpen', 'sSpOpen', 'sRnGo', 'sPnlNo', 'sRnIn'].map((id) => { const e = document.getElementById(id); const s = getComputedStyle(e), a = getComputedStyle(e, '::after'); return id + ':' + Math.round(e.getBoundingClientRect().height) + ':' + s.fontSize + ':' + (a.content !== 'none' ? Math.round(e.getBoundingClientRect().height - parseFloat(a.top) - parseFloat(a.bottom)) : '-'); }));
-      ok('M10 人の頁の3つ＝14px・高さ36・押す所44／窓の［変える］［やめる］と欄＝16px・44', canon(m) === canon(['sMgOpen:36:14px:44', 'sRnOpen:36:14px:44', 'sSpOpen:36:14px:44', 'sRnGo:44:16px:-', 'sPnlNo:44:16px:-', 'sRnIn:44:16px:-']), m);
+      const m = [...m0, ...(await meas(['sRnOpen', 'sSpOpen', 'sRnGo', 'sPnlNo', 'sRnIn']))];
+      ok('M10 一覧の［名前を統一］と人の頁の2つ＝14px・高さ36・押す所44／窓の［変える］［やめる］と欄＝16px・44', canon(m) === canon(['sMgOpen:36:14px:44', 'sRnOpen:36:14px:44', 'sSpOpen:36:14px:44', 'sRnGo:44:16px:-', 'sPnlNo:44:16px:-', 'sRnIn:44:16px:-']), m);
     });
   } finally { for (const c of ctxs) await c.close(); }
   return { pass, fail, bad };
@@ -361,8 +384,13 @@ async function run(br, port) {
 
 const GS = 'js/gamen-senseki.mjs', LS = 'lib/my-stats.mjs', LG = 'lib/name-group.mjs';
 const MUT = [
-  { file: GS, from: "'<small class=\"s-nn\">' + y.x.keys.length + 'つの名前</small>'", to: "''", name: '一覧に n つの名前を出さない', only: 'M1' },
-  { file: GS, from: "y.x.keys && y.x.keys.length >= 2 ?", to: "y.x.keys && y.x.keys.length >= 1 ?", name: '1名の組にも n つの名前を出す', only: 'M2' },
+  { file: GS, from: 'const mgOn = mg && mgCands().length >= 2;', to: 'const mgOn = false;', name: '［名前を統一］を出さない', only: 'M1' },
+  { file: GS, from: "'</span>' + go + '</p>' + (mgOn ? mgHtml() : '')", to: "'</span>' + go + '</p>' + (mgOn ? mgHtml() + '<small class=\"s-nn\">2つの名前</small>' : '')", name: '「n つの名前」を出す', only: 'M1' },
+  { file: GS, from: '  if (pk.length >= 2) {', to: '  if (pk.length >= 1) {', name: '1つ選んだだけで出す名前を出す', only: 'M1' },
+  { file: GS, from: "(pk.length >= 2 ? '' : ' disabled')", to: "(pk.length >= 1 ? '' : ' disabled')", name: '1つで［まとめる］を押せる', only: 'M1' },
+  { file: GS, from: 'if (!ns.includes(pnl.nm)) pnl.nm = ns[0] ?? null;', to: '', name: '出す名前を初めから選ばない', only: 'M1' },
+  { file: GS, from: '}, () => draw({})); // v2.3：まとめた後は一覧のまま', to: '}, goGroupOf(cs[0].keys[0]));', name: 'まとめた後に人の頁へ行く', only: 'M1,M5' },
+  { file: GS, from: "lgView = !lgView; lgPick = undefined; pnl = null; draw({});", to: "lgView = !lgView; lgPick = undefined; draw({});", name: 'リーグへ移って戻っても窓を閉じない', only: 'M9' },
   { file: GS, from: 'const canSplit = !!x.group_id && x.keys.length >= 2;', to: 'const canSplit = true;', name: '［元の名前に分ける］をまとめていない名にも出す', only: 'M1,M2' },
   { file: GS, from: "await send({ op: 'split', group_id: x.group_id }, () => history.back());", to: "await send({ op: 'split', group_id: x.group_id }, () => draw({}));", name: '分けた後に一覧へ戻らない', only: 'M3' },
   { file: GS, from: 'if (b.blocks.length) { pnl.blocks = b.blocks;', to: 'if (false) { pnl.blocks = b.blocks;', name: '同じ卓の2人でも止めない', only: 'M4' },
@@ -377,8 +405,8 @@ const MUT = [
   { file: GS, from: "pnl = null; msg = ''; person = null; draw({});", to: "msg = ''; person = null; draw({});", also: [["openHist.clear(); pnl = null; msg = '';", "openHist.clear(); msg = '';"]], name: '戻っても窓を閉じない', only: 'M9' },
   { file: LG, from: 'return n >= 1 && n <= NAME_MAX ? t : null;', to: 'return n >= 1 ? t : null;', name: '21字を止めない（lib）', only: 'M9' },
   { file: LS, from: 'countTable(K, me, { ...x, mode, seqRef, vsMap });', to: 'countTable(K, me, { ...x, mode, seqRef });', name: '相手に組の写しを通さない（lib）', only: 'M1' },
-  { file: GS, from: "keys: [...new Set([...x.keys, ...cs.flatMap((y) => y.keys)])]", to: 'keys: [...x.keys]', name: 'まとめに選んだ名前の key を送らない', only: 'M1' },
-  { file: GS, from: "'<button type=\"button\" class=\"btn-s\" id=\"sRnOpen\"", to: "'<button type=\"button\" class=\"btn\" id=\"sRnOpen\"", name: '［名前を変える］を 16px・44 の釦にする（字に合わせない）', only: 'M10' },
+  { file: GS, from: "keys: [...new Set(cs.flatMap((y) => y.keys))]", to: 'keys: [...cs[0].keys]', name: 'まとめに選んだ名前の key を送らない', only: 'M1' },
+  { file: GS, from: "<button type=\"button\" class=\"btn-s\" id=\"sRnOpen\"", to: "<button type=\"button\" class=\"btn\" id=\"sRnOpen\"", name: '［名前を変える］を 16px・44 の釦にする（字に合わせない）', only: 'M10' },
   { file: 'css/gamen.css', from: '.s-in { min-height: 44px; margin-top: 4px; padding: 0 12px; font: inherit; font-size: 16px;', to: '.s-in { min-height: 44px; margin-top: 4px; padding: 0 12px; font: inherit; font-size: 15px;', name: '欄の字を 15px に', only: 'M10' },
 ];
 
