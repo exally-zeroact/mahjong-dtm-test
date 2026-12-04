@@ -138,7 +138,7 @@ if (!self) {
   const src = fs.readFileSync(LIB, 'utf8').replace(/\r\n/g, '\n'); // CI は LF・手元は CRLF＝改行を揃えてから壊す
   const breaks = [
     ['first-match', "const mine = Object.keys(r.by).filter((k) => me.has(k));", "const mine = Object.keys(r.by).filter((k) => me.has(k)).slice(0, 1);"],
-    ['部屋ごとの key', 'let K = byKey.get(k);', 'let K = byKey.get(x.row.room_id + k);'],
+    ['部屋ごとの key', 'let K = byKey.get(bk);', 'let K = byKey.get(x.row.room_id + bk);'],
     ['L2 leagues を見ない', "  if (f.leagues !== undefined && !f.leagues.includes(s.league_id)) return false;", ''],
     ['L2 leagues の形を見ない', "if (f.leagues !== undefined && !(Array.isArray(f.leagues) && f.leagues.length > 0 && f.leagues.every(isStr))) return false;", ''],
     ['L2 leagues を最初の1つだけ見る', '!f.leagues.includes(s.league_id)', 'f.leagues[0] !== s.league_id'],

@@ -410,3 +410,14 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 /* 5u（コンサル 12-04）：名の下の数は名前の列から表の右端まで1行で（名前の列が狭く1項目1行＝15人で頁が長い）＝行は分けない（tbody tr の数を変えない）・数の行だけ右の3列（84+72+44＝200px）の下まではみ出す・数の列は上にそろえて数の行と重ねない */
 .s-rkc td { vertical-align: top; }
 .s-rkc td.s-nmc .s-cnt { width: calc(100% + 200px); }
+/* MEIBO-merge §4（meibo_merge_sadame_v1.md v2.2）：人の頁の［同じ人をまとめる］［名前を変える］［元の名前に分ける］（14px の字＝.btn-s 36・押す所44は ::after）・窓の［まとめる］等は 16px の字＝.btn 44・一覧のまとめた行の「n つの名前」
+.s-act { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.s-pnl { display: flex; flex-direction: column; gap: 4px; }
+.s-ck { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 16px; color: var(--c-ji); cursor: pointer; }
+.s-ck input { flex: none; width: 20px; height: 20px; margin: 0; }
+.s-in { min-height: 44px; margin-top: 4px; padding: 0 12px; font: inherit; font-size: 16px; border: 1px solid var(--c-sen); border-radius: 10px; background: var(--c-men); color: var(--c-ji); }
+.s-pbtn { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.s-blk { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; font-size: 14px; color: var(--c-aka); }
+.s-q { margin: 0; font-size: 16px; color: var(--c-ji); }
+.s-msg { margin: 0 0 8px; padding: 0 4px; font-size: 14px; color: var(--c-aka); }
+.s-nn { display: block; margin: 1px 0 0; font-size: 12px; font-weight: 400; line-height: 1.35; color: var(--c-ji-usui); }

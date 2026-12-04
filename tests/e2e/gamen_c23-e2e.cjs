@@ -78,6 +78,7 @@ const srv = http.createServer(async (q, r) => {
       e.res = args.p_what === 'my_stats' ? myStatsPage(c, args.p_args) : { ok: false, err: 'bad', what: 'what' };
       send(e.res); return;
     }
+    if (fn === 'mj_my_names') { send({ ok: true, rev: 0, groups: [] }); return; } // MEIBO-merge：戦績は組も読む（組なし）
     send({ ok: false, err: 'stub' }); return;
   }
   if (u === '/js/gamen-core.mjs') { r.writeHead(200, { 'content-type': MT['.mjs'] }); r.end(STUB); return; }

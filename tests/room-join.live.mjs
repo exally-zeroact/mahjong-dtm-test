@@ -458,7 +458,7 @@ if (out) {
   ok('⑭ 平文のパス・外れのパス・token が rooms・room_accounts・limits の字に無い', pl.rooms && hits.length === 0, hits.join(','));
   /* ⑮ */
   const fn = out.funcs || [];
-  ok('⑮ public.mj_* は mj_account・mj_my_rooms・mj_my_rules・mj_read・mj_room_create・mj_room_join・mj_rt_ok・mj_write の8本（段C・2d・A14・C2-1 §1b・P-e＝合図の受けの門）', fn.map((x) => x.name).sort().join(',') === 'mj_account,mj_my_rooms,mj_my_rules,mj_read,mj_room_create,mj_room_join,mj_rt_ok,mj_write', JSON.stringify(fn.map((x) => x.name)));
+  ok('⑮ public.mj_* は mj_account・mj_my_names・mj_my_rooms・mj_my_rules・mj_name_group・mj_read・mj_room_create・mj_room_join・mj_rt_ok・mj_write の10本（段C・2d・A14・C2-1 §1b・P-e＝合図の受けの門・MEIBO-merge）', fn.map((x) => x.name).sort().join(',') === 'mj_account,mj_my_names,mj_my_rooms,mj_my_rules,mj_name_group,mj_read,mj_room_create,mj_room_join,mj_rt_ok,mj_write', JSON.stringify(fn.map((x) => x.name)));
   ok('⑮ 8本とも definer・search_path 空・authenticated だけに EXECUTE', fn.length === 8 && fn.every((x) => x.definer === true
     && JSON.stringify(x.config) === JSON.stringify(['search_path=""']) && !x.anon && x.auth && !x.public), JSON.stringify(fn));
   const errs = Object.keys(out).filter((k) => k.endsWith('_err'));

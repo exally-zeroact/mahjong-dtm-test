@@ -25,6 +25,7 @@ function defBody(fn, args) {
   if (S.body[fn]) return typeof S.body[fn] === 'function' ? S.body[fn](args) : S.body[fn];
   if (fn === 'mj_my_rooms') return { ok: true, rooms: [] };
   if (fn === 'mj_read') return { ok: true, same: true };
+  if (fn === 'mj_my_names') return { ok: true, rev: 0, groups: [] }; // MEIBO-merge：戦績は組も読む
   return { ok: true };
 }
 function sbApi(q, r, u, body) {

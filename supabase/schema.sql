@@ -5724,6 +5724,182 @@ create policy mj_rt_recv on realtime.messages for select to authenticated
 
 
 
+-- ══ MEIBO-merge（memory/mahjong_tataki_2026-11-20/meibo_merge_sadame_v1.md v2.2 §2）：戦績の名前まとめ＝★自分の戦績の見え方だけ★ ══════════
+--   部屋の名簿・卓の名前・他の人の戦績は変えない。組は name_key で持つ（12-02 司さん「名前は入っとるやつで判断しろ」・member_id では持たない）。
+--   表2つ＋accounts.names_rev（人ごとの版の番号）。★1回の書き込みごとに行が増える表は作らない★（op の表は作らない）。
+--   行の天井＝書くたびに頭で範囲の外の key を掃き、keys が0の組を消す＝keys の行≦範囲の部屋に今在る名前の数・groups の行≦keys の行。
+--   読み書きは definer の関数だけ（RLS 入・客の権限0＝下の「権限」の回し）。
+alter table mahjong.accounts add column if not exists names_rev bigint not null default 0;
+create table if not exists mahjong.account_name_groups (
+  group_id   uuid primary key default gen_random_uuid(),
+  user_id    uuid not null references auth.users(id) on delete cascade,
+  shown_name text not null check (char_length(shown_name) between 1 and 20),
+  updated_at timestamptz not null default now()
+);
+create index if not exists account_name_groups_user on mahjong.account_name_groups(user_id);
+create table if not exists mahjong.account_name_keys (
+  user_id  uuid not null references auth.users(id) on delete cascade,
+  name_key text not null check (char_length(name_key) between 1 and 40),
+  group_id uuid not null references mahjong.account_name_groups(group_id) on delete cascade,
+  primary key (user_id, name_key)
+);
+create index if not exists account_name_keys_group on mahjong.account_name_keys(group_id);
+
+-- 範囲＝戦績 v2 が読む部屋（public.mj_account の my_stats v2 の部屋の式と同じ＝deleted_at が無い・持ち主か room_accounts に在る・room_bans に無い）の
+--   members（active は問わない＝戦績は inactive の名前も出す）の name_key
+create or replace function mahjong_private.mj_name_range(p_me uuid) returns text[]
+language sql stable set search_path = '' as $fn$
+  select coalesce(pg_catalog.array_agg(distinct m.name_key), '{}'::text[])
+    from mahjong.rooms x join mahjong.members m on m.room_id = x.id
+   where x.deleted_at is null
+     and (x.owner_user_id = p_me or exists (select 1 from mahjong.room_accounts a where a.room_id = x.id and a.user_id = p_me))
+     and not exists (select 1 from mahjong.room_bans b where b.room_id = x.id and b.user_id = p_me)
+$fn$;
+revoke all on function mahjong_private.mj_name_range(uuid) from public, anon, authenticated;
+
+-- ── 読む：{ok:true, rev, groups:[{group_id, shown_name, keys:[…]}]}（★rev と組を1つの select の文で＝同じ時点★・範囲の外の key は返さない・範囲の key が0の組も返さない）──
+--   mj_me_read（押さえない）・session 無しは mj_session・読むだけ（数えない）＝mj_my_rules と同じ形
+create or replace function public.mj_my_names()
+returns jsonb
+language plpgsql security definer set search_path = '' as $fn$
+declare
+  v_me uuid; v_out jsonb;
+begin
+  v_me := mahjong_private.mj_me_read();
+  if v_me is null then return pg_catalog.jsonb_build_object('ok', false, 'err', 'mj_session'); end if;
+  with rng as (select pg_catalog.unnest(mahjong_private.mj_name_range(v_me)) as k),
+       gk as (select g.group_id, g.shown_name, pg_catalog.jsonb_agg(k.name_key order by k.name_key collate "C") as keys
+                from mahjong.account_name_groups g
+                join mahjong.account_name_keys k on k.group_id = g.group_id and k.user_id = v_me
+               where g.user_id = v_me and k.name_key in (select r.k from rng r)
+               group by g.group_id, g.shown_name)
+  select pg_catalog.jsonb_build_object('ok', true,
+           'rev', coalesce((select a.names_rev from mahjong.accounts a where a.user_id = v_me), 0),
+           'groups', coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('group_id', x.group_id, 'shown_name', x.shown_name, 'keys', x.keys)
+                                                           order by x.shown_name collate "C", x.group_id) from gk x), '[]'::jsonb))
+    into v_out;
+  return v_out;
+end $fn$;
+revoke all on function public.mj_my_names() from public, anon, authenticated;
+grant execute on function public.mj_my_names() to authenticated;
+
+-- ── 書く：mj_name_group(p_rev, p_op) ──
+--   p_op＝{op:'merge', keys:[2以上], shown_name}｜{op:'rename', group_id|key, shown_name}｜{op:'split', group_id}
+--   走る順：人＝mj_me（accounts を押さえる＝他の書きと同じ）→ accounts の行を for update（2台の同時は1列）→ 回数（mj_w_over／mj_w_count・p_room null＝write:u1m・呼びごとに1）
+--     → 形（bad）→ ★p_rev が今の names_rev と違えば何も変えずに stale＋今の rev★ → 掃き（範囲の外の key・keys が0の組）→ op（key_unknown・group_gone）→ names_rev +1
+--   ＝2度押しの2回目・送り直し・後の split より遅く着いた古い merge・2台の食い違いは全部 stale（画面は読み直す）
+--   返し：{ok:true, rev, group_id?}／{ok:false, err:'mj_session'|'busy'(what)|'bad'(at)|'stale'(rev)|'key_unknown'(key)|'group_gone'}
+--   名前＝c_trim の5字を前後から落として 1〜20字（member と同じ）・key の字＝mj_name_key を通しても変わらない 1〜40字（lib/name-key と同じ形）
+create or replace function public.mj_name_group(p_rev bigint, p_op jsonb)
+returns jsonb
+language plpgsql security definer set search_path = '' as $fn$
+declare
+  c_trim constant text := ' ' || chr(9) || chr(10) || chr(13) || chr(12288);
+  c_uuid constant text := '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
+  v_me uuid; v_rev bigint; v_k text; v_op text; v_nm text; v_keys text[]; v_rng text[]; v_gid uuid; v_new uuid; v_x text;
+begin
+  v_me := mahjong_private.mj_me();
+  if v_me is null then return pg_catalog.jsonb_build_object('ok', false, 'err', 'mj_session'); end if;
+  select a.names_rev into v_rev from mahjong.accounts a where a.user_id = v_me for update;
+  if not found then
+    insert into mahjong.accounts (user_id) values (v_me) on conflict (user_id) do nothing;
+    select a.names_rev into v_rev from mahjong.accounts a where a.user_id = v_me for update;
+  end if;
+  -- 回数（荒らしの守り・行は回数では増えない＝1日の数は要らない）
+  v_k := mahjong_private.mj_w_over(null, v_me, null, 1, 0);
+  perform mahjong_private.mj_w_count(null, v_me, null, 0);
+  if v_k is not null then return pg_catalog.jsonb_build_object('ok', false, 'err', 'busy', 'what', v_k); end if;
+
+  -- 形
+  if p_rev is null or p_rev < 0 then return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'at', 'rev'); end if;
+  if pg_catalog.jsonb_typeof(p_op) is distinct from 'object' or pg_catalog.jsonb_typeof(p_op -> 'op') is distinct from 'string'
+     or (p_op ->> 'op') not in ('merge', 'rename', 'split') then
+    return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'at', 'op');
+  end if;
+  v_op := p_op ->> 'op';
+  select t.k into v_x from pg_catalog.jsonb_object_keys(p_op) t(k)
+   where t.k not in (select y from pg_catalog.unnest(case v_op when 'merge' then array['op', 'keys', 'shown_name']
+                                                               when 'rename' then array['op', 'group_id', 'key', 'shown_name']
+                                                               else array['op', 'group_id'] end) y)
+   order by t.k limit 1;
+  if v_x is not null then return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'at', v_x); end if;
+  if v_op in ('merge', 'rename') then
+    if pg_catalog.jsonb_typeof(p_op -> 'shown_name') is distinct from 'string' then return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'at', 'shown_name'); end if;
+    v_nm := pg_catalog.btrim(p_op ->> 'shown_name', c_trim);
+    if pg_catalog.char_length(v_nm) not between 1 and 20 or pg_catalog.char_length(coalesce(mahjong_private.mj_name_key(v_nm), '')) not between 1 and 40 then
+      return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'at', 'shown_name');
+    end if;
+  end if;
+  if v_op = 'merge' then
+    if pg_catalog.jsonb_typeof(p_op -> 'keys') is distinct from 'array'
+       or exists (select 1 from pg_catalog.jsonb_array_elements(p_op -> 'keys') e where pg_catalog.jsonb_typeof(e) <> 'string') then
+      return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'at', 'keys');
+    end if;
+    select pg_catalog.array_agg(distinct e) into v_keys from pg_catalog.jsonb_array_elements_text(p_op -> 'keys') e;
+    if coalesce(pg_catalog.cardinality(v_keys), 0) < 2 then return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'at', 'keys'); end if;
+  elsif v_op = 'rename' then
+    if ((p_op -> 'group_id') is null) = ((p_op -> 'key') is null) then return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'at', 'group_id'); end if;
+    if (p_op -> 'key') is not null then
+      if pg_catalog.jsonb_typeof(p_op -> 'key') <> 'string' then return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'at', 'key'); end if;
+      v_keys := array[p_op ->> 'key'];
+    end if;
+  end if;
+  if v_op in ('rename', 'split') and v_keys is null then
+    if pg_catalog.jsonb_typeof(p_op -> 'group_id') is distinct from 'string' or (p_op ->> 'group_id') !~* c_uuid then
+      return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'at', 'group_id');
+    end if;
+    v_gid := (p_op ->> 'group_id')::uuid;
+  end if;
+  if exists (select 1 from pg_catalog.unnest(v_keys) k
+              where pg_catalog.char_length(k) not between 1 and 40 or mahjong_private.mj_name_key(k) is distinct from k) then
+    return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'at', case when v_op = 'merge' then 'keys' else 'key' end);
+  end if;
+
+  -- 版（違えば何も変えない）
+  if p_rev <> v_rev then return pg_catalog.jsonb_build_object('ok', false, 'err', 'stale', 'rev', v_rev); end if;
+
+  -- 掃き（書くたびに同じ取引の頭で）：範囲の外の key の行・keys が0の組（消えるのは戦績 v2 にもう出ない名前だけ＝見え方は変わらない）
+  v_rng := mahjong_private.mj_name_range(v_me);
+  delete from mahjong.account_name_keys k where k.user_id = v_me and not (k.name_key = any (v_rng));
+  delete from mahjong.account_name_groups g where g.user_id = v_me
+     and not exists (select 1 from mahjong.account_name_keys k where k.group_id = g.group_id);
+
+  select k into v_x from pg_catalog.unnest(v_keys) k where not (k = any (v_rng)) order by k collate "C" limit 1;
+  if v_x is not null then return pg_catalog.jsonb_build_object('ok', false, 'err', 'key_unknown', 'key', v_x); end if;
+
+  if v_op = 'merge' then
+    -- keys がもう入っている組は全部1つの新しい組へ（古い組は keys が0になって消える）
+    v_new := pg_catalog.gen_random_uuid();
+    insert into mahjong.account_name_groups (group_id, user_id, shown_name, updated_at) values (v_new, v_me, v_nm, pg_catalog.clock_timestamp());
+    update mahjong.account_name_keys k set group_id = v_new
+     where k.user_id = v_me and k.group_id in (select y.group_id from mahjong.account_name_keys y where y.user_id = v_me and y.name_key = any (v_keys));
+    insert into mahjong.account_name_keys (user_id, name_key, group_id) select v_me, k, v_new from pg_catalog.unnest(v_keys) k
+      on conflict (user_id, name_key) do update set group_id = excluded.group_id;
+    delete from mahjong.account_name_groups g where g.user_id = v_me
+       and not exists (select 1 from mahjong.account_name_keys k where k.group_id = g.group_id);
+    v_gid := v_new;
+  elsif v_op = 'rename' then
+    if v_gid is null then
+      select k.group_id into v_gid from mahjong.account_name_keys k where k.user_id = v_me and k.name_key = v_keys[1];
+      if v_gid is null then   -- まだどの組にも無い key＝1名の組を作る（名前を変えただけ）
+        v_gid := pg_catalog.gen_random_uuid();
+        insert into mahjong.account_name_groups (group_id, user_id, shown_name, updated_at) values (v_gid, v_me, v_nm, pg_catalog.clock_timestamp());
+        insert into mahjong.account_name_keys (user_id, name_key, group_id) values (v_me, v_keys[1], v_gid);
+      end if;
+    end if;
+    update mahjong.account_name_groups g set shown_name = v_nm, updated_at = pg_catalog.clock_timestamp() where g.group_id = v_gid and g.user_id = v_me;
+    if not found then return pg_catalog.jsonb_build_object('ok', false, 'err', 'group_gone'); end if;
+  else
+    delete from mahjong.account_name_groups g where g.group_id = v_gid and g.user_id = v_me;   -- keys は cascade
+    if not found then return pg_catalog.jsonb_build_object('ok', false, 'err', 'group_gone'); end if;
+  end if;
+
+  update mahjong.accounts a set names_rev = a.names_rev + 1 where a.user_id = v_me returning a.names_rev into v_rev;
+  return pg_catalog.jsonb_build_object('ok', true, 'rev', v_rev, 'group_id', case when v_op = 'split' then null else v_gid end);
+end $fn$;
+revoke all on function public.mj_name_group(bigint, jsonb) from public, anon, authenticated;
+grant execute on function public.mj_name_group(bigint, jsonb) to authenticated;
+
 -- ── 権限：部屋は誰にも開けない（RLS も入・決まり書き0本） ─────────────────
 do $$
 declare t record;
