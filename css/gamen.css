@@ -410,7 +410,7 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 /* 5u（コンサル 12-04）：名の下の数は名前の列から表の右端まで1行で（名前の列が狭く1項目1行＝15人で頁が長い）＝行は分けない（tbody tr の数を変えない）・数の行だけ右の3列（84+72+44＝200px）の下まではみ出す・数の列は上にそろえて数の行と重ねない */
 .s-rkc td { vertical-align: top; }
 .s-rkc td.s-nmc .s-cnt { width: calc(100% + 200px); }
-/* MEIBO-merge §4（meibo_merge_sadame_v1.md v2.2）：人の頁の［同じ人をまとめる］［名前を変える］［元の名前に分ける］（14px の字＝.btn-s 36・押す所44は ::after）・窓の［まとめる］等は 16px の字＝.btn 44・一覧のまとめた行の「n つの名前」
+/* MEIBO-merge §4（meibo_merge_sadame_v1.md v2.2）：人の頁の［同じ人をまとめる］［名前を変える］［元の名前に分ける］（14px の字＝.btn-s 36・押す所44は ::after）・窓の［まとめる］等は 16px の字＝.btn 44・一覧のまとめた行の「n つの名前」 */
 .s-act { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
 .s-pnl { display: flex; flex-direction: column; gap: 4px; }
 .s-ck { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 16px; color: var(--c-ji); cursor: pointer; }

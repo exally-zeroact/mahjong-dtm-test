@@ -193,6 +193,7 @@ async function run(br, port) {
       await pg.click('#sMgOpen'); await pg.waitForSelector('#sMg');
       const cands = await pg.evaluate(() => [...document.querySelectorAll('#sMg [data-mgk]')].map((c) => c.closest('label').textContent.trim()));
       ok('M1 候補＝他の5つの名前（自分は出さない）・［まとめる］は選ぶまで押せない', canon(cands.sort()) === canon(['A', 'B', 'C', 'D', '森川']) && (await pg.$eval('#sMgGo', (b) => b.disabled)), cands);
+      ok('M1 窓の名前の行は高さ44（.s-ck の CSS が効いている＝注の閉じ忘れで消えない）', await pg.evaluate(() => [...document.querySelectorAll('#sMg label.s-ck')].every((l) => l.getBoundingClientRect().height >= 44)));
       await pick(pg, '森川');
       const nms = await pg.evaluate(() => [...document.querySelectorAll('input[name="sMgNm"]')].map((r) => r.value + (r.checked ? '*' : '')));
       ok('M1 出す名前の候補＝まとめる名前の字（つかさ が選ばれている）・自分で打つ欄', canon(nms) === canon(['つかさ*', '森川']) && (await has(pg, '#sMgIn')), nms);
@@ -202,6 +203,7 @@ async function run(br, port) {
       ok('M1 倉庫へ merge 1回（keys＝つかさ・森川・名＝つかさ・rev 0）', w.length === 1 && canon(w[0].args) === canon({ p_rev: 0, p_op: { op: 'merge', keys: [NK('つかさ'), NK('森川')], shown_name: 'つかさ' } }), w.map((x) => x.args));
       ok('M1 まとめた後の人の頁＝つかさ・+25.0・半荘 2・［元の名前に分ける］が出る', (await title(pg)) === 'つかさ' && canon((await big(pg)).slice(0, 3)) === canon(['+25.0', '1.50', '2']) && (await has(pg, '#sSpOpen')), [await title(pg), await big(pg)]);
       await backList(pg);
+      ok('M1「n つの名前」は名前の下の行（.s-nn は block）', await pg.evaluate(() => { const e = document.querySelector('#sRank .s-nn'); return !!e && getComputedStyle(e).display === 'block'; }));
       ok('M1 一覧が1行になる＝5行・まとめた行は「2つの名前」', canon(await rows(pg)) === canon(['つかさ|+25.0|2|2つの名前', 'A|+20.0|2', 'B|−15.0|2', 'C|−15.0|1', 'D|−15.0|1']), await rows(pg));
       await toPerson(pg, 'A');
       await pg.click('details[data-acc="vs"] summary');
@@ -297,8 +299,10 @@ async function run(br, port) {
       await merge(pg, 'つかさ', '森川');
       await pg.waitForSelector('#sFail');
       ok('M8 回数の止め＝戦績を全部読めていません＋［もう一度］', (await txt(pg, '#sFail b')) === '戦績を全部読めていません' && (await has(pg, '#sRetry')));
-      await pg.click('#sRetry'); await pg.waitForSelector('#sRank');
-      ok('M8 ［もう一度］＝読み直して一覧（まとめは入っていない＝6行）', canon(await rows(pg)) === canon(BASE6), await rows(pg));
+      await pg.click('#sRetry'); await pg.waitForSelector('.s-grp');
+      ok('M8 ［もう一度］＝読み直して押す前の人の頁（つかさ・まとめは入っていない＝［元の名前に分ける］なし）', (await title(pg)) === 'つかさ' && !(await has(pg, '#sSpOpen')), await title(pg));
+      await backList(pg);
+      ok('M8 一覧もまとめは入っていない＝6行', canon(await rows(pg)) === canon(BASE6), await rows(pg));
       DB.M8n = { rev: 0, groups: [], forceW: {}, nW: 0, forceN: { 1: { ok: false, err: 'busy', what: 'read' } }, nN: 0 };
       const p2 = await open('M8n', PAGES.base);
       ok('M8 組が読めない＝一覧を出さない（戦績を全部読めていません）', (await has(p2, '#sFail')) && !(await has(p2, '#sRank')), await txt(p2, '#vStats'));
@@ -308,8 +312,9 @@ async function run(br, port) {
       await p3.click('#sMgGo'); await p3.waitForSelector('#sFail');
       ok('M8 電波が切れる＝戦績を全部読めていません・倉庫へは届かない', writes('M8o').length === 0 && (await txt(p3, '#sFail b')) === '戦績を全部読めていません');
       await p3.__ctx.setOffline(false);
-      await p3.click('#sRetry'); await p3.waitForSelector('#sRank');
-      ok('M8 電波が戻って［もう一度］＝一覧', (await rows(p3)).length === 6);
+      await p3.click('#sRetry'); await p3.waitForSelector('.s-grp');
+      await backList(p3);
+      ok('M8 電波が戻って［もう一度］＝人の頁へ戻り、一覧は6行のまま', (await rows(p3)).length === 6);
       const p4 = await open('M8s', PAGES.base);
       db('M8s').forceW[1] = { __status: 401 };
       await merge(p4, 'つかさ', '森川');
@@ -318,7 +323,7 @@ async function run(br, port) {
       db('M8k').forceW[1] = { ok: false, err: 'key_unknown', key: NK('森川') };
       const s0 = reads('M8k', 'mj_account');
       await merge(p5, 'つかさ', '森川');
-      ok('M8 key_unknown＝戦績も組も全部読み直して一覧', await until(async () => reads('M8k', 'mj_account') === s0 + 1 && (await has(p5, '#sRank')) && !(await has(p5, '#sFail'))), [reads('M8k', 'mj_account'), s0]);
+      ok('M8 key_unknown＝戦績も組も全部読み直して一覧', await until(async () => reads('M8k', 'mj_account') === s0 + 1 && ((await has(p5, '#sRank')) || (await has(p5, '.s-grp'))) && !(await has(p5, '#sFail'))), [reads('M8k', 'mj_account'), s0]);
     });
     // M9 いらない操作：まとめる途中で戻る・空の名前・21字・2度押し（押せない）
     await step('M9', async () => {
