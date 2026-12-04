@@ -180,7 +180,7 @@ const WZ = [
   ['X1 戦績が消したリーグを見ない', () => brk(AC, [['and (s.league_id is null or not exists (select 1 from mahjong.leagues lv where lv.id = s.league_id and lv.voided))', '']]), ['③ 戦績 消した後']],
   ['X2 league_delete の役の門を外す', () => brk(OP, [["    perform mahjong_private.mj_w_role(p_room, v_op, v_id, null, p_me, p_role, p_i);\n    update mahjong.leagues x set voided = true", "    update mahjong.leagues x set voided = true"]]), ['① 入の league_delete', '① 管', '① もう消した']],
   ['X3 voided を立てない', () => brk(OP, [['update mahjong.leagues x set voided = true, version = x.version + 1 where x.id = v_id;', 'update mahjong.leagues x set version = x.version + 1 where x.id = v_id;']]), ['① 倉庫']],
-  ['X4 消す時に開催を消す', () => brk(OP, [['update mahjong.leagues x set voided = true, version = x.version + 1 where x.id = v_id;', 'update mahjong.leagues x set voided = true, version = x.version + 1 where x.id = v_id; delete from mahjong.hanchans z using mahjong.tables t, mahjong.sessions s where z.table_id = t.id and t.session_id = s.id and s.league_id = v_id;']]), ['① 行は消さない']],
+  ['X4 消す時に開催を消す', () => brk(OP, [['update mahjong.leagues x set voided = true, version = x.version + 1 where x.id = v_id;', 'update mahjong.leagues x set voided = true, version = x.version + 1 where x.id = v_id; delete from mahjong.sessions z where z.league_id = v_id;']]), ['① 行は消さない']],
   ['X5 終えた部屋で league_delete を通さない', () => brk(WR, [["and not ((t.o ->> 'op') = 'league_delete' and pg_catalog.jsonb_array_length(p_ops) = 1)", '']]), ['S1 終えた部屋：league_delete 1つ']],
   ['X6 終えた部屋で league_delete の組を混ぜても通す', () => brk(WR, [["and not ((t.o ->> 'op') = 'league_delete' and pg_catalog.jsonb_array_length(p_ops) = 1)", "and not (p_ops @> '[{\"op\": \"league_delete\"}]'::jsonb)"]]), ['S1 終えた部屋：league_delete と他の op']],
   ['X7 期間の門を戻す', () => brk(OP, [["      -- 5x：期間の門は外した（司さん 12-04「期間とかあるしのけろ」・列 date_from／date_to は残して読まない）\n", "      if (g.date_from is not null and v_d < g.date_from) or (g.date_to is not null and v_d > g.date_to) then\n        perform mahjong_private.mj_w_bad(p_i, 'date');\n      end if;\n"]]), ['② 期間の過ぎたリーグ']],
@@ -219,7 +219,7 @@ if (!WAZA) {
       const hit = L && L.filter(([nm, c]) => !c && wants.some((w) => nm.startsWith(w)));
       const good = !!hit && hit.length > 0;
       if (good) red++;
-      console.log(`  ${good ? '✓' : '✗'} ${name} → ${rr.err ? '塊が落ちた ' + rr.err.slice(0, 200) : hit.length ? '赤：' + hit.map(([nm]) => nm).join(' ／ ') : '狙いが赤にならない'}`);
+      console.log(`  ${good ? '✓' : '✗'} ${name} → ${rr.err ? '塊が落ちた ' + rr.err.slice(0, 200) : hit.length ? '赤：' + hit.map(([nm]) => nm).join(' ／ ') : '狙いが赤にならない（他の赤：' + L.filter(([, c]) => !c).map(([nm, , i]) => nm + ' ' + String(i).slice(0, 200)).join(' ／ ') + '）'}`);
     }
     await leftCheck();
     console.log(`\nx5 --waza: ${red}/${n} 狙いが赤になった`);
