@@ -2007,11 +2007,7 @@ const WAZA = [
   /* ⑯' D2（d2_sadame v1.1 §4） */
   ["D2 リーグの日の重なりの門を外す", 'mahjong_private.mj_w_op', "select x.id into v_ida from mahjong.sessions x where x.league_id = v_id2 and not x.voided", "select x.id into v_ida from mahjong.sessions x where false and x.league_id = v_id2 and not x.voided", null, '⑯ D2 締めの無い日が在るリーグの2日目'],
   ["A35 §6-2b 開いている開催日の alt を替えない", 'mahjong_private.mj_w_op', "rule_set_id_alt = v_ida, rule_version_alt = v_rva, version = x.version + 1 where x.id = v_ss.id;", "version = x.version + 1 where x.id = v_ss.id;", null, '⑯ D2 日の途中の league_save'],
-  ["5x 期間の門を戻す", 'mahjong_private.mj_w_op', "      -- 5x：期間の門は外した（司さん 12-04「期間とかあるしのけろ」・列 date_from／date_to は残して読まない）
-", "      if (g.date_from is not null and v_d < g.date_from) or (g.date_to is not null and v_d > g.date_to) then
-        perform mahjong_private.mj_w_bad(p_i, 'date');
-      end if;
-", null, '⑯ D2 期間の外'],
+  ["5x 期間の門を戻す", 'mahjong_private.mj_w_op', "      -- 5x：期間の門は外した（司さん 12-04「期間とかあるしのけろ」・列 date_from／date_to は残して読まない）\n", "      if (g.date_from is not null and v_d < g.date_from) or (g.date_to is not null and v_d > g.date_to) then\n        perform mahjong_private.mj_w_bad(p_i, 'date');\n      end if;\n", null, '⑯ D2 期間の外'],
   ["D2 違う rate の門を外す", 'mahjong_private.mj_w_op', "if v_rate is not null and v_rate is distinct from v_x then perform mahjong_private.mj_w_bad(p_i, 'rate'); end if;", "null;", null, '⑯ D2 主の rules と違う rate'],
   ["D2 rate を主の rules から写さない", 'mahjong_private.mj_w_op', "      v_rate := v_x;", "      null;", null, '⑯ D2 alt の卓'],
   ["D2 alt の門を外す", 'mahjong_private.mj_w_op', "if v_alt and (s.league_id is null or s.rule_set_id_alt is null) then", "if false then", null, '⑯ D2 ふつうの日で alt'],
