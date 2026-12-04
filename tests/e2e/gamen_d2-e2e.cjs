@@ -600,7 +600,7 @@ async function run(br, port) {
       ok('T15 控えの部屋の一覧に足さない', !((await ls(A.pg, 'mj-rooms:u1')) || []).some((r) => r.room_id === 'r15' && r.league));
       await shot(A.pg, 'view');
       // 止めていない並びも送らない（S2・sendOutbox の頭）
-      const B = await device('B15', 'u1', { ...seedOf('u1', 'r15'), [OUTK]: [{ op_id: U(1598), ops: [{ op: 'extra_add', table_id: T(52), member_id: 'm1', kind: 'chip', n: 1 }] }] });
+      const B = await device('B15', 'u1', { ...seedOf('u1', 'r15'), [OUTK]: [{ op_id: U(1598), ops: [{ op: 'extra_add', table_id: T(52), member_id: 'm1', kind: 'chip', add: 1 }] }] });
       await B.pg.goto(`http://127.0.0.1:${port}/taikyoku.html?room=r15&league=${LID}&view=1`);
       await B.pg.waitForSelector('#rTaku [data-tk]');
       await waitFor(() => reads('B15') >= 1, 5000); await sleep(1500);

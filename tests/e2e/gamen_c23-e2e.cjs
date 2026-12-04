@@ -376,6 +376,9 @@ async function run(br, port) {
       const r = await myRow(pg);
       ok('T15 リーグ全体＝リーグの対局だけ＝山田 2（リーグ無しの日は入れない）', r && r[4] === '2', r);
       ok('T15 リーグの中は4人だけ＝組の札を出さない', !(await has(pg, '#sPl')));
+      await toPerson(pg); // 5v：リーグを見ている時の人の頁もリーグ全体の絞り（baseF）＝リーグの対局だけ
+      const pn = await pg.evaluate(() => [...document.querySelectorAll('.s-grp .s-big b')].map((b) => b.textContent));
+      ok('T15 リーグで開いた人の頁＝リーグの対局だけ＝山田 半荘 2', pn[2] === '2', pn);
       const pg2 = await open('T15b', [FX.ra]);
       await pg2.click('#sLg');
       await pg2.waitForSelector('#sEmpty');
