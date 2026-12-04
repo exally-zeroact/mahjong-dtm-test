@@ -26,7 +26,7 @@
  *   読みは mj_read 'league'（{league_id, since?}）・写しの鍵 mj-league:<uid>:<league_id>・並び mj-league-out:…・league と days の控え mj-league-info:…。
  *   applyOps に opts.scope＝{league_id, isL, rules, rules_alt, days}（lib §2）。合図は部屋の channel_key のまま。
  *   上の［卓1］［卓2］…は何卓でも横に流す（今の卓が見える所へ）・L にだけ［＋卓］（rules_alt の在る日は主の人数／もう一方を選ぶ）。
- *   L：開いている最後の日を開く・無ければ今日で session_add（期間の外は帯で作らない・dup は読み直して開く）。L でない入：開いている日を開く・無ければ待つ帯。
+ *   L：開いている最後の日を開く・無ければ今日で session_add（5x：期間の門は外した・消したリーグは帯「このリーグは消されました。」で作らない・dup は読み直して開く）。L でない入：開いている日を開く・無ければ待つ帯。
  * 卓の取り違えの守り（§3 止め2・ふつうの部屋でも）：選んだ卓は読み直しの後も残す（消えた・取り消された時だけ1つ目へ・帯）。
  *   入力・人を選ぶは開いた時の table_id に結ぶ（保存はその卓へ）・± のまとめの鍵は 卓|人|種（流す時もその卓へ）。
  * L でない入の1回目（§3 止め1）：リーグの日で L でない人は、半荘0本の卓でも table_seats を送らない（席は hanchan_start の seats だけ）。
@@ -156,6 +156,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   const keep = (k, v) => { if (!VIEW) save(k, v); }; // 5v S2：見るだけは並び（OUTR）・写し（KEYR）を端末に保存しない（読んだ物はこの頁の中だけ）
   let lgInfo = LG ? load(LINFO(uid, LG), null) : null; // { league, days }
   const isL = () => !!(lgInfo && lgInfo.league && lgInfo.league.l === true);
+  const lgGone = () => !!(LG && lgInfo && lgInfo.league && lgInfo.league.voided === true); // 5x §6：消したリーグ＝日を作らない・帯
   const scope = () => (LG && lgInfo && lgInfo.league ? { league_id: LG, isL: isL(), rules: lgInfo.league.rules, rules_alt: lgInfo.league.rules_alt || null, days: lgInfo.days || [] } : null);
   // lib §2：scope の組が通ると返しに days（新しい日の版を足した物）＝控えの days を置き換える
   const takeDays = (a) => { if (LG && lgInfo && a && a.ok && Array.isArray(a.days)) { lgInfo = { ...lgInfo, days: a.days }; try { localStorage.setItem(LINFO(uid, LG), JSON.stringify(lgInfo)); } catch { /* 次の読みで置く */ } } };
@@ -720,9 +721,8 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       const k = r0 === TO ? 'timeout' : takeRead(r0);
       if (k === 'login' || k === 'gone') return;
       if (!table && k !== 'ok') fail = '電波がつながってから始められます。';
-      // D2 §3：L でない入は日を作らない（帯「L が対局を始めるのを待っています」）・L は期間の外なら作らない
-      const lgw = LG && !table && !fail ? (isL() ? (outOfTerm() ? 'term' : null) : 'wait') : null;
-      if (lgw === 'term') fail = errText({ ok: false, err: 'bad', at: 'date' }, 'league');
+      // D2 §3：L でない入は日を作らない（帯「L が対局を始めるのを待っています」）・5x：期間の門は外した（L はいつでも日を作る）・消したリーグは誰も作らない（帯 rLgGone）
+      const lgw = LG && !table && !fail ? (lgGone() ? 'gone' : isL() ? null : 'wait') : null;
       if (!table && !fail && !lgw) {
         const ids = startOp || (startOp = { op_id: uuid(), sid: uuid(), tid: uuid(), date: today() });
         const sc = LG ? scope() : null;
@@ -771,11 +771,6 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     startMsg = fail;
     if (table && !fail) { then(); kick(); return; }
     render(); kick();
-  }
-  // D2：今日がリーグの期間の外か（date_from・date_to は在る時だけ）
-  function outOfTerm() {
-    const lg = lgInfo && lgInfo.league, t = today();
-    return !!(lg && ((typeof lg.date_from === 'string' && lg.date_from && t < lg.date_from) || (typeof lg.date_to === 'string' && lg.date_to && t > lg.date_to)));
   }
   firstWait = !shared && WRITE_READY && !LG && !st.needs_upload && !room.closed; // 4i §2：solo は最初の読みまで作らない
   setTable(ensureTable());
@@ -838,7 +833,8 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (ruleNote && page === 'room') h += '<div class="r-red" id="rRuleNote"><b>' + esc(ruleNote) + '</b></div>';
     if (takuNote && page === 'room') h += '<div class="r-red" id="rTakuNote"><b>' + esc(takuNote) + '</b></div>';
     if (takuMsg && page === 'room') h += '<div class="r-red" id="rTakuMsg"><b>' + esc(takuMsg) + '</b></div>';
-    if (LG && page === 'room' && !table && !shut() && !stopped && !isL()) h += '<p class="r-check bad" id="rLWait">L が対局を始めるのを待っています</p>';
+    if (lgGone()) h += '<div class="r-red" id="rLgGone"><b>このリーグは消されました。</b></div>'; // 5x §6
+    else if (LG && page === 'room' && !table && !shut() && !stopped && !isL()) h += '<p class="r-check bad" id="rLWait">L が対局を始めるのを待っています</p>';
     if (startMsg) h += '<p class="r-check bad" id="rStartMsg">' + esc(startMsg) + '</p>';
     if (histMsg && page === 'hist') h += '<div class="r-red" id="rHistMsg"><b>' + esc(histMsg) + '</b></div>'; // K-2 §3：取り消せない・門の字は帯（#rHist の中に字を置かない＝K6・読み直しで消えない）
     return VIEW ? h.replace(/<button\b[^>]*>[\s\S]*?<\/button>/g, '') : h; // 5v S1：見るだけは帯の字だけ（並びを直に書く釦を出さない）

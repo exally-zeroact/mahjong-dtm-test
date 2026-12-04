@@ -2,11 +2,12 @@
  * =============================================================================
  * 一覧＝入っている共有の部屋（★mj_my_rooms を before で全部たどる＝端末の控えでなく倉庫★・kind shared だけ）ごとに、
  *   mj_read('room') の leagues（st の外の段・取り消した物も・★since を付けずに読む＝same では leagues が来ない★）を並べる。
- *   league.html?room=<id>＝その部屋だけ読み、取り消したリーグの畳んだ段を開いて出す。
+ *   league.html?room=<id>＝その部屋だけ読む。★消したリーグ（voided）は出さない（5x・戻す口は無い）★。
  * 出し分け＝［＋ リーグ］の部屋は mj_my_rooms の role（kan・owner）と closed で先に絞り、mj_read の room.role・owner・closed を正にする。
  *   ［設定を変える］＝終えていない部屋の取り消していないリーグ（押せるのは leagues[].l の人だけ）。
- *   ［自分を L にする］＝部屋の持ち主で l false・終えていない部屋だけ（取り消したリーグも）。取り消したリーグの段は持ち主にだけ。
- * 送り＝league_create・league_save・league_owner_set を mj_write へ直に（direct・並びに積まない・写しはリーグを持たない）。
+ *   ［自分を L にする］＝部屋の持ち主で l false・終えていない部屋だけ。
+ *   ［リーグを消す］＝L だけ（5x）＝開いている部屋は［設定を変える］の頁の下・終えた部屋は一覧の行。期間は出さない・送らない（5x）。
+ * 送り＝league_create・league_save・league_owner_set・league_delete を mj_write へ直に（direct・並びに積まない・写しはリーグを持たない）。
  *   ★印★（op_id・league_id・送る中身・base_version）は押した時に1回だけ作り localStorage に部屋ごとに持つ＝答えが決まるまで同じ物で送り直す。
  *   返しごとに印を「残す／消す」は定め §1 の表の通り（KEEP＝残す）。字は gamen-core.mjs errText(res, 'league')。
  * 合図＝読んだ部屋の channel_key に入り、受けたらその部屋を since なしで読み直す（倉庫が league の op でも read_ver を上げて合図を出す）。
@@ -33,7 +34,7 @@ const VIEWS = ['vLogin', 'vList', 'vPick', 'vForm'];
 
 let me = null;
 let only = null;          // league.html?room=<id>
-let rooms = new Map();    // rid → { rid, my（mj_my_rooms の行・?room の時は null）, read（{room, st, leagues}）, err, dead（取り消しの段を開く）, roster }
+let rooms = new Map();    // rid → { rid, my（mj_my_rooms の行・?room の時は null）, read（{room, st, leagues}）, err, roster }
 let order = [];
 let loaded = false;
 let listMsg = null;       // { text, again?（［もう一度］の続き）, reread? }
@@ -45,9 +46,7 @@ const toInt = (s) => { const t = String(s == null ? '' : s).replace(/[,，\s]/g,
 const okInt = (v) => Number.isInteger(v);
 const n0 = (v) => (okInt(v) ? v.toLocaleString('ja-JP') : '—');
 const bv = (v) => (okInt(v) ? (v < 0 ? '−' + -v : String(v)) : '');
-const ymd = (d) => (d ? Number(d.slice(0, 4)) + '/' + Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10)) : '');
 const mdhm = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : (d.getMonth() + 1) + '/' + d.getDate() + ' ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); };
-const period = (lg) => (lg.date_from || lg.date_to ? ymd(lg.date_from) + '〜' + ymd(lg.date_to) : '');
 // yon3 v1.1 §4 止め6：人数の字は playersLabel（4人3打ちを「4人」と出さない）
 const playersText = (lg) => (lg.rules && typeof lg.rules === 'object' ? playersLabel(lg.rules) : lg.players_main + '人') + (lg.rules_alt ? '・' + (typeof lg.rules_alt === 'object' ? playersLabel(lg.rules_alt) : (7 - lg.players_main) + '人') : '');
 function show(id) { for (const v of VIEWS) $(v).hidden = v !== id; window.scrollTo(0, 0); }
@@ -80,7 +79,7 @@ function dropP(rid, kind, lid) {
 /* ── 読む ── */
 function addRoom(rid, my) {
   if (rooms.has(rid)) return;
-  rooms.set(rid, { rid, my, read: null, err: null, dead: rid === only, roster: false });
+  rooms.set(rid, { rid, my, read: null, err: null, roster: false });
   order.push(rid);
 }
 function dropRoom(rid) { rooms.delete(rid); order = order.filter((x) => x !== rid); leaveChan(rid); }
@@ -188,34 +187,30 @@ function renderList() {
     const R = x.read.room;
     const owner = R.owner === true, closed = R.closed === true;
     const live = x.read.leagues.filter((l) => !l.voided);
-    const dead = owner ? x.read.leagues.filter((l) => l.voided) : [];
     liveAll += live.length;
-    if (!live.length && !dead.length) continue;
+    if (!live.length) continue;
     h += '<section class="lg-room" data-room="' + esc(rid) + '"><h3 class="sec lg-heya" data-heya>部屋 ' + esc(roomName(x)) + (closed ? '<small class="lg-owari" data-owari>終わった部屋</small>' : '') + '</h3><div class="list">';
     const nk = (l) => String(l.name || '').trim();
     for (const l of live) {
       // A24（11-27 23時）：同じ部屋に同じ名前が2つ以上並ぶ時は作った日時を添えて見分ける（倉庫が created_at を返す時だけ）
       const twin = live.some((o) => o !== l && nk(o) === nk(l));
       const made = twin && l.created_at ? '作った ' + mdhm(l.created_at) : '';
-      const sub = [period(l), playersText(l), made].filter(Boolean).join(' ・ ');
+      const sub = [playersText(l), made].filter(Boolean).join(' ・ '); // 5x：期間は出さない
       h += '<div class="li lg-row" data-lg="' + esc(l.league_id) + '"><span class="lg-l"><span class="row-name">' + esc(l.name) + '</span><span class="row-sub">' + esc(sub) + '</span></span><span class="lg-btns">';
       if (owner && !closed && l.l !== true) h += '<button class="btn-s" type="button" data-own="' + esc(l.league_id) + '" data-r="' + esc(rid) + '">自分を L にする</button>';
       if (!closed) h += '<button class="btn-s" type="button" data-edit="' + esc(l.league_id) + '" data-r="' + esc(rid) + '"' + (l.l === true ? '' : ' disabled') + '>設定を変える</button>';
+      // 5x §10：終えた部屋は L にだけ［リーグを消す］（開いている部屋は［設定を変える］の頁の下）
+      const delHere = closed && l.l === true && ldel && ldel.rid === rid && ldel.lid === l.league_id;
+      if (closed && l.l === true && !delHere) h += '<button class="btn-s lg-del-s" type="button" data-ldel="' + esc(l.league_id) + '" data-r="' + esc(rid) + '">リーグを消す</button>';
       h += '</span></div>';
+      if (delHere) h += '<div class="li li-sub lg-del" id="lDelBox">' + delAskHtml() + '</div>';
       if (!closed) h += '<div class="li li-sub lg-play"><a class="btn-s" data-play="' + esc(l.league_id) + '" href="taikyoku.html?room=' + encodeURIComponent(rid) + '&amp;league=' + encodeURIComponent(l.league_id) + '">このリーグで対局を始める</a></div>';
     }
     const all = Array.isArray(x.read.st.members) ? x.read.st.members.filter((m) => m && m.member_id) : [];
     const mem = all.filter((m) => m.active !== false), gone = all.filter((m) => m.active === false);
     h += '<div class="li"><span>名簿 <b data-nmem>' + mem.length + '</b>人</span><button class="btn-s" type="button" data-roster="' + esc(rid) + '" aria-expanded="' + x.roster + '">名簿を見る</button></div>';
     if (x.roster) h += rosterHtml(rid, x, mem, gone, closed);
-    if (dead.length) {
-      h += '<button class="li" type="button" data-dead="' + esc(rid) + '" aria-expanded="' + x.dead + '"><span>取り消したリーグ（' + dead.length + '）</span><span class="li-v"><span class="li-ya" aria-hidden="true">' + (x.dead ? '⌄' : '›') + '</span></span></button>';
-      if (x.dead) for (const l of dead) {
-        const sub = period(l);
-        h += '<div class="li li-sub lg-row" data-void="' + esc(l.league_id) + '"><span class="lg-l"><span class="row-name">' + esc(l.name) + '</span>' + (sub ? '<span class="row-sub">' + esc(sub) + '</span>' : '') + '</span><span class="lg-btns">' +
-          (!closed && l.l !== true ? '<button class="btn-s" type="button" data-own="' + esc(l.league_id) + '" data-r="' + esc(rid) + '">自分を L にする</button>' : '') + '</span></div>';
-      }
-    }
+    // 5x §6：消したリーグ（voided）は出さない（戻す口は作らない＝取り消したリーグの畳みは外した）
     h += '</div></section>';
   }
   if (!liveAll) h += '<p class="setsumei lg-none" id="lNone">まだリーグがありません</p>';
@@ -225,7 +220,8 @@ function renderList() {
   $('lAdd').onclick = openPick;
   for (const b of $('vList').querySelectorAll('[data-edit]')) b.onclick = () => openEdit(b.dataset.r, b.dataset.edit);
   for (const b of $('vList').querySelectorAll('[data-own]')) b.onclick = () => ownerSet(b.dataset.r, b.dataset.own);
-  for (const b of $('vList').querySelectorAll('[data-dead]')) b.onclick = () => { const x = rooms.get(b.dataset.dead); x.dead = !x.dead; renderList(); };
+  for (const b of $('vList').querySelectorAll('[data-ldel]')) b.onclick = () => openDel(b.dataset.r, b.dataset.ldel);
+  wireDel($('vList'));
   for (const b of $('vList').querySelectorAll('[data-roster]')) b.onclick = () => { const x = rooms.get(b.dataset.roster); x.roster = !x.roster; x.mm = null; x.redit = null; if (x.roster) rosterLoad(b.dataset.roster); renderList(); };
   wireRoster();
   for (const b of $('vList').querySelectorAll('[data-reread]')) b.onclick = async () => { const k = await readOne(b.dataset.reread); if (k === 'mj_session') relogin(() => loadAll()); renderList(); };
@@ -368,8 +364,6 @@ function openForm(f) {
   bar('リーグ', f.mode === 'create' ? 'リーグを作る' : 'リーグの設定', () => { form = null; renderList(); });
   const v = f.val;
   $('fName').value = v.name || '';
-  $('fFrom').value = v.date_from || '';
-  $('fTo').value = v.date_to || '';
   form.rank = v.rank_by || 'pt';
   form.mainN = v.players_main;
   form.alt = { on: !!v.rules_alt, open: new Set(), ...altFrom(v.rules_alt, 7 - v.players_main) };
@@ -378,11 +372,12 @@ function openForm(f) {
     onPlayers: (n) => { readAlt(); form.mainN = n; Object.assign(form.alt, altFrom(null, 7 - n)); renderAlt(); },
   });
   $('fGo').textContent = f.mode === 'create' ? 'このルールでリーグを作る' : '保存';
-  renderAlt(); renderRank(); renderFormMsg();
+  ldel = null;
+  renderAlt(); renderRank(); renderFormMsg(); renderFormDel();
 }
 function openCreate(rid) {
   const p = loadP(rid).create; // 印が在る＝答えが決まっていない＝同じ中身を出して同じ id で送り直す
-  const val = p ? p.op : { name: '', date_from: null, date_to: null, rank_by: 'pt', min_games: 0, players_main: 4, rules: { ...defaultRules(4), rate: 100 }, rules_alt: null };
+  const val = p ? p.op : { name: '', rank_by: 'pt', min_games: 0, players_main: 4, rules: { ...defaultRules(4), rate: 100 }, rules_alt: null };
   openForm({ mode: 'create', rid, val });
 }
 function openEdit(rid, lid) {
@@ -432,9 +427,7 @@ function readForm() {
   readAlt();
   const name = $('fName').value.trim();
   if (!name || [...name].length > 40) return { err: errText({ err: 'bad', at: 'name' }, 'league') };
-  const date_from = $('fFrom').value || null, date_to = $('fTo').value || null;
-  for (const d of [date_from, date_to]) if (d !== null && !/^\d{4}-\d{2}-\d{2}$/.test(d)) return { err: errText({ err: 'bad', at: 'date_from' }, 'league') };
-  if (date_from && date_to && date_from > date_to) return { err: errText({ err: 'bad', at: 'date_to' }, 'league') };
+  // 5x §7：期間の欄は外した（作る＝null で送る・直す＝日付の鍵を送らない）
   const rr = form.ctl.read();
   if (rr.yakitori === true && !(Number.isInteger(rr.yakitori_pt) && rr.yakitori_pt >= 1 && rr.yakitori_pt <= 999)) return { err: 'やきとり1枚の pt は 1〜999 です（整数）。' };
   const chk = rulesOk(rr);
@@ -449,7 +442,7 @@ function readForm() {
     rules_alt = c2.rules;
   }
   // A24①（司さん 11-27 23時で取り消し）：同じ名前のリーグも作れる・直せる（打つ人・日付・時間で分かる）＝名の重なりは止めない
-  return { val: { name, date_from, date_to, rank_by: form.rank, min_games: 0, players_main: chk.rules.players, rules: chk.rules, rules_alt } };
+  return { val: { name, rank_by: form.rank, min_games: 0, players_main: chk.rules.players, rules: chk.rules, rules_alt } };
 }
 async function submit() {
   if (!form || form.busy || form.stale) return;
@@ -461,12 +454,12 @@ async function submit() {
     if (r.err) { formErr(r.err); return; }
     const v = r.val;
     if (f.mode === 'create') {
-      p = { op_id: uuid(), op: { op: 'league_create', league_id: uuid(), name: v.name, date_from: v.date_from, date_to: v.date_to, rank_by: v.rank_by, min_games: v.min_games, players_main: v.players_main, rules: v.rules, rules_alt: v.rules_alt } };
+      p = { op_id: uuid(), op: { op: 'league_create', league_id: uuid(), name: v.name, date_from: null, date_to: null, rank_by: v.rank_by, min_games: v.min_games, players_main: v.players_main, rules: v.rules, rules_alt: v.rules_alt } };
       P.create = p;
     } else {
       const lg = curLeague(rid, f.lid);
       if (!lg) { await afterWrite({ ok: false, err: 'bad', at: 'league' }, rid, 'save', f.lid); return; }
-      p = { op_id: uuid(), op: { op: 'league_save', league_id: f.lid, base_version: lg.version, name: v.name, date_from: v.date_from, date_to: v.date_to, rank_by: v.rank_by, min_games: v.min_games, rules: v.rules, rules_alt: v.rules_alt } };
+      p = { op_id: uuid(), op: { op: 'league_save', league_id: f.lid, base_version: lg.version, name: v.name, rank_by: v.rank_by, min_games: v.min_games, rules: v.rules, rules_alt: v.rules_alt } };
       P.save[f.lid] = p;
     }
     saveP(rid, P); // ★送る前に印を保存★
@@ -526,6 +519,58 @@ async function afterWrite(res, rid, kind, lid) {
   if (e === 'bad' && (at === 'rules' || at === 'rules_alt') && res.key && RULE_ERR[res.key]) t = RULE_ERR[res.key];
   say({ text: t });
 }
+/* ── 5x［リーグを消す］（5x_sadame v2 §4・§5・§10）──
+ * 開ける＝L（l===true）だけ。開いている部屋＝［設定を変える］の頁の一番下・終えた部屋＝一覧の行の下（倉庫は league_delete 1つだけの組なら閉じた部屋でも通す）。
+ * 送り＝mj_write へ直に league_delete 1つ。op_id は確かめを開いた時に1つ（送り直しは同じ op_id）。
+ * ok か bad at league／league_id（もう消えている）＝一覧へ戻ってその部屋を読み直す・他の誤りは字を出して確かめに残る（もう一度押せる） */
+let ldel = null; // { rid, lid, op_id, msg, busy }
+const DEL_Q = 'リーグを消すと、入っていた人も誰も開けなくなります。消したリーグは戻せません。このリーグの半荘は全員の戦績から消えます。';
+function delAskHtml() {
+  const b = ldel && ldel.busy;
+  return '<p class="setsumei" id="lDelQ">' + esc(DEL_Q) + '</p>' +
+    '<button class="btn btn-aka" type="button" id="lDelGo"' + (b ? ' disabled aria-busy="true"' : '') + '>リーグを消す</button>' +
+    '<button class="btn btn-line" type="button" id="lDelNo"' + (b ? ' disabled' : '') + '>やめる</button>' +
+    (ldel && ldel.msg ? '<p class="err" id="lDelMsg">' + esc(ldel.msg) + '</p>' : '');
+}
+function renderFormDel() {
+  const box = $('fDel');
+  if (!box) return;
+  const lg = form && form.mode === 'edit' ? curLeague(form.rid, form.lid) : null;
+  if (!lg || lg.l !== true) { box.innerHTML = ''; return; }
+  const open = ldel && ldel.rid === form.rid && ldel.lid === form.lid;
+  box.innerHTML = open ? delAskHtml() : '<button class="btn btn-aka-line" type="button" id="fDelOpen">このリーグを消す</button>';
+  const o = $('fDelOpen');
+  if (o) o.onclick = () => openDel(form.rid, form.lid);
+  wireDel(box);
+}
+function delRender() { if (form) renderFormDel(); else renderList(); }
+function openDel(rid, lid) { ldel = { rid, lid, op_id: uuid(), msg: null, busy: false }; delRender(); }
+function wireDel(root) {
+  const go = root.querySelector('#lDelGo'), no = root.querySelector('#lDelNo');
+  if (go) go.onclick = () => sendDel();
+  if (no) no.onclick = () => { if (ldel && ldel.busy) return; ldel = null; delRender(); };
+}
+async function sendDel() {
+  const d = ldel;
+  if (!d || d.busy) return;
+  d.busy = true; d.msg = null; delRender();
+  const res = await rpc('mj_write', { p_room_id: d.rid, p_op_id: d.op_id, p_ops: [{ op: 'league_delete', league_id: d.lid }] });
+  d.busy = false;
+  if (ldel !== d) return;
+  const ok = res && res.ok === true;
+  const e = (res && res.err) || 'net', at = res && (res.at || res.what);
+  if (ok || (e === 'bad' && (at === 'league' || at === 'league_id'))) {
+    ldel = null; form = null; listMsg = null;
+    const k = await readOne(d.rid);
+    if (k !== 'ok' && k !== 'gone') listMsg = { text: errText({ err: k }), reread: true };
+    renderList(); return;
+  }
+  if (e === 'gone') { ldel = null; dropRoom(d.rid); form = null; listMsg = { text: errText(res, 'league') }; renderList(); return; }
+  d.msg = errText(res, 'league_delete');
+  delRender();
+  if (LOGIN.has(e)) relogin(() => sendDel());
+}
+
 /* conflict＝読み直して新しい中身で開き直す／読めなければ［読み直す］（読めるまで［保存］は押せない） */
 async function conflictReopen(rid, lid) {
   const k = await readOne(rid);

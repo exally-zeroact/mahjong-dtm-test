@@ -127,6 +127,14 @@ export function errText(res, way) {
     if (e === 'mj_reauth') return '部屋を消すには、パスワードでもう一度ログインしてください。';
     if (e === 'mj_role') return '部屋を消せるのは部屋の持ち主だけです。';
   }
+  // way 'league_delete'＝［リーグを消す］（5x_sadame v2 §5・§11）：L でない＝作った人だけ・もう消えている（bad at league／league_id）＝呼ぶ側は一覧へ戻って読み直す・他の誤りはリーグの字
+  if (way === 'league_delete') {
+    const at = res && (res.at || res.what);
+    if (e === 'mj_role') return 'リーグを消せるのは作った人だけです。';
+    if (e === 'bad' && (at === 'league' || at === 'league_id')) return 'このリーグはもう消えています。';
+    if (e === 'full') return '倉庫で止まりました。今は消せません。';
+    way = 'league';
+  }
   // way 'league'＝リーグの op（league_create・league_save・league_owner_set／d1_sadame v2.1 §1 の表・bad は at か what を見る）。
   // 表に無い err（mj_session・busy・net・offline・server・mj_op_other_user・dup・知らない err）は下の今の字のまま
   if (way === 'league') {
