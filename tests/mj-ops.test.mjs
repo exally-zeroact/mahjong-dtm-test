@@ -20,7 +20,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const COLS = ['who_plain', 'who_league', 'on_deleted', 'writes_history', 'revert', 'versioned', 're'];
 const o = true, x = false;
 export const FIXED = {
-  count: 42,   // 5w：table_next・C4：table_rules・A29：yaki_set・mochi v4.7：mochi_rate・4k：mochi_chip
+  count: 43,   // 5x：league_delete・5w：table_next・C4：table_rules・A29：yaki_set・mochi v4.7：mochi_rate・4k：mochi_chip
   /* 種に書いてはいけない v15 の列（倉庫では空だけ＝mj_ops_old_empty） */
   oldEmpty: ['kan', 'nyu', 'needs_secret'],
   rows: {
