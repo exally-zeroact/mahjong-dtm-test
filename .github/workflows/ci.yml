@@ -379,7 +379,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: a6, script: tests/e2e/gamen_a6-e2e.cjs, yuka: 30 }  # A32：返しの gone の壊しは a28 H9 が持つ
+          - { name: a6, script: tests/e2e/gamen_a6-e2e.cjs, yuka: 29 }  # A32：返しの gone の壊しは a28 H9 が持つ
           - { name: a28, script: tests/e2e/gamen_a28-e2e.cjs, yuka: 28 }  # WebKit は 28（R1 の「移る時に並びを空にする」は Chromium だけの壊し＝WebKit は送り中の返りを切る）・A28 ホームのカードの［消す］（a28_sadame v1.1 §2・§4）＋A32 すぐ消す（a32_sadame v1.1）
           - { name: a11, script: tests/e2e/gamen_a11-e2e.cjs, yuka: 16 }
           - { name: a15g, script: tests/e2e/gamen_a15g-e2e.cjs, yuka: 20 }  # 4i solo は最初の読みの前に作らない・押して端末で作るのは known かつ（電波なしか30秒以内に読めた）時だけ（4i_sadame v6.1）+7
