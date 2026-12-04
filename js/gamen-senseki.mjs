@@ -11,7 +11,7 @@
  */
 import { needLogin, showLogin, rpc, $, esc } from './gamen-core.mjs';
 import { fitNums } from './fit-num.mjs'; // 4g：合計の箱の大きい数
-import { myComplete, myNameStats, histTables } from '../lib/my-stats.mjs';
+import { myComplete, myNameStats, histTables, mergeGroups } from '../lib/my-stats.mjs';
 import { NEWER_TEXT, tableRate } from '../lib/room-state.mjs';
 import { addS } from '../lib/safe-int.mjs';
 import { COMBO_LABEL } from '../lib/players-label.mjs';
@@ -24,7 +24,7 @@ const READ_FAIL = '戦績を全部読めていません';
 let pages = null;      // 読み切った頁（myComplete が ok の物だけ置く）
 let readSeq = 0;
 let mode = 'pt';
-let players = null;   // 組（4｜3｜'4y'）・null＝開いた時に半荘の多い組を選ぶ（見せ方 v1：組を混ぜない）
+let players = 'all';  // 組（'all'＝全体｜4｜3｜'4y'）・5t §1：開いた時は全体（組を足した数＝lib mergeGroups）
 const filt = { league: undefined, rate: undefined, period: undefined, place: undefined }; // undefined＝絞らない・null＝「無し」
 const openHist = new Set(); // 名の key＋卓の鍵
 
@@ -118,7 +118,7 @@ function filterObj(extra) {
  * 名前を押す＝その人の頁（数3つ・トップ率／ラス率・分布・線1本・レート別／相手ごと／対局の履歴は閉じた見出し）。
  * 数は v7.1 と同じ lib の呼び（players＝今の組）＝見せ方だけを替える。
  */
-const PL_CHOICE = [[4, COMBO_LABEL[4] + '打ち'], [3, COMBO_LABEL[3] + '打ち'], ['4y', COMBO_LABEL['4y']]];
+const PL_CHOICE = [['all', '全体'], [4, COMBO_LABEL[4] + '打ち'], [3, COMBO_LABEL[3] + '打ち'], ['4y', COMBO_LABEL['4y']]];
 const COLS = [['name', '名前'], ['v', '合計'], ['avg', '平均順位'], ['n', '半荘']];
 const SORT_DIR = { name: 1, v: -1, avg: 1, n: -1 }; // 初めに押した時の向き（1＝小さい順）
 let sort = { col: 'v', dir: -1 };
@@ -146,9 +146,11 @@ function groupNs() {
 /* 5s：数（祝儀・チップ＝卓ごとの枚の±の和／やきとり＝回／飛び＝自分が飛んだ半荘）＝lib の組の数のまま */
 const CNT = [['shugi', '祝儀', true], ['chip', 'チップ', true], ['yaki', 'やきとり', false], ['tobi', '飛び', false]];
 const cntOf = (g, k) => (k === 'tobi' ? g.tobi : g.extras[k]) || 0;
+const onOf = (g, k) => !!(g.on && g.on[k]) || cntOf(g, k) !== 0; // 5t §3：ルールを選んで打った卓が在る・守り＝数≠0 も出す
 const sgn = (n) => (n > 0 ? '+' : n < 0 ? minus : '') + Math.abs(n);
 const cntText = (g, keys) => keys.map(([k, lb, sg]) => '<span class="s-ci">' + lb + ' ' + (sg ? sgn(cntOf(g, k)) : cntOf(g, k)) + '</span>').join('・'); // 5t：項目の中で折り返さない（「や/きとり」）・項目の間でだけ折る
-const rowsOf = (f) => { const r = myNameStats(pages, { filter: filterObj(f), mode, players }); return r.ok ? r.names.map((x) => ({ x, g: x.groups[players] })).filter((y) => y.g && y.g.n > 0) : []; };
+const gOf = (groups) => (players === 'all' ? mergeGroups(groups) : groups[players]); // 5t §1
+const rowsOf = (f) => { const r = myNameStats(pages, { filter: filterObj(f), mode, players }); return r.ok ? r.names.map((x) => ({ x, g: gOf(x.groups) })).filter((y) => y.g && y.g.n > 0) : []; };
 function setBar(pname) {
   const a = document.querySelector('.appbar .back'), t = document.querySelector('.appbar h1');
   if (t) t.textContent = person === null ? '戦績' : pname || '戦績';
@@ -167,7 +169,7 @@ function draw(o) {
   if (lgPick !== undefined && !ch.league.some(([id]) => id === lgPick)) lgPick = undefined;
   const ns = groupNs();
   const have = [4, '4y', 3].filter((k) => ns[k] > 0);
-  if (players === null || (have.length && !have.includes(players))) players = have.length ? have.reduce((b, k) => (ns[k] > ns[b] ? k : b), have[0]) : players ?? 4;
+  if (players !== 'all' && !have.includes(players)) players = 'all'; // 5t §1：選んだ組がこの絞りに無ければ全体へ
   const res = myNameStats(pages, { filter: filterObj(baseF()), mode, players });
   if (!res.ok) {
     main.innerHTML = failHtml(res.err === 'newer');
@@ -176,13 +178,13 @@ function draw(o) {
   }
   const unit = mode === 'ten' ? '点' : 'pt';
   const K = players;
-  const rows = res.names.map((x) => ({ x, g: x.groups[K] })).filter((y) => y.g && y.g.n > 0);
+  const rows = res.names.map((x) => ({ x, g: gOf(x.groups) })).filter((y) => y.g && y.g.n > 0);
   const P = person === null ? null : rows.find((y) => y.x.key === person) || null;
   const pname = person === null ? '' : P ? P.x.name : (res.names.find((x) => x.key === person) || { name: '' }).name;
   setBar(pname);
   let h = ctlHtml(ch); // 5s：人の頁でも上の1行（期間・リーグ・絞り込み）で見方を変える
   if (person === null) {
-    if (have.length >= 2) h += '<div class="seg s-pl" id="sPl">' + PL_CHOICE.filter(([v]) => have.includes(v)).map(([v, lb]) => '<button type="button" data-v="' + v + '" aria-pressed="' + (String(v) === String(K)) + '">' + esc(lb) + '</button>').join('') + '</div>';
+    if (have.length >= 2) h += '<div class="seg s-pl" id="sPl">' + PL_CHOICE.filter(([v]) => v === 'all' || have.includes(v)).map(([v, lb]) => '<button type="button" data-v="' + v + '" aria-pressed="' + (String(v) === String(K)) + '">' + esc(lb) + '</button>').join('') + '</div>';
     h += lgView ? leagueBody(ch, unit) : section({}, ch, unit) || emptyP();
   } else if (!P) h += '<p class="empty" id="sEmpty">この絞りでは半荘がありません</p>';
   else h += personHtml(P.x, P.g, unit, ch);
@@ -216,7 +218,7 @@ function section(extra, ch, unit) {
 function leagueBody(ch, unit) {
   const ls = ch.league.filter(([id]) => id !== null);
   if (!ls.length) return '<p class="empty" id="sEmpty">リーグの対局はまだありません</p>';
-  if (lgPick !== undefined) return section({ league: lgPick }, ch, unit) || emptyP();
+  if (lgPick !== undefined) { const rows = rowsOf({ league: lgPick }); return rows.length ? cardHtml((ls.find(([id]) => id === lgPick) || [0, ''])[1], rows, unit, 'sRank') : emptyP(); } // 5t §2：リーグはレートで分けない
   const top = rowsOf({ inLeague: true });
   if (!top.length) return emptyP();
   let h = cardHtml('リーグ全体', top, unit, 'sRank');
@@ -230,7 +232,7 @@ function cardHtml(title, rows, unit, id, rate, lg) {
 function rankHtml(rows, unit, id) {
   const val = (y, c) => (c === 'v' ? y.g.v : c === 'avg' ? y.g.rankSum / y.g.n : c === 'n' ? y.g.n : 0);
   const list = rows.slice().sort((a, b) => (sort.col === 'name' ? nameCmp(a.x, b.x) * sort.dir : (val(a, sort.col) - val(b, sort.col)) * sort.dir) || nameCmp(a.x, b.x));
-  const keys = CNT.filter(([k]) => rows.some((y) => cntOf(y.g, k) !== 0)); // 5s：誰かに数が在る項目だけ（在れば 0 の人も 0 と出す）
+  const keys = CNT.filter(([k]) => rows.some((y) => onOf(y.g, k))); // 5t §3：表の範囲の卓にその項目のルールが在れば（または数≠0）出す・出す時は 0 の人も 0
   let h = '<table class="s-tb s-rk"' + (id ? ' id="' + id + '"' : '') + '><thead><tr><th>順位</th>';
   for (const [c, lb] of COLS) h += '<th><button type="button" class="s-sort" data-sort="' + c + '" aria-sort="' + (sort.col === c ? (sort.dir < 0 ? 'descending' : 'ascending') : 'none') + '">' + (c === 'v' ? '合計' + unit : lb) + (sort.col === c ? (sort.dir < 0 ? ' ▼' : ' ▲') : '') + '</button></th>';
   h += '</tr></thead><tbody>';
@@ -249,7 +251,7 @@ function personHtml(x, g, unit, ch) {
   let h = '<div class="card s-grp" data-pl="' + g.key + '"><div class="s-big"><div><b class="' + cls(g.v) + '">' + fmtV(g.v, mode) + '</b><small>合計' + unit + '</small></div>' +
     '<div><b>' + avg(g.rankSum, g.n) + '</b><small>平均順位</small></div><div><b>' + g.n + '</b><small>半荘</small></div></div>';
   h += '<p class="s-rate2">トップ率 <b>' + pct(g.top, g.n) + '</b>　ラス率 <b>' + pct(g.last, g.n) + '</b></p>';
-  const pk = CNT.filter(([k]) => cntOf(g, k) !== 0);
+  const pk = CNT.filter(([k]) => onOf(g, k)); // 5t §3
   if (pk.length) h += '<p class="s-rate2 s-cnt2">' + cntText(g, pk) + '</p>'; // 5s
   h += '<p class="sec-h s-sub">順位の分布</p><div class="s-dist">';
   g.rankCounts.forEach((c, i) => { if (c > 0) h += '<span class="s-r' + (i === PN - 1 ? 'L' : i) + '" style="flex:' + c + '">' + (i + 1) + '位 ' + c + '</span>'; });
@@ -281,7 +283,7 @@ function rateHtml(key, K, unit, ch) {
   for (const [r, lb] of ch.rate) {
     const x = myNameStats(pages, { filter: filterObj({ ...baseF(), rate: r }), mode, players });
     const y = x.ok ? x.names.find((z) => z.key === key) : null;
-    const q = y && y.groups[K];
+    const q = y && gOf(y.groups);
     if (!q || !q.n) continue;
     rows += '<tr><td>' + esc(lb) + '</td><td>' + q.n + '</td><td class="' + cls(q.v) + '">' + fmtV(q.v, mode) + '</td><td>' + avg(q.rankSum, q.n) + '</td><td>' + pct(q.top, q.n) + '</td></tr>';
   }
@@ -329,7 +331,7 @@ function wire(ch) {
   if ($('sPer')) $('sPer').onchange = (e) => { filt.period = e.target.value === '' ? undefined : e.target.value; draw({}); };
   if ($('sLg')) $('sLg').onclick = () => { lgView = !lgView; lgPick = undefined; draw({}); };
   if ($('sLgPick')) $('sLgPick').onchange = (e) => { lgPick = e.target.value === '' ? undefined : e.target.value; draw({}); };
-  for (const b of document.querySelectorAll('#sPl button')) b.onclick = () => { players = b.dataset.v === '4y' ? '4y' : Number(b.dataset.v); draw({}); };
+  for (const b of document.querySelectorAll('#sPl button')) b.onclick = () => { players = b.dataset.v === 'all' || b.dataset.v === '4y' ? b.dataset.v : Number(b.dataset.v); draw({}); };
   for (const b of document.querySelectorAll('[data-sort]')) b.onclick = () => {
     const c = b.dataset.sort;
     sort = sort.col === c ? { col: c, dir: -sort.dir } : { col: c, dir: SORT_DIR[c] };

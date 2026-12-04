@@ -136,7 +136,7 @@ async function run(br, port) {
   const rankNames = (pg) => pg.evaluate(() => [...document.querySelectorAll('#sRank tbody tr')].map((tr) => tr.children[0].textContent + tr.children[1].firstChild.textContent));
   const toPerson = async (pg, key) => { await pg.click('#sRank tr[data-person="' + (key || MEK) + '"]'); await pg.waitForSelector('.s-grp, #sEmpty'); };
   const sheetDo = async (pg, sels) => { await pg.click('#sFlOpen'); for (const s of sels) await pg.click('#sSheet ' + s); await pg.click('#sShGo'); };
-  const CNT_RA = ['山田=チップ −2', '鈴木=チップ +2', '佐藤=チップ +2', '伊藤=チップ 0', '高橋=チップ −2']; // 合計の大きい順（RANK_PT の順）
+  const CNT_RA = ['山田=チップ −2・飛び 0', '鈴木=チップ +2・飛び 0', '佐藤=チップ +2・飛び 0', '伊藤=チップ 0・飛び 0', '高橋=チップ −2・飛び 0']; // 合計の大きい順（RANK_PT の順）
   const accs = (pg) => pg.evaluate(() => [...document.querySelectorAll('details[data-acc]')].map((d) => d.dataset.acc + ':' + (d.open ? 'open' : 'closed')));
   const bar = (pg) => pg.evaluate(() => [document.querySelector('.appbar .back').textContent, document.querySelector('.appbar h1').textContent]);
   const calls = (dev) => LOG.filter((x) => x.dev === dev && x.fn === 'mj_account');
@@ -152,7 +152,7 @@ async function run(br, port) {
       const rk = await cells(pg, '#sRank');
       ok('T1 順位表の見出し＝順位｜名前｜合計pt ▼｜平均順位｜半荘', rk[0] === '順位|名前|合計pt ▼|平均順位|半荘', rk[0]);
       ok('T1 順位表＝合計の大きい順・数は 72681cb の名前ごとの段と同じ', canon(rk.slice(1)) === canon(RANK_PT), rk.slice(1));
-      ok('T1 名の下の数＝チップだけ（祝儀・やきとり・飛びは誰も0＝出さない）・0の人も 0 と出す・手で数えた ±', canon(await cnts(pg, '#sRank')) === canon(CNT_RA), await cnts(pg, '#sRank'));
+      ok('T1 名の下の数＝ルールの在る項目（チップ・飛び賞）だけ＝祝儀・やきとりは出さない（5t §3）・0の人も 0 と出す・手で数えた ±', canon(await cnts(pg, '#sRank')) === canon(CNT_RA), await cnts(pg, '#sRank'));
       ok('T1 全レートの表の題＝全レート・レート1つ＝レートごとの表は出さない', canon(await cards(pg)) === canon(['全レート']), await cards(pg));
       const s60 = rk.slice(1).reduce((a, r) => { const c = r.split('|'); return a + Math.round(Number(c[3]) * Number(c[4])); }, 0);
       ok('T1 平均順位×半荘を足すと 6×(1+2+3+4)＝60', s60 === 60, s60);
@@ -166,7 +166,7 @@ async function run(br, port) {
       ok('T1 人の頁の帯＝‹ 戦績・山田', canon(await bar(pg)) === canon(['‹ 戦績', '山田']), await bar(pg));
       ok('T1 人の頁に順位表は出さない（2段目＝その人だけ）', !(await has(pg, '#sRank')));
       ok('T1 人の頁も上の1行は同じ（期間・リーグ・絞り込み）', canon(await ctlNow(pg)) === canon(['全期間', 'false']) && (await has(pg, '#sFlOpen')) && (await flText(pg)) === null, [await ctlNow(pg), await flText(pg)]);
-      ok('T1 人の頁の数の行＝チップ −2', (await txt(pg, '.s-cnt2')) === 'チップ −2', await txt(pg, '.s-cnt2'));
+      ok('T1 人の頁の数の行＝チップ −2・飛び 0（5t §3：ルールの在る項目は 0 も出す）', (await txt(pg, '.s-cnt2')) === 'チップ −2・飛び 0', await txt(pg, '.s-cnt2'));
       ok('T1 数3つ＋トップ率・ラス率＝+180.0・1.50・6・50%・0%', canon(await big(pg)) === canon(['+180.0', '1.50', '6', '50%', '0%']), await big(pg));
       ok('T1 順位の分布＝1位 3・2位 3', canon(await pg.evaluate(() => [...document.querySelectorAll('.s-dist span')].map((s) => s.textContent))) === canon(['1位 3', '2位 3']));
       ok('T1 移り変わりの線', await has(pg, '.s-trend[data-pl="4"] polyline'));
@@ -260,9 +260,9 @@ async function run(br, port) {
       ok('T9 レートごとの山田＝100：4 +160.0／50：2 +20.0', r100 && r50 && r100[2] === '+160.0' && r100[4] === '4' && r50[2] === '+20.0' && r50[4] === '2', [r100, r50]);
       ok('T9 レートごとの表も pt を足すと0', (await sumV(pg, '[data-rate="100"]')) === 0 && (await sumV(pg, '[data-rate="50"]')) === 0, [await sumV(pg, '[data-rate="100"]'), await sumV(pg, '[data-rate="50"]')]);
       const c50 = await cnts(pg, '[data-rate="50"]');
-      ok('T9 レート50の表の数＝卓6のチップだけ（佐藤 +1・高橋 −1・ほかは 0）', c50.includes('佐藤=チップ +1') && c50.includes('高橋=チップ −1') && c50.filter((x) => x.endsWith('チップ 0')).length === c50.length - 2, c50);
+      ok('T9 レート50の表の数＝卓6のチップだけ（佐藤 +1・高橋 −1・ほかは 0）', c50.includes('佐藤=チップ +1・飛び 0') && c50.includes('高橋=チップ −1・飛び 0') && c50.filter((x) => x.endsWith('チップ 0・飛び 0')).length === c50.length - 2, c50);
       const c100 = await cnts(pg, '[data-rate="100"]');
-      ok('T9 レート100の表の数＝卓2のチップ（山田 −2・鈴木 +2・佐藤 +1・高橋 −1）', ['山田=チップ −2', '鈴木=チップ +2', '佐藤=チップ +1', '高橋=チップ −1'].every((x) => c100.includes(x)), c100);
+      ok('T9 レート100の表の数＝卓2のチップ（山田 −2・鈴木 +2・佐藤 +1・高橋 −1）', ['山田=チップ −2', '鈴木=チップ +2', '佐藤=チップ +1', '高橋=チップ −1'].every((x) => c100.includes(x + '・飛び 0')), c100);
       ok('T9 期間の候補＝全期間・2026年11月', canon(await pg.evaluate(() => [...document.querySelectorAll('#sPer option')].map((o) => o.textContent))) === canon(['全期間', '2026年11月']));
       await pg.selectOption('#sPer', '2026-11');
       await pg.waitForFunction(() => document.getElementById('sPer').value === '2026-11');
@@ -281,12 +281,30 @@ async function run(br, port) {
       for (const row of d.rows) for (const t of row.st.tables) if (t.label === '卓5' || t.label === '卓6') t.rules = { ...t.rules, yon3: true };
       const pg = await open('T14', [d]);
       const segs = () => pg.evaluate(() => [...document.querySelectorAll('#sPl button')].map((b) => b.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')));
-      ok('T14 組の札＝4人打ち（押した）・4人3打ち', canon(await segs()) === canon(['4人打ち*', '4人3打ち']), await segs());
+      ok('T14 組の札＝全体（一番左・押した）・4人打ち・4人3打ち（5t §1）', canon(await segs()) === canon(['全体*', '4人打ち', '4人3打ち']), await segs());
+      ok('T14 全体の山田＝6 +180.0（4人 4 +160.0＋4人3打ち 2 +20.0）', ((await myRow(pg)) || [])[2] === '+180.0' && ((await myRow(pg)) || [])[4] === '6', await myRow(pg));
+      await pg.click('#sPl button:has-text("4人打ち")');
+      await pg.waitForFunction(() => (document.querySelector('#sPl [aria-pressed="true"]') || {}).textContent === '4人打ち');
       ok('T14 4人の組の山田＝4 +160.0（卓5・卓6 を混ぜない）', ((await myRow(pg)) || [])[2] === '+160.0' && ((await myRow(pg)) || [])[4] === '4', await myRow(pg));
       await pg.click('#sPl button:has-text("4人3打ち")');
       await pg.waitForFunction(() => (document.querySelector('#sPl [aria-pressed="true"]') || {}).textContent === '4人3打ち');
       ok('T14 4人3打ちを押す＝山田 2 +20.0・4人だけ（伊藤は出ない）', ((await myRow(pg)) || [])[2] === '+20.0' && ((await myRow(pg)) || [])[4] === '2' && (await rankNames(pg)).length === 4, [await myRow(pg), await rankNames(pg)]);
       ok('T14 4人3打ちの表も pt を足すと0', (await sumV(pg, '#sRank')) === 0, await sumV(pg, '#sRank'));
+    });
+    // T16（5t §3・12-04 司さん「チップややきとりなどは選んで対局したら出す」）ルールで出す出さない
+    await step('T16', async () => {
+      const off = clone(FX.ra);
+      for (const row of off.rows) { row.st.extras = []; for (const t of row.st.tables) t.rules = { ...t.rules, chip_pt10: null, shugi_pt10: null, yakitori: false, tobi: false }; }
+      const pg = await open('T16', [off]);
+      ok('T16 どの卓もルールなし＝名の下の数の行を出さない（名前だけ）', (await pg.evaluate(() => document.querySelectorAll('#sRank .s-cnt').length)) === 0 && (await rankNames(pg)).length === 5, await cnts(pg, '#sRank'));
+      await pg.click('#sRank tbody tr');
+      await pg.waitForSelector('.s-grp');
+      ok('T16 人の頁もルールなし＝数の行なし', !(await has(pg, '.s-cnt2')));
+      const on = clone(off);
+      const t0 = on.rows[0].st.tables[0]; t0.rules = { ...t0.rules, yakitori: true, yakitori_pt: 10 };
+      const pg2 = await open('T16b', [on]);
+      const c = await cnts(pg2, '#sRank');
+      ok('T16 1つの卓だけやきとりのルール＝表の全部の行に「やきとり 0」だけ（回が0でも出す）', c.length === 5 && c.every((x) => x.endsWith('=やきとり 0')), c);
     });
     await step('T10', async () => {
       const pg = await open('T10', [FX.ra]);
@@ -324,7 +342,7 @@ async function run(br, port) {
       await pg.selectOption('#sLgPick', LA);
       await pg.waitForFunction((v) => document.getElementById('sLgPick').value === v, LA);
       const na = await nOf();
-      ok('T12 1つ目を選ぶ＝そのリーグの全レートの表だけ', canon(await cards(pg)) === canon(['全レート']) && na > 0, [await cards(pg), na]);
+      ok('T12 1つ目を選ぶ＝そのリーグの表1つだけ（題＝リーグの名・レートで分けない 5t §2）', canon(await cards(pg)) === canon([wa]) && na > 0, [await cards(pg), na]);
       await pg.selectOption('#sLgPick', LB);
       await pg.waitForFunction((v) => document.getElementById('sLgPick').value === v, LB);
       const nb = await nOf();
@@ -346,7 +364,10 @@ async function run(br, port) {
       row.leagues = [{ league_id: LB, name: '土曜リーグ', date_from: null, date_to: null, created_at: '2026-11-21T12:30:00Z' }];
       for (const t of row.st.tables) if (t.session_id === sa.session_id && (t.label === '卓5' || t.label === '卓6')) t.rules = { ...t.rules, yon3: true }; // リーグ無しの日だけに 4人3打ち
       const pg = await open('T15', [d]);
-      ok('T15 本画面＝組の札2つ・4人の山田 4（卓1・卓2・卓3 の4半荘）', (await has(pg, '#sPl')) && ((await myRow(pg)) || [])[4] === '4', await myRow(pg));
+      ok('T15 本画面＝組の札（全体＋2組）・全体の山田 6', (await has(pg, '#sPl')) && ((await myRow(pg)) || [])[4] === '6', await myRow(pg));
+      await pg.click('#sPl button:has-text("4人打ち")');
+      await pg.waitForFunction(() => (document.querySelector('#sPl [aria-pressed="true"]') || {}).textContent === '4人打ち');
+      ok('T15 4人打ちの山田 4（卓1・卓2・卓3 の4半荘）', ((await myRow(pg)) || [])[4] === '4', await myRow(pg));
       await pg.click('#sLg');
       await pg.waitForSelector('#sLgPick');
       const r = await myRow(pg);
@@ -383,7 +404,10 @@ const MUT = [
   { file: GS, from: "return (v > 0 ? '+' : minus) + s;", to: "return (v > 0 ? '' : minus) + s;", name: '＋の印を落とす', only: 'T1' },
   { file: GS, from: "const s = m === 'ten' ? a.toLocaleString('ja-JP') : (a / 10).toFixed(1);", to: "const s = (a / 10).toFixed(1);", name: '点も10で割る', only: 'T2' },
   { file: GS, from: "$('sShGo').onclick = () => { mode = sheet.mode;", to: "$('sShGo').onclick = () => {", name: 'pt・枚・点の切り替えが効かない', only: 'T2' },
-  { file: GS, from: "players = b.dataset.v === '4y' ? '4y' : Number(b.dataset.v); draw({});", to: "draw({});", name: '組の札を押しても替わらない（5s）', only: 'T14' },
+  { file: GS, from: "const onOf = (g, k) => !!(g.on && g.on[k]) || cntOf(g, k) !== 0;", to: "const onOf = (g, k) => cntOf(g, k) !== 0;", name: 'ルールでなく数で決める（5t §3）', only: 'T16' },
+  { file: GS, from: "players = b.dataset.v === 'all' || b.dataset.v === '4y' ? b.dataset.v : Number(b.dataset.v); draw({});", to: "draw({});", name: '組の札を押しても替わらない（5s）', only: 'T14' },
+  { file: GS, from: "const gOf = (groups) => (players === 'all' ? mergeGroups(groups) : groups[players]);", to: "const gOf = (groups) => groups[players === 'all' ? 4 : players];", name: '全体で組を足さない（5t §1）', only: 'T14' },
+  { file: GS, from: "return rows.length ? cardHtml((ls.find(([id]) => id === lgPick) || [0, ''])[1], rows, unit, 'sRank') : emptyP(); }", to: "return section({ league: lgPick }, ch, unit) || emptyP(); }", name: 'リーグを選んだ時にレートで分ける（5t §2）', only: 'T12' },
   { file: GS, from: "let h = ctlHtml(ch);", to: "let h = person === null ? ctlHtml(ch) : '';", name: '人の頁に上の1行を出さない（5s）', only: 'T2' },
   { file: GS, from: "$('sShBg').onclick = () => { sheet = null;", to: "$('sShBg').onclick = () => { mode = sheet.mode; sheet = null;", name: '欄の外を押しても下書きを入れる（見せ方 v1）', only: 'T2' },
   { file: GS, from: "if (!res.more) break;", to: 'break;', name: '1頁目で止める', only: 'T5' },
@@ -398,7 +422,7 @@ const MUT = [
   { file: GS, from: "rowsOf({ inLeague: true })", to: "rowsOf({})", name: 'リーグ全体にリーグ無しの対局も入れる（5s）', only: 'T15' },
   { file: GS, from: "(lgPick === undefined ? { inLeague: true } : { league: lgPick })", to: "(lgPick === undefined ? {} : { league: lgPick })", name: '組の数でリーグ全体を絞らない（5s）', only: 'T15' },
   { file: GS, from: "(keys.length ? '<small class=\"s-cnt\">' + cntText(y.g, keys) + '</small>' : '')", to: "''", name: '名の下の数を出さない（5s）', only: 'T1' },
-  { file: GS, from: "rows.some((y) => cntOf(y.g, k) !== 0)", to: "rows.every((y) => cntOf(y.g, k) !== 0)", name: '0の人がいると数の項目を落とす（5s）', only: 'T1' },
+  { file: GS, from: "rows.some((y) => onOf(y.g, k))", to: "rows.every((y) => cntOf(y.g, k) !== 0)", name: '0の人がいると数の項目を落とす（5s）', only: 'T1' },
   { file: GS, from: "const sgn = (n) => (n > 0 ? '+' : n < 0 ? minus : '') + Math.abs(n);", to: "const sgn = (n) => String(Math.abs(n));", name: '枚の±を落とす（5s）', only: 'T1' },
   { file: GS, from: "f.from = filt.period + '-01';", to: "f.from = '2099-01-01';", name: '期間の始めを違える', only: 'T9' },
   { file: GS, from: "openHist.has(k) ? openHist.delete(k) : openHist.add(k);", to: '', name: '履歴を開けない', only: 'T10' },
