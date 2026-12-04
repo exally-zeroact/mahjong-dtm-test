@@ -198,7 +198,8 @@ function renderList() {
       h += '</span>';
       // 12-04 夜 司さん：行の右端に［削除］＝L にだけ（開いている部屋も終えた部屋も）・押すと 5x の消す確かめ（中身は同じ）
       const delHere = l.l === true && ldel && ldel.rid === rid && ldel.lid === l.league_id;
-      if (l.l === true && !delHere) h += '<button class="btn-s lg-del-s" type="button" data-ldel="' + esc(l.league_id) + '" data-r="' + esc(rid) + '">削除</button>';
+      // 12-04 夜 コンサル：確かめを開いている間も［削除］は同じ場所に残す（押された印 aria-pressed＝行の並びを変えない）
+      if (l.l === true) h += '<button class="btn-s lg-del-s" type="button" data-ldel="' + esc(l.league_id) + '" data-r="' + esc(rid) + '" aria-pressed="' + (delHere ? 'true' : 'false') + '">削除</button>';
       h += '</div>';
       if (delHere) h += '<div class="li li-sub lg-del" id="lDelBox">' + delAskHtml() + '</div>';
       if (!closed) h += '<div class="li li-sub lg-play"><a class="btn-s" data-play="' + esc(l.league_id) + '" href="taikyoku.html?room=' + encodeURIComponent(rid) + '&amp;league=' + encodeURIComponent(l.league_id) + '">このリーグで対局を始める</a></div>';
@@ -217,7 +218,8 @@ function renderList() {
   $('lAdd').onclick = openPick;
   for (const b of $('vList').querySelectorAll('[data-edit]')) b.onclick = () => openEdit(b.dataset.r, b.dataset.edit);
   for (const b of $('vList').querySelectorAll('[data-own]')) b.onclick = () => ownerSet(b.dataset.r, b.dataset.own);
-  for (const b of $('vList').querySelectorAll('[data-ldel]')) b.onclick = () => openDel(b.dataset.r, b.dataset.ldel);
+  // 押された［削除］をもう一度押す＝［やめる］と同じ（送っている間は何もしない・op_id を作り直さない）
+  for (const b of $('vList').querySelectorAll('[data-ldel]')) b.onclick = () => { if (b.getAttribute('aria-pressed') === 'true') { if (ldel && ldel.busy) return; ldel = null; delRender(); return; } openDel(b.dataset.r, b.dataset.ldel); };
   wireDel($('vList'));
   for (const b of $('vList').querySelectorAll('[data-roster]')) b.onclick = () => { const x = rooms.get(b.dataset.roster); x.roster = !x.roster; x.mm = null; x.redit = null; if (x.roster) rosterLoad(b.dataset.roster); renderList(); };
   wireRoster();

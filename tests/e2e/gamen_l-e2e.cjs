@@ -476,9 +476,19 @@ async function run(br, port) {
       await A.pg.click('[data-edit="' + LID + '"]'); await A.pg.waitForSelector('#vForm:not([hidden]) #fGo');
       ok('L6 設定の頁に消す口は無い（12-04 夜）', !(await has(A.pg, '#fDelOpen')) && !(await has(A.pg, '#fDel')) && !(await has(A.pg, '#vForm #lDelGo')));
       await A.pg.click('#barBack'); await A.pg.waitForSelector('#vList [data-ldel="' + LID + '"]');
+      const btnPos = (id) => A.pg.evaluate((id) => { const r = document.querySelector('[data-lg="' + id + '"]'); const g = (e) => e ? e.getBoundingClientRect() : null; const ed = g(r.querySelector('[data-edit]')), dl = g(r.querySelector('[data-ldel]')); return { ed: ed && [Math.round(ed.left), Math.round(ed.top)], dl: dl && [Math.round(dl.left), Math.round(dl.top), Math.round(dl.width), Math.round(dl.height)] }; }, id);
+      const posMae = await btnPos(LID);
       await A.pg.click('[data-ldel="' + LID + '"]'); await A.pg.waitForSelector('#lDelBox #lDelQ');
+      const posAto = await btnPos(LID), prs = await A.pg.$eval('[data-ldel="' + LID + '"]', (b) => b.getAttribute('aria-pressed'));
+      ok('L6 確かめ中も［設定を変える］と［削除］は押す前と同じ位置・［削除］は押された印（12-04 夜 コンサル）', !!posMae.dl && JSON.stringify(posMae) === JSON.stringify(posAto) && prs === 'true', { posMae, posAto, prs });
+      const edGap = (id) => A.pg.evaluate((id) => { const r = document.querySelector('[data-lg="' + id + '"]'); const tx = (e) => { const q = document.createRange(); q.selectNodeContents(e); return q.getBoundingClientRect().right; }; return Math.round(r.querySelector('[data-edit]').getBoundingClientRect().left - Math.max(tx(r.querySelector('.lg-l .row-name')), tx(r.querySelector('.lg-l .row-sub')))); }, id);
+      const gD = await edGap(LID), gA = await edGap(LID_ALT);
+      ok('L6 確かめを開いても［設定を変える］は名前のすぐ右（右端へ跳ばない）・L でない行も同じ（12-04 夜）', gD >= 0 && gD <= 24 && gA >= 0 && gA <= 24, { gD, gA });
       ok('L6 確かめの字', (await txt(A.pg, '#lDelQ')) === 'リーグを消すと、入っていた人も誰も開けなくなります。消したリーグは戻せません。このリーグの半荘は全員の戦績から消えます。', await txt(A.pg, '#lDelQ'));
       await shot(A.pg, 'del_q');
+      await A.pg.click('[data-ldel="' + LID + '"]'); await waitFor(async () => !(await has(A.pg, '#lDelBox')), 5000);
+      ok('L6 押された［削除］をもう一度押す＝閉じる・送らない・印が消える', !(await has(A.pg, '#lDelBox')) && opsOf('A6', 'league_delete').length === 0 && (await A.pg.$eval('[data-ldel="' + LID + '"]', (b) => b.getAttribute('aria-pressed'))) === 'false');
+      await A.pg.click('[data-ldel="' + LID + '"]'); await A.pg.waitForSelector('#lDelBox #lDelQ');
       await A.pg.click('#lDelNo');
       ok('L6［やめる］＝送らず［削除］に戻る', (await has(A.pg, '[data-ldel="' + LID + '"]')) && !(await has(A.pg, '#lDelBox')) && opsOf('A6', 'league_delete').length === 0);
       // 作った人だけの字（mj_role）→ 確かめに残る → もう一度押すと同じ op_id で送る
@@ -511,6 +521,9 @@ const MUT = [
   { file: G, from: "const sub = [playersText(l), made]", to: "const sub = [(l.date_from || '') + '〜' + (l.date_to || ''), playersText(l), made]", name: '5x 一覧に期間を出す（L6）', only: 'L6' },
   { file: G, from: "op: 'league_save', league_id: f.lid, base_version: lg.version, name: v.name,", to: "op: 'league_save', league_id: f.lid, base_version: lg.version, name: v.name, date_from: null, date_to: null,", name: '5x 直すで日付の鍵を送る（L6）', only: 'L6' },
   { file: G, from: "if (l.l === true && !delHere)", to: "if (!delHere)", name: '5x L でない行にも［削除］（L6）', only: 'L6' },
+  { file: 'css/gamen.css', from: "padding-bottom: 6px; justify-content: flex-start; }", to: "padding-bottom: 6px; }", name: '12-04 夜［削除］の無い行で［設定を変える］が右端へ跳ぶ（L6）', only: 'L6' },
+  { file: G, from: "if (l.l === true) h += '<button class=\"btn-s lg-del-s\"", to: "if (l.l === true && !delHere) h += '<button class=\"btn-s lg-del-s\"", name: '12-04 夜 確かめ中に［削除］が消える（L6）', only: 'L6' },
+  { file: G, from: "if (b.getAttribute('aria-pressed') === 'true') {", to: "if (false) {", name: '12-04 夜 押された［削除］をもう一度押すと開き直す（L6）', only: 'L6' },
   { file: 'css/gamen.css', from: ".lg-del-s { margin-left: auto;", to: ".lg-del-s {", name: '12-04 夜［削除］を右端に寄せない（L6）', only: 'L6' },
   { file: 'css/gamen.css', from: "flex-direction: column; min-width: 0; flex: 0 1 auto; }", to: "flex-direction: column; min-width: 0; flex: 1 1 140px; }", name: '12-04 夜［設定を変える］が名前のすぐ右でない（L6）', only: 'L6' },
   { file: G, from: "  if (go) go.onclick = () => sendDel();", to: "  if (go) go.onclick = () => { ldel.op_id = uuid(); sendDel(); };", name: '5x 送り直しで op_id を変える（L6）', only: 'L6' },

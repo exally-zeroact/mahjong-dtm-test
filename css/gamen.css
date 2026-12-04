@@ -270,7 +270,7 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .lg-roster .lg-ed { flex-wrap: wrap; gap: 8px; }
 .lg-roster .lg-ed .h-in { flex: 1 1 140px; }
 .lg-gone { margin-left: 28px; }
-.lg-row { flex-wrap: wrap; padding-top: 6px; padding-bottom: 6px; }
+.lg-row { flex-wrap: wrap; padding-top: 6px; padding-bottom: 6px; justify-content: flex-start; } /* 12-04 夜：［削除］が無い行（確かめを開いた時・L でない行）でも［設定を変える］を右端へ跳ばさない（［削除］は margin-left auto で右端） */
 .li.lg-row > span.lg-l { display: flex; white-space: normal; flex-direction: column; min-width: 0; flex: 0 1 auto; } /* 12-04 夜：名前の幅だけ＝［設定を変える］は名前のすぐ右 */
 .lg-l .row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lg-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-left: auto; }
@@ -291,6 +291,7 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .lg-play { justify-content: flex-end; }
 .lg-play .btn-s { display: inline-flex; align-items: center; text-decoration: none; }
 .lg-del-s { margin-left: auto; color: var(--c-aka); border-color: var(--c-aka); } /* 12-04 夜：行の右端の［削除］（危険色の字と枠・14px 字＝高さ 36・押す所 44 は .btn-s::after） */
+.lg-del-s[aria-pressed="true"] { background: var(--c-aka-usui); } /* 12-04 夜：確かめを開いている間の［削除］＝押された印（同じ場所・同じ大きさ） */
 .lg-del { display: flex; flex-direction: column; gap: 8px; align-items: stretch; margin-top: 16px; } /* 5x 消す確かめ */
 /* C2-0 ［これは私］（c20_sadame v2.1） */
 .r-me-tag { margin-left: 4px; padding: 0 4px; font-size: 11px; font-weight: 700; border: 1px solid currentColor; border-radius: 4px; }
