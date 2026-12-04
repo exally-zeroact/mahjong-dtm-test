@@ -21,8 +21,7 @@ import { needLogin, showLogin, rpc, errText, sb, $, esc, uuid, namesRename } fro
 import { rulesOk, defaultRules } from '../lib/rules.mjs';
 import { setBack, fitBar } from './appbar.mjs'; // 4j
 import { playersLabel } from '../lib/players-label.mjs'; // yon3 §4 止め6
-import { mountRules, ruleKeyErr, umaText } from './gamen-rules.mjs';
-import { keypadHtml, wireKeypad } from './kenban.mjs';
+import { mountRules, ruleKeyErr } from './gamen-rules.mjs';
 import { makeAizuRead } from '../lib/aizu-read.mjs';
 import { poolMap } from '../lib/read-pool.mjs'; // 4l：倉庫の読みの席（人ごとに同時4本）を踏まない並べ読み
 import { meiboErr, nameCheck, memberOp, memberUse, offText, pressOp, keepId } from '../lib/meibo.mjs';
@@ -38,14 +37,11 @@ let rooms = new Map();    // rid → { rid, my（mj_my_rooms の行・?room の�
 let order = [];
 let loaded = false;
 let listMsg = null;       // { text, again?（［もう一度］の続き）, reread? }
-let form = null;          // { mode 'create'|'edit', rid, lid, ctl, mainN, alt, rank, msg, again, stale, busy }
+let form = null;          // { mode 'create'|'edit', rid, lid, ctl, mainN, rank, msg, again, stale, busy }（L1alt：もう一方の打ち方の欄は外した・alt は画面に持たない）
 let loadSeq = 0;
 
 /* ── 小物 ── */
-const toInt = (s) => { const t = String(s == null ? '' : s).replace(/[,，\s]/g, '').replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/^[−ー－]/, '-'); return /^-?\d+$/.test(t) ? Number(t) : NaN; };
 const okInt = (v) => Number.isInteger(v);
-const n0 = (v) => (okInt(v) ? v.toLocaleString('ja-JP') : '—');
-const bv = (v) => (okInt(v) ? (v < 0 ? '−' + -v : String(v)) : '');
 const mdhm = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : (d.getMonth() + 1) + '/' + d.getDate() + ' ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); };
 // yon3 v1.1 §4 止め6：人数の字は playersLabel（4人3打ちを「4人」と出さない）
 const playersText = (lg) => (lg.rules && typeof lg.rules === 'object' ? playersLabel(lg.rules) : lg.players_main + '人') + (lg.rules_alt ? '・' + (typeof lg.rules_alt === 'object' ? playersLabel(lg.rules_alt) : (7 - lg.players_main) + '人') : '');
@@ -355,10 +351,6 @@ function openPick() {
 }
 
 /* ── 作る頁・設定を変える頁（同じ形・絵 v157 ①） ── */
-function altFrom(rules, n) {
-  const d = rules || defaultRules(n);
-  return { start_pts: d.start_pts, return_pts: d.return_pts, uma: d.uma.slice(), yon3: !!(rules && rules.yon3 === true) }; // yon3：もう一方が4人の時だけ（主が3人）
-}
 function openForm(f) {
   form = { msg: null, stale: false, busy: false, ...f };
   show('vForm');
@@ -367,14 +359,13 @@ function openForm(f) {
   $('fName').value = v.name || '';
   form.rank = v.rank_by || 'pt';
   form.mainN = v.players_main;
-  form.alt = { on: !!v.rules_alt, open: new Set(), ...altFrom(v.rules_alt, 7 - v.players_main) };
   form.ctl = mountRules($('fRules'), {
     rules: v.rules, readOnly: false, sp: $('fKpSp'), lockPlayers: f.mode === 'edit', labels: { sec: '打ち方とレート', players: '主の打ち方' },
-    onPlayers: (n) => { readAlt(); form.mainN = n; Object.assign(form.alt, altFrom(null, 7 - n)); renderAlt(); },
+    onPlayers: (n) => { form.mainN = n; },
   });
   $('fGo').textContent = f.mode === 'create' ? 'このルールでリーグを作る' : '保存';
   ldel = null;
-  renderAlt(); renderRank(); renderFormMsg();
+  renderRank(); renderFormMsg();
 }
 function openCreate(rid) {
   const p = loadP(rid).create; // 印が在る＝答えが決まっていない＝同じ中身を出して同じ id で送り直す
@@ -388,27 +379,6 @@ function openEdit(rid, lid) {
   const p = loadP(rid).save[lid];
   const val = p ? { ...lg, ...p.op, players_main: lg.players_main } : lg;
   openForm({ mode: 'edit', rid, lid, val });
-}
-function renderAlt() {
-  // yon3 v1.1 §4 止め2：主が4人打ち／4人3打ち→もう一方は3人（yon3 無し）。主が3人→もう一方は［4人］［4人3打ち］（既定［4人］）
-  const a = form.alt, nm = form.mainN === 3 ? (a.yon3 ? '4人3打ち' : '4人打ち') : '3人打ち';
-  let h = '<div class="li"><span>' + (form.mainN === 3 ? '4人' : '3人') + 'の卓も使う</span><button type="button" class="tg" role="switch" id="aOn" aria-checked="' + a.on + '" aria-label="入切"></button></div>';
-  if (a.on) {
-    if (form.mainN === 3) h += '<div class="li li-sub"><span>もう一方の打ち方</span><span class="mini" id="aStyle"><button type="button" data-ay="0" aria-pressed="' + !a.yon3 + '">4人</button><button type="button" data-ay="1" aria-pressed="' + a.yon3 + '">4人3打ち</button></span></div>';
-    h += '<button type="button" class="li" data-aopen="ps"><span>' + nm + 'の持ち点／返し</span><span class="li-v">' + n0(a.start_pts) + ' ／ ' + n0(a.return_pts) + '<span class="li-ya" aria-hidden="true">›</span></span></button>';
-    if (a.open.has('ps')) h += '<div class="li li-sub"><span>持ち点</span><input class="box" id="aStart" readonly inputmode="none" value="' + bv(a.start_pts) + '" autocomplete="off"></div><div class="li li-sub"><span>返し</span><input class="box" id="aReturn" readonly inputmode="none" value="' + bv(a.return_pts) + '" autocomplete="off"></div>';
-    h += '<button type="button" class="li" data-aopen="uma"><span>' + nm + 'のウマ</span><span class="li-v">' + esc(umaText(a.uma)) + '<span class="li-ya" aria-hidden="true">›</span></span></button>';
-    if (a.open.has('uma')) h += '<div class="li li-sub"><span class="uma-row">' + a.uma.map((u, i) => '<label><small>' + (i + 1) + '位</small><input class="box" data-auma="' + i + '" readonly inputmode="none" value="' + bv(u) + '" autocomplete="off"></label>').join('') + '</span></div>';
-  }
-  $('fAlt').innerHTML = h + keypadHtml({ sp: false });
-  // A16：箱はアプリの数字鍵盤（gamen-rules と同じ）＝− はウマだけ・持ち点／返しは10桁（P-c＝lib の機械の線 20億まで）・ウマは3桁
-  wireKeypad($('fAlt'), { boxes: () => [...$('fAlt').querySelectorAll('input.box')], spec: (x) => (x.dataset.auma !== undefined ? { neg: true, dec: false, max: 3 } : { neg: false, dec: false, max: 10 }), sp: $('fKpSp') });
-}
-function readAlt() {
-  const a = form.alt, el = $('fAlt');
-  if ($('aStart')) a.start_pts = toInt($('aStart').value);
-  if ($('aReturn')) a.return_pts = toInt($('aReturn').value);
-  for (const x of el.querySelectorAll('[data-auma]')) a.uma[Number(x.dataset.auma)] = toInt(x.value);
 }
 function renderRank() {
   const opts = form.rank === RANK_OLD[0] ? [...RANKS, RANK_OLD] : RANKS;
@@ -424,8 +394,7 @@ function renderFormMsg() {
 }
 function formErr(text) { form.msg = { text }; renderFormMsg(); }
 /* 欄を読んで送る中身を作る（倉庫の門の先回り）。返し＝{ err } か { val } */
-function readForm() {
-  readAlt();
+function readForm(lg) {
   const name = $('fName').value.trim();
   if (!name || [...name].length > 40) return { err: errText({ err: 'bad', at: 'name' }, 'league') };
   // 5x §7：期間の欄は外した（作る＝null で送る・直す＝日付の鍵を送らない）
@@ -433,11 +402,14 @@ function readForm() {
   if (rr.yakitori === true && !(Number.isInteger(rr.yakitori_pt) && rr.yakitori_pt >= 1 && rr.yakitori_pt <= 999)) return { err: 'やきとり1枚の pt は 1〜999 です（整数）。' };
   const chk = rulesOk(rr);
   if (!chk.ok) return { err: ruleKeyErr(chk.err) };
-  let rules_alt = null;
-  if (form.alt.on) {
-    const a = form.alt;
-    const o2 = { ...chk.rules, players: 7 - chk.rules.players, start_pts: a.start_pts, return_pts: a.return_pts, uma: a.uma.slice() };
-    if (o2.players === 4 && a.yon3) o2.yon3 = true; else delete o2.yon3; // yon3 §4 止め2：主の yon3 を写さず必ず書き直す
+  // L1alt §1（司さん 12-04「そんなリーグ無いならいらん」）：もう一方の打ち方は作れない・画面に出さない。
+  // 作る＝rules_alt は null。直す＝alt の無いリーグは鍵を送らない（倉庫は在る鍵だけ替える）・在るリーグは新しい主の写し＋在る alt の人数・持ち点・返し・ウマ・yon3（前のまま）
+  let rules_alt; // undefined＝鍵を送らない
+  if (!lg) rules_alt = null;
+  else if (lg.rules_alt && typeof lg.rules_alt === 'object') {
+    const a = lg.rules_alt;
+    const o2 = { ...chk.rules, players: a.players, start_pts: a.start_pts, return_pts: a.return_pts, uma: Array.isArray(a.uma) ? a.uma.slice() : a.uma };
+    if (a.yon3 === true) o2.yon3 = true; else delete o2.yon3; // yon3 §4 止め2：主の yon3 を写さず在る alt の物
     const c2 = rulesOk(o2);
     if (!c2.ok) return { err: ruleKeyErr(c2.err) };
     rules_alt = c2.rules;
@@ -451,16 +423,17 @@ async function submit() {
   const P = loadP(rid);
   let p = f.mode === 'create' ? P.create : P.save[f.lid];
   if (!p) { // ★押した時に1回だけ id を作る★（印が在る間は同じ id・同じ中身）
-    const r = readForm();
+    const lg = f.mode === 'create' ? null : curLeague(rid, f.lid);
+    if (f.mode !== 'create' && !lg) { await afterWrite({ ok: false, err: 'bad', at: 'league' }, rid, 'save', f.lid); return; }
+    const r = readForm(lg);
     if (r.err) { formErr(r.err); return; }
     const v = r.val;
     if (f.mode === 'create') {
       p = { op_id: uuid(), op: { op: 'league_create', league_id: uuid(), name: v.name, date_from: null, date_to: null, rank_by: v.rank_by, min_games: v.min_games, players_main: v.players_main, rules: v.rules, rules_alt: v.rules_alt } };
       P.create = p;
     } else {
-      const lg = curLeague(rid, f.lid);
-      if (!lg) { await afterWrite({ ok: false, err: 'bad', at: 'league' }, rid, 'save', f.lid); return; }
-      p = { op_id: uuid(), op: { op: 'league_save', league_id: f.lid, base_version: lg.version, name: v.name, rank_by: v.rank_by, min_games: v.min_games, rules: v.rules, rules_alt: v.rules_alt } };
+      p = { op_id: uuid(), op: { op: 'league_save', league_id: f.lid, base_version: lg.version, name: v.name, rank_by: v.rank_by, min_games: v.min_games, rules: v.rules } };
+      if (v.rules_alt !== undefined) p.op.rules_alt = v.rules_alt; // L1alt：alt の無いリーグは鍵ごと送らない
       P.save[f.lid] = p;
     }
     saveP(rid, P); // ★送る前に印を保存★
@@ -592,15 +565,6 @@ function start(user) {
 
 /* 作る頁の配線（頁の箱は1回だけ作る） */
 $('fRank').onclick = (e) => { const b = e.target.closest('button[data-rank]'); if (!b) return; form.rank = b.dataset.rank; renderRank(); };
-$('fAlt').onclick = (e) => {
-  const b = e.target.closest('button'); if (!b || !form || b.closest('.kp')) return; // 鍵盤の鍵は描き直さない
-  readAlt();
-  const a = form.alt;
-  if (b.id === 'aOn') a.on = !a.on;
-  else if (b.dataset.ay !== undefined) a.yon3 = b.dataset.ay === '1';
-  else if (b.dataset.aopen) { a.open.has(b.dataset.aopen) ? a.open.delete(b.dataset.aopen) : a.open.add(b.dataset.aopen); }
-  renderAlt();
-};
 $('fGo').onclick = submit;
 $('fAgain').onclick = () => { if (form && form.msg && form.msg.again) form.msg.again(); };
 $('fReread').onclick = () => { if (form && form.msg && form.msg.rereadFn) form.msg.rereadFn(); };

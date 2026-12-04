@@ -592,7 +592,6 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   let table = null, R = baseRules(), n = R.players, kieru = false;
   let takuNote = null;   // D2 §3 止め2：開いていた卓が消えた・取り消されたので1つ目へ移った帯（卓を選ぶか書くまで出す）
   let takuMsg = null;    // D2：［＋卓］が通らなかった字（errText way 'league'）
-  let takuPick = false;  // D2：rules_alt の在る日の［＋卓］＝主の人数／もう一方を選ぶ所を開いている
   // C4 §3：卓を選ぶ所（ensureTable・repick・closedTable・startShared）は★鎖の最後の卓★（区切った前の卓は回を直す時だけ・回の卓のまま）
   const chainLast = (t) => { if (!t) return null; const ch = tableChain(st, t.table_id); return st.tables.find((x) => x.table_id === ch[ch.length - 1]) || t; };
   function setTable(t) { table = chainLast(t); R = table ? table.rules : baseRules(); n = R.players; kieru = R.kyotaku_end === 'kieru'; }
@@ -1125,14 +1124,8 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       if (t.table_id === on && takuCan(sid)) h += '<button type="button" class="r-tk r-tk-more" id="rTkMore" aria-label="' + esc(t.label || '卓') + 'の操作" aria-expanded="' + (takuMenu === on) + '">…</button>'; // NEXT2 §3
     }
     const canAdd = isL() && !shut() && lgDay(table);
-    if (canAdd) h += '<button type="button" class="r-tk r-tk-add" id="rTakuAdd" aria-expanded="' + takuPick + '"' + (closingOn() ? ' disabled' : '') + '>＋卓</button>';
+    if (canAdd) h += '<button type="button" class="r-tk r-tk-add" id="rTakuAdd"' + (closingOn() ? ' disabled' : '') + '>＋卓</button>';
     h += '</div>';
-    if (canAdd && takuPick) {
-      const d = dayOf(sid), m = mainN(sid);
-      const a = d && d.rules_alt && Number.isInteger(d.rules_alt.players) ? d.rules_alt : null;
-      const mr = (d && d.rules) || (lgInfo && lgInfo.league && lgInfo.league.rules), mainLb = mr && typeof mr === 'object' ? playersLabel(mr) : (m || n) + '人'; // yon3 §4 止め6
-      h += '<div class="chips r-tk-pick" id="rTakuPick"><button type="button" id="rTakuMain">' + esc(mainLb) + 'の卓</button>' + (a ? '<button type="button" id="rTakuAlt">' + esc(playersLabel(a)) + 'の卓</button>' : '') + '</div>';
-    }
     h += takuMenuHtml(sid, on);
     return h;
   }
@@ -1149,7 +1142,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   function pickTaku(tid) {
     const t = st.tables.find((x) => x.table_id === tid);
     if (!t) return;
-    setTable(t); takuNote = null; takuMsg = null; pmErr = null; ruleNote = null; takuPick = false;
+    setTable(t); takuNote = null; takuMsg = null; pmErr = null; ruleNote = null;
     render();
   }
   // 3r：［＋卓］の名＝その日の頭の卓（ルール変更の続きの行は数えない・取り消した頭は入れる＝［戻す］で同じ名が2つにならない）の名に無い一番小さい「卓n」
@@ -1165,7 +1158,6 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     const sid = table.session_id, tid = uuid();
     const op = { op: 'table_add', table_id: tid, session_id: sid, label: nextTakuLabel(sid) };
     if (alt) op.alt = true;
-    takuPick = false;
     const r = commit([op]);
     if (!r.ok) { takuMsg = r.msg || errText(r, 'league') || '卓を足せませんでした。'; render(); return; }
     takuMsg = null;
@@ -2806,9 +2798,8 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     for (const b of el.querySelectorAll('[data-seats]')) b.onclick = () => { if (!shut()) needTable(() => { picking = pickOf({ seats: preSeats() || [], only: !nonL(table) }); page = 'pick'; render(); }); };
     if (q('#rDay')) q('#rDay').onchange = (e) => { viewSid = e.target.value; setTable(closedTable()); render(); }; // 5v §3
     for (const b of el.querySelectorAll('[data-tk]')) b.onclick = () => { nextNote = null; pickTaku(b.dataset.tk); }; // 5w §3：卓の表はいつも今の回戦
-    if (q('#rTakuAdd')) q('#rTakuAdd').onclick = () => { if (writeBlocked()) return; const d = dayOf(table.session_id); if (d && d.rules_alt) { takuPick = !takuPick; render(); return; } addTaku(false); };
-    if (q('#rTakuMain')) q('#rTakuMain').onclick = () => addTaku(false);
-    if (q('#rTakuAlt')) q('#rTakuAlt').onclick = () => addTaku(true);
+    // L1alt §2（司さん 12-04）：［＋卓］はいつも主の卓（rules_alt の在る日でも 4人／3人 を選ばせない・今在る alt の卓はそのまま見せて計算する）
+    if (q('#rTakuAdd')) q('#rTakuAdd').onclick = () => { if (writeBlocked()) return; addTaku(false); };
     if (q('#rTochu')) q('#rTochu').onclick = () => { page = 'tochu'; render(); };
     if (q('#rTkMore')) q('#rTkMore').onclick = () => { if (!table) return; const hd = tableChain(st, table.table_id)[0]; takuMenu = takuMenu === hd ? null : hd; takuDel = null; render(); }; // NEXT2 §3
     if (q('#rNext')) q('#rNext').onclick = () => { if (!writeBlocked()) nextPick(); }; // 5w §3［次の対局へ］

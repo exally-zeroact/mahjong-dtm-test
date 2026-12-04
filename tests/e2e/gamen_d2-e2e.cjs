@@ -377,7 +377,7 @@ async function run(br, port) {
       ok('T6 L には［＋卓］がある', await has(A.pg, '#rTakuAdd'));
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
-    // T7 もう一方の卓の帯・卓の名に（3人）・［＋卓］で主／もう一方を選ぶ
+    // T7 もう一方の卓の帯・卓の名に（3人）・L1alt（12-04 司さん）［＋卓］は rules_alt の在る日でも選ばせず主の卓を足す（今在る alt の卓はそのまま）
     if (want('T7')) try { NM = 'T7';
       mkRoom('r7'); mkLeague('r7', { league_id: LID, rules: LR4, rules_alt: LR3 });
       seed('r7', [day(S1), tb(T(1), S1, '卓1'), tb(T(2), S1, '卓2'), tb(T(3), S1, '卓3', true)]);
@@ -391,20 +391,12 @@ async function run(br, port) {
       ok('T7 卓3 の名前の列は3つ', (await A.pg.$$('#vRoom .r-hyou thead [data-seats]')).length === 3);
       await shot(A.pg, 'alt');
       await A.pg.click('#rTakuAdd');
-      ok('T7 rules_alt の在る日の［＋卓］は「4人の卓／3人の卓」を選ぶ', (await txt(A.pg, '#rTakuMain')) === '4人の卓' && (await txt(A.pg, '#rTakuAlt')) === '3人の卓', [await txt(A.pg, '#rTakuMain'), await txt(A.pg, '#rTakuAlt')]);
-      ok('T7 選ぶまでは送らない', opsOf('A7', 'table_add').length === 0);
-      await A.pg.click('#rTakuMain');
       await waitFor(() => opsOf('A7', 'table_add').length >= 1, 8000);
+      ok('L1alt T7 rules_alt の在る日でも［＋卓］で選び（4人の卓／3人の卓）を出さない', !(await has(A.pg, '#rTakuPick')) && !(await has(A.pg, '#rTakuMain')) && !(await has(A.pg, '#rTakuAlt')));
       const ta = opsOf('A7', 'table_add');
-      ok('T7 主の卓は alt 無しの table_add（卓4）', ta.length === 1 && ta[0].alt === undefined && ta[0].label === '卓4', ta);
-      if (LIB.KEYS_OF('table_add').includes('alt')) { // W2（lib に alt が入ってから）
-        await A.pg.click('#rTakuAdd'); await A.pg.click('#rTakuAlt');
-        await waitFor(() => opsOf('A7', 'table_add').length >= 2, 8000);
-        const t2 = opsOf('A7', 'table_add')[1];
-        ok('W2 もう一方の卓は alt:true（卓5）', t2 && t2.alt === true && t2.label === '卓5', t2);
-        await waitFor(() => DB.get('r7').st.tables.length === 5, 5000);
-        ok('W2 倉庫の卓5は3人', (DB.get('r7').st.tables.find((t) => t.table_id === t2.table_id) || { rules: {} }).rules.players === 3);
-      } else hold.push('W2 ［＋卓］のもう一方の卓（alt:true）を写しに当てて送る＝lib の table_add に alt が入ってから');
+      ok('L1alt T7［＋卓］1回で主の卓（alt 無し・卓4）が1つ足される', ta.length === 1 && ta[0].alt === undefined && ta[0].label === '卓4', ta);
+      await waitFor(() => DB.get('r7').st.tables.length === 4, 5000);
+      ok('L1alt T7 倉庫の卓4は主の人数（4人）・卓3（3人）は残る', (DB.get('r7').st.tables.find((t) => t.table_id === ta[0].table_id) || { rules: {} }).rules.players === 4 && DB.get('r7').st.tables.length === 4);
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
     // T8 選んだ卓が取り消された／消えた時だけ1つ目へ・帯（止め2）
@@ -639,7 +631,7 @@ const MUT = [
   { file: G, from: "(lgGone() ? 'gone' : isL() ? null : 'wait')", to: "(lgGone() ? 'gone' : true ? null : 'wait')", name: 'L でない入も日を作る（T6）', only: 'T6' },
   { file: G, from: "    if (isAlt(table)) h +=", to: '    if (false) h +=', name: 'もう一方の卓の帯を出さない（T7）', only: 'T7' },
   { file: G, from: "(alt ? '<small>（' + esc(playersLabel(chainLast(t).rules)) + '）</small>' : '')", to: "''", name: '卓の名に（3人）を付けない（T7）', only: 'T7' },
-  { file: G, from: "if (d && d.rules_alt) { takuPick = !takuPick; render(); return; }", to: '', name: 'rules_alt の日でも選ばずに足す（T7）', only: 'T7' },
+  { file: G, from: "if (q('#rTakuAdd')) q('#rTakuAdd').onclick = () => { if (writeBlocked()) return; addTaku(false); };", to: "if (q('#rTakuAdd')) q('#rTakuAdd').onclick = () => { if (writeBlocked()) return; const d = dayOf(table.session_id); if (d && d.rules_alt) { const v = document.getElementById('rTaku'); if (!document.getElementById('rTakuPick')) v.insertAdjacentHTML('beforeend', '<div class=\"chips r-tk-pick\" id=\"rTakuPick\"><button type=\"button\" id=\"rTakuMain\">4人の卓</button></div>'); document.getElementById('rTakuMain').onclick = () => addTaku(false); return; } addTaku(false); };", name: 'L1alt takuPick を戻す（rules_alt の日は選びを出して足さない）（T7）', only: 'T7' },
   { file: G, from: "    takuScroll(tkLeft);\n", to: '', name: '今の卓を見える所へ送らない（T1）', only: 'T1' },
   { file: G, from: "label: nextTakuLabel(sid) };", to: "label: '卓' };", name: '［＋卓］の名を卓n にしない（T1）', only: 'T1' },
   { file: G, from: "label: nextTakuLabel(sid) };", to: "label: '卓' + (st.tables.filter((t) => t.session_id === sid).length + 1) };", name: '［＋卓］の名を行の数+1 にする（ルール変更の続き・取り消しで番号が飛ぶ＝T13）', only: 'T13' },

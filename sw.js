@@ -8,7 +8,7 @@
  * ★install は続きの置き場を作らない★（swupd_sadame v1.3.1 §1：WebKit は落ちた install だけが触った控えを中身ごと捨て、名前だけ残して以後の put を黙って捨てる＝11-27 測った）。
  * 入れ替え：install で skipWaiting しない。画面の［入れ替える］で SKIP_WAITING が来た時だけ（js/sw-reg.js）。
  */
-const VER = '39e7ab41aede';
+const VER = '58c8e13ee030';
 const ASSETS = /*ASSETS-BEGIN*/[
   ['/css/app.css', '82e16f8a0e06722365c084d040b73b9fff7c5785eddc4703fbad62324b3c8bc6'],
   ['/css/gamen.css', 'd3f78dd7a41e8e8b3bab3d930c6228afa5bcd84cc8446387326f04a6b73efad6'],
@@ -23,9 +23,9 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/js/fit-num.mjs', '88f70792cae3b8220667ac610300a743014202febc28f63e7cf2225a5a4d17b1'],
   ['/js/gamen-core.mjs', '467ba133d32817b5c0e11ca2457a5295167f5d8847f890430ba5b5278ac7a2a0'],
   ['/js/gamen-home.mjs', 'f25bb4e0812271145be8e38d168507603a272849c90b4f7c720a7abc4f4e62d7'],
-  ['/js/gamen-league.mjs', 'f6e85b6ebe27e5e8ba7ce9bc6f563dc8d92bbdbfa079ba1716264a9f04e34b6e'],
-  ['/js/gamen-room.mjs', 'b3617ea2a7233637b0f4059493cf586b530112d5b01a0b127938796b117eab04'],
-  ['/js/gamen-rules.mjs', 'ef359404f7488fe60f837091f443e90c23b1f46999ddea302c02b3fe8e1eddb6'],
+  ['/js/gamen-league.mjs', 'cb13e3527d2989e9f773c04c3798566714aaabd59c7233fe7e2d9d0c11ecf4c7'],
+  ['/js/gamen-room.mjs', '44c359d5eb75839080d183ed28163d283658c62ef1c2c9d6bc26eae935c4d0ce'],
+  ['/js/gamen-rules.mjs', 'ff53dd105a02dd99521fdef33f823d5355cf22ce97c61d3f44a5e2410bd8061c'],
   ['/js/gamen-senseki.mjs', '198568d83cf58b83b0e839c2b05ae2598f9f80ac47b67295d2a0ac8b954d498e'],
   ['/js/gamen-taikyoku.mjs', '22c59085ca8dc0040b9da4b31327ce31efcf428828b91452be3b176b80ae912b'],
   ['/js/hayami.js', '167581be01dd85d035811d003ec14c8a3de274faf10b943d773c9c6db95ddeae'],
@@ -36,7 +36,7 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/js/sw-reg.js', '0fa0a16efa215c185ec6e84c8ef70518d97f7ba174f68b8d15b63a8a876a69af'],
   ['/js/tensu.js', 'fa4e1ea1e61b71a2f701b1e0e364b0d13af616f6c4c43baafa69f8294fa3f802'],
   ['/js/tile-svg.mjs', '215a0635d07aadc3e93122a5dfcf35326a223775eef70cbe6e668e05d069d7ef'],
-  ['/league.html', '02f138c203be4b6e7998cb8f0cc6a3cef130b7a220c43cde73364a23de09cdad'],
+  ['/league.html', '4621db2994e3aa0319cb19a32f284c06c87780552305c6f4a3823d4d9e0fae8e'],
   ['/lib/aizu-read.mjs', '753d3a178348aa8c4fe3ab48f6de21e02ba3277c62661ef7f2751369684d28ce'],
   ['/lib/hanchan-pt.mjs', 'dce54e2996f048a4fb535b38f627da1c468ed2208e3fce3b1b395abe2abee06a'],
   ['/lib/kamicha.mjs', '81b97b12e8de435e524750263a5300b3090e543eff3d0477cd86babf9933b1c8'],

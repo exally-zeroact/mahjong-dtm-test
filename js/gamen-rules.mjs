@@ -1,7 +1,7 @@
 /* gamen-rules.mjs — ★ルール設定の画面★（絵 mahjong_home_v154 ③）
  * =============================================================================
  * mountRules(el, { rules, readOnly, lockPlayers, labels, onPlayers, sp }) → { read() }（sp＝鍵盤の下の空き・ボタンより下に置いた .kp-sp）
- *   labels＝{ sec, players }（リーグを作る頁＝「打ち方とレート」「主の打ち方」・絵 mahjong_league_v157 ①）・onPlayers(n)＝人数を替えた時（リーグのもう一方の打ち方を替える）
+ *   labels＝{ sec, players }（リーグを作る頁＝「打ち方とレート」「主の打ち方」・絵 mahjong_league_v157 ①）・onPlayers(n)＝人数を替えた時（リーグの頁は主の人数を覚えるだけ・L1alt でもう一方の打ち方は外した）
  *   lockPlayers＝人数は見せるだけ（リーグの日など）
  *   midGame＝対局の途中で変える時（A20 a20_sadame v4 §1-7）＝人数を押すと「人数で既定が違う鍵」（PLAYERS_KEYS）だけ替える・他の鍵は今の卓のまま
  *   部屋を作る時（打てる）と、対局の右上［ルール］から見る時（readOnly＝見るだけ）の両方で使う。
