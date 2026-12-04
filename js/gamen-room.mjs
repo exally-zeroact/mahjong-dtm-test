@@ -838,7 +838,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (LG && page === 'room' && !table && !shut() && !stopped && !isL()) h += '<p class="r-check bad" id="rLWait">L が対局を始めるのを待っています</p>';
     if (startMsg) h += '<p class="r-check bad" id="rStartMsg">' + esc(startMsg) + '</p>';
     if (histMsg && page === 'hist') h += '<div class="r-red" id="rHistMsg"><b>' + esc(histMsg) + '</b></div>'; // K-2 §3：取り消せない・門の字は帯（#rHist の中に字を置かない＝K6・読み直しで消えない）
-    return h;
+    return VIEW ? h.replace(/<button[^>]*>[\s\S]*?<\/button>/g, '') : h; // 5v S1：見るだけは帯の字だけ（並びを直に書く釦を出さない）
   }
   const staleHtml = () => (staleRead() ? '<p class="r-check bad" id="rStale">最新を読めていないので、他の端末の点が入っていないかもしれません。</p>' : '');
   function wireBands() {
