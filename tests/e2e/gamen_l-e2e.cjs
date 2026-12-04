@@ -446,7 +446,9 @@ async function run(br, port) {
       const rs = await rowsOf(A.pg);
       ok('L6 一覧に期間（〜・日付）を出さない', rs.length === 2 && rs.every((t) => !t.includes('〜') && !/11\/1|11\/30|2026/.test(t)), rs);
       ok('L6 L でないリーグの［設定を変える］は押せない', await A.pg.$eval('[data-edit="' + LID_ALT + '"]', (b) => b.disabled), null);
-      ok('L6 開いている部屋の行に［リーグを消す］は無い', !(await has(A.pg, '[data-ldel]')));
+      ok('L6 開いている部屋も L の行にだけ右端の［削除］（12-04 夜）', (await A.pg.$$eval('[data-ldel]', (bs) => bs.map((b) => b.dataset.ldel + ':' + b.textContent))).join() === LID + ':削除', await A.pg.$$eval('[data-ldel]', (bs) => bs.map((b) => b.dataset.ldel)));
+      const pos = await A.pg.evaluate((id) => { const r = document.querySelector('[data-lg="' + id + '"]'); const g = (e) => e.getBoundingClientRect(); const row = g(r), nm = g(r.querySelector('.lg-l')), ed = g(r.querySelector('[data-edit]')), dl = g(r.querySelector('[data-ldel]')); const cs = getComputedStyle(r); return { edNext: ed.left - nm.right >= 0 && ed.left - nm.right <= 24, delEnd: Math.abs((row.right - parseFloat(cs.paddingRight)) - dl.right) <= 2, gap: dl.left - ed.right > 0, h: Math.round(dl.height) }; }, LID);
+      ok('L6［設定を変える］は名前のすぐ右・［削除］は行の右端・高さ 36（12-04 夜 司さん）', pos.edNext && pos.delEnd && pos.gap && pos.h === 36, pos);
       // 直す＝日付の鍵を送らない
       await A.pg.click('[data-edit="' + LID + '"]'); await A.pg.waitForSelector('#vForm:not([hidden]) #fGo');
       ok('L6 直す頁に期間の欄が無い', !(await has(A.pg, '#fFrom')) && !(await has(A.pg, '#fTo')));
@@ -455,15 +457,17 @@ async function run(br, port) {
       const sv = opsOf('A6', 'league_save')[0];
       ok('L6 league_save は date_from・date_to の鍵を送らない', !!sv && !('date_from' in sv) && !('date_to' in sv), sv && Object.keys(sv));
       await A.pg.waitForSelector('#vList [data-edit="' + LID + '"]');
-      // 消す：確かめ→やめる
-      await A.pg.click('[data-edit="' + LID + '"]'); await A.pg.waitForSelector('#vForm:not([hidden]) #fDelOpen');
-      await A.pg.click('#fDelOpen'); await A.pg.waitForSelector('#lDelQ');
+      // 消す：設定の頁に消す口は置かない（一覧の［削除］と二重にしない）→ 一覧の［削除］→ 確かめ→やめる
+      await A.pg.click('[data-edit="' + LID + '"]'); await A.pg.waitForSelector('#vForm:not([hidden]) #fGo');
+      ok('L6 設定の頁に消す口は無い（12-04 夜）', !(await has(A.pg, '#fDelOpen')) && !(await has(A.pg, '#fDel')) && !(await has(A.pg, '#vForm #lDelGo')));
+      await A.pg.click('#barBack'); await A.pg.waitForSelector('#vList [data-ldel="' + LID + '"]');
+      await A.pg.click('[data-ldel="' + LID + '"]'); await A.pg.waitForSelector('#lDelBox #lDelQ');
       ok('L6 確かめの字', (await txt(A.pg, '#lDelQ')) === 'リーグを消すと、入っていた人も誰も開けなくなります。消したリーグは戻せません。このリーグの半荘は全員の戦績から消えます。', await txt(A.pg, '#lDelQ'));
       await shot(A.pg, 'del_q');
       await A.pg.click('#lDelNo');
-      ok('L6［やめる］＝送らず［このリーグを消す］に戻る', (await has(A.pg, '#fDelOpen')) && opsOf('A6', 'league_delete').length === 0);
+      ok('L6［やめる］＝送らず［削除］に戻る', (await has(A.pg, '[data-ldel="' + LID + '"]')) && !(await has(A.pg, '#lDelBox')) && opsOf('A6', 'league_delete').length === 0);
       // 作った人だけの字（mj_role）→ 確かめに残る → もう一度押すと同じ op_id で送る
-      await A.pg.click('#fDelOpen'); await A.pg.waitForSelector('#lDelGo');
+      await A.pg.click('[data-ldel="' + LID + '"]'); await A.pg.waitForSelector('#lDelGo');
       ctl('A6').forceWrite.push({ ok: false, err: 'mj_role', need: 'L' });
       await A.pg.click('#lDelGo'); await waitFor(() => has(A.pg, '#lDelMsg'), 5000);
       ok('L6 mj_role＝「リーグを消せるのは作った人だけです。」・確かめに残る', (await txt(A.pg, '#lDelMsg')) === 'リーグを消せるのは作った人だけです。' && (await has(A.pg, '#lDelGo')), await txt(A.pg, '#lDelMsg'));
@@ -476,7 +480,7 @@ async function run(br, port) {
       await shot(A.pg, 'del_after');
       // 終えた部屋：L の行にだけ［リーグを消す］→ 確かめ → 消える
       await openList(A.pg, 'rc');
-      ok('L6 終えた部屋＝L の行にだけ［リーグを消す］', (await A.pg.$$eval('[data-ldel]', (bs) => bs.map((b) => b.dataset.ldel))).join() === LID_TERM, await A.pg.$$eval('[data-ldel]', (bs) => bs.map((b) => b.dataset.ldel)));
+      ok('L6 終えた部屋＝L の行にだけ［削除］', (await A.pg.$$eval('[data-ldel]', (bs) => bs.map((b) => b.dataset.ldel))).join() === LID_TERM, await A.pg.$$eval('[data-ldel]', (bs) => bs.map((b) => b.dataset.ldel)));
       await A.pg.click('[data-ldel="' + LID_TERM + '"]'); await A.pg.waitForSelector('#lDelBox #lDelQ');
       await A.pg.click('#lDelGo'); await waitFor(async () => !(await A.pg.$('[data-lg="' + LID_TERM + '"]')), 5000);
       ok('L6 終えた部屋でも消える（行が無くなる・人のリーグは残る）', DB.get('rc').leagues.find((l) => l.league_id === LID_TERM).voided === true && !(await has(A.pg, '[data-lg="' + LID_TERM + '"]')) && (await has(A.pg, '[data-lg="' + U(903) + '"]')));
@@ -491,7 +495,9 @@ const MUT = [
   { file: G, from: "    const live = x.read.leagues.filter((l) => !l.voided);\n    liveAll", to: "    const live = x.read.leagues;\n    liveAll", name: '5x 消したリーグも一覧に出す（L6）', only: 'L6' },
   { file: G, from: "const sub = [playersText(l), made]", to: "const sub = [(l.date_from || '') + '〜' + (l.date_to || ''), playersText(l), made]", name: '5x 一覧に期間を出す（L6）', only: 'L6' },
   { file: G, from: "op: 'league_save', league_id: f.lid, base_version: lg.version, name: v.name,", to: "op: 'league_save', league_id: f.lid, base_version: lg.version, name: v.name, date_from: null, date_to: null,", name: '5x 直すで日付の鍵を送る（L6）', only: 'L6' },
-  { file: G, from: "if (closed && l.l === true && !delHere)", to: "if (closed && !delHere)", name: '5x 終えた部屋で L でない行にも［リーグを消す］（L6）', only: 'L6' },
+  { file: G, from: "if (l.l === true && !delHere)", to: "if (!delHere)", name: '5x L でない行にも［削除］（L6）', only: 'L6' },
+  { file: 'css/gamen.css', from: ".lg-del-s { margin-left: auto;", to: ".lg-del-s {", name: '12-04 夜［削除］を右端に寄せない（L6）', only: 'L6' },
+  { file: 'css/gamen.css', from: "flex-direction: column; min-width: 0; flex: 0 1 auto; }", to: "flex-direction: column; min-width: 0; flex: 1 1 140px; }", name: '12-04 夜［設定を変える］が名前のすぐ右でない（L6）', only: 'L6' },
   { file: G, from: "  if (go) go.onclick = () => sendDel();", to: "  if (go) go.onclick = () => { ldel.op_id = uuid(); sendDel(); };", name: '5x 送り直しで op_id を変える（L6）', only: 'L6' },
   { file: G, from: "  d.msg = errText(res, 'league_delete');", to: "  d.msg = errText(res, 'league');", name: '5x 消すの誤りをリーグの字で出す（L6）', only: 'L6' },
   { file: G, from: "このリーグの半荘は全員の戦績から消えます。';", to: "';", name: '5x 確かめに戦績から消える字が無い（L6）', only: 'L6' },

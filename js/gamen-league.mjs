@@ -6,7 +6,7 @@
  * 出し分け＝［＋ リーグ］の部屋は mj_my_rooms の role（kan・owner）と closed で先に絞り、mj_read の room.role・owner・closed を正にする。
  *   ［設定を変える］＝終えていない部屋の取り消していないリーグ（押せるのは leagues[].l の人だけ）。
  *   ［自分を L にする］＝部屋の持ち主で l false・終えていない部屋だけ。
- *   ［リーグを消す］＝L だけ（5x）＝開いている部屋は［設定を変える］の頁の下・終えた部屋は一覧の行。期間は出さない・送らない（5x）。
+ *   ［削除］＝L だけ（5x）＝一覧の行の右端（12-04 夜 司さん「設定を変えるを名前の右へ・右端に削除ボタン」＝開いている部屋も終えた部屋も行から・設定の頁には置かない）。期間は出さない・送らない（5x）。
  * 送り＝league_create・league_save・league_owner_set・league_delete を mj_write へ直に（direct・並びに積まない・写しはリーグを持たない）。
  *   ★印★（op_id・league_id・送る中身・base_version）は押した時に1回だけ作り localStorage に部屋ごとに持つ＝答えが決まるまで同じ物で送り直す。
  *   返しごとに印を「残す／消す」は定め §1 の表の通り（KEEP＝残す）。字は gamen-core.mjs errText(res, 'league')。
@@ -199,10 +199,11 @@ function renderList() {
       h += '<div class="li lg-row" data-lg="' + esc(l.league_id) + '"><span class="lg-l"><span class="row-name">' + esc(l.name) + '</span><span class="row-sub">' + esc(sub) + '</span></span><span class="lg-btns">';
       if (owner && !closed && l.l !== true) h += '<button class="btn-s" type="button" data-own="' + esc(l.league_id) + '" data-r="' + esc(rid) + '">自分を L にする</button>';
       if (!closed) h += '<button class="btn-s" type="button" data-edit="' + esc(l.league_id) + '" data-r="' + esc(rid) + '"' + (l.l === true ? '' : ' disabled') + '>設定を変える</button>';
-      // 5x §10：終えた部屋は L にだけ［リーグを消す］（開いている部屋は［設定を変える］の頁の下）
-      const delHere = closed && l.l === true && ldel && ldel.rid === rid && ldel.lid === l.league_id;
-      if (closed && l.l === true && !delHere) h += '<button class="btn-s lg-del-s" type="button" data-ldel="' + esc(l.league_id) + '" data-r="' + esc(rid) + '">リーグを消す</button>';
-      h += '</span></div>';
+      h += '</span>';
+      // 12-04 夜 司さん：行の右端に［削除］＝L にだけ（開いている部屋も終えた部屋も）・押すと 5x の消す確かめ（中身は同じ）
+      const delHere = l.l === true && ldel && ldel.rid === rid && ldel.lid === l.league_id;
+      if (l.l === true && !delHere) h += '<button class="btn-s lg-del-s" type="button" data-ldel="' + esc(l.league_id) + '" data-r="' + esc(rid) + '">削除</button>';
+      h += '</div>';
       if (delHere) h += '<div class="li li-sub lg-del" id="lDelBox">' + delAskHtml() + '</div>';
       if (!closed) h += '<div class="li li-sub lg-play"><a class="btn-s" data-play="' + esc(l.league_id) + '" href="taikyoku.html?room=' + encodeURIComponent(rid) + '&amp;league=' + encodeURIComponent(l.league_id) + '">このリーグで対局を始める</a></div>';
     }
@@ -373,7 +374,7 @@ function openForm(f) {
   });
   $('fGo').textContent = f.mode === 'create' ? 'このルールでリーグを作る' : '保存';
   ldel = null;
-  renderAlt(); renderRank(); renderFormMsg(); renderFormDel();
+  renderAlt(); renderRank(); renderFormMsg();
 }
 function openCreate(rid) {
   const p = loadP(rid).create; // 印が在る＝答えが決まっていない＝同じ中身を出して同じ id で送り直す
@@ -520,7 +521,7 @@ async function afterWrite(res, rid, kind, lid) {
   say({ text: t });
 }
 /* ── 5x［リーグを消す］（5x_sadame v2 §4・§5・§10）──
- * 開ける＝L（l===true）だけ。開いている部屋＝［設定を変える］の頁の一番下・終えた部屋＝一覧の行の下（倉庫は league_delete 1つだけの組なら閉じた部屋でも通す）。
+ * 開ける＝L（l===true）だけ。一覧の行の右端［削除］→行の下に確かめ（12-04 夜・設定の頁には置かない）（倉庫は league_delete 1つだけの組なら閉じた部屋でも通す）。
  * 送り＝mj_write へ直に league_delete 1つ。op_id は確かめを開いた時に1つ（送り直しは同じ op_id）。
  * ok か bad at league／league_id（もう消えている）＝一覧へ戻ってその部屋を読み直す・他の誤りは字を出して確かめに残る（もう一度押せる） */
 let ldel = null; // { rid, lid, op_id, msg, busy }
@@ -532,18 +533,7 @@ function delAskHtml() {
     '<button class="btn btn-line" type="button" id="lDelNo"' + (b ? ' disabled' : '') + '>やめる</button>' +
     (ldel && ldel.msg ? '<p class="err" id="lDelMsg">' + esc(ldel.msg) + '</p>' : '');
 }
-function renderFormDel() {
-  const box = $('fDel');
-  if (!box) return;
-  const lg = form && form.mode === 'edit' ? curLeague(form.rid, form.lid) : null;
-  if (!lg || lg.l !== true) { box.innerHTML = ''; return; }
-  const open = ldel && ldel.rid === form.rid && ldel.lid === form.lid;
-  box.innerHTML = open ? delAskHtml() : '<button class="btn btn-aka-line" type="button" id="fDelOpen">このリーグを消す</button>';
-  const o = $('fDelOpen');
-  if (o) o.onclick = () => openDel(form.rid, form.lid);
-  wireDel(box);
-}
-function delRender() { if (form) renderFormDel(); else renderList(); }
+function delRender() { renderList(); }
 function openDel(rid, lid) { ldel = { rid, lid, op_id: uuid(), msg: null, busy: false }; delRender(); }
 function wireDel(root) {
   const go = root.querySelector('#lDelGo'), no = root.querySelector('#lDelNo');
