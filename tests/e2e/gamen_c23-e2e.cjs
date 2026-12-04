@@ -345,7 +345,7 @@ async function run(br, port) {
       await pg.selectOption('#sLgPick', LA);
       await pg.waitForFunction((v) => document.getElementById('sLgPick').value === v, LA);
       const na = await nOf();
-      ok('T12 1つ目を選ぶ＝そのリーグの表1つだけ（題＝リーグの名・レートで分けない 5t §2）', canon(await cards(pg)) === canon([wa]) && na > 0, [await cards(pg), na]);
+      ok('T12 1つ目を選ぶ＝そのリーグの表1つだけ（題＝リーグの名・レートで分けない 5t §2）', canon(await cards(pg)) === canon([wa + '#a001']) && na > 0, [await cards(pg), na]);
       await pg.selectOption('#sLgPick', LB);
       await pg.waitForFunction((v) => document.getElementById('sLgPick').value === v, LB);
       const nb = await nOf();
@@ -410,7 +410,7 @@ const MUT = [
   { file: GS, from: "const onOf = (g, k) => !!(g.on && g.on[k]) || cntOf(g, k) !== 0;", to: "const onOf = (g, k) => cntOf(g, k) !== 0;", name: 'ルールでなく数で決める（5t §3）', only: 'T16' },
   { file: GS, from: "players = b.dataset.v === 'all' || b.dataset.v === '4y' ? b.dataset.v : Number(b.dataset.v); draw({});", to: "draw({});", name: '組の札を押しても替わらない（5s）', only: 'T14' },
   { file: GS, from: "const gOf = (groups) => (players === 'all' ? mergeGroups(groups) : groups[players]);", to: "const gOf = (groups) => groups[players === 'all' ? 4 : players];", name: '全体で組を足さない（5t §1）', only: 'T14' },
-  { file: GS, from: "return rows.length ? cardHtml((ls.find(([id]) => id === lgPick) || [0, ''])[1], rows, unit, 'sRank') : emptyP(); }", to: "return section({ league: lgPick }, ch, unit) || emptyP(); }", name: 'リーグを選んだ時にレートで分ける（5t §2）', only: 'T12' },
+  { file: GS, from: "return rows.length ? cardHtml((ls.find(([id]) => id === lgPick) || [0, ''])[1], rows, unit, 'sRank', undefined, lgPick) : emptyP(); }", to: "return section({ league: lgPick }, ch, unit) || emptyP(); }", name: 'リーグを選んだ時にレートで分ける（5t §2）', only: 'T12' },
   { file: GS, from: "let h = ctlHtml(ch);", to: "let h = person === null ? ctlHtml(ch) : '';", name: '人の頁に上の1行を出さない（5s）', only: 'T2' },
   { file: GS, from: "$('sShBg').onclick = () => { sheet = null;", to: "$('sShBg').onclick = () => { mode = sheet.mode; sheet = null;", name: '欄の外を押しても下書きを入れる（見せ方 v1）', only: 'T2' },
   { file: GS, from: "if (!res.more) break;", to: 'break;', name: '1頁目で止める', only: 'T5' },

@@ -51,6 +51,7 @@ const ctl = (dev) => (CTL[dev] = CTL[dev] || { forceWrite: [] });
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const NOW = () => new Date().toISOString();
 const sleep = (ms) => new Promise((s) => setTimeout(s, ms));
+const canon = (v) => JSON.stringify(v ?? null);
 const pad = (n) => String(n).padStart(2, '0');
 const TODAY = (() => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); })();
 const NAMES = ['山田', '鈴木', '佐藤', '高橋', '加藤', '中村', '渡辺', '松本'];
@@ -614,7 +615,7 @@ const G = 'js/gamen-room.mjs';
 const MUT = [
   { file: G, from: '  const keep = (k, v) => { if (!VIEW) save(k, v); };', to: '  const keep = (k, v) => { save(k, v); };', name: '5v S2 見るだけでも写し・並びを保存する（T15）', only: 'T15' },
   { file: G, from: '    if (VIEW) return; // 5v S2', to: '    if (false) return; //', name: '5v S2 見るだけでも並びを送る（T15）', only: 'T15' },
-  { file: G, from: "return VIEW ? h.replace(/<button[^>]*>[\\s\\S]*?<\\/button>/g, '') : h;", to: 'return h;', name: '5v S1 見るだけでも帯に釦（T15）', only: 'T15' },
+  { file: G, from: "return VIEW ? h.replace(/<button\\b[^>]*>[\\s\\S]*?<\\/button>/g, '') : h;", to: 'return h;', name: '5v S1 見るだけでも帯に釦（T15）', only: 'T15' },
   { file: G, from: 'const shut = () => !!room.closed || VIEW;', to: 'const shut = () => !!room.closed;', name: '5v 見るだけでも入れる釦（T15）', only: 'T15' },
   { file: G, from: "    if (ss.length < 2) return '';", to: "    return '';", name: '5v 日を選ぶ欄を出さない（T15）', only: 'T15' },
   { file: G, from: "back: VIEW ? '戦績'", to: "back: false ? '戦績'", name: '5v ‹ 戦績 にしない（T15）', only: 'T15' },
@@ -624,7 +625,7 @@ const MUT = [
   { file: G, from: "outbox = outbox.map((g) => (g && g.open ? closeOpen(g) : g));", to: "outbox = outbox.map((g) => (g && g.open ? { ...closeOpen(g), ops: g.ops.map((o) => (o.op === 'extra_add' ? { ...o, table_id: table.table_id } : o)) } : g));", name: '± を流す時に今の卓へ（T3）', only: 'T3' },
   { file: G, from: "      if (!nonL(t) && (none(ch) ||", to: '      if ((none(ch) ||', name: 'L でない人の1回目にも table_seats（T4）', only: 'T4' },
   { file: G, from: "picking = pickOf({ seats: preSeats() || [], only: !nonL(table) });", to: 'picking = pickOf({ seats: preSeats() || [], only: true });', name: 'L でない人の名前の列を「決める」だけにする（T4）', only: 'T4' },
-  { file: G, from: "    const canAdd = isL() && !room.closed", to: '    const canAdd = !room.closed', name: 'L でない人にも［＋卓］（T6）', only: 'T6' },
+  { file: G, from: "    const canAdd = isL() && !shut()", to: '    const canAdd = !room.closed', name: 'L でない人にも［＋卓］（T6）', only: 'T6' },
   { file: G, from: "(isL() ? (outOfTerm() ? 'term' : null) : 'wait')", to: "(true ? (outOfTerm() ? 'term' : null) : 'wait')", name: 'L でない入も日を作る（T6）', only: 'T6' },
   { file: G, from: "    if (isAlt(table)) h +=", to: '    if (false) h +=', name: 'もう一方の卓の帯を出さない（T7）', only: 'T7' },
   { file: G, from: "(alt ? '<small>（' + esc(playersLabel(chainLast(t).rules)) + '）</small>' : '')", to: "''", name: '卓の名に（3人）を付けない（T7）', only: 'T7' },
