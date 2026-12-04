@@ -8,7 +8,7 @@
  * ★install は続きの置き場を作らない★（swupd_sadame v1.3.1 §1：WebKit は落ちた install だけが触った控えを中身ごと捨て、名前だけ残して以後の put を黙って捨てる＝11-27 測った）。
  * 入れ替え：install で skipWaiting しない。画面の［入れ替える］で SKIP_WAITING が来た時だけ（js/sw-reg.js）。
  */
-const VER = 'd5781ed02a8b';
+const VER = 'f031717b561c';
 const ASSETS = /*ASSETS-BEGIN*/[
   ['/css/app.css', '82e16f8a0e06722365c084d040b73b9fff7c5785eddc4703fbad62324b3c8bc6'],
   ['/css/gamen.css', 'e784b9eba7855350437baa72d6f6a48e72a4a2591f847c706081ed2f0d4dcd58'],
@@ -25,7 +25,7 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/js/gamen-home.mjs', '79b4fc957d8d708b4ff41074c8e7a3ab58acb4479d202be1d217c066dbdc145c'],
   ['/js/gamen-league.mjs', 'ca2a95208bbbfa37d4985f648664a3804a62c104ae7450cc1583fc6852f865b6'],
   ['/js/gamen-namae.mjs', 'b38f04a2df356e2372a231cd00793b22de0eccff0013f1088027189937253335'],
-  ['/js/gamen-room.mjs', '7ba7bf721c674fc1e07d02d6a1f3b27326cccb14413112ff82422258489cd357'],
+  ['/js/gamen-room.mjs', '91101e6675f9d4f74de66d6bc8552be1d5f8c42af8948562229c452cee033fab'],
   ['/js/gamen-rules.mjs', 'ff53dd105a02dd99521fdef33f823d5355cf22ce97c61d3f44a5e2410bd8061c'],
   ['/js/gamen-senseki.mjs', 'fcfab3fd0d195f8f76c1727f2fb3e32f2aff57eae878e33859f16da8f6806288'],
   ['/js/gamen-taikyoku.mjs', '94061c92001abd30887f908ff210dcb6d77c32e18215b55d90829a4cbbd1e959'],
@@ -61,7 +61,7 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/lib/seisan.mjs', 'ac609fc99604e74543278c4b327f3dc13e1efb2ad340768f24e3954890c573bb'],
   ['/lib/shanten.mjs', 'c996f78b984a5b40c966f53bb9ae2c33e6e5ec9d5de9e07c568a31ebcce10512'],
   ['/lib/tiles.mjs', 'e2bd47542544f03e5a57d71cb09627dd995ca3b011f602fbdf108c1f6993abc5'],
-  ['/lib/tsunagi.mjs', '44327c86b73da2601064689ca757316d6dc9a53056c2068838c3ba57147bd762'],
+  ['/lib/tsunagi.mjs', 'fef58d5f5d86a31748ed55dd23e9f50003d2cce962fe0dddc5aeb8ee061ede06'],
   ['/lib/url-token.mjs', 'ee07da319cfea8a33cd1d2b049a60232fd1eaa63eaa5f7789f658931c17bb04c'],
   ['/machi.html', 'e90ddcde5e14ffd8830168be90dd8e021a431dd7580c040fd6b2e3a46c9da54e'],
   ['/manifest.json', '5d695eeb2f751e68f43ffd19adfec9144eccf4466f69dd9f86a48c4e00508afa'],

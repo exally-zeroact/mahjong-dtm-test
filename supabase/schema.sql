@@ -6005,6 +6005,8 @@ create table if not exists mahjong.room_link_done (
   at      timestamptz not null default now(),
   primary key (room_id, user_id)
 );
+-- ID-JIDOU-NASHI §1-3：［いない］の済みは、その時の名簿の判子（mj_link_ask の stamp）と1対1（null＝古い行＝済みでない）
+alter table mahjong.room_link_done add column if not exists stamp text;
 -- 名前ごとの招待（§3）＝倉庫は token の sha256 だけ持つ。1名に1つ（作り直すと前の物は消す＝member_invites_member の一意）。
 --   ★生きている＝使う時に毎回見る★：used_at が空・作って7日以内・部屋が在って消していない・その名が在って active・その名が誰にもつながっていない。
 --   消すのは member_invite（作り直し）・room_secret（部屋の分を全部）・mj_link_after（その名がつながった）・cascade（部屋・名）だけ。
@@ -6101,15 +6103,27 @@ language sql stable set search_path = '' as $fn$
     from mahjong.members m where m.room_id = p_room and m.active and m.user_id is null
 $fn$;
 revoke all on function mahjong_private.mj_link_names(uuid) from public, anon, authenticated;
+-- ID-JIDOU-NASHI §1-1・1b：names と判子を★1つの文で★作る（2回引かない）。判子＝active で user_id が空の名の id:name_key:name を id の順に , でつないだ md5（0件は md5('')＝必ず32字）
+create or replace function mahjong_private.mj_link_ask(p_room uuid) returns jsonb
+language sql stable set search_path = '' as $fn$
+  select pg_catalog.jsonb_build_object(
+    'names', coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('member_id', m.id, 'name', m.name) order by m.created_at, m.id), '[]'::jsonb),
+    'stamp', pg_catalog.md5(coalesce(pg_catalog.string_agg(m.id::text || ':' || coalesce(m.name_key, '') || ':' || coalesce(m.name, ''), ',' order by m.id::text collate "C"), '')))
+    from mahjong.members m where m.room_id = p_room and m.active and m.user_id is null
+$fn$;
+revoke all on function mahjong_private.mj_link_ask(uuid) from public, anon, authenticated;
+create or replace function mahjong_private.mj_link_stamp(p_room uuid) returns text
+language sql stable set search_path = '' as $fn$ select mahjong_private.mj_link_ask(p_room) ->> 'stamp' $fn$;
+revoke all on function mahjong_private.mj_link_stamp(uuid) from public, anon, authenticated;
 
--- 選び方（§2b）＝⓪ 何もしない → ① 同じ字が1つだけ → ② 自分の名で足す（開いた shared だけ）→ ③ ask（開いた shared だけ）
---   返し＝link_core の返し＋how（'auto'｜'add'）｜{r:'ask', names}｜{r:'none'}｜{r:'need_name'}
---   ① の字の比べは name_key_ver が今の版（1）の物だけ・数えるのは active と inactive の両方（inactive に同じ字が在ればつながない）
+-- 選び方（ID-JIDOU-NASHI §1-5・12-05 司さん「同じ名前やけんて自動でつながったらいかん」＝★同じ字でつなぐ ① は無い★）
+--   ⓪ つながっている／unlink の行＝none → ⓐ ask の行の判子が今と同じ＝none（違う・null＝済みでない＝② に落とさず ③）
+--   → ② 開いた shared・同じ字 0（active・inactive）・つながっていない名 0＝自分の名で足す → ③ 名が在れば ask（全部の部屋）
+--   返し＝link_core の返し＋how 'add'｜{r:'ask', names, stamp}｜{r:'none'}｜{r:'need_name'}
 create or replace function mahjong_private.mj_link_pick(p_room uuid, p_me uuid, p_role text, p_closed boolean) returns jsonb
 language plpgsql set search_path = '' as $fn$
 declare
-  c_nkv constant int := 1;
-  v_dn text; v_nk text; v_kind text; v_a int; v_i int; v_m mahjong.members; v_x jsonb; v_id uuid;
+  v_dn text; v_nk text; v_kind text; v_a int; v_i int; v_x jsonb; v_id uuid; v_d mahjong.room_link_done;
 begin
   select a.display_name, a.name_key into v_dn, v_nk from mahjong.accounts a where a.user_id = p_me;
   if v_dn is null then return '{"r": "need_name"}'::jsonb; end if;
@@ -6120,19 +6134,15 @@ begin
      or exists (select 1 from mahjong.room_link_done d where d.room_id = p_room and d.user_id = p_me and d.why = 'unlink') then
     return '{"r": "none"}'::jsonb;
   end if;
-  -- ①
+  -- ⓐ（names と判子は1つの文＝mj_link_ask）
+  v_x := mahjong_private.mj_link_ask(p_room);
+  select * into v_d from mahjong.room_link_done d where d.room_id = p_room and d.user_id = p_me;
+  if found and v_d.stamp is not distinct from (v_x ->> 'stamp') then return '{"r": "none"}'::jsonb; end if;
+  -- ②（ask の行が在る人＝［ありません］と言った人の名は黙って足さない）
   select pg_catalog.count(*) filter (where m.active), pg_catalog.count(*) filter (where not m.active) into v_a, v_i
     from mahjong.members m where m.room_id = p_room and m.name_key = v_nk;
-  if v_a = 1 and v_i = 0 then
-    select * into v_m from mahjong.members m where m.room_id = p_room and m.name_key = v_nk and m.active;
-    if v_m.user_id is null and v_m.name_key_ver = c_nkv then
-      return mahjong_private.mj_link_core(p_room, p_me, v_m.id, 'auto') || '{"how": "auto"}'::jsonb;
-    end if;
-  end if;
-  if p_closed or v_kind <> 'shared' then return '{"r": "none"}'::jsonb; end if;
-  if exists (select 1 from mahjong.room_link_done d where d.room_id = p_room and d.user_id = p_me) then return '{"r": "none"}'::jsonb; end if;
-  -- ②
-  if v_a = 0 and v_i = 0 and not exists (select 1 from mahjong.members m where m.room_id = p_room and m.active and m.user_id is null) then
+  if v_d.room_id is null and not p_closed and v_kind = 'shared'
+     and v_a = 0 and v_i = 0 and pg_catalog.jsonb_array_length(v_x -> 'names') = 0 then
     v_id := pg_catalog.gen_random_uuid();
     begin
       insert into mahjong.members (id, room_id, name, name_key, created_at) values (v_id, p_room, v_dn, v_nk, pg_catalog.clock_timestamp());
@@ -6145,22 +6155,23 @@ begin
     return mahjong_private.mj_link_core(p_room, p_me, v_id, 'add') || '{"how": "add"}'::jsonb;
   end if;
   -- ③
-  v_x := mahjong_private.mj_link_names(p_room);
-  if pg_catalog.jsonb_array_length(v_x) = 0 then return '{"r": "none"}'::jsonb; end if;
-  return pg_catalog.jsonb_build_object('r', 'ask', 'names', v_x);
+  if pg_catalog.jsonb_array_length(v_x -> 'names') = 0 then return '{"r": "none"}'::jsonb; end if;
+  return pg_catalog.jsonb_build_object('r', 'ask') || v_x;
 end $fn$;
 revoke all on function mahjong_private.mj_link_pick(uuid, uuid, text, boolean) from public, anon, authenticated;
 
 -- ── 入口：部屋の頁を開くたび（§2b）・ask で名を選んだ（p_member）・［いない］／閉じた（p_none）──
---   入室とは別の関数（失敗しても入れる）。返し＝{ok:true, r:'linked', member_id, name, how?}｜{ok:true, r:'ask', names:[{member_id, name}]}｜{ok:true, r:'none'}
---     ｜{ok:true, r:'taken', names}（ask で選んだ名が先に取られた＝一覧を出し直す）｜{ok:false, err:'mj_session'|'bad'(what)|'need_name'|'gone'|'not_member'|'busy'(what)}
---   ★not_member（抜けた・出された・部屋の外の人）は何も書かない★。終えた部屋は ① だけ（ask・［いない］・名を選ぶは none）。
+--   入室とは別の関数（失敗しても入れる）。返し＝{ok:true, r:'linked', member_id, name, how?}｜{ok:true, r:'ask', names:[{member_id, name}], stamp}｜{ok:true, r:'none'}
+--     ｜{ok:true, r:'taken', names, stamp}（ask で選んだ名が先に取られた＝一覧を出し直す）｜{ok:false, err:'mj_session'|'bad'(what)|'need_name'|'gone'|'not_member'|'busy'(what)}
+--   ★not_member（抜けた・出された・部屋の外の人）は何も書かない★。ID-JIDOU-NASHI：終えた部屋・solo でも ask・名を選ぶ・［いない］は同じ。
+--   p_none＋p_stamp（帯を出した時の判子）：今の判子と違う＝書かずに ask を出し直し／同じ・null（古い画面）＝今の判子で ask の行を書く（unlink は上書きしない）。
 --   回数＝mj_w_over／mj_w_count（u1m・部屋の物は部屋の数・書いた時だけ 1日の数）。
-create or replace function public.mj_link_me(p_room uuid, p_member uuid default null, p_none boolean default false)
+drop function if exists public.mj_link_me(uuid, uuid, boolean);
+create or replace function public.mj_link_me(p_room uuid, p_member uuid default null, p_none boolean default false, p_stamp text default null)
 returns jsonb
 language plpgsql security definer set search_path = '' as $fn$
 declare
-  v_me uuid; v_role text; r record; v_k text; v_x jsonb;
+  v_me uuid; v_role text; r record; v_k text; v_x jsonb; v_a jsonb;
 begin
   v_me := mahjong_private.mj_me();
   if v_me is null then return pg_catalog.jsonb_build_object('ok', false, 'err', 'mj_session'); end if;
@@ -6182,17 +6193,17 @@ begin
     return pg_catalog.jsonb_build_object('ok', false, 'err', 'busy', 'what', v_k);
   end if;
   if p_none then
-    if r.closed_at is null and r.kind = 'shared' then
-      insert into mahjong.room_link_done (room_id, user_id, why) values (p_room, v_me, 'ask') on conflict (room_id, user_id) do nothing;   -- unlink を ask で上書きしない
-    end if;
-    v_x := '{"r": "none"}'::jsonb;
-  elsif p_member is not null then
-    if r.closed_at is not null or r.kind <> 'shared' then
-      v_x := '{"r": "none"}'::jsonb;
+    v_a := mahjong_private.mj_link_ask(p_room);
+    if p_stamp is not null and p_stamp is distinct from (v_a ->> 'stamp') then
+      v_x := '{"r": "ask"}'::jsonb || v_a;   -- 帯を開いている間に名簿が変わった＝書かずに今の名簿で出し直す
     else
-      v_x := mahjong_private.mj_link_core(p_room, v_me, p_member, 'ask');
-      if v_x ->> 'r' = 'taken' then v_x := v_x || pg_catalog.jsonb_build_object('names', mahjong_private.mj_link_names(p_room)); end if;
+      insert into mahjong.room_link_done as d (room_id, user_id, why, stamp) values (p_room, v_me, 'ask', v_a ->> 'stamp')
+        on conflict (room_id, user_id) do update set stamp = excluded.stamp, at = pg_catalog.now() where d.why = 'ask';   -- unlink を ask で上書きしない
+      v_x := '{"r": "none"}'::jsonb;
     end if;
+  elsif p_member is not null then
+    v_x := mahjong_private.mj_link_core(p_room, v_me, p_member, 'ask');
+    if v_x ->> 'r' = 'taken' then v_x := v_x || mahjong_private.mj_link_ask(p_room); end if;
   else
     v_x := mahjong_private.mj_link_pick(p_room, v_me, v_role, r.closed_at is not null);
   end if;
@@ -6200,23 +6211,22 @@ begin
     perform mahjong_private.mj_w_count(p_room, v_me, v_role, 0);
     return pg_catalog.jsonb_build_object('ok', false, 'err', 'not_member');
   end if;
-  perform mahjong_private.mj_w_count(p_room, v_me, v_role, case when v_x ->> 'r' = 'linked' or p_none then 1 else 0 end);
+  perform mahjong_private.mj_w_count(p_room, v_me, v_role, case when v_x ->> 'r' = 'linked' or (p_none and v_x ->> 'r' = 'none') then 1 else 0 end);
   return pg_catalog.jsonb_build_object('ok', true) || v_x;
 end $fn$;
-revoke all on function public.mj_link_me(uuid, uuid, boolean) from public, anon, authenticated;
-grant execute on function public.mj_link_me(uuid, uuid, boolean) to authenticated;
+revoke all on function public.mj_link_me(uuid, uuid, boolean, text) from public, anon, authenticated;
+grant execute on function public.mj_link_me(uuid, uuid, boolean, text) to authenticated;
 
 -- ── 入口：自分の名前（§1）＝p_name null は読むだけ（mj_me_read・数えない）{ok:true, name}／字は書く ──
 --   書く＝1〜20字（member の名前と同じ c_trim の5字を前後から落とす）・name_key は mj_name_key・回数は u1m（mj_w_over／mj_w_count・部屋なし）
---   書いた後、自分が持ち主か room_accounts にいる★終えた部屋★を全部、選び方の ① で link_core（門は link_core の中＝抜けた・出された人は触れない）。
---   返し＝{ok:true, name, linked:[{room_id, member_id, name}]}（今回つないだ部屋＝画面は「過去の n 部屋」の1行と［違う］）
+--   ID-JIDOU-NASHI §1-7：名を決めても同じ字で部屋につながない（終えた部屋の回しは消した）。返しの形は残す＝linked は常に []。
 --     ｜{ok:false, err:'mj_session'|'busy'(what)|'bad'(what name)}
 create or replace function public.mj_my_name(p_name text default null)
 returns jsonb
 language plpgsql security definer set search_path = '' as $fn$
 declare
   c_trim constant text := ' ' || chr(9) || chr(10) || chr(13) || chr(12288);
-  v_me uuid; v_k text; v_s text; v_nk text; r record; v_x jsonb; v_l jsonb := '[]'::jsonb;
+  v_me uuid; v_k text; v_s text; v_nk text;
 begin
   if p_name is null then
     v_me := mahjong_private.mj_me_read();
@@ -6233,17 +6243,7 @@ begin
   v_nk := mahjong_private.mj_name_key(v_s);
   if v_nk is null or pg_catalog.char_length(v_nk) not between 1 and 40 then return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'what', 'name'); end if;
   update mahjong.accounts a set display_name = v_s, name_key = v_nk where a.user_id = v_me;
-  for r in select x.id from mahjong.rooms x
-            where x.closed_at is not null and x.deleted_at is null
-              and (x.owner_user_id = v_me or exists (select 1 from mahjong.room_accounts a where a.room_id = x.id and a.user_id = v_me))
-              and not exists (select 1 from mahjong.room_bans b where b.room_id = x.id and b.user_id = v_me)
-            order by x.id loop
-    v_x := mahjong_private.mj_link_pick(r.id, v_me, null, true);
-    if v_x ->> 'r' = 'linked' then
-      v_l := v_l || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('room_id', r.id, 'member_id', v_x -> 'member_id', 'name', v_x -> 'name'));
-    end if;
-  end loop;
-  return pg_catalog.jsonb_build_object('ok', true, 'name', v_s, 'linked', v_l);
+  return pg_catalog.jsonb_build_object('ok', true, 'name', v_s, 'linked', '[]'::jsonb);
 end $fn$;
 revoke all on function public.mj_my_name(text) from public, anon, authenticated;
 grant execute on function public.mj_my_name(text) to authenticated;

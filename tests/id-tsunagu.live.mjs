@@ -3,14 +3,15 @@
  * 定め＝memory/mahjong_tataki_2026-11-20/id_tsunagu_sadame_v1.md v4.1 §1〜§5・§7 の live。手元・鍵が要る（tests-no-ci.json）。倉庫は khaw だけ（ref の指紋で照らす）。
  * 1つの取引の塊（最後にわざと例外を投げて全部戻す＝倉庫に何も残さない）＝meibo-merge.live.mjs と同じ形：
  *  ① 名前：名の無い人は need_name（mj_link_me・招待）・mj_my_name の読み／書き（trim・21字は bad）
- *  ② 開いた部屋の選び方：①同じ字が1つ＝自動でつながる（claims の行も消える）・⓪もうつながっている＝none・③ ask→名を選ぶ・［いない］→ask の済み→次は none
- *     ask で［いない］の後に同じ字を手で足す→つながる（①は後でも効く）・②名簿に空きが無い＝自分の名で足してつなぐ
+ *  ② 開いた部屋の選び方（ID-JIDOU-NASHI＝★同じ字でつながない★）：同じ字が1つでも ask→名を選ぶとつながる（claims の行も消える）・⓪もうつながっている＝none
+ *     ［いない］＝判子つきの ask の済み→次は none・名を足す／直すと判子が変わり ask・古い判子の［いない］は書かずに ask・判子 null（古い画面）は今の判子で書く
+ *     ②名簿に空きが無い＝自分の名で足してつなぐ・済みの行が在る人は足さない（名0の部屋の判子は md5('')）
  *  ③ 門：部屋の外の人・追い出された人は not_member で何も書かれない
  *  ④ 招待：作る（token は返しだけ・送り直しの返しに token が無い）・つながっている名は taken・入っていない人が使う（joined_via invite・used_at）
  *     入り直す人（つながったまま）が使う＝link none・used_at が付いて残る→他の人の2回目は invite_gone
  *     使い済み・切れた（7日）・消した名・他の道でつながった名の招待は invite_gone（入室もしない）・入っている人が使う→つながる
  *  ⑤ 外す：持ち主の member_unlink→unlink の済み→開いても ask も足しも無い・招待でつながると済みが消える
- *  ⑥ 終えた部屋：名を決めた時に①でつながる（名簿と点は変わらない）・追い出された人はつながらない・外すと招待は1つだけの組で通る・混ぜた組は closed
+ *  ⑥ 終えた部屋：名を決めてもつながらない（linked []）・開くと ask・名を選ぶとつながる（名簿と点は変わらない）・追い出された人はつながらない・外すと招待は1つだけの組で通る・混ぜた組は closed
  *  ⑦ room_secret で部屋の招待が消える・my_stats の印 u は見る人ごとに違う（uuid を出さない）
  *  ⑧ 権限：新しい関数は definer・search_path 空・anon と PUBLIC に EXECUTE 無し／表2つは RLS 入・客の表の権限0
  * --with-schema：作業木の supabase/schema.sql を同じ取引の頭で当ててから回す（塊ごと戻る＝khaw に残らない。当てる前に確かめる時）
@@ -68,7 +69,9 @@ const ROW = (key, sql) => `res := res || jsonb_build_object('${key}', (${sql}));
 const R4 = (() => { const x = rulesOk({ players: 4, rate: 100 }); if (!x.ok) throw new Error('ルール'); return x.rules; })();
 const CR = (name) => `public.mj_room_create(gen_random_uuid(), ${lit(name)}, ${lit(PASS)}, ${jb(R4)}, jsonb_build_object('url_token_hash', md5(random()::text) || md5(random()::text)))`;
 const W = (key, room, ops, opId = 'gen_random_uuid()') => `${RS} ${T(key, `public.mj_write(${room}, ${opId}, ${jb(ops)})`)}`;
-const LM = (key, room, member = 'null', none = 'false') => `${RS} ${T(key, `public.mj_link_me(${room}, ${member}, ${none})`)}`;
+const LM = (key, room, member = 'null', none = 'false', stamp = 'null') => `${RS} ${T(key, `public.mj_link_me(${room}, ${member}, ${none}, (${stamp})::text)`)}`;
+const SP = (key) => `(res -> '${key}' ->> 'stamp')`; // 前の返しの判子
+const DST = (room, i) => `(select d.stamp from mahjong.room_link_done d where d.room_id = ${room} and d.user_id = us[${i}])`;
 const NM = (key, name) => `${RS} ${T(key, `public.mj_my_name(${name === null ? 'null' : lit(name)})`)}`;
 const JOIN = (key, tok) => `${RS} ${T(key, `public.mj_room_join('invite', null, ${tok}, null, null)`)}`;
 const MU = (room, mid) => `(select m.user_id from mahjong.members m where m.room_id = ${room} and m.id = '${mid}'::uuid)`;
@@ -78,7 +81,7 @@ const DONE = (room, i) => `(select d.why from mahjong.room_link_done d where d.r
 const TOK = (key) => `((res -> '${key}' -> 'results' -> 0) ->> 'token')`;
 
 /* 部屋 A（開いた・人1）：ヤノ・ケン・甲・乙・丙／部屋 B（終えた・人1）：森川・やの・丁（半荘1）／部屋 C（開いた・人1）：名簿は人1 が後で ② */
-const MA = { yano: U(), ken: U(), ko: U(), otsu: U(), hei: U(), mori2: U() };
+const MA = { yano: U(), ken: U(), ko: U(), otsu: U(), hei: U(), mori2: U(), c1: U() };
 const MB = { mori: U(), yano: U(), tei: U(), x4: U() };
 const ADD = (o, names) => Object.entries(names).map(([k, name]) => ({ op: 'member_add', member_id: o[k], name }));
 
@@ -100,7 +103,7 @@ begin
     { op: 'hanchan_start', hanchan_id: '33333333-3333-4333-8333-333333333333', table_id: '22222222-2222-4222-8222-222222222222', seats: [MB.mori, MB.yano, MB.tei, MB.x4], cells: [40000, 30000, 20000, 10000] }])}
   ${RS} ${T('mk_c', CR(NB + 'c'))} rc := (r ->> 'room_id')::uuid;
   insert into mahjong.room_accounts (room_id, user_id, role, joined_via) values (ra, us[2], 'nyu', 'pass'), (ra, us[3], 'nyu', 'pass'), (ra, us[6], 'nyu', 'pass'), (ra, us[7], 'nyu', 'pass'),
-    (rb, us[3], 'nyu', 'pass'), (rb, us[6], 'nyu', 'pass'), (rc, us[2], 'nyu', 'pass');
+    (rb, us[3], 'nyu', 'pass'), (rb, us[6], 'nyu', 'pass'), (rc, us[2], 'nyu', 'pass'), (rc, us[3], 'nyu', 'pass');
   /* 人2 は前に［これは私］でヤノを名乗っていた（claims の行） */
   insert into mahjong.member_claims (room_id, member_id, user_id) values (ra, '${MA.yano}'::uuid, us[2]);
   /* 部屋 B を終える・人6 を部屋 A と B から出す */
@@ -125,21 +128,43 @@ begin
   /* ② 開いた部屋の選び方 */
   ${asWho(2)}
   ${LM('l2', 'ra')}
+  ${ROW('l2_u0', MU('ra', MA.yano) + ' is null')}
+  ${LM('l2_pick', 'ra', `'${MA.yano}'::uuid`)}
   ${ROW('l2_u', MU('ra', MA.yano) + ' = us[2]')}
   ${ROW('l2_claims', `(select count(*)::int from mahjong.member_claims c where c.room_id = ra)`)}
   ${LM('l2_again', 'ra')}
   ${asWho(3)}
   ${LM('l3_ask', 'ra')}
-  ${LM('l3_none', 'ra', 'null', 'true')}
+  ${LM('l3_none', 'ra', 'null', 'true', SP('l3_ask'))}
   ${ROW('l3_done', DONE('ra', 3))}
+  ${ROW('l3_st', DST('ra', 3) + ' = ' + SP('l3_ask'))}
   ${LM('l3_after', 'ra')}
-  /* ［いない］の後に同じ字（森川）を手で足す→ 開くと ① でつながる */
+  /* ［いない］の後に同じ字（森川）を手で足す→ 開くと（判子が変わった）ask・つながらない */
   ${asWho(1)} ${W('add_mori', 'ra', [{ op: 'member_add', member_id: MA.mori2, name: '森川' }])}
   ${asWho(3)} ${LM('l3_late', 'ra')}
-  ${ROW('l3_late_u', MU('ra', MA.mori2) + ' = us[3]')}
+  ${ROW('l3_late_u', MU('ra', MA.mori2) + ' is null')}
+  /* 古い判子（足す前）のまま［ありません］＝書かずに ask（今の名簿・判子は前のまま） */
+  ${LM('l3_stale', 'ra', 'null', 'true', SP('l3_ask'))}
+  ${ROW('l3_stale_st', DST('ra', 3) + ' = ' + SP('l3_ask'))}
+  /* 名を直す（甲→甲2）→ 前の判子の［ありません］は ask・新しい判子なら書く */
+  ${asWho(1)} ${W('rn_ko', 'ra', [{ op: 'member_rename', member_id: MA.ko, name: '甲2' }])}
+  ${asWho(3)} ${LM('l3_rn', 'ra', 'null', 'true', SP('l3_stale'))}
+  ${LM('l3_fin', 'ra', 'null', 'true', SP('l3_rn'))}
+  ${ROW('l3_fin_st', DST('ra', 3) + ' = mahjong_private.mj_link_stamp(ra)')}
+  ${LM('l3_after2', 'ra')}
   /* 人2 は部屋 C（名簿が空）で ② 自分の名で足してつなぐ */
   ${asWho(2)} ${LM('l2c', 'rc')}
   ${ROW('l2c_m', `(select jsonb_build_object('n', count(*)::int, 'name', min(m.name), 'u', bool_and(m.user_id = us[2])) from mahjong.members m where m.room_id = rc)`)}
+  /* 部屋 C（つながっていない名 0）：古い済みの行（判子 null）が在る人3＝② で足さない・none／判子は空でも32字（md5('')）／名を足すと ask */
+  ${ROW('c_st0', `mahjong_private.mj_link_stamp(rc)`)}
+  insert into mahjong.room_link_done (room_id, user_id, why) values (rc, us[3], 'ask');
+  ${asWho(3)} ${LM('c3_open', 'rc')}
+  ${ROW('c3_m', `(select count(*)::int from mahjong.members m where m.room_id = rc)`)}
+  ${LM('c3_none', 'rc', 'null', 'true', `md5('')`)}
+  ${ROW('c3_st', DST('rc', 3))}
+  ${LM('c3_again', 'rc')}
+  ${asWho(1)} ${W('c_add', 'rc', [{ op: 'member_add', member_id: MA.c1, name: '辛' }])}
+  ${asWho(3)} ${LM('c3_ask', 'rc')}
 
   /* ③ 門 */
   ${asWho(5)} ${LM('g5', 'ra')}
@@ -169,6 +194,9 @@ begin
   ${W('inv_hei', 'ra', [{ op: 'member_invite', member_id: MA.hei }])} tk3 := ${TOK('inv_hei')};
   ${W('off_hei', 'ra', [{ op: 'member_active', member_id: MA.hei, active: false }])}
   ${W('inv_ko', 'ra', [{ op: 'member_invite', member_id: MA.ko }])} tk4 := ${TOK('inv_ko')};
+  /* 古い画面（p_stamp なし）の［いない］＝今の判子で書く */
+  ${LM('l1_null', 'ra', 'null', 'true')}
+  ${ROW('l1_null_st', DST('ra', 1) + ' = mahjong_private.mj_link_stamp(ra)')}
   ${asWho(5)}
   ${JOIN('j5_old', 'tk2')}
   ${JOIN('j5_off', 'tk3')}
@@ -194,13 +222,18 @@ begin
   ${ROW('un_m', `(select count(*)::int from mahjong.members m where m.room_id = ra)`)}
   ${asWho(4)} ${LM('l4_after', 'ra')}
   ${ROW('l4_m', `(select count(*)::int from mahjong.members m where m.room_id = ra)`)}
+  ${LM('l4_none', 'ra', 'null', 'true')}
+  ${ROW('l4_none_done', DONE('ra', 4))}
   ${asWho(1)} ${W('inv_ken2', 'ra', [{ op: 'member_invite', member_id: MA.ken }])} tk := ${TOK('inv_ken2')};
   ${asWho(4)} ${JOIN('j4_again', 'tk')}
   ${ROW('j4_again_u', MU('ra', MA.ken) + ' = us[4]')}
   ${ROW('j4_again_done', DONE('ra', 4))}
   ${ROW('j4_again_inv', INV('ra', MA.ken))}
 
-  /* ⑥ 終えた部屋：人3（森川）が ① で名を決めた時に B の森川に ① でつながった（n3）・名簿と点は変わらない。人6（出された）はつながらない */
+  /* ⑥ 終えた部屋：人3（森川）が名を決めても B の森川（同じ字1つ・room_accounts に行・済みなし）につながらない（n3）→ 開くと ask・選ぶとつながる。人6（出された）はつながらない */
+  ${ROW('b_u0', MU('rb', MB.mori) + ' is null')}
+  ${asWho(3)} ${LM('b3_open', 'rb')}
+  ${LM('b3_pick', 'rb', `'${MB.mori}'::uuid`)}
   ${ROW('b_u', MU('rb', MB.mori) + ' = us[3]')}
   ${ROW('b_after', `(select jsonb_build_object('m', count(*)::int, 'h', (select count(*)::int from mahjong.hanchans h where h.room_id = rb)) from mahjong.members m where m.room_id = rb)`)}
   ${asWho(6)} ${NM('n6b', 'やの')}
@@ -227,13 +260,13 @@ begin
 
   /* ⑧ 権限 */
   ${ROW('acl', `jsonb_build_object(
-    'anon', has_function_privilege('anon', 'public.mj_link_me(uuid, uuid, boolean)', 'execute') or has_function_privilege('anon', 'public.mj_my_name(text)', 'execute'),
-    'auth', has_function_privilege('authenticated', 'public.mj_link_me(uuid, uuid, boolean)', 'execute') and has_function_privilege('authenticated', 'public.mj_my_name(text)', 'execute'),
+    'anon', has_function_privilege('anon', 'public.mj_link_me(uuid, uuid, boolean, text)', 'execute') or has_function_privilege('anon', 'public.mj_my_name(text)', 'execute'),
+    'auth', has_function_privilege('authenticated', 'public.mj_link_me(uuid, uuid, boolean, text)', 'execute') and has_function_privilege('authenticated', 'public.mj_my_name(text)', 'execute'),
     'priv', has_function_privilege('authenticated', 'mahjong_private.mj_link_core(uuid, uuid, uuid, text)', 'execute') or has_function_privilege('authenticated', 'mahjong_private.mj_join_invite(uuid, text, text, text, text)', 'execute'),
     'pub', exists (select 1 from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) x
-                   where p.oid in ('public.mj_link_me(uuid, uuid, boolean)'::regprocedure, 'public.mj_my_name(text)'::regprocedure) and x.grantee = 0),
+                   where p.oid in ('public.mj_link_me(uuid, uuid, boolean, text)'::regprocedure, 'public.mj_my_name(text)'::regprocedure) and x.grantee = 0),
     'definer', (select bool_and(p.prosecdef and p.proconfig @> array['search_path=""']) from pg_proc p
-                 where p.oid in ('public.mj_link_me(uuid, uuid, boolean)'::regprocedure, 'public.mj_my_name(text)'::regprocedure)),
+                 where p.oid in ('public.mj_link_me(uuid, uuid, boolean, text)'::regprocedure, 'public.mj_my_name(text)'::regprocedure)),
     'rls', (select bool_and(c.relrowsecurity) from pg_class c where c.oid in ('mahjong.room_link_done'::regclass, 'mahjong.member_invites'::regclass)),
     'tpriv', has_table_privilege('anon', 'mahjong.room_link_done', 'SELECT,INSERT,UPDATE,DELETE')
           or has_table_privilege('authenticated', 'mahjong.room_link_done', 'SELECT,INSERT,UPDATE,DELETE')
@@ -263,11 +296,18 @@ function check(o) {
   ok('① 名の無い人：読み＝name null・mj_link_me は need_name', isOk(o.n7_read) && o.n7_read.name === null && errOf(o.n7_link) === 'need_name', J([o.n7_read, o.n7_link]));
   ok('① 21字は bad・前後の空白は落とす（司）・読みは同じ名', errOf(o.n1_bad) === 'bad' && isOk(o.n1) && o.n1.name === '司' && isOk(o.n1_read) && o.n1_read.name === '司', J([o.n1_bad, o.n1, o.n1_read]));
   /* ② */
-  ok('② ①同じ字が1つ＝自動でつながる（庚→ヤノ）・名乗りの claims の行も消える', o.l2?.r === 'linked' && o.l2_u === true && o.l2_claims === 0, J([o.l2, o.l2_u, o.l2_claims]));
+  const S32 = (x) => typeof x === 'string' && /^[0-9a-f]{32}$/.test(x);
+  ok('② 同じ字が1つでも自動でつながらない＝ask（庚→ヤノは名の一覧に在る）', o.l2?.r === 'ask' && (o.l2.names || []).some((x) => x.member_id === MA.yano) && S32(o.l2.stamp) && o.l2_u0 === true, J([o.l2, o.l2_u0]));
+  ok('② ask で名を選ぶとつながる（庚→ヤノ）・名乗りの claims の行も消える', o.l2_pick?.r === 'linked' && o.l2_u === true && o.l2_claims === 0, J([o.l2_pick, o.l2_u, o.l2_claims]));
   ok('② ⓪もうつながっている＝none', o.l2_again?.r === 'none', J(o.l2_again));
-  ok('② ③ask＝つながっていない名の一覧（ヤノは出ない）', o.l3_ask?.r === 'ask' && Array.isArray(o.l3_ask.names) && !o.l3_ask.names.some((x) => x.member_id === MA.yano) && o.l3_ask.names.some((x) => x.member_id === MA.ken), J(o.l3_ask));
-  ok('② ［いない］＝ask の済み・次は none', o.l3_none?.r === 'none' && o.l3_done === 'ask' && o.l3_after?.r === 'none', J([o.l3_none, o.l3_done, o.l3_after]));
-  ok('② ［いない］の後に同じ字を手で足す→開くと ① でつながる', isOk(o.add_mori) && o.l3_late?.r === 'linked' && o.l3_late_u === true, J([o.l3_late, o.l3_late_u]));
+  ok('② ③ask＝つながっていない名の一覧（ヤノは出ない）・判子32字', o.l3_ask?.r === 'ask' && Array.isArray(o.l3_ask.names) && !o.l3_ask.names.some((x) => x.member_id === MA.yano) && o.l3_ask.names.some((x) => x.member_id === MA.ken) && S32(o.l3_ask.stamp), J(o.l3_ask));
+  ok('② ［いない］＝帯の判子で ask の済み・次は none', o.l3_none?.r === 'none' && o.l3_done === 'ask' && o.l3_st === true && o.l3_after?.r === 'none', J([o.l3_none, o.l3_done, o.l3_st, o.l3_after]));
+  ok('② ［いない］の後に同じ字を手で足す→開くと ask（判子が変わった）・つながらない', isOk(o.add_mori) && o.l3_late?.r === 'ask' && (o.l3_late.names || []).some((x) => x.member_id === MA.mori2) && o.l3_late.stamp !== o.l3_ask?.stamp && o.l3_late_u === true, J([o.l3_late, o.l3_late_u]));
+  ok('② 古い判子の［ありません］＝書かずに今の名簿で ask（足した名が在る・判子は前のまま）', o.l3_stale?.r === 'ask' && (o.l3_stale.names || []).some((x) => x.member_id === MA.mori2) && o.l3_stale.stamp === o.l3_late?.stamp && o.l3_stale_st === true, J([o.l3_stale, o.l3_stale_st]));
+  ok('② 名を直す→前の判子の［ありません］は ask・新しい判子で書くと none・次も none', isOk(o.rn_ko) && o.l3_rn?.r === 'ask' && o.l3_rn.stamp !== o.l3_stale?.stamp && o.l3_fin?.r === 'none' && o.l3_fin_st === true && o.l3_after2?.r === 'none', J([o.l3_rn, o.l3_fin, o.l3_fin_st, o.l3_after2]));
+  ok('② 古い画面（p_stamp なし）の［いない］＝今の判子で書く', o.l1_null?.r === 'none' && o.l1_null_st === true, J([o.l1_null, o.l1_null_st]));
+  ok('② 済みの行（判子 null）が在る人は名0の部屋でも足さない＝none・名簿は変わらない', o.c3_open?.r === 'none' && o.c3_m === 1, J([o.c3_open, o.c3_m]));
+  ok('② 名0の部屋の判子は md5(\'\')（32字）・それで書くと none・名を足すと ask（判子が違う）', o.c_st0 === 'd41d8cd98f00b204e9800998ecf8427e' && o.c3_none?.r === 'none' && o.c3_st === o.c_st0 && o.c3_again?.r === 'none' && isOk(o.c_add) && o.c3_ask?.r === 'ask' && (o.c3_ask.names || []).some((x) => x.member_id === MA.c1) && S32(o.c3_ask.stamp) && o.c3_ask.stamp !== o.c_st0, J([o.c_st0, o.c3_none, o.c3_st, o.c3_again, o.c3_ask]));
   ok('② 名簿に空きが無い部屋＝自分の名（庚）で足してつなぐ', o.l2c?.r === 'linked' && o.l2c_m?.n === 1 && o.l2c_m?.name === '庚' && o.l2c_m?.u === true, J([o.l2c, o.l2c_m]));
   /* ③ */
   ok('③ 部屋の外の人・出された人は not_member で何も書かれない', errOf(o.g5) === 'not_member' && errOf(o.g6) === 'not_member' && o.g_users === 0, J([o.g5, o.g6, o.g_users]));
@@ -284,9 +324,11 @@ function check(o) {
   /* ⑤ */
   ok('⑤ 持ち主の［つながりを外す］＝unlink の済み・名簿は変わらない', isOk(o.un_ken) && o.un_done === 'unlink' && o.un_m === 6, J([o.un_ken, o.un_done, o.un_m]));
   ok('⑤ 外された人が開いても none（ask も足しも無い）', o.l4_after?.r === 'none' && o.l4_m === 6, J([o.l4_after, o.l4_m]));
+  ok('⑤ unlink の行は［いない］で上書きされない', o.l4_none?.r === 'none' && o.l4_none_done === 'unlink', J([o.l4_none, o.l4_none_done]));
   ok('⑤ 入っている人が新しい招待を使う＝つながる・済みが消える・招待は消えた', isOk(o.j4_again) && o.j4_again.again === true && o.j4_again.link?.r === 'linked' && o.j4_again_u === true && o.j4_again_done === null && o.j4_again_inv?.n === 0, J([o.j4_again, o.j4_again_done, o.j4_again_inv]));
   /* ⑥ */
-  ok('⑥ 終えた部屋：名を決めた時に ① でつながる（linked に部屋 B の森川）', isOk(o.n3) && Array.isArray(o.n3.linked) && o.n3.linked.length === 1 && o.n3.linked[0].member_id === MB.mori && o.b_u === true, J([o.n3, o.b_u]));
+  ok('⑥ 終えた部屋：名を決めても同じ字でつながらない（linked []・B の森川は空のまま）', isOk(o.n3) && Array.isArray(o.n3.linked) && o.n3.linked.length === 0 && o.b_u0 === true, J([o.n3, o.b_u0]));
+  ok('⑥ 終えた部屋：開くと ask・名を選ぶとつながる', o.b3_open?.r === 'ask' && (o.b3_open.names || []).some((x) => x.member_id === MB.mori) && o.b3_pick?.r === 'linked' && o.b_u === true, J([o.b3_open, o.b3_pick, o.b_u]));
   ok('⑥ 終えた部屋の link で名簿と点は変わらない', o.b_after?.m === o.b_before?.m && o.b_after?.h === o.b_before?.h && o.b_after?.h === 1, J([o.b_before, o.b_after]));
   ok('⑥ 出された人は名を決めても終えた部屋につながらない', isOk(o.n6b) && o.b6_u === 0 && !(o.n6b.linked || []).length, J([o.n6b, o.b6_u]));
   ok('⑥ 終えた部屋でも外す・招待は1つだけの組で通る・混ぜた組と他の op は closed', isOk(o.b_un) && o.b_un_done === 'unlink' && isOk(o.b_inv) && errOf(o.b_mix) === 'bad:closed' && errOf(o.b_rn) === 'bad:closed', J([o.b_un, o.b_inv, o.b_mix, o.b_rn]));
@@ -307,10 +349,16 @@ function check(o) {
 const brk = (fn, from, to) => `fd := pg_get_functiondef('${fn}'::regprocedure); fd2 := replace(fd, ${q('a')}${from}${q('a')}, ${q('b')}${to}${q('b')});
   if fd2 = fd then raise exception 'waza の字が見つからない'; end if; execute fd2;`;
 const FR = 'mahjong_private.mj_link_role(uuid, uuid)', FI = 'mahjong_private.mj_join_invite(uuid, text, text, text, text)';
+const FK = 'mahjong_private.mj_link_pick(uuid, uuid, text, boolean)', FM = 'public.mj_link_me(uuid, uuid, boolean, text)';
+const ONE = `if (select count(*) from mahjong.members m where m.room_id = p_room and m.name_key = v_nk and m.active) = 1 and not exists (select 1 from mahjong.members m where m.room_id = p_room and m.name_key = v_nk and not m.active) then select m.id into v_id from mahjong.members m where m.room_id = p_room and m.name_key = v_nk and m.active and m.user_id is null; if v_id is not null then return mahjong_private.mj_link_core(p_room, p_me, v_id, 'auto') || '{"how": "auto"}'::jsonb; end if; end if;
+  -- ⓐ（names と判子は1つの文＝mj_link_ask）`;
 const WZ = [
   ['Z1 出された人の門を見ない', brk(FR, 'b.user_id = p_me) then null', 'b.user_id = p_me) then (select a.role from mahjong.room_accounts a where a.room_id = x.id and a.user_id = p_me)'), ['③ 部屋の外の人']],
   ['Z2 招待の used_at を見ない', brk(FI, 'v_alive := found and v_used is null and', 'v_alive := found and'), ['④ 入り直す人がつながらずに']],
   ['Z3 招待の7日を見ない', brk(FI, "and v_cr > pg_catalog.now() - interval '7 days'", ''), ['④ 切れた（7日）']],
+  ['Z4 同じ字が1つならつなぐ（① を戻す）', brk(FK, '  -- ⓐ（names と判子は1つの文＝mj_link_ask）', ONE), ['② 同じ字が1つでも自動でつながらない', '⑥ 終えた部屋：開くと ask']],
+  ['Z5 古い判子でも書く', brk(FM, 'if p_stamp is not null and p_stamp is distinct from', 'if false and p_stamp is distinct from'), ['② 古い判子の［ありません］']],
+  ['Z6 済みの行が在っても ② で足す', brk(FK, 'if v_d.room_id is null and not p_closed', 'if not p_closed'), ['② 済みの行（判子 null）が在る人']],
 ];
 
 let pass = 0, fail = 0, exit = 0;

@@ -80,9 +80,14 @@ async function run(L, T, quiet) {
   ok('inviteUrl：/r/#i=<token>（部屋の token を入れない）・token が違えば null', T.inviteUrl('https://x.example/', tok) === 'https://x.example/r/#i=' + tok && T.inviteUrl('https://x.example', 'abc') === null);
   ok('linkView：linked→1行・ask→名の一覧・taken→一覧＋taken・none と ok:false→null',
     J(T.linkView({ ok: true, r: 'linked', member_id: 'm1', name: 'A' })) === J({ kind: 'line', name: 'A', member_id: 'm1' })
-    && J(T.linkView({ ok: true, r: 'ask', names: [{ member_id: 'm2', name: 'B', x: 1 }] })) === J({ kind: 'ask', names: [{ member_id: 'm2', name: 'B' }], taken: false })
+    && J(T.linkView({ ok: true, r: 'ask', names: [{ member_id: 'm2', name: 'B', x: 1 }] })) === J({ kind: 'ask', names: [{ member_id: 'm2', name: 'B' }], taken: false, stamp: null })
     && T.linkView({ ok: true, r: 'taken', names: [{ member_id: 'm2', name: 'B' }] }).taken === true
     && T.linkView({ ok: true, r: 'none' }) === null && T.linkView({ ok: false, err: 'not_member' }) === null && T.linkView({ ok: true, r: 'ask', names: [] }) === null);
+  const st32 = '0123456789abcdef'.repeat(2);
+  ok('JIDOU-NASHI linkView：stamp は32字の16進だけ通す（大文字・31字・33字・数・無しは null）',
+    T.linkView({ ok: true, r: 'ask', names: [{ member_id: 'm2', name: 'B' }], stamp: st32 }).stamp === st32
+    && T.linkView({ ok: true, r: 'taken', names: [{ member_id: 'm2', name: 'B' }], stamp: st32 }).stamp === st32
+    && [st32.toUpperCase(), st32.slice(1), st32 + '0', 5, undefined, null, ''].every((x) => T.linkView({ ok: true, r: 'ask', names: [{ member_id: 'm2', name: 'B' }], stamp: x }).stamp === null));
   ok('pastLine：n 部屋と名・空は null', T.pastLine([{ room_id: 'r1', member_id: 'm', name: 'つかさ' }, { room_id: 'r2', member_id: 'n', name: 'つかさ' }]) === '過去の 2 部屋の「つかさ」をあなたにつなぎました' && T.pastLine([]) === null && T.pastLine(null) === null);
   ok('rosterActs：管だけ・つながっていない active に招待・つながっている名に外す・消した名は何も無い',
     J(T.rosterActs({ active: true }, true)) === J({ invite: true, unlink: false }) && J(T.rosterActs({ active: true, taken: true }, true)) === J({ invite: false, unlink: true })
