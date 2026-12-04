@@ -191,8 +191,9 @@ function renderList() {
       // A24（11-27 23時）：同じ部屋に同じ名前が2つ以上並ぶ時は作った日時を添えて見分ける（倉庫が created_at を返す時だけ）
       const twin = live.some((o) => o !== l && nk(o) === nk(l));
       const made = twin && l.created_at ? '作った ' + mdhm(l.created_at) : '';
-      const sub = [playersText(l), made].filter(Boolean).join(' ・ '); // 5x：期間は出さない
-      h += '<div class="li lg-row" data-lg="' + esc(l.league_id) + '"><span class="lg-l"><span class="row-name">' + esc(l.name) + '</span><span class="row-sub">' + esc(sub) + '</span></span><span class="lg-btns">';
+      // 5x：期間は出さない／12-04 夜（CI 赤 gA 63・コンサル絵5）：下の字は部分ごとに1行で縦に積む（1つの字で折り返すと名前の欄の箱が字より広く残り［設定を変える］が字から離れる）・字（textContent）は前と同じ「 ・ 」つなぎ
+      const subH = [playersText(l), made].filter(Boolean).map((t) => '<span class="lg-sb">' + esc(t) + '</span>').join('<span class="lg-sep"> ・ </span>');
+      h += '<div class="li lg-row" data-lg="' + esc(l.league_id) + '"><span class="lg-l"><span class="row-name">' + esc(l.name) + '</span><span class="row-sub">' + subH + '</span></span><span class="lg-btns">';
       if (owner && !closed && l.l !== true) h += '<button class="btn-s" type="button" data-own="' + esc(l.league_id) + '" data-r="' + esc(rid) + '">自分を L にする</button>';
       if (!closed) h += '<button class="btn-s" type="button" data-edit="' + esc(l.league_id) + '" data-r="' + esc(rid) + '"' + (l.l === true ? '' : ' disabled') + '>設定を変える</button>';
       h += '</span>';

@@ -270,9 +270,11 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .lg-roster .lg-ed { flex-wrap: wrap; gap: 8px; }
 .lg-roster .lg-ed .h-in { flex: 1 1 140px; }
 .lg-gone { margin-left: 28px; }
-.lg-row { flex-wrap: wrap; padding-top: 6px; padding-bottom: 6px; justify-content: flex-start; } /* 12-04 夜：［削除］が無い行（確かめを開いた時・L でない行）でも［設定を変える］を右端へ跳ばさない（［削除］は margin-left auto で右端） */
+.lg-row { flex-wrap: nowrap; padding-top: 6px; padding-bottom: 6px; justify-content: flex-start; } /* 12-04 夜：［削除］が無い行（確かめを開いた時・L でない行）でも［設定を変える］を右端へ跳ばさない（［削除］は margin-left auto で右端） */
 .li.lg-row > span.lg-l { display: flex; white-space: normal; flex-direction: column; min-width: 0; flex: 0 1 auto; } /* 12-04 夜：名前の幅だけ＝［設定を変える］は名前のすぐ右 */
 .lg-l .row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lg-l .lg-sb { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* 12-04 夜：下の字は部分ごとに1行（人数／作った日時）＝名前の欄の箱は字の幅ちょうど */
+.lg-l .lg-sep { display: none; }
 .lg-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-left: auto; }
 .lg-row > .lg-btns { justify-content: flex-start; margin-left: 0; } /* 12-04 夜：リーグの行は［設定を変える］を名前のすぐ右（名簿の行は今の右寄せのまま） */
 .lg-btns:empty { display: none; }
@@ -292,6 +294,7 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .lg-play .btn-s { display: inline-flex; align-items: center; text-decoration: none; }
 .lg-del-s { margin-left: auto; color: var(--c-aka); border-color: var(--c-aka); } /* 12-04 夜：行の右端の［削除］（危険色の字と枠・14px 字＝高さ 36・押す所 44 は .btn-s::after） */
 .lg-del-s[aria-pressed="true"] { background: var(--c-aka-usui); } /* 12-04 夜：確かめを開いている間の［削除］＝押された印（同じ場所・同じ大きさ） */
+.lg-row .btn-s { flex-shrink: 0; white-space: nowrap; } /* 12-04 夜 コンサル（絵5）：［設定を変える］と［削除］は1段目に並べる＝釦は縮めず、名前の欄（.lg-l）を縮めて「4人・作った …」を折り返す */
 .lg-del { display: flex; flex-direction: column; gap: 8px; align-items: stretch; margin-top: 16px; } /* 5x 消す確かめ */
 /* C2-0 ［これは私］（c20_sadame v2.1） */
 .r-me-tag { margin-left: 4px; padding: 0 4px; font-size: 11px; font-weight: 700; border: 1px solid currentColor; border-radius: 4px; }
