@@ -20,7 +20,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const COLS = ['who_plain', 'who_league', 'on_deleted', 'writes_history', 'revert', 'versioned', 're'];
 const o = true, x = false;
 export const FIXED = {
-  count: 43,   // 5x：league_delete・5w：table_next・C4：table_rules・A29：yaki_set・mochi v4.7：mochi_rate・4k：mochi_chip
+  count: 44,   // ID-TSUNAGU：member_invite・5x：league_delete・5w：table_next・C4：table_rules・A29：yaki_set・mochi v4.7：mochi_rate・4k：mochi_chip
   /* 種に書いてはいけない v15 の列（倉庫では空だけ＝mj_ops_old_empty） */
   oldEmpty: ['kan', 'nyu', 'needs_secret'],
   rows: {
@@ -31,6 +31,7 @@ export const FIXED = {
     member_link:      ['self',         'same',            x, o, 'prev',          x, 'no'],
     member_unlink:    ['self_or_kan',  'same',            x, o, 'prev',          x, 'no'],
     member_relink:    ['kan',          'same',            x, o, 'prev',          x, 'no'],
+    member_invite:    ['kan',          'same',            x, o, 'none',          x, 'no'],   // ID-TSUNAGU §3 名前ごとの招待（終えた部屋でも1つだけの組で＝mj_write ⑤ の門）
     session_add:      ['nyu',          'L',               x, o, 'void',          x, 'no'],
     session_edit:     ['nyu',          'L',               x, o, 'prev',          x, 'no'],
     table_add:        ['nyu',          'L',               x, o, 'void',          x, 'no'],

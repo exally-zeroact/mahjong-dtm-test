@@ -13,7 +13,7 @@
  *   §2.1：読みごとに始めの時刻 t0 を持ち、t0 より新しい消した印の部屋は、その読みが返しても出さず印も外さない（遅れて返った古い一覧で戻さない）。この頁で消した部屋（doneNow）も同じ。
  * A32（a32_sadame v1.1・司さん 11-29「消す押したらすぐ消せやぼけ」）：確かめの［消す］でその場でカードを出さない・送りは裏・電波やログイン切れは黙って印を残し開いた時と online で送り直す（途中の字・［もう一度］・ログインは出さない）。
  */
-import { currentUser, showLogin, logout, myRooms, patchRoom, rpc, errText, uuid, esc, $, sb, roomLabel } from './gamen-core.mjs';
+import { currentUser, showLogin, logout, myRooms, patchRoom, rpc, errText, uuid, esc, $, sb, roomLabel, afterLogin } from './gamen-core.mjs';
 import { applyDel } from './heya-modosu.mjs'; // 消した一覧の印合わせ（帯は出さない）
 import { cardCounts, migrateState, gateText, roomEnded } from '../lib/room-state.mjs';
 
@@ -216,6 +216,8 @@ async function draw() {
     paint([], false);
     return;
   }
+  await afterLogin(u); // ID-TSUNAGU §1：名前が無いと確かめた時だけ名前の画面（決めるまで続きを描かない）
+  if (seq !== drawSeq) return;
   resendAll(u.id); // A32 §3：開いた時に消す印を送り直す
   acct.innerHTML = '<button class="btn-s" type="button" id="btnOut" title="' + esc(u.email) + '">ログアウト</button>';
   $('btnOut').onclick = async () => { await logout(); draw(); };

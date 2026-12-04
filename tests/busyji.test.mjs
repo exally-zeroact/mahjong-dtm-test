@@ -17,6 +17,7 @@ async function check(src) {
   // A33：gamen-core.mjs は ../lib/name-hist.mjs（その先 name-key.mjs）を読む＝写しも js/ と lib/ の形にして lib/ を丸ごと写す
   mkdirSync(join(dir, 'js'));
   cpSync(join(HERE, '..', 'lib'), join(dir, 'lib'), { recursive: true });
+  cpSync(join(HERE, '..', 'js', 'gamen-namae.mjs'), join(dir, 'js', 'gamen-namae.mjs')); // ID-TSUNAGU：gamen-core.mjs は ./gamen-namae.mjs（名前の門）を読む
   const p = join(dir, 'js', 'gamen-core.mjs');
   writeFileSync(p, src);
   const m = await import(pathToFileURL(p).href + '?t=' + Math.random());

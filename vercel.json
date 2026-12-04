@@ -1,5 +1,7 @@
 {
   "rewrites": [
+    { "source": "/r", "destination": "/taikyoku.html" },
+    { "source": "/r/", "destination": "/taikyoku.html" },
     { "source": "/r/:token", "destination": "/taikyoku.html" }
   ]
 }

@@ -144,7 +144,7 @@ if (!self) {
     ['S', '卓の2つの key でも組を使う', 'return g && cnt.get(g) === 1 ? g : null;', 'return g || null;'],
     ['S', '相手に組の写しを通さない', 'countTable(K, me, { ...x, mode, seqRef, vsMap });', 'countTable(K, me, { ...x, mode, seqRef });'],
     ['S', '組を足す時に相手の組を分けない', "const k = x.group_id ? 'g|' + x.group_id : x.room_id + '|' + x.member_id;", "const k = x.room_id + '|' + x.member_id;"],
-    ['S', '組の名に shown_name を使わない', 'name: K.grp ? K.grp.shown_name : K.last.name ?? key', 'name: K.last.name ?? key'],
+    ['S', '組の名に shown_name を使わない', 'name: K.grp ? K.grp.shown_name : (key === ME_KEY && meName) || (K.last.name ?? key)', 'name: (key === ME_KEY && meName) || (K.last.name ?? key)'],   // ID-TSUNAGU §5：自分の行の名を足した後の字
     ['S', '同じ key が2つの組を通す', 'for (const k of g.keys) { if (ix.has(k)) return null; ix.set(k, g); }', 'for (const k of g.keys) ix.set(k, g);'],
     ['S', '止めで2つの行を見ない（3つ以上だけ）', 'if (hit.size >= 2) blocks.push', 'if (hit.size >= 3) blocks.push'],
     ['S', '止めで今の組の中どうしも止める', 'if (partOf.has(k)) hit.add(partOf.get(k));', 'if (partOf.has(k)) hit.add(k);'],

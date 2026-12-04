@@ -16,7 +16,7 @@
  */
 import { needLogin, showLogin, rpc, $, esc } from './gamen-core.mjs';
 import { fitNums } from './fit-num.mjs'; // 4g：合計の箱の大きい数
-import { myComplete, myNameStats, histTables, mergeGroups, mergeBlocks, GROUP_KEY } from '../lib/my-stats.mjs';
+import { myComplete, myNameStats, histTables, mergeGroups, mergeBlocks, GROUP_KEY, ME_KEY } from '../lib/my-stats.mjs';
 import { shownName, namesRes, sameAsPressed } from '../lib/name-group.mjs';
 import { NEWER_TEXT, tableRate } from '../lib/room-state.mjs';
 import { addS } from '../lib/safe-int.mjs';
@@ -277,7 +277,7 @@ function cardHtml(title, rows, unit, id, rate, lg, mg) {
   const rid = lg !== undefined ? lgRoom.get(lg) : undefined; // 5v：リーグの表の題の右に［内容］＝そのリーグの対局の画面を見るだけで開く
   const mgOn = mg && mgCands().length >= 2; // v2.3：まとめる候補が2つ未満なら［名前を統一］を出さない
   const go = rid ? '<a class="btn-s s-naiyou" data-naiyou="' + esc(lg) + '" href="taikyoku.html?room=' + encodeURIComponent(rid) + '&amp;league=' + encodeURIComponent(lg) + '&amp;view=1">内容</a>'
-    : mgOn ? '<button type="button" class="btn-s s-naiyou" id="sMgOpen" aria-expanded="' + (pnl?.k === 'mg') + '">名前を統一</button>' : '';
+    : mgOn ? '<button type="button" class="btn-s s-naiyou" id="sMgOpen" aria-expanded="' + (pnl?.k === 'mg') + '">名前を変更・統一</button>' : '';
   return '<div class="card s-rank"' + (rate !== undefined ? ' data-rate="' + (rate === null ? 'none' : rate) + '"' : '') + (lg !== undefined ? ' data-lg="' + esc(lg) + '"' : '') + '><p class="s-ttl' + (go ? ' s-ttl-go' : '') + '"><span>' + esc(title) + '</span>' + go + '</p>' + (mgOn ? mgHtml() : '') + rankHtml(rows, unit, id) + '</div>';
 }
 
@@ -479,6 +479,15 @@ function wireAct(x) { // x＝人の頁の人（一覧では null）
   on('sRnGo', async () => {
     const nm = shownName(pnl.nm);
     if (!nm) { pnl.err = NAME_ERR; draw({}); return; }
+    if (!x.group_id && x.key === ME_KEY) { // ID-TSUNAGU §1・§5：自分の行（組に入れていない）＝自分の名前（display_name）を mj_my_name で変える
+      if (sending) return;
+      sending = true; for (const b of document.querySelectorAll('.s-pnl button')) { b.disabled = true; b.setAttribute('aria-busy', 'true'); }
+      const res = await rpc('mj_my_name', { p_name: nm });
+      sending = false;
+      if (res && res.ok === true) { pnl = null; loadAll(); return; }
+      if (res && res.err === 'mj_session') { pnl = null; draw({}); showLogin(() => loadAll()); return; }
+      pnl.err = res && res.err === 'bad' ? NAME_ERR : '変えられませんでした。もう一度押してください'; draw({}); return;
+    }
     await send(x.group_id ? { op: 'rename', group_id: x.group_id, shown_name: nm } : { op: 'rename', key: x.keys[0], shown_name: nm }, goGroupOf(x.keys[0]));
   });
   on('sSpGo', async () => { await send({ op: 'split', group_id: x.group_id }, () => history.back()); }); // 分けたら一覧へ戻る（popstate）

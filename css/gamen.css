@@ -421,3 +421,12 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .s-q { margin: 0; font-size: 16px; color: var(--c-ji); }
 .s-msg { margin: 0 0 8px; padding: 0 4px; font-size: 14px; color: var(--c-aka); }
 .s-mgp { margin: 6px 0 10px; padding: 8px 0 10px; border-top: 1px solid var(--c-sen); border-bottom: 1px solid var(--c-sen); } /* v2.3：全レートの表の上の［名前を統一］の窓 */
+
+/* ── ID-TSUNAGU（id_tsunagu_sadame v4.1）名前の画面・つないだ1行・ask・名簿の招待 ── */
+.nm-gate { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--c-haikei); }
+.nm-card { width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 8px; }
+.nm-ttl { margin: 0; font-size: 20px; font-weight: 700; color: var(--c-ji); }
+.nm-in { min-height: 44px; padding: 0 12px; font: inherit; font-size: 16px; border: 1px solid var(--c-sen); border-radius: 10px; background: var(--c-men); color: var(--c-ji); }
+.nm-past { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; font-size: 14px; background: var(--c-men); border-bottom: 1px solid var(--c-sen); color: var(--c-ji); }
+.r-tg { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 4px; padding: 8px 12px; border-radius: 10px; font-size: 14px; }
+.r-tg .r-cand { flex-basis: 100%; }

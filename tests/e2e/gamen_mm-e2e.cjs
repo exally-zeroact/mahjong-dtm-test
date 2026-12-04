@@ -192,7 +192,7 @@ async function run(br, port) {
     await step('M1', async () => {
       const pg = await open('M1', PAGES.base);
       ok('M1 初め＝6行（A・つかさ・森川・B・C・D）', canon(await rows(pg)) === canon(BASE6), await rows(pg));
-      ok('M1 全レートの表の題の右に［名前を統一］', (await txt(pg, '.s-rank .s-ttl #sMgOpen')) === '名前を統一' && (await pg.evaluate(() => document.getElementById('sMgOpen').closest('.s-rank').querySelector('#sRank') !== null)), await txt(pg, '.s-rank .s-ttl'));
+      ok('M1 全レートの表の題の右に［名前を統一］', (await txt(pg, '.s-rank .s-ttl #sMgOpen')) === '名前を変更・統一' && (await pg.evaluate(() => document.getElementById('sMgOpen').closest('.s-rank').querySelector('#sRank') !== null)), await txt(pg, '.s-rank .s-ttl'));
       await toPerson(pg, 'つかさ');
       const acts = await pg.evaluate(() => [...document.querySelectorAll('#sAct button')].map((b) => b.textContent));
       ok('M1 人の頁＝［名前を変える］だけ（［同じ人をまとめる］は無い・まとめていない名に［元の名前に分ける］は無い）', canon(acts) === canon(['名前を変える']) && !(await has(pg, '#sMgOpen')), acts);

@@ -12,6 +12,7 @@ import { setBack, fitBar } from './appbar.mjs'; // 4j：‹戻る と題を重�
 import { mountRules, ruleKeyErr } from './gamen-rules.mjs';
 import { pickStart } from './rules-memory.mjs';
 import { newToken, tokenHash } from '../lib/url-token.mjs';
+import { inviteFromHash } from '../lib/tsunagi.mjs'; // ID-TSUNAGU §3：名前ごとの招待（/r/#i=<token>）
 import { mountRoom, readRoom, readLeague, saveLeagueInfo, hasLeagueInfo, markSynced, leaveRoom } from './gamen-room.mjs'; // 静的 import（sw が先に持てる形・麻雀-計算 の相談 11-20）
 
 const VIEWS = ['vLogin', 'vChoose', 'vRules', 'vMade', 'vUrlJoin', 'vRoom'];
@@ -182,11 +183,32 @@ async function doJoin() {
 function joined(res, token) {
   const old = myRooms(me.id).find((x) => x.room_id === res.room_id);
   // 入れるのは shared だけ（部屋なしは倉庫が潰す）＝kind 'shared'。番号は控えに持たない
-  // 終えた部屋に入っていた人＝{ok:true, again:true, closed:true}＝控えに closed を足して読み専で開く（B3b-1 §3）
-  const closed = res.again === true && res.closed === true ? { closed: true } : {};
+  // 終えた部屋に入っていた人＝{ok:true, again:true, closed:true}＝控えに closed を足して読み専で開く（B3b-1 §3）・ID-TSUNAGU §3：招待で終えた部屋に入った人も again:false・closed:true
+  const closed = res.closed === true ? { closed: true } : {};
+  // ID-TSUNAGU §3：招待でつながった＝部屋の頁で1回「○○としてつなぎました［違う］」（部屋を開いた時の mj_link_me はもうつながっているので何も返さない）
+  if (res.link && res.link.r === 'linked' && typeof res.link.name === 'string' && typeof res.link.member_id === 'string') {
+    try { sessionStorage.setItem('mj-linked:' + me.id + ':' + res.room_id, JSON.stringify({ name: res.link.name, member_id: res.link.member_id })); } catch { /* 出せなくても入れる */ }
+  }
   try { localStorage.removeItem('mj-pending-leave:' + me.id + ':' + res.room_id); } catch { /* 残っても後の gone をホームへ倒すだけ */ } // F7 v4 M1：入り直した＝前の出るの印は要らない
   rememberRoom(me.id, { room_id: res.room_id, kind: 'shared', name: res.name, role: res.role, channel_key: res.channel_key, token: token || (old && old.token) || undefined, ...closed });
   openRoom(res.room_id);
+}
+
+/* ── ID-TSUNAGU §3：名前ごとの招待で入る（/r/#i=<token>・部屋の token は入れない）── */
+async function inviteJoin(token) {
+  show('vUrlJoin');
+  $('uErr').textContent = '';
+  $('btnUrlRetry').hidden = true;
+  const res = await rpc('mj_room_join', { p_way: 'invite', p_room_no: null, p_key: token, p_pass: null, p_name: null });
+  if (!res.ok) {
+    if (res.err === 'mj_session') { relogin(() => inviteJoin(token)); return; }
+    $('uMsg').textContent = '入れませんでした。';
+    $('uErr').textContent = errText(res, 'url');
+    $('btnUrlRetry').hidden = !['net', 'offline', 'busy', 'server'].includes(res.err);
+    $('btnUrlRetry').onclick = () => inviteJoin(token);
+    return;
+  }
+  joined(res, null);
 }
 
 /* ── URL で入る（/r/<token>） ── */
@@ -322,6 +344,8 @@ function relogin(next) {
 function start(user) {
   me = user;
   obi('');
+  const inv = inviteFromHash(location.hash);
+  if (inv) { inviteJoin(inv); return; } // ID-TSUNAGU §3：/r/#i=（入った後は openRoom が URL を ?room= に替える＝ハッシュは残らない）
   const token = tokenFromPath(location.pathname);
   if (token) { urlJoin(token); return; }
   const q = new URLSearchParams(location.search);

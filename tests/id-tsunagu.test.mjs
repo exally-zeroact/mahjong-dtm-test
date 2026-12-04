@@ -1,0 +1,129 @@
+/* id-tsunagu.test.mjs — 人はアドレスで持つ（定め memory/mahjong_tataki_2026-11-20/id_tsunagu_sadame_v1.md v4.1 §5・§7 の lib の分＋画面の部品 lib/tsunagi.mjs）
+ * node tests/id-tsunagu.test.mjs ／ --self-test（lib をわざと壊して赤になるかを見る）
+ * 台（R4＝持ち点・返し 25000・ウマ0・pt10＝(点−25000)/100・各部屋 1 半荘 40000/30000/20000/10000）：
+ *   r1：つかさ(me) X(u=aa…) ケン(u=b1…) ゲスト(u=c1…)
+ *   r2：庚(me) エックス(u=aa…) ケン(u=b2…) P
+ *   r3：森川(me) ゲスト（つながっていない＝ゲスト→後で u=c1…） Q R
+ * 期待：
+ *   自分の3つの字（つかさ／庚／森川）＝1行（鍵 'm '・名＝me_name）n3 pt +450
+ *   X とエックス（同じ u）＝1行 n2（名＝一番新しく座った名＝エックス）・同じ字ケンの別人（b1・b2）＝2行
+ *   ゲスト：つながる前＝r1 の分はアカウントの行・r3 の分はゲストの行／r3 でつながった後＝アカウントの1行 n2
+ *   相手（自分の行の vs）も他のアカウントは部屋をまたいで1行（X＝n2）
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { emptyState, applyOps } from '../lib/room-state.mjs';
+import { defaultRules } from '../lib/rules.mjs';
+
+const J = JSON.stringify;
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const LIB = path.join(HERE, '..', 'lib', 'my-stats.mjs');
+const TLIB = path.join(HERE, '..', 'lib', 'tsunagi.mjs');
+const R4 = { ...defaultRules(4), start_pts: 25000, return_pts: 25000, uma: [0, 0, 0, 0], rate: 100, chip_pt10: 20, tobi: false };
+const UA = 'aaaaaaaaaaaaaaaa', UB1 = 'b1b1b1b1b1b1b1b1', UB2 = 'b2b2b2b2b2b2b2b2', UC = 'c1c1c1c1c1c1c1c1';
+function apply(st, ops) { const r = applyOps(st, ops); if (!r.ok) throw new Error('当たらない：' + J(r.res)); return r.state; }
+function room(sess, date, people) { // people＝[[member_id, name, mark]]（mark＝'me'｜u｜null）
+  let st = emptyState(); st.rules = R4;
+  st = apply(st, [
+    ...people.map(([id, name]) => ({ op: 'member_add', member_id: id, name })),
+    { op: 'session_add', session_id: sess, date, rate: 100, place: '雀荘' },
+    { op: 'table_add', table_id: sess + 't', session_id: sess, label: '卓1' },
+    { op: 'hanchan_start', hanchan_id: sess + 'h', table_id: sess + 't', seats: people.map((p) => p[0]), cells: [40000, 30000, 20000, 10000] },
+  ]);
+  const { settles, ...rest } = st; void settles;
+  const mk = new Map(people.map((p) => [p[0], p[2]]));
+  rest.members = rest.members.map((m) => { const k = mk.get(m.member_id); return k === 'me' ? { ...m, me: true } : k ? { ...m, u: k } : m; }); // my_stats v2 の印（倉庫 mj_person_mark）
+  return rest;
+}
+const row = (st, id, name) => ({ room_id: id, kind: 'shared', name, side: 'in', st });
+const pages = (rows, meName) => [{ after: null, data: { ok: true, v: 2, rows, more: false, next_after: null, at: 'T0', me_name: meName } }];
+function build(guestLinked) {
+  const r1 = room('s1', '2026-11-20', [['a1', 'つかさ', 'me'], ['a2', 'X', UA], ['a3', 'ケン', UB1], ['a4', 'ゲスト', UC]]);
+  const r2 = room('s2', '2026-11-25', [['b1', '庚', 'me'], ['b2', 'エックス', UA], ['b3', 'ケン', UB2], ['b4', 'P', null]]);
+  const r3 = room('s3', '2026-11-22', [['c1', '森川', 'me'], ['c2', 'ゲスト', guestLinked ? UC : null], ['c3', 'Q', null], ['c4', 'R', null]]);
+  return [row(r1, 'r1', '金曜会'), row(r2, 'r2', '土曜会'), row(r3, 'r3', '日曜会')];
+}
+
+async function run(L, T, quiet) {
+  let p = 0, f = 0;
+  const ok = (name, cond, why = '') => { if (cond) { p++; if (!quiet) console.log('  ✓ ' + name); } else { f++; if (!quiet) console.log('  ✗ ' + name + (why ? ' — ' + why : '')); } };
+  const res = L.myNameStats(pages(build(false), 'つかさ'), { mode: 'pt' });
+  const by = (r, k) => r.ok && r.names.find((x) => x.key === k);
+  if (!quiet) console.log('■ §5 人の鍵（personKey）');
+  ok('personKey：me→"m "・u→"a "+u・ゲスト→name_key・u の形が違えば name_key', L.personKey({ me: true, name_key: 'x' }) === 'm ' && L.personKey({ u: UA, name_key: 'x' }) === 'a ' + UA && L.personKey({ name_key: 'けん' }) === 'けん' && L.personKey({ u: 'ZZ', name_key: 'けん' }) === 'けん');
+  if (!quiet) console.log('■ §7 lib：3つの字・同じ字の別人・ゲストが後でつながる');
+  const me = by(res, 'm ');
+  ok('自分の3つの字（つかさ／庚／森川）が3部屋で1行・n3・pt +450', me && me.n === 3 && me.groups[4].v === 450, J(me && { n: me.n, v: me.groups[4].v }));
+  ok('自分の行の名＝me_name（display_name）', me && me.name === 'つかさ', J(me && me.name));
+  ok('自分の3つの字の行（つかさ・庚・森川）は別に出ない', res.ok && !res.names.some((x) => ['つかさ', '庚', '森川'].includes(x.name) && x.key !== 'm '));
+  const xa = by(res, 'a ' + UA);
+  ok('同じアカウント（X とエックス）は部屋をまたいで1行・n2・名は一番新しく座った名', xa && xa.n === 2 && xa.name === 'エックス', J(xa && { n: xa.n, name: xa.name }));
+  const k1 = by(res, 'a ' + UB1), k2 = by(res, 'a ' + UB2);
+  ok('同じ字「ケン」の別人は別の行（b1・b2）', k1 && k2 && k1.n === 1 && k2.n === 1 && k1.name === 'ケン' && k2.name === 'ケン' && !res.names.some((x) => x.key === 'けん'), J(res.ok && res.names.map((x) => x.key)));
+  const gA = by(res, 'a ' + UC), gG = by(res, 'げすと');
+  ok('つながる前：r1 のゲストはアカウントの行 n1・r3 のゲストは字の行 n1', gA && gA.n === 1 && gG && gG.n === 1, J({ a: gA && gA.n, g: gG && gG.n }));
+  const res2 = L.myNameStats(pages(build(true), 'つかさ'), { mode: 'pt' });
+  const gA2 = by(res2, 'a ' + UC);
+  ok('ゲストが r3 で後でつながった→その部屋の分がアカウントの行へ（n2・字の行は消える）', gA2 && gA2.n === 2 && !by(res2, 'げすと'), J({ a: gA2 && gA2.n, keys: res2.ok && res2.names.map((x) => x.key) }));
+  const vsX = me && me.groups[4].vs.find((v) => v.name === 'X' || v.name === 'エックス');
+  ok('自分の行の相手：他のアカウントは部屋をまたいで1行（X＝n2）・member_id を出さない', vsX && vsX.n === 2 && vsX.member_id === null, J(me && me.groups[4].vs.map((v) => [v.name, v.n])));
+  const vsK = me && me.groups[4].vs.filter((v) => v.name === 'ケン');
+  ok('自分の行の相手：同じ字ケンの別人は2行', vsK && vsK.length === 2 && vsK.every((v) => v.n === 1), J(vsK));
+  const res3 = L.myNameStats(pages(build(false), null), { mode: 'pt' });
+  ok('me_name が無い時の自分の行の名＝最後に座った名の字（落ちない）', by(res3, 'm ') && typeof by(res3, 'm ').name === 'string' && by(res3, 'm ').name !== 'm ', J(by(res3, 'm ') && by(res3, 'm ').name));
+
+  if (!quiet) console.log('■ 画面の部品（lib/tsunagi.mjs）');
+  ok('nameOk：前後の空白を落とす・1〜20字・空白だけは×・21字は×', T.nameOk('　つかさ ').ok && T.nameOk('　つかさ ').name === 'つかさ' && !T.nameOk('   ').ok && !T.nameOk('あ'.repeat(21)).ok && T.nameOk('あ'.repeat(20)).ok && !T.nameOk(null).ok);
+  const tok = 'A'.repeat(42) + '_';
+  ok('inviteFromHash：#i=<43字> だけ・42字・44字・ほかの字は null', T.inviteFromHash('#i=' + tok) === tok && T.inviteFromHash('#i=' + tok.slice(1)) === null && T.inviteFromHash('#i=' + tok + 'A') === null && T.inviteFromHash('#x=' + tok) === null && T.inviteFromHash('#i=' + 'A'.repeat(42) + '+') === null);
+  ok('inviteUrl：/r/#i=<token>（部屋の token を入れない）・token が違えば null', T.inviteUrl('https://x.example/', tok) === 'https://x.example/r/#i=' + tok && T.inviteUrl('https://x.example', 'abc') === null);
+  ok('linkView：linked→1行・ask→名の一覧・taken→一覧＋taken・none と ok:false→null',
+    J(T.linkView({ ok: true, r: 'linked', member_id: 'm1', name: 'A' })) === J({ kind: 'line', name: 'A', member_id: 'm1' })
+    && J(T.linkView({ ok: true, r: 'ask', names: [{ member_id: 'm2', name: 'B', x: 1 }] })) === J({ kind: 'ask', names: [{ member_id: 'm2', name: 'B' }], taken: false })
+    && T.linkView({ ok: true, r: 'taken', names: [{ member_id: 'm2', name: 'B' }] }).taken === true
+    && T.linkView({ ok: true, r: 'none' }) === null && T.linkView({ ok: false, err: 'not_member' }) === null && T.linkView({ ok: true, r: 'ask', names: [] }) === null);
+  ok('pastLine：n 部屋と名・空は null', T.pastLine([{ room_id: 'r1', member_id: 'm', name: 'つかさ' }, { room_id: 'r2', member_id: 'n', name: 'つかさ' }]) === '過去の 2 部屋の「つかさ」をあなたにつなぎました' && T.pastLine([]) === null && T.pastLine(null) === null);
+  ok('rosterActs：管だけ・つながっていない active に招待・つながっている名に外す・消した名は何も無い',
+    J(T.rosterActs({ active: true }, true)) === J({ invite: true, unlink: false }) && J(T.rosterActs({ active: true, taken: true }, true)) === J({ invite: false, unlink: true })
+    && J(T.rosterActs({ active: true, me: true }, true)) === J({ invite: false, unlink: true }) && J(T.rosterActs({ active: true }, false)) === J({ invite: false, unlink: false })
+    && J(T.rosterActs({ active: false }, true)) === J({ invite: false, unlink: false }));
+  return { p, f };
+}
+
+const self = process.argv.includes('--self-test');
+if (!self) {
+  const L = await import(pathToFileURL(LIB).href), T = await import(pathToFileURL(TLIB).href);
+  const { p, f } = await run(L, T, false);
+  console.log(`\n${p} passed, ${f} failed`);
+  process.exit(f ? 1 : 0);
+} else {
+  const breaks = [
+    [LIB, 'me を鍵にしない', "  if (m.me === true) return ME_KEY;\n", ''],
+    [LIB, 'u を鍵にしない', "  if (typeof m.u === 'string' && /^[0-9a-f]{16}$/.test(m.u)) return ACC_KEY + m.u;\n", ''],
+    [LIB, 'u の形を見ない', "/^[0-9a-f]{16}$/.test(m.u)", 'm.u.length > 0'],
+    [LIB, '自分の行の名に me_name を使わない', '(key === ME_KEY && meName) || ', ''],
+    [LIB, '相手のアカウントを部屋ごとに分ける', "return pk && pk.startsWith(ACC_KEY) ? { k: pk, group_id: null, name: m.name } : null;", 'return null;'],
+    [LIB, '卓の鍵を name_key のまま', "const k = personKey(x.ix.m.get(p.member_id));", "const k = (x.ix.m.get(p.member_id) || {}).name_key;"],
+    [TLIB, '名前の字数を見ない', 'n < 1 || n > 20 ||', 'n < 1 ||'],
+    [TLIB, '招待の字の長さを見ない', "/^#i=([A-Za-z0-9_-]{43})$/", "/^#i=([A-Za-z0-9_+-]+)$/"],
+    [TLIB, '招待を管でない人にも出す', 'if (!kan || !m || m.active === false)', 'if (!m || m.active === false)'],
+    [TLIB, 'taken を ask と分けない', "taken: res.r === 'taken'", 'taken: false'],
+    [TLIB, '過去の数を名の数で数える', "'過去の ' + xs.length", "'過去の ' + new Set(xs.map((x) => x.name)).size"],
+  ];
+  let red = 0;
+  for (const [file, name, a, b] of breaks) {
+    const src = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'); // CI は LF・手元は CRLF＝改行を揃えてから壊す
+    if (!src.includes(a)) { console.log('✗ 壊す所が無い: ' + name); continue; }
+    const tmp = path.join(path.dirname(file), `.${path.basename(file, '.mjs')}.self.${process.pid}.mjs`);
+    fs.writeFileSync(tmp, src.replace(a, b));
+    try {
+      const L = file === LIB ? await import(pathToFileURL(tmp).href + '?' + name) : await import(pathToFileURL(LIB).href);
+      const T = file === TLIB ? await import(pathToFileURL(tmp).href + '?' + name) : await import(pathToFileURL(TLIB).href);
+      const { f } = await run(L, T, true);
+      if (f > 0) { red++; console.log('✓ 壊すと赤: ' + name + '（' + f + '）'); } else console.log('✗ 壊しても緑: ' + name);
+    } finally { fs.unlinkSync(tmp); }
+  }
+  console.log(`自己確認: ${red}/${breaks.length}`);
+  process.exit(red === breaks.length ? 0 : 1);
+}

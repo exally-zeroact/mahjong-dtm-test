@@ -191,7 +191,7 @@ async function run(t) {
     const ctm = await tk.match(ORIGIN + vp('/js/gamen-taikyoku.mjs'));
     ok('q Content-Type を引き継ぐ（module の MIME）', ctm && /javascript/.test(ctm.headers.get('Content-Type') || ''));
 
-    for (const n of ['/taikyoku.html?room=abc', '/r/' + '0123456789abcdef'.repeat(2), '/r/' + '0123456789abcdef'.repeat(2) + '/']) {
+    for (const n of ['/taikyoku.html?room=abc', '/r/' + '0123456789abcdef'.repeat(2), '/r/' + '0123456789abcdef'.repeat(2) + '/', '/r/']) { // ID-TSUNAGU §3：名前ごとの招待 /r/#i=
       const r = await e.nav(n);
       ok('b ' + n + ' は控えの taikyoku', (await text(r)).includes('content="' + V + '"') && (await text(await e.nav(n))).includes('gamen-taikyoku'));
     }

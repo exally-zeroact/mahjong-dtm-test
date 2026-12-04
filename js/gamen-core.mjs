@@ -7,6 +7,7 @@
  * - 入った部屋は端末に「人（user_id）ごとに」覚える（別の人が同じ端末で入っても前の人の部屋を出さない・K-10）。
  */
 import { histAdd, histRename, histDrop } from '../lib/name-hist.mjs';
+import { nameGate } from './gamen-namae.mjs'; // ID-TSUNAGU §1：登録の後に名前（使う前に必ず）
 export const APP = '麻雀〜do the math〜';
 /* 11-27 23時 司さん「デフォで入ってる名前ださいから do the math にしろ」＝部屋の名が無い時と、部屋なし（solo）の置き名「対局」（倉庫の行もこの字）の時だけ。見出しの題は変えない */
 export const ROOM_DEFAULT = 'do the math';
@@ -174,6 +175,8 @@ export function errText(res, way) {
       return '打ち間違いが続いたので、' + hhmm(res.until) + ' まで入れません。';
     case 'gone': return 'この部屋は消されています。';
     case 'removed': return 'この部屋からは外されています。部屋の管の人に訊いてください。';
+    case 'invite_gone': return 'この招待は使えません。部屋の人に新しい招待を頼んでください'; // ID-TSUNAGU §3：切れた・使い済み・消された招待
+    case 'need_name': return '先にあなたの名前を決めてください。頁を開き直してください。'; // ID-TSUNAGU §1：名の無い人は何もしない
     // 上限を外した後（caps_sadame v1.1 §3）：full は書きの op_results の mj_caps 行の欠けだけ＝入る・作る・名簿・管・名乗りの「いっぱい」は倉庫がもう返さない
     case 'full': return '倉庫で止まりました。もう一度押しても同じです。';
     case 'mismatch': case 'mj_op_other_user': return '送り直しが合いませんでした。もう一度最初から押してください。';
@@ -239,10 +242,15 @@ export async function currentUser() {
   const a = await authCheck();
   return a.kind === 'out' ? null : a.user;
 }
+/* ID-TSUNAGU §1：ログインの後の門＝名前が無いと倉庫で確かめた時だけ「あなたの名前」の画面を出し、決めるまで続きを出さない（読めない時は通す）。
+ * needLogin・showLogin の続き・ホームの currentUser の道の全部がここを通る（taikyoku／league／senseki／/r/ の入口）。 */
+export async function afterLogin(user) {
+  try { await nameGate(user); } catch { /* 名前の門が落ちた＝通す（§1・読めない時と同じ） */ }
+}
 /* ログインしていなければ共通のログイン画面を出し、入ったら onUser(user) を呼ぶ。onOut＝ログインしていないと決まった時だけ（頁のログインの箱を出す） */
 export async function needLogin(onUser, onOut) {
   const u = await currentUser();
-  if (u) { onUser(u); return; }
+  if (u) { await afterLogin(u); onUser(u); return; }
   if (onOut) onOut();
   showLogin(onUser);
 }
@@ -263,7 +271,7 @@ export function showLogin(onUser) {
       onLogin: async (user) => {
         const u = user || (await currentUser());
         const next = loginNext; loginNext = null;
-        if (u && next) next(u);
+        if (u && next) { await afterLogin(u); next(u); }
       },
     });
   }
