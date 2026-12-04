@@ -207,6 +207,7 @@ async function urlJoin(token) {
 }
 
 /* ── 部屋の中 ── */
+let viewQ = false; // 5v：URL の view=1（league と一緒の時だけ）＝リーグの対局を見るだけで開く
 let openSeq = 0; // 開き直したら前の「ルールを読む」の続きを捨てる
 const CLOSED_OBI = 'この部屋は終わりました。見ることはできます。';
 /* note＝［部屋を終える］の返しの字（もう終わっていた時など・開き直した部屋の中に出す）
@@ -218,7 +219,7 @@ async function openRoom(roomId, note, lid) {
   if (!room && lid) room = { room_id: roomId, kind: 'shared', name: '', role: null };
   // A15g §3.1：控えに無い部屋（ホームの倉庫の行・別の端末で入った）も断らない＝入っているかは mj_read が決める（ok なら控えに足す・gone なら足さない）
   if (!room) room = { room_id: roomId, kind: 'shared', name: '', role: null, fromDb: true };
-  history.replaceState(null, '', '/taikyoku.html?room=' + encodeURIComponent(roomId) + (lid ? '&league=' + encodeURIComponent(lid) : ''));
+  history.replaceState(null, '', '/taikyoku.html?room=' + encodeURIComponent(roomId) + (lid ? '&league=' + encodeURIComponent(lid) + (viewQ ? '&view=1' : '') : ''));
   obi('');
   // 終えた部屋の帯は mountRoom の前（ルールが届いていない端末・gateOnly の道でも出る・B3b-1 §3 止め2）。足し①の帯が出る時は mountRoom が外す（帯は1枚）
   if (room.closed === true) obi(CLOSED_OBI, 'warn');
@@ -232,7 +233,7 @@ async function openRoom(roomId, note, lid) {
 /* 部屋の中へ渡す物。closedObi(on)＝終えた部屋の帯（on＝出す・false＝外す）・reopen(note)＝終えた後に読み専で開き直す */
 function roomOpts(room, share, note, lid) {
   const rid = room.room_id;
-  return { me, room, showShare: share, bar, relogin, note, ...(lid ? { league: { league_id: lid } } : {}),
+  return { me, room, showShare: share, bar, relogin, note, ...(lid ? { league: { league_id: lid }, view: viewQ } : {}),
     closedObi: (on) => { if (on) obi(CLOSED_OBI, 'warn'); else if ($('obi').textContent === CLOSED_OBI) obi(''); },
     reopen: (n) => openRoom(rid, n, lid) };
 }
@@ -270,7 +271,7 @@ function readRules(roomId, share0, seq, lid, room0) {
         room = myRooms(me.id).find((x) => x.room_id === roomId) || null;
         if (room) share = room.kind !== 'solo' ? () => showMade(room, null) : null;
       }
-      if (!room) { openRoom(roomId); return; }
+      if (!room) { openRoom(roomId, undefined, lid); return; }
       if (lid) saveLeagueInfo(me.id, lid, d);
       mountRoom($('vRoom'), roomOpts(room, share, undefined, lid));
       return;
@@ -278,7 +279,7 @@ function readRules(roomId, share0, seq, lid, room0) {
     if (lid && d && d.ok === false && d.err === 'bad') { clearInterval(timer); $('rReadErr').textContent = errText(d, 'league'); $('rReadAgain').hidden = true; return; } // bad league_id＝このリーグは見つかりません
     const e = res && res.error;
     const err = d && d.ok === false ? d.err : e && (e.status === 401 || res.status === 401 || /jwt/i.test(e.message || '')) ? 'mj_session' : 'net';
-    if (err === 'mj_session') { clearInterval(timer); relogin(() => openRoom(roomId)); return; }
+    if (err === 'mj_session') { clearInterval(timer); relogin(() => openRoom(roomId, undefined, lid)); return; } // 5v：入り直してもリーグ（と見るだけ）のまま
     if (err === 'gone') { // A6 §1：この端末で消した部屋（deleted_at）でなければ gone:true（ホームのカードに出さない）
       const row = myRooms(me.id).find((x) => x.room_id === roomId);
       if (row && !row.deleted_at && row.gone !== true) patchRoom(me.id, roomId, { gone: true });
@@ -324,6 +325,7 @@ function start(user) {
   const token = tokenFromPath(location.pathname);
   if (token) { urlJoin(token); return; }
   const q = new URLSearchParams(location.search);
+  viewQ = !!q.get('league') && q.get('view') === '1';
   if (q.get('room')) { openRoom(q.get('room'), undefined, q.get('league') || undefined); return; }
   show('vChoose'); // A28 §3：消した部屋を戻す所は出さない
 }

@@ -324,6 +324,7 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .s-dt-h { color: var(--c-ji-usui); font-weight: 700; margin-top: 4px; }
 /* D3 途中経過（絵 v158 ③④） */
 .r-tochu-top { display: flex; justify-content: flex-end; margin: -4px 0 8px; }
+.r-vday { display: flex; justify-content: flex-start; margin: 0 0 8px; } /* 5v §3：見るだけの日を選ぶ */
 .r-tc { margin: 0 0 12px; padding: 10px; background: var(--c-men); border: 1px solid var(--c-sen); border-radius: 12px; }
 .r-tc-h { margin-bottom: 6px; font-size: 14px; font-weight: 700; }
 .r-tc-t { margin: 10px 0 4px; font-size: 14px; font-weight: 700; }
@@ -378,6 +379,8 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .s-lgrow { display: flex; justify-content: flex-end; margin: 0 0 12px; }
 .s-lgrow .s-sel { max-width: 100%; }
 .s-ttl { margin: 0 0 2px; font-size: 15px; font-weight: 700; color: var(--c-ji); }
+.s-ttl-go { display: flex; align-items: center; gap: 8px; } .s-ttl-go > span { flex: 1; min-width: 0; }
+.s-naiyou { display: inline-flex; align-items: center; flex: none; text-decoration: none; } /* 5v：リーグの表の題の右の［内容］（36px・押す所44は ::after） */
 .s-cnt { display: block; margin: 1px 0 0; font-size: 12px; font-weight: 400; line-height: 1.35; color: var(--c-ji-usui); white-space: normal; }
 .s-pl button { font-size: 14px; }
 .s-sort { position: relative; height: 36px; padding: 0; font: inherit; font-size: 13px; font-weight: 600; border: 0; background: transparent; color: var(--c-ji-usui); white-space: nowrap; }

@@ -76,10 +76,11 @@ function leagueLabel(l) {
 
 /* ── 絞りの候補（頁の中の開催と卓から拾うだけ） ── */
 function choices() {
+  lgRoom.clear();
   const leagues = new Map(), rates = new Set(), months = new Set(), places = new Set();
   let noLeague = false;
   for (const pg of pages) for (const row of pg.data.rows) {
-    for (const l of row.leagues || []) if (l && l.league_id) leagues.set(l.league_id, { label: leagueLabel(l), at: typeof l.created_at === 'string' ? l.created_at : '' });
+    for (const l of row.leagues || []) if (l && l.league_id) { leagues.set(l.league_id, { label: leagueLabel(l), at: typeof l.created_at === 'string' ? l.created_at : '' }); lgRoom.set(l.league_id, row.room_id); }
     const ses = new Map((row.st.sessions || []).map((s) => [s.session_id, s]));
     for (const s of row.st.sessions || []) {
       if (s.voided) continue;
@@ -125,6 +126,7 @@ let sort = { col: 'v', dir: -1 };
 let sheet = null;      // 絞り込みの欄を開いている時の下書き { mode, filt }
 let lgView = false;    // 5s：［リーグ］＝リーグの対局だけ
 let lgPick = undefined; // 5s：リーグを選ぶ（undefined＝全部のリーグ）
+const lgRoom = new Map(); // 5v：リーグ→部屋（［内容］の行き先・1つのリーグは1つの部屋）
 let person = null;     // 人の頁の名の key（null＝本画面）
 let mainScroll = 0;
 const openAcc = new Set();
@@ -169,7 +171,7 @@ function draw(o) {
   if (lgPick !== undefined && !ch.league.some(([id]) => id === lgPick)) lgPick = undefined;
   const ns = groupNs();
   const have = [4, '4y', 3].filter((k) => ns[k] > 0);
-  if (players !== 'all' && !have.includes(players)) players = 'all'; // 5t §1：選んだ組がこの絞りに無ければ全体へ
+  if (lgView || (players !== 'all' && !have.includes(players))) players = 'all'; // 5t §1：選んだ組がこの絞りに無ければ全体へ・5v：リーグは人数で分けない＝全体
   const res = myNameStats(pages, { filter: filterObj(baseF()), mode, players });
   if (!res.ok) {
     main.innerHTML = failHtml(res.err === 'newer');
@@ -184,7 +186,7 @@ function draw(o) {
   setBar(pname);
   let h = ctlHtml(ch); // 5s：人の頁でも上の1行（期間・リーグ・絞り込み）で見方を変える
   if (person === null) {
-    if (have.length >= 2) h += '<div class="seg s-pl" id="sPl">' + PL_CHOICE.filter(([v]) => v === 'all' || have.includes(v)).map(([v, lb]) => '<button type="button" data-v="' + v + '" aria-pressed="' + (String(v) === String(K)) + '">' + esc(lb) + '</button>').join('') + '</div>';
+    if (have.length >= 2 && !lgView) h += '<div class="seg s-pl" id="sPl">' + PL_CHOICE.filter(([v]) => v === 'all' || have.includes(v)).map(([v, lb]) => '<button type="button" data-v="' + v + '" aria-pressed="' + (String(v) === String(K)) + '">' + esc(lb) + '</button>').join('') + '</div>';
     h += lgView ? leagueBody(ch, unit) : section({}, ch, unit) || emptyP();
   } else if (!P) h += '<p class="empty" id="sEmpty">この絞りでは半荘がありません</p>';
   else h += personHtml(P.x, P.g, unit, ch);
@@ -218,7 +220,7 @@ function section(extra, ch, unit) {
 function leagueBody(ch, unit) {
   const ls = ch.league.filter(([id]) => id !== null);
   if (!ls.length) return '<p class="empty" id="sEmpty">リーグの対局はまだありません</p>';
-  if (lgPick !== undefined) { const rows = rowsOf({ league: lgPick }); return rows.length ? cardHtml((ls.find(([id]) => id === lgPick) || [0, ''])[1], rows, unit, 'sRank') : emptyP(); } // 5t §2：リーグはレートで分けない
+  if (lgPick !== undefined) { const rows = rowsOf({ league: lgPick }); return rows.length ? cardHtml((ls.find(([id]) => id === lgPick) || [0, ''])[1], rows, unit, 'sRank', undefined, lgPick) : emptyP(); } // 5t §2：リーグはレートで分けない
   const top = rowsOf({ inLeague: true });
   if (!top.length) return emptyP();
   let h = cardHtml('リーグ全体', top, unit, 'sRank');
@@ -226,7 +228,9 @@ function leagueBody(ch, unit) {
   return h;
 }
 function cardHtml(title, rows, unit, id, rate, lg) {
-  return '<div class="card s-rank"' + (rate !== undefined ? ' data-rate="' + (rate === null ? 'none' : rate) + '"' : '') + (lg !== undefined ? ' data-lg="' + esc(lg) + '"' : '') + '><p class="s-ttl">' + esc(title) + '</p>' + rankHtml(rows, unit, id) + '</div>';
+  const rid = lg !== undefined ? lgRoom.get(lg) : undefined; // 5v：リーグの表の題の右に［内容］＝そのリーグの対局の画面を見るだけで開く
+  const go = rid ? '<a class="btn-s s-naiyou" data-naiyou="' + esc(lg) + '" href="taikyoku.html?room=' + encodeURIComponent(rid) + '&amp;league=' + encodeURIComponent(lg) + '&amp;view=1">内容</a>' : '';
+  return '<div class="card s-rank"' + (rate !== undefined ? ' data-rate="' + (rate === null ? 'none' : rate) + '"' : '') + (lg !== undefined ? ' data-lg="' + esc(lg) + '"' : '') + '><p class="s-ttl' + (go ? ' s-ttl-go' : '') + '"><span>' + esc(title) + '</span>' + go + '</p>' + rankHtml(rows, unit, id) + '</div>';
 }
 
 function rankHtml(rows, unit, id) {

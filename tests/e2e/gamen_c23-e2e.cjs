@@ -130,7 +130,7 @@ async function run(br, port) {
   const flText = (pg) => txt(pg, '#sFlText');
   const myRow = (pg) => pg.evaluate(([s, f]) => { const t = eval(f); const tr = document.querySelector(s); return tr ? [...tr.children].map(t) : null; }, [ROWM, tdTxt]);
   const ctlNow = (pg) => pg.evaluate(() => { const p = document.getElementById('sPer'); return p ? [p.options[p.selectedIndex].textContent, document.getElementById('sLg').getAttribute('aria-pressed')] : null; }); // [期間の字, リーグの押し]
-  const cards = (pg) => pg.evaluate(() => [...document.querySelectorAll('.card.s-rank')].map((c) => (c.querySelector('.s-ttl') || {}).textContent + (c.dataset.rate !== undefined ? '@' + c.dataset.rate : '') + (c.dataset.lg !== undefined ? '#' + c.dataset.lg.slice(-4) : '')));
+  const cards = (pg) => pg.evaluate(() => [...document.querySelectorAll('.card.s-rank')].map((c) => (c.querySelector('.s-ttl > span') || c.querySelector('.s-ttl') || {}).textContent + (c.dataset.rate !== undefined ? '@' + c.dataset.rate : '') + (c.dataset.lg !== undefined ? '#' + c.dataset.lg.slice(-4) : '')));
   const rowOf = (pg, sel) => pg.evaluate(([s, f, k]) => { const t = eval(f); const tr = document.querySelector(s + ' tr[data-person="' + k + '"]'); return tr ? [...tr.children].map(t) : null; }, [sel, tdTxt, MEK]);
   const sumV = (pg, sel) => pg.evaluate(([s, f]) => { const t = eval(f); return Math.round([...document.querySelectorAll(s + ' tbody tr')].reduce((a, tr) => a + Number(t(tr.children[2]).replace('−', '-').replace(',', '')), 0) * 10); }, [sel, tdTxt]);
   const rankNames = (pg) => pg.evaluate(() => [...document.querySelectorAll('#sRank tbody tr')].map((tr) => tr.children[0].textContent + tr.children[1].firstChild.textContent));
@@ -337,6 +337,9 @@ async function run(br, port) {
       ok('T12 札は新しく作った順（11/21 の方が先）', lbs.indexOf(wb) < lbs.indexOf(wa) && lbs.indexOf(wb) > 0, lbs);
       ok('T12 ［リーグ］を押した印', canon(await ctlNow(pg)) === canon(['全期間', 'true']), await ctlNow(pg));
       ok('T12 全部のリーグ＝リーグ全体＋半荘の在るリーグごと（新しい順）', canon(await cards(pg)) === canon(['リーグ全体', wb + '#a002', wa + '#a001']), await cards(pg));
+      const nai = await pg.evaluate(() => [...document.querySelectorAll('.card.s-rank')].map((c) => { const a = c.querySelector('.s-naiyou'); return a ? a.getAttribute('href') : null; }));
+      ok('T12 5v［内容］＝リーグごとの表の題の右だけ（リーグ全体には無い）・行き先＝その部屋のそのリーグを view=1 で', nai[0] === null && nai.length === 3 && nai.slice(1).every((h) => /^taikyoku\.html\?room=[^&]+&league=[^&]+&view=1$/.test(h || '')) && nai[1].includes('league=' + encodeURIComponent(LB)) && nai[2].includes('league=' + encodeURIComponent(LA)), nai);
+      ok('T12 5v［リーグ］の時は人数の札を出さない', !(await has(pg, '#sPl')));
       const nOf = async () => { const r = await myRow(pg); return r ? Number(r[4]) : -1; };
       ok('T12 リーグ全体の山田＝6（2つのリーグを足した数）', (await nOf()) === 6, await myRow(pg));
       await pg.selectOption('#sLgPick', LA);
