@@ -20,7 +20,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const COLS = ['who_plain', 'who_league', 'on_deleted', 'writes_history', 'revert', 'versioned', 're'];
 const o = true, x = false;
 export const FIXED = {
-  count: 41,   // C4：table_rules・A29：yaki_set・mochi v4.7：mochi_rate・4k：mochi_chip
+  count: 42,   // 5w：table_next・C4：table_rules・A29：yaki_set・mochi v4.7：mochi_rate・4k：mochi_chip
   /* 種に書いてはいけない v15 の列（倉庫では空だけ＝mj_ops_old_empty） */
   oldEmpty: ['kan', 'nyu', 'needs_secret'],
   rows: {
@@ -38,6 +38,7 @@ export const FIXED = {
     hanchan_start:    ['nyu',          'nyu',             x, o, 'void',          x, 'no'],
     hanchan_seats:    ['nyu',          'L',               x, o, 'prev',          x, 'no'],
     table_seats:      ['nyu',          'L',               x, o, 'prev',          x, 'no'],
+    table_next:       ['nyu',          'L',               x, o, 'prev',          x, 'no'],   // 5w §1［次の対局へ］
     hanchan_void:     ['nyu',          'nyu',             x, o, 'unvoid',        x, 'no'],
     hanchan_unvoid:   ['nyu',          'nyu',             x, o, 'void',          x, 'no'],
     cell_set:         ['nyu',          'nyu',             x, o, 'prev',          o, 'no'],

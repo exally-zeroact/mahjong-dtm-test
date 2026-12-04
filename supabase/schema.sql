@@ -693,6 +693,7 @@ insert into mahjong.mj_ops (name, who_plain, who_league, on_deleted, writes_hist
   ('hanchan_start',    'nyu',          'nyu',             false, true,  'void',          false, 'no'),
   ('hanchan_seats',    'nyu',          'L',               false, true,  'prev',          false, 'no'),
   ('table_seats',      'nyu',          'L',               false, true,  'prev',          false, 'no'),
+  ('table_next',       'nyu',          'L',               false, true,  'prev',          false, 'no'),    -- 5w §1［次の対局へ］（K-2 の W に入れない＝履歴からは戻さない）
   ('hanchan_void',     'nyu',          'nyu',             false, true,  'unvoid',        false, 'no'),
   ('hanchan_unvoid',   'nyu',          'nyu',             false, true,  'void',          false, 'no'),
   ('cell_set',         'nyu',          'nyu',             false, true,  'prev',          true,  'no'),
@@ -2190,6 +2191,62 @@ with recursive c(id, head, no) as (
 update mahjong.tables t set chain_head = case when c.no = 0 then null else c.head end, chain_no = c.no
   from c where t.id = c.id and not c.lp
    and (t.chain_head is distinct from (case when c.no = 0 then null else c.head end) or t.chain_no <> c.no);
+-- 5w §1・§1b（5w_sadame v3.6）回戦 kai＝リーグの日の卓で［次の対局へ］（op table_next）を押した時だけ1つ進む（機械は区切らない）。
+--   tables.kai＝その卓の今の回戦（mj_w_split が続きの卓へ写す・table_next は鎖の最後の卓だけ上げる）・hanchans.kai＝その半荘の回戦（hanchan_start が入れる）
+--   §1b＝★列を足した時だけ★今の行を一度だけ埋める（当て直しでは列が在る＝走らない）：
+--     リーグの日の卓の鎖ごと・鎖の卓の順（chain_no）→卓の中は (created_at, id) で半荘を見る。取り消していない半荘の顔ぶれ＝seats の値（小文字）を並べ替えた配列。
+--     最初＝1・直前の取り消していない半荘と顔ぶれが違う＝+1・取り消した半荘＝直前の kai（先頭なら1）。
+--     鎖の卓の kai＝鎖の半荘の最大（半荘0＝1）。次が全部揃った時だけ＋1（A23 の［次の対局］で人を替えたがまだ打っていない）：
+--       (a) 鎖の最後の卓に table_seats の履歴の行（kind=row）が在り、その at が鎖の最後の取り消していない半荘の created_at より厳密に後
+--       (c) その日が締めていない（settle_snaps に行が無い）
+--       (b) 最後の卓の t.seats（小文字の集まり）がその半荘の顔ぶれと違う
+--     最後に、リーグの日の卓を持つ部屋の全部で rooms.read_ver を +1 し、その部屋のリーグの日の day_ver＝新しい read_ver（mj_write と同じ形）＝開いた端末が読み直す
+do $kai5w$
+declare
+  v_new boolean; c record; h record; v_k int; v_prev text[]; v_lh uuid; v_lat timestamptz; v_lf text[]; v_max int;
+  v_lt mahjong.tables; v_plus boolean; v_rv bigint; v_rid uuid;
+begin
+  v_new := not exists (select 1 from information_schema.columns where table_schema = 'mahjong' and table_name = 'hanchans' and column_name = 'kai')
+        or not exists (select 1 from information_schema.columns where table_schema = 'mahjong' and table_name = 'tables' and column_name = 'kai');
+  alter table mahjong.tables add column if not exists kai int not null default 1;
+  alter table mahjong.hanchans add column if not exists kai int not null default 1;
+  if not v_new then return; end if;
+  for c in select distinct coalesce(t.chain_head, t.id) as head
+             from mahjong.tables t join mahjong.sessions s on s.id = t.session_id where s.league_id is not null loop
+    v_k := 1; v_prev := null; v_lh := null; v_lat := null; v_lf := null;
+    for h in select x.id, x.voided, x.created_at,
+                    (select pg_catalog.array_agg(pg_catalog.lower(e.value) order by pg_catalog.lower(e.value)) from pg_catalog.jsonb_each_text(x.seats) e) as f
+               from mahjong.hanchans x join mahjong.tables t on t.id = x.table_id
+              where coalesce(t.chain_head, t.id) = c.head
+              order by t.chain_no, x.created_at, x.id loop
+      if not h.voided then
+        if v_prev is not null and h.f is distinct from v_prev then v_k := v_k + 1; end if;
+        v_prev := h.f; v_lh := h.id; v_lat := h.created_at; v_lf := h.f;
+      end if;
+      if v_k <> 1 then update mahjong.hanchans x set kai = v_k where x.id = h.id; end if;
+    end loop;
+    v_max := v_k;
+    select t.* into v_lt from mahjong.tables t where coalesce(t.chain_head, t.id) = c.head order by t.chain_no desc limit 1;
+    v_plus := v_lh is not null
+      and exists (select 1 from mahjong.history y where y.room_id = v_lt.room_id and y.kind = 'row' and y.op = 'table_seats' and y.tbl = 'tables'
+                     and y.row_key ->> 'id' = v_lt.id::text and y.at > v_lat)
+      and not exists (select 1 from mahjong.settle_snaps z where z.session_id = v_lt.session_id)
+      and pg_catalog.jsonb_array_length(v_lt.seats) > 0
+      and (select pg_catalog.array_agg(pg_catalog.lower(e.value) order by pg_catalog.lower(e.value)) from pg_catalog.jsonb_array_elements_text(v_lt.seats) e) is distinct from v_lf;
+    if v_plus then v_max := v_max + 1; end if;
+    if v_max <> 1 then
+      update mahjong.tables t set kai = v_max where coalesce(t.chain_head, t.id) = c.head;
+    end if;
+  end loop;
+  for v_rid in select distinct t.room_id from mahjong.tables t join mahjong.sessions s on s.id = t.session_id where s.league_id is not null loop
+    update mahjong.rooms x set read_ver = x.read_ver + 1 where x.id = v_rid returning x.read_ver into v_rv;
+    update mahjong.sessions s set day_ver = v_rv where s.room_id = v_rid and s.league_id is not null;
+  end loop;
+end $kai5w$;
+alter table mahjong.tables drop constraint if exists tables_kai_ok;
+alter table mahjong.tables add constraint tables_kai_ok check (kai >= 1);
+alter table mahjong.hanchans drop constraint if exists hanchans_kai_ok;
+alter table mahjong.hanchans add constraint hanchans_kai_ok check (kai >= 1);
 -- 表 mahjong.tobi は使わない（書く関数が無い・飛び賞は hanchans.tobi_to）。2c-2 で行0を数えてから消す
 --   （その時 tests/db-checks.live.mjs:66-67・tests/sweep.live.mjs:79・mj_sweep の tobi の数えも一緒に直す）。
 
@@ -2952,10 +3009,10 @@ begin
   if pg_catalog.cardinality(v_b) is distinct from pg_catalog.cardinality(p_old) then raise exception 'mj_write: 区切りの卓かルールが無い'; end if;
   -- A35 §7（a35_sadame v2.1・司さん 11-30）：鍵が違っても枚の合計で止めない＝枚の行は前の卓に残る（前の単価・誰が何枚はそのまま）。合わない卓は精算の所で警告だけ
   -- mochi v4.7 §1-5・§8-3：mochi_rate は前の卓の値をそのまま続きの卓へ写す（null は null・前の卓は変えない）
-  insert into mahjong.tables (id, room_id, session_id, label, players, rule_set_id, rule_version, rate_mode, rate, extra_state, chip_state, shugi_state, seats, created_at, chain_head, chain_no, mochi_rate, mochi_chip_pt10)
+  insert into mahjong.tables (id, room_id, session_id, label, players, rule_set_id, rule_version, rate_mode, rate, extra_state, chip_state, shugi_state, seats, created_at, chain_head, chain_no, mochi_rate, mochi_chip_pt10, kai)
     select u.nid, p_room, t.session_id, t.label, (rn.rules ->> 'players')::smallint, u.rid, u.rv, u.m, case when u.m = 'num' then u.r end,
            'ok', 'unused', 'unused', case when (rn.rules ->> 'players')::int = t.players::int then t.seats else '[]'::jsonb end,
-           pg_catalog.clock_timestamp(), coalesce(t.chain_head, t.id), t.chain_no + 1, t.mochi_rate, t.mochi_chip_pt10   -- P8：鎖の印・4k §1-3：1枚の pt10 も写す
+           pg_catalog.clock_timestamp(), coalesce(t.chain_head, t.id), t.chain_no + 1, t.mochi_rate, t.mochi_chip_pt10, t.kai   -- P8：鎖の印・4k §1-3：1枚の pt10 も写す・5w §1：回戦（kai）も続く
       from rows from (pg_catalog.unnest(p_old), pg_catalog.unnest(p_new), pg_catalog.unnest(p_rid), pg_catalog.unnest(p_rv), pg_catalog.unnest(v_mode), pg_catalog.unnest(v_rate)) with ordinality u(id, nid, rid, rv, m, r, o)
       join mahjong.tables t on t.id = u.id join mahjong.rule_sets rn on rn.id = u.rid and rn.version = u.rv
      order by u.o;
@@ -3007,6 +3064,7 @@ declare
   v_op text := p_o ->> 'op';
   v_id uuid; v_id2 uuid; v_r uuid; v_s text; v_key text; v_n int; v_x int; v_bv int; v_rc int; k int; v_kd text;
   v_j jsonb; v_j2 jsonb; v_j3 jsonb; v_rules jsonb; v_d date; v_rate int; v_oc int[];
+  v_kai int; v_kt int;   -- 5w §1：送った回戦・鎖の今の回戦
   v_sn int; v_nc int; v_ch2 uuid[]; v_h2 uuid;   -- E2（e_sadame v2 §E2）seen_n・数の入った席の数・卓の鎖・ぶつかった回
   t mahjong.tables; h mahjong.hanchans; s record; c record;
   v_b boolean; v_mode text; v_y record; v_m mahjong.members; v_ss mahjong.sessions;
@@ -3225,6 +3283,13 @@ begin
     -- E2 §5 門（何も書かない・最後の卓は mj_w_tfollow が押さえた）：(a) 鎖に開いている回（取り消していない・行の無い席が在る）→ open
     --   (b) 鎖の回の数（取り消しも）＞ seen_n → new（一番新しい回＝鎖の順・卓の中は作った順）。seen_n が無い古い PWA は (b) だけ飛ばす
     v_ch2 := mahjong_private.mj_w_chain(t.id);
+    -- 5w §1（5w_sadame v3.6）：回戦 kai＝送った kai（1〜鎖の最後の卓の kai）・無い／null（古い端末）＝鎖の最後の卓の kai・他は bad at kai（seen_n の後・open/new の前）
+    select x.kai into v_kt from mahjong.tables x where x.id = v_ch2[pg_catalog.cardinality(v_ch2)];
+    v_kai := v_kt;
+    if p_o -> 'kai' is not null and p_o -> 'kai' <> 'null'::jsonb then
+      v_kai := mahjong_private.mj_w_int(p_o, 'kai', p_i);
+      if v_kai < 1 or v_kai > v_kt then perform mahjong_private.mj_w_bad(p_i, 'kai'); end if;
+    end if;
     select x.id into v_h2 from mahjong.hanchans x
      where x.table_id = any(v_ch2) and not x.voided
        and (select pg_catalog.count(*) from mahjong.cells c2 where c2.hanchan_id = x.id) < x.players
@@ -3240,12 +3305,12 @@ begin
         'at', pg_catalog.jsonb_build_object('what', 'new', 'hanchan_id', v_h2)));
     end if;
     insert into mahjong.hanchans (id, room_id, table_id, players, seats, ton_order, order_cells, rule_set_id, rule_version, rules_snapshot,
-                                  lost_kyotaku, tobi_to, yaki_r, yaki_version, created_by_user, created_at)
+                                  lost_kyotaku, tobi_to, yaki_r, yaki_version, created_by_user, created_at, kai)
       values (v_id, p_room, t.id, v_n, v_j2, v_j3, v_oc, t.rule_set_id, t.rule_version, v_rules, v_x,
               case when p_o -> 'tobi_to' is null or p_o -> 'tobi_to' = 'null'::jsonb then '{}'::jsonb else p_o -> 'tobi_to' end,
               case when p_o -> 'yaki_r' is null or p_o -> 'yaki_r' = 'null'::jsonb then '[]'::jsonb else p_o -> 'yaki_r' end,
               case when p_o -> 'yaki_r' is null or p_o -> 'yaki_r' = 'null'::jsonb or p_o -> 'yaki_r' = '[]'::jsonb then 1 else 2 end,   -- A29：印を付けて始めた半荘は読みに出す（読みは yaki_version > 1 だけ）
-              p_me, pg_catalog.clock_timestamp());
+              p_me, pg_catalog.clock_timestamp(), v_kai);
     perform mahjong_private.mj_w_hist(p_room, p_gid, v_op, p_me, p_role, 'hanchans', pg_catalog.jsonb_build_object('id', v_id), null, null,
       pg_catalog.jsonb_build_object('table_id', t.id, 'seats', v_j2, 'ton_order', v_j3, 'lost', v_x,
         'tobi_to', (select x.tobi_to from mahjong.hanchans x where x.id = v_id))
@@ -3810,6 +3875,43 @@ begin
     perform mahjong_private.mj_w_hist(p_room, p_gid, v_op, p_me, p_role, 'tables', pg_catalog.jsonb_build_object('id', t.id),
       'seats', t.seats, v_j2, t.seats_version + 1);
     return pg_catalog.jsonb_build_object('r', pg_catalog.jsonb_build_object('i', p_i, 'v', t.seats_version + 1), 'made', 0, 'hist', 1);
+
+  elsif v_op = 'table_next' then
+    -- 5w §1（5w_sadame v3.6）：［次の対局へ］＝鎖の最後の卓の回戦を1つ進める。役は table_seats と同じ（mj_w_t の mj_w_role・リーグの日は L）
+    --   順＝卓・役 → 取り消した卓／日・リーグでない日＝bad at table_id → 締めた日＝settled → kai の形（整数・1以上）＝bad at kai
+    --   → 鎖の最後でない＝conflict what:next（table_rules と同じ）→ kai≤t.kai＝conflict what:kai・cur {value,version}＝t.kai（何も書かない）
+    --   → kai≠t.kai+1＝bad at kai → 鎖に今の回戦（kai＝t.kai）の取り消していない半荘が0＝bad at kai → 鎖に開いている半荘（取り消していない・点の行が足りない）＝bad at kai
+    t := mahjong_private.mj_w_t(p_room, mahjong_private.mj_w_uuid(p_o, 'table_id', p_i), p_i, v_op, p_me, p_role);
+    select x.* into v_ss from mahjong.sessions x where x.id = t.session_id for share;
+    if t.voided or v_ss.voided or v_ss.league_id is null then perform mahjong_private.mj_w_bad(p_i, 'table_id'); end if;
+    if exists (select 1 from mahjong.settle_snaps z where z.session_id = t.session_id) then
+      perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'settled', 'i', p_i, 'table_id', t.id, 'session_id', t.session_id));
+    end if;
+    v_x := mahjong_private.mj_w_int(p_o, 'kai', p_i);
+    if v_x < 1 then perform mahjong_private.mj_w_bad(p_i, 'kai'); end if;
+    if t.next_table_id is not null then
+      perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'conflict', 'i', p_i,
+        'at', pg_catalog.jsonb_build_object('table_id', t.id, 'what', 'next'), 'cur', pg_catalog.jsonb_build_object('next_table_id', t.next_table_id)));
+    end if;
+    if v_x <= t.kai then
+      perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'conflict', 'i', p_i,
+        'at', pg_catalog.jsonb_build_object('table_id', t.id, 'what', 'kai'), 'cur', pg_catalog.jsonb_build_object('value', t.kai, 'version', t.kai)));
+    end if;
+    if v_x <> t.kai + 1 then perform mahjong_private.mj_w_bad(p_i, 'kai'); end if;
+    v_ch2 := mahjong_private.mj_w_chain(t.id);
+    if not exists (select 1 from mahjong.hanchans x where x.table_id = any(v_ch2) and not x.voided and x.kai = t.kai) then
+      perform mahjong_private.mj_w_bad(p_i, 'kai');
+    end if;
+    if exists (select 1 from mahjong.hanchans x where x.table_id = any(v_ch2) and not x.voided
+                and (select pg_catalog.count(*) from mahjong.cells c2 where c2.hanchan_id = x.id) < x.players) then
+      perform mahjong_private.mj_w_bad(p_i, 'kai');
+    end if;
+    update mahjong.tables x set kai = v_x where x.id = t.id;
+    get diagnostics v_rc = row_count;
+    if v_rc <> 1 then raise exception 'mj_write: table_next の更新が % 行', v_rc; end if;
+    perform mahjong_private.mj_w_hist(p_room, p_gid, v_op, p_me, p_role, 'tables', pg_catalog.jsonb_build_object('id', t.id),
+      'kai', pg_catalog.to_jsonb(t.kai), pg_catalog.to_jsonb(v_x), v_x);
+    return pg_catalog.jsonb_build_object('r', pg_catalog.jsonb_build_object('i', p_i, 'v', v_x), 'made', 0, 'hist', 1);
 
   elsif v_op = 'extra_set' then
     -- 確かめの順は extra_add と同じ（kind → unused → member → 取り消した卓・開催日 → value の range）→ base_version
@@ -4462,7 +4564,7 @@ declare
     "member_add": ["member_id", "name"],
     "session_add": ["session_id", "date", "rate", "place", "league_id"],
     "table_add": ["table_id", "session_id", "label", "alt"],
-    "hanchan_start": ["hanchan_id", "table_id", "seats", "cells", "ton_order", "lost", "tobi_to", "yaki_r", "follow", "seen_cells", "seen_n"],
+    "hanchan_start": ["hanchan_id", "table_id", "seats", "cells", "ton_order", "lost", "tobi_to", "yaki_r", "follow", "seen_cells", "seen_n", "kai"],
     "hanchan_order": ["hanchan_id", "ton_order", "base_version", "seen_cells", "seen_seats"],
     "cell_set": ["hanchan_id", "seat", "value", "base_version"],
     "tobi_set": ["hanchan_id", "tobi_to", "base_version"],
@@ -4478,6 +4580,7 @@ declare
     "table_edit": ["table_id", "label", "rate_mode", "rate", "voided"],
     "hanchan_seats": ["hanchan_id", "seats"],
     "table_seats": ["table_id", "seats"],
+    "table_next": ["table_id", "kai"],
     "extra_set": ["table_id", "member_id", "kind", "value", "base_version"],
     "mochi_rate": ["table_id", "rate", "base_version"],
     "mochi_chip": ["table_id", "pt10", "base_version"],
@@ -4942,6 +5045,7 @@ begin
               || case when t.rate_mode = 'num' then pg_catalog.jsonb_build_object('rate', t.rate) else '{}'::jsonb end
               || pg_catalog.jsonb_build_object('mochi_rate', t.mochi_rate, 'mochi_version', t.mochi_version)   -- mochi v4.7 §7-1：鍵はいつも出す（null も）
               || pg_catalog.jsonb_build_object('mochi_chip_pt10', t.mochi_chip_pt10, 'mochi_chip_version', t.mochi_chip_version)   -- 4k v2 S1：鍵はいつも出す（null も）
+              || pg_catalog.jsonb_build_object('kai', t.kai)   -- 5w §1：回戦は卓にいつも出す
               || case when t.voided then '{"voided": true}'::jsonb else '{}'::jsonb end
               || case when t.next_table_id is not null then pg_catalog.jsonb_build_object('next_table_id', t.next_table_id, 'split_same', t.split_same) else '{}'::jsonb end;
       select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('hanchan_id', hh.id, 'table_id', hh.table_id, 'no', hh.no,
@@ -4952,6 +5056,7 @@ begin
                'tobi_to', hh.tobi_to, 'tobi_version', hh.tobi_version, 'voided', hh.voided, 'created_at', pg_catalog.to_char(pg_catalog.timezone('UTC', hh.created_at), 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
                || case when hh.yaki_version > 1 then pg_catalog.jsonb_build_object('yaki_r', hh.yaki_r, 'yaki_version', hh.yaki_version) else '{}'::jsonb end   -- A29 §3：印を付けた半荘だけ（古い写しは印の無い部屋をそのまま読める）
                || case when hh.order_cells is not null then pg_catalog.jsonb_build_object('order_cells', pg_catalog.to_jsonb(hh.order_cells)) else '{}'::jsonb end   -- A13 §6：null でない時だけ
+               || case when hh.kai > 1 then pg_catalog.jsonb_build_object('kai', hh.kai) else '{}'::jsonb end   -- 5w §1：回戦は 1 より大の時だけ（古い端末は kai=1 の部屋を今のまま読める）
                order by hh.created_at, hh.id), '[]'::jsonb)
         into v_hh
         from (select z.*, pg_catalog.row_number() over (order by z.created_at, z.id) as no from mahjong.hanchans z where z.table_id = t.id) hh;
@@ -5243,6 +5348,7 @@ begin
                              || case when tt.rate_mode <> 'session' then pg_catalog.jsonb_build_object('rate_mode', tt.rate_mode) else '{}'::jsonb end
                              || case when tt.rate_mode = 'num' then pg_catalog.jsonb_build_object('rate', tt.rate) else '{}'::jsonb end
                              || pg_catalog.jsonb_build_object('mochi_rate', tt.mochi_rate, 'mochi_version', tt.mochi_version) || pg_catalog.jsonb_build_object('mochi_chip_pt10', tt.mochi_chip_pt10, 'mochi_chip_version', tt.mochi_chip_version)   -- mochi v4.7 §7-1・4k v2 S1：鍵はいつも出す（null も）
+                             || pg_catalog.jsonb_build_object('kai', tt.kai)   -- 5w §1：回戦は卓にいつも出す
                              || case when tt.voided then '{"voided": true}'::jsonb else '{}'::jsonb end
                              -- C4 §3（N1）区切った卓だけ：続きの卓と、鍵が同じだったか（null＝lib は「鍵が違う」側に読む）
                              || case when tt.next_table_id is not null then pg_catalog.jsonb_build_object('next_table_id', tt.next_table_id, 'split_same', tt.split_same) else '{}'::jsonb end
@@ -5255,6 +5361,7 @@ begin
                              'tobi_to', hh.tobi_to, 'tobi_version', hh.tobi_version, 'voided', hh.voided, 'created_at', pg_catalog.to_char(pg_catalog.timezone('UTC', hh.created_at), 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
                || case when hh.yaki_version > 1 then pg_catalog.jsonb_build_object('yaki_r', hh.yaki_r, 'yaki_version', hh.yaki_version) else '{}'::jsonb end   -- A29 §3：印を付けた半荘だけ（古い写しは印の無い部屋をそのまま読める）
                              || case when hh.order_cells is not null then pg_catalog.jsonb_build_object('order_cells', pg_catalog.to_jsonb(hh.order_cells)) else '{}'::jsonb end   -- A13 §6：null でない時だけ
+               || case when hh.kai > 1 then pg_catalog.jsonb_build_object('kai', hh.kai) else '{}'::jsonb end   -- 5w §1：回戦は 1 より大の時だけ（古い端末は kai=1 の部屋を今のまま読める）
                              order by hh.created_at, hh.id) from hh), '[]'::jsonb),
       'extras', coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('table_id', e.table_id, 'member_id', e.member_id, 'kind', e.kind, 'value', e.value, 'version', e.version)
                              order by e.table_id::text collate "C", e.kind collate "C", e.member_id::text collate "C") from mahjong.extras e join tt on tt.id = e.table_id), '[]'::jsonb),
@@ -5471,6 +5578,7 @@ begin
                                  || case when tt.rate_mode <> 'session' then pg_catalog.jsonb_build_object('rate_mode', tt.rate_mode) else '{}'::jsonb end
                                  || case when tt.rate_mode = 'num' then pg_catalog.jsonb_build_object('rate', tt.rate) else '{}'::jsonb end
                                  || pg_catalog.jsonb_build_object('mochi_rate', tt.mochi_rate, 'mochi_version', tt.mochi_version) || pg_catalog.jsonb_build_object('mochi_chip_pt10', tt.mochi_chip_pt10, 'mochi_chip_version', tt.mochi_chip_version)   -- mochi v4.7 §7-1・4k v2 S1：鍵はいつも出す（null も）
+                             || pg_catalog.jsonb_build_object('kai', tt.kai)   -- 5w §1：回戦は卓にいつも出す
                                  || case when tt.voided then '{"voided": true}'::jsonb else '{}'::jsonb end
                                  || case when tt.next_table_id is not null then pg_catalog.jsonb_build_object('next_table_id', tt.next_table_id, 'split_same', tt.split_same) else '{}'::jsonb end
                                  order by tt.created_at, tt.id) from tt), '[]'::jsonb),
@@ -5485,6 +5593,7 @@ begin
                                  'tobi_to', hh.tobi_to, 'tobi_version', hh.tobi_version, 'voided', hh.voided, 'created_at', pg_catalog.to_char(pg_catalog.timezone('UTC', hh.created_at), 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
                || case when hh.yaki_version > 1 then pg_catalog.jsonb_build_object('yaki_r', hh.yaki_r, 'yaki_version', hh.yaki_version) else '{}'::jsonb end   -- A29 §3：印を付けた半荘だけ（古い写しは印の無い部屋をそのまま読める）
                                  || case when hh.order_cells is not null then pg_catalog.jsonb_build_object('order_cells', pg_catalog.to_jsonb(hh.order_cells)) else '{}'::jsonb end
+               || case when hh.kai > 1 then pg_catalog.jsonb_build_object('kai', hh.kai) else '{}'::jsonb end   -- 5w §1：回戦は 1 より大の時だけ（古い端末は kai=1 の部屋を今のまま読める）
                                  order by hh.created_at, hh.id) from hh), '[]'::jsonb),
           'extras', coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('table_id', e.table_id, 'member_id', coalesce(v_map -> e.member_id::text, pg_catalog.to_jsonb(e.member_id)),
                                  'kind', e.kind, 'value', e.value, 'version', e.version)
