@@ -387,7 +387,7 @@ const MUT = [
   { file: GR, from: "else if (r.col === 'lost_kyotaku') out.push(", to: "else if (false) out.push(", name: '供託の枝を外す', only: 'K7' },
   { file: GR, from: "if (!v.r.length) return 'なし';", to: "", name: '空の r を なし にしない', only: 'K7' },
   { file: GR, from: 'if (table && ht && ht.session_id !== table.session_id) return null;', to: '', name: '違う日の半荘も n回目（3l F5 再触り）', only: 'K8b' },
-  { file: GR, from: "const histHan = (H) => { const n = histNo(H); return n === null ? 'ほかの対局の半荘' : n + '回目'; };", to: "const histHan = (H) => histNo(H) + '回目';", name: '写しに無い半荘も n回目（?回目・null回目）', only: 'K8' },
+  { file: GR, from: "return n === null ? 'ほかの対局の半荘' : hanText(h && h.table_id, H, n); };", to: "return n + '回目'; };", name: '写しに無い半荘も n回目（?回目・null回目）', only: 'K8' },
   { file: GR, from: "if (!h) return null;\n    return v.r.map(", to: "return v.r.map(", name: '写しに無い半荘の飛び賞の人を ? で出す', only: 'K8' },
   { file: GR, from: "return h && Number.isInteger(s) && h.seats[s] ? nameOf(h.seats[s]) : '席'", to: "return '席'", name: '3m F8 点の行を席の番号で出す', only: 'K2' },
   { file: GR, from: "g.actor_name : '名前なし')", to: "g.actor_name : '—')", name: '3m F8 誰が無い組を — で出す', only: 'K8' },

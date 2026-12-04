@@ -383,7 +383,7 @@ const MUT = [
   { file: 'js/gamen-room.mjs', from: 'return r ? r.no : v.nextNo;', to: 'return v.nextNo;', name: '3m F6 釦は途中の回でなく次の番号', only: 'T6' },
   { file: G, from: "if (blank.every(Boolean) || cells.some((x, i) => Number.isNaN(x) && !blank[i])) return err(", to: "if (cells.some((x) => Number.isNaN(x))) return err(", name: '1人だけでは入れられない（T1）', only: 'T1' },
   { file: G, from: "if (blank.every(Boolean) || cells.some(", to: "if (cells.some(", name: '全部空でも止めない（T2）', only: 'T2' },
-  { file: G, from: "if (r.why === 'cells') return r.no + '回目＝点がまだ' + cellsWho(r.hanchan_id, r.seats);", to: '', name: '一覧の「点がまだ」の字を出さない（T1）', only: 'T1' },
+  { file: G, from: "if (r.why === 'cells') return T + '＝点がまだ' + cellsWho(r.hanchan_id, r.seats);", to: '', name: '一覧の「点がまだ」の字を出さない（T1）', only: 'T1' },
   { file: G, from: "const small = c.cell === null ? 'まだ' :", to: 'const small =', name: '点がまだの欄に「まだ」を出さない（T1）', only: 'T1' },
   { file: G, from: "if (op) hid = op.hanchan_id; }", to: 'if (false) hid = op.hanchan_id; }', name: '開いている回が在っても新しい回を開く（T3・T8）', only: 'T3,T8' },
   { file: G, from: "base_version: h.cell_ver[i] ?? 0 });", to: 'base_version: h.cell_ver[i] });', name: '行が無い席の版を0にしない（T3・T6）', only: 'T3,T6' },
@@ -397,9 +397,9 @@ const MUT = [
   { file: G, from: "if (o.op === 'cell_set' && Number.isInteger(o.seat) && o.seat >= 0 && o.seat < cells.length) cells[o.seat] = o.value;", to: '', name: '後の cell_set の数を拾わない（T8）', only: 'T8' },
   { file: G, from: "if (r.err === 'conflict' && localConflict(ops, r)) return; ", to: '', name: '4n 手元の始めのぶつかりで開かない（T6L・T7L）', only: 'T6L,T7L' },
   { file: G, from: "r.err === 'conflict' ? CELL_CONFLICT_T : ", to: '', name: '4o 手元の点の conflict に次の手の字を出さない（T10L）', only: 'T10L' },
-  { file: G, from: ", tobiR: [], yakiR: [], seen0: seenN(table.table_id) };", to: ", tobiR: [], yakiR: [] };", name: '4n 止め1 開いた時に seen_n を数えない（T7L）', only: 'T7L' },
-  { file: G, from: "({ seen0: seenN(table.table_id), ...o,", to: "({ ...o,", name: '4n v3 選ぶ頁を開いた時に数えない（T7P）', only: 'T7P' },
-  { file: G, from: "seen0 = Number.isInteger(picking.seen0) ? picking.seen0 : seenN(t.table_id); // 4n v3 (4)", to: "seen0 = seenN(t.table_id); // 4n v3 (4)", name: '4n v3［始める］の時に数える（T7K・T7P）', only: 'T7K,T7P' },
+  { file: G, from: ", tobiR: [], yakiR: [], seen0: seenN(table.table_id), kai0:", to: ", tobiR: [], yakiR: [], kai0:", name: '4n 止め1 開いた時に seen_n を数えない（T7L）', only: 'T7L' },
+  { file: G, from: "({ seen0: seenN(table.table_id), kai0:", to: "({ kai0:", name: '4n v3 選ぶ頁を開いた時に数えない（T7P）', only: 'T7P' },
+  { file: G, from: "seen0 = Number.isInteger(picking.seen0) ? picking.seen0 : seenN(t.table_id), kai0", to: "seen0 = seenN(t.table_id), kai0", name: '4n v3［始める］の時に数える（T7K・T7P）', only: 'T7K,T7P' },
   { file: G, from: "if (page === 'edit') render(); // startEntry", to: 'if (false) render(); // startEntry', name: '打った数を入れた後に描き直さない（T6・T7）', only: 'T6,T7' },
 ];
 (async () => {

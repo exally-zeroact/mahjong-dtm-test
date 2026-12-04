@@ -357,7 +357,7 @@ const MUT = [
   { file: G, from: 'entry.yakiR = yakiMove(p.yakiR, p.seats, entry.seats); entry.note', to: 'entry.note', name: 'new で打った印を残さない（Y7）', only: 'Y7' },
   { file: G, from: 'yakiM: (Array.isArray(hs.yaki_r) ? hs.yaki_r : []).map((i) => hs.seats[i]).filter(actOf), offB', to: 'yakiM: [], offB', name: '［選び直す］で印を落とす（Y8）', only: 'Y8' },
   { file: G, from: 'yakiM: e.yakiR.map((i) => e.seats[i]), reN: true', to: 'yakiM: [], reN: true', name: '［人を替える］で印を落とす（Y9）', only: 'Y9' },
-  { file: G, from: 'yakiR: seats.map((m, i) => (yakiM.includes(m) ? i : -1)).filter((i) => i >= 0), carry, seen0 };', to: 'yakiR: [], carry, seen0 };', name: '人を選んだ後に印を戻さない（Y8・Y9）', only: 'Y8,Y9' },
+  { file: G, from: 'yakiR: seats.map((m, i) => (yakiM.includes(m) ? i : -1)).filter((i) => i >= 0), carry, seen0, kai0 };', to: 'yakiR: [], carry, seen0, kai0 };', name: '人を選んだ後に印を戻さない（Y8・Y9）', only: 'Y8,Y9' },
   { file: G, from: "if (m.what === 'yaki_old') return pre + '前の形のやきとりの枚数が残っているので、やきとりを数えられません';", to: '', name: 'yaki_old の字を出さない（Y10）', only: 'Y10' },
   { file: G, from: "bad.push('前の形のやきとりの枚数が残っているので、やきとりを数えられません');", to: '', name: '部屋の確かめで yaki_old でも緑の ✓（Y10）', only: 'Y10' },
   { file: G, from: "+ (yk ? '飛賞' : '飛び賞') +", to: "+ '飛び賞' +", name: 'やきとりの卓でも「飛び賞」のまま（Y1）', only: 'Y1' },
