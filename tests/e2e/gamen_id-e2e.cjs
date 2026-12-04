@@ -177,7 +177,7 @@ async function run(br, port) {
       await open(A.pg, '#rAdd');
       ok('I2 名が在る＝名前の画面を出さない', !(await has(A.pg, '#nmGate')) && calls('I2', 'mj_my_name').length === 1);
     });
-    // I3 決めた後の1行（§2b）：過去の n 部屋の「○○」・［違う］＝つないだ部屋ごとに本人の member_unlink
+    // I3 決めた後（12-05 司さん「いっかい繋いだならそれでええ」）：過去の部屋につないでも1行［違う］は出さない・外す書き込みもしない
     await step('I3', async () => {
       mkRoom('r3'); mkRoom('r3b', { closed: true }); mkRoom('r3c', { closed: true });
       const A = await device('I3', 'u2', 'r3');
@@ -185,29 +185,22 @@ async function run(br, port) {
       DB.get('r3b').roles.u2 = 'nyu'; DB.get('r3c').roles.u2 = 'nyu'; DB.get('r3b').links.m2 = 'u2'; DB.get('r3c').links.m3 = 'u2';
       await open(A.pg, '#nmGate');
       await A.pg.fill('#nmIn', 'つかさ'); await A.pg.click('#nmGo');
-      await A.pg.waitForSelector('#nmPast');
-      ok('I3 1行「過去の 2 部屋の「つかさ」をあなたにつなぎました」と［違う］', (await txt(A.pg, '#nmPastT')) === '過去の 2 部屋の「つかさ」をあなたにつなぎました' && (await txt(A.pg, '#nmPastNo')) === '違う', await txt(A.pg, '#nmPast'));
-      const b = await box(A.pg, '#nmPastNo');
-      ok('I3 ［違う］＝14px・高さ36', b && b.h === 36 && b.f === '14px', b);
-      await A.pg.click('#nmPastNo');
-      await waitFor(async () => !(await has(A.pg, '#nmPast')), 3000);
-      const w = calls('I3', 'mj_write');
-      ok('I3 ［違う］＝つないだ部屋ごとに member_unlink を1組ずつ・1行が消える', w.length === 2 && J(w.map((x) => [x.args.p_room_id, x.args.p_ops])) === J([['r3b', [{ op: 'member_unlink', member_id: 'm2' }]], ['r3c', [{ op: 'member_unlink', member_id: 'm3' }]]]) && !(await has(A.pg, '#nmPast')), w.map((x) => x.args));
+      await waitFor(async () => !(await has(A.pg, '#nmGate')), 5000);
+      await open(A.pg, '#rAdd');
+      ok('I3 決めたら門が閉じ・「つなぎました」の1行も［違う］も出ない', !(await has(A.pg, '#nmGate, #nmPast, #rLinked')) && !(await A.pg.evaluate(() => /つなぎました|違う/.test(document.body.innerText))), await A.pg.evaluate(() => document.body.innerText.slice(0, 200)));
+      ok('I3 外す書き込みをしない', calls('I3', 'mj_write').length === 0, calls('I3', 'mj_write').map((x) => x.args));
     });
-    // I4 開いた時のつなぎ（§2b）：linked＝「○○としてつなぎました［違う］」・［違う］＝member_unlink・1行が消える
+    // I4 開いた時のつなぎ（§2b・12-05）：linked＝黙ってつなぐ（「○○としてつなぎました［違う］」は出さない）
     await step('I4', async () => {
       mkRoom('r4');
       const A = await device('I4', 'u2', 'r4');
       ctl('I4').link = [{ ok: true, r: 'linked', member_id: 'm2', name: '鈴木' }];
-      await open(A.pg, '#rLinked');
+      await open(A.pg, '#rAdd');
+      await waitFor(async () => calls('I4', 'mj_link_me').length >= 1, 5000);
       ok('I4 開いた時に mj_link_me を1回（p_room だけ）', calls('I4', 'mj_link_me').length === 1 && J(calls('I4', 'mj_link_me')[0].args) === J({ p_room: 'r4', p_member: null, p_none: false }), calls('I4', 'mj_link_me').map((x) => x.args));
-      ok('I4 1行「鈴木としてつなぎました」［違う］', (await txt(A.pg, '#rLinked span')) === '鈴木としてつなぎました' && (await txt(A.pg, '#rLinkNo')) === '違う');
-      const b = await box(A.pg, '#rLinkNo');
-      ok('I4 ［違う］＝14px・高さ36', b && b.h === 36 && b.f === '14px', b);
-      await A.pg.click('#rLinkNo');
-      await waitFor(async () => !(await has(A.pg, '#rLinked')), 3000);
-      const w = calls('I4', 'mj_write');
-      ok('I4 ［違う］＝本人の member_unlink 1組・1行が消える', w.length === 1 && J(w[0].args.p_ops) === J([{ op: 'member_unlink', member_id: 'm2' }]) && !(await has(A.pg, '#rLinked')), w.map((x) => x.args.p_ops));
+      await sleep(300);
+      ok('I4 つないでも1行と［違う］を出さない', !(await has(A.pg, '#rLinked, #rLinkNo, #rAsk')) && !(await A.pg.evaluate(() => /つなぎました/.test(document.body.innerText))));
+      ok('I4 書き込みをしない', calls('I4', 'mj_write').length === 0);
     });
     // I5 ask（§2b）：一覧から名を選ぶ（p_member）・taken＝「先に他の人がつながりました」で出し直す・［いない］＝p_none・一覧が消える
     await step('I5', async () => {
@@ -224,54 +217,44 @@ async function run(br, port) {
       await waitFor(async () => !(await has(A.pg, '#rAsk')), 3000);
       ok('I5 ［いない］＝p_none・一覧が消える', J(calls('I5', 'mj_link_me')[2].args) === J({ p_room: 'r5', p_member: null, p_none: true }) && !(await has(A.pg, '#rAsk')), calls('I5', 'mj_link_me').map((x) => x.args));
     });
-    // I6 名簿の［招待］［つながりを外す］（§3・§4・持ち主と管だけ）：招待＝/r/#i=<token>・つながっている名は［つながりを外す］・入（nyu）には出ない
+    // I6 名簿（12-05 司さん「ごちゃごちゃ・対局の名簿から招待を出すな」）：持ち主でも行は［名前を直す］［消す］だけ・つながった名も［消す］（押すと unlink＋active false）・［招待］［つながりを外す］は無い
     await step('I6', async () => {
       mkRoom('r6', { links: { m2: 'u9' }, day: true });
       const A = await device('I6', 'u1', 'r6');
       await open(A.pg, '#rAdd');
       await A.pg.click('#rAdd'); await A.pg.waitForSelector('#pGo, #ePeople'); if (!(await has(A.pg, '#pGo'))) await A.pg.click('#ePeople');
       await A.pg.waitForSelector('#mbGo'); await A.pg.click('#mbGo'); await A.pg.waitForSelector('#mbBox');
-      ok('I6 つながっていない名に［招待］・つながっている名に［つながりを外す］', (await txt(A.pg, '[data-tginv="m1"]')) === '招待' && !(await has(A.pg, '[data-tginv="m2"]')) && (await txt(A.pg, '[data-tgun="m2"]')) === 'つながりを外す' && !(await has(A.pg, '[data-tgun="m1"]')));
-      await A.pg.click('[data-tginv="m1"]');
-      await A.pg.waitForSelector('#tgUrl');
-      const url = await A.pg.$eval('#tgUrl', (e) => e.value);
-      ok('I6 ［招待］＝member_invite 1組・URL は /r/#i=<token>（部屋の token を入れない）', J(calls('I6', 'mj_write').at(-1).args.p_ops) === J([{ op: 'member_invite', member_id: 'm1' }]) && url === `http://127.0.0.1:${port}/r/#i=` + TOK, url);
-      await A.pg.click('[data-tgun="m2"]');
-      await waitFor(async () => !(await has(A.pg, '[data-tgun="m2"]')), 3000);
-      ok('I6 ［つながりを外す］＝member_unlink 1組（active は変えない）', J(calls('I6', 'mj_write').at(-1).args.p_ops) === J([{ op: 'member_unlink', member_id: 'm2' }]));
-      const B = await device('I6b', 'u2', 'r6');
-      await open(B.pg, '#rAdd');
-      await B.pg.click('#rAdd'); await B.pg.waitForSelector('#pGo, #ePeople'); if (!(await has(B.pg, '#pGo'))) await B.pg.click('#ePeople');
-      await B.pg.waitForSelector('#mbGo'); await B.pg.click('#mbGo'); await B.pg.waitForSelector('#mbBox');
-      ok('I6 入（nyu）には［招待］［つながりを外す］が出ない', !(await has(B.pg, '[data-tginv]')) && !(await has(B.pg, '[data-tgun]')));
+      const btns = await A.pg.$$eval('#mbBox [data-mb="m2"] button', (b) => b.map((x) => x.textContent));
+      ok('I6 つながった名の行＝［名前を直す］［消す］の2つだけ', J(btns) === J(['名前を直す', '消す']), btns);
+      ok('I6 名簿に［招待］［つながりを外す］が無い', !(await has(A.pg, '[data-tginv], [data-tgun], #tgUrl')) && !(await A.pg.$$eval('#mbBox button', (b) => b.some((x) => /招待|つながりを外/.test(x.textContent)))));
+      await A.pg.click('[data-mboff="m2"]'); await A.pg.waitForSelector('#mbOffOk:not([disabled])');
+      await A.pg.click('#mbOffOk');
+      await waitFor(async () => calls('I6', 'mj_write').some((c) => (c.args.p_ops || []).some((o) => o.op === 'member_active')), 5000);
+      const w = calls('I6', 'mj_write').filter((c) => (c.args.p_ops || []).some((o) => o.op === 'member_active')).at(-1);
+      ok('I6 つながった名の［消す］＝[member_unlink, member_active false]', !!w && J(w.args.p_ops.map((o) => o.op)) === J(['member_unlink', 'member_active']), w && w.args.p_ops);
     });
-    // I7 終えた部屋（§2b・§3）：持ち主に名簿（［招待］［つながりを外す］）・入には出ない
+    // I7 終えた部屋：持ち主にも名簿の［招待］［つながりを外す］を出さない（卓の無い・在る の2つの道）
     await step('I7', async () => {
       mkRoom('r7', { closed: true, links: { m3: 'u9' } });
       const A = await device('I7', 'u1', 'r7');
-      await open(A.pg, '#tgBox');
-      ok('I7 終えた部屋でも持ち主に名簿と［招待］［つながりを外す］', (await txt(A.pg, '[data-tginv="m1"]')) === '招待' && (await txt(A.pg, '[data-tgun="m3"]')) === 'つながりを外す');
-      await A.pg.click('[data-tginv="m1"]'); await A.pg.waitForSelector('#tgUrl');
-      ok('I7 終えた部屋で招待を作れる（1つだけの組）', J(calls('I7', 'mj_write').at(-1).args.p_ops) === J([{ op: 'member_invite', member_id: 'm1' }]));
-      const B = await device('I7b', 'u2', 'r7');
-      await open(B.pg, '#vRoom .r-top, #rEmpty');
-      ok('I7 入には終えた部屋の名簿が出ない', !(await has(B.pg, '#tgBox')));
-      mkRoom('r7d', { closed: true, day: true, links: { m3: 'u9' } }); // 卓の在る終えた部屋（表の下に名簿＝卓の無い部屋とは別の道）
+      await open(A.pg, '#vRoom .r-top, #rEmpty');
+      ok('I7 卓の無い終えた部屋に名簿の釦が無い', !(await has(A.pg, '#tgBox, [data-tginv], [data-tgun]')));
+      mkRoom('r7d', { closed: true, day: true, links: { m3: 'u9' } });
       const C = await device('I7c', 'u1', 'r7d');
       await open(C.pg, '#vRoom .r-top');
-      ok('I7 卓の在る終えた部屋でも持ち主に名簿と［招待］［つながりを外す］', (await txt(C.pg, '[data-tginv="m1"]')) === '招待' && (await txt(C.pg, '[data-tgun="m3"]')) === 'つながりを外す');
+      ok('I7 卓の在る終えた部屋に名簿の釦が無い', !(await has(C.pg, '#tgBox, [data-tginv], [data-tgun]')));
     });
-    // I8 招待の URL で入る（§3）：/r/#i=<token>＝mj_room_join invite・入れたら部屋（URL は ?room=）・つながった1行・切れた招待＝字
+    // I8 招待の URL で入る（§3）：/r/#i=<token>＝mj_room_join invite・入れたら部屋（URL は ?room=）・つないでも1行は出さない（12-05）・切れた招待＝字
     await step('I8', async () => {
       mkRoom('r8');
       DB.get('r8').roles.u3 = 'nyu';
       const A = await device('I8', 'u3', null, `http://127.0.0.1:${port}/r/#i=` + TOK);
       ctl('I8').join = { ok: true, room_id: 'r8', room_no: '12345678', name: '会r8', channel_key: 'ch-r8', role: 'nyu', again: false, link: { r: 'linked', member_id: 'm4', name: '高橋' } };
       DB.get('r8').links.m4 = 'u3';
-      await open(A.pg, '#rLinked');
+      await open(A.pg, '#rAdd');
       const j = calls('I8', 'mj_room_join');
       ok('I8 招待で入る＝mj_room_join の p_way invite・p_key＝token・他は null', j.length === 1 && J(j[0].args) === J({ p_way: 'invite', p_room_no: null, p_key: TOK, p_pass: null, p_name: null }), j.map((x) => x.args));
-      ok('I8 入れたら部屋・URL は ?room=・「高橋としてつなぎました」', (await A.pg.evaluate(() => location.pathname + location.search + location.hash)) === '/taikyoku.html?room=r8' && (await txt(A.pg, '#rLinked span')) === '高橋としてつなぎました', await A.pg.evaluate(() => location.href));
+      ok('I8 入れたら部屋・URL は ?room=・「つなぎました」は出さない', (await A.pg.evaluate(() => location.pathname + location.search + location.hash)) === '/taikyoku.html?room=r8' && !(await has(A.pg, '#rLinked')) && !(await A.pg.evaluate(() => /つなぎました/.test(document.body.innerText))), await A.pg.evaluate(() => location.href));
       const B = await device('I8b', 'u3', null, `http://127.0.0.1:${port}/r/#i=` + TOK);
       ctl('I8b').join = { ok: false, err: 'invite_gone' };
       await open(B.pg, '#uErr:not(:empty)');
@@ -284,18 +267,13 @@ async function run(br, port) {
 
 const GR = 'js/gamen-room.mjs', GN = 'js/gamen-namae.mjs';
 const MUT = [
+  { file: GR, from: "data-mboff=\"' + mid + '\">消す</button>';", to: "data-mboff=\"' + mid + '\">' + (mbTie(m) ? 'つながりを外して消す' : '消す') + '</button>' + '<button class=\"btn-s\" data-tgun=\"' + mid + '\">つながりを外す</button>';", name: 'つながった名の行に釦を足す', only: 'I6' },
+  { file: GR, from: "(mbTie(m) ? [{ op: 'member_unlink', member_id: mid }] : []).concat", to: '[].concat', name: 'つながった名の［消す］で unlink を送らない', only: 'I6' },
   { file: 'js/gamen-core.mjs', from: 'try { await nameGate(user); }', to: 'try { void nameGate; }', name: '名前の門を通さない', only: 'I1' },
   { file: GN, from: 'if (busy) return; // 2度押しは1回だけ送る', to: '// 2度押し', name: '2度押しで2回書く', only: 'I1' },
   { file: GN, from: 'if (named(user.id)) return;', to: '', name: '名が在っても毎回読む', only: 'I1' },
-  { file: GN, from: 'if (line) showPast(line, r.linked, io);', to: '', name: '決めた後の1行を出さない', only: 'I3' },
-  { file: GN, from: "p_ops: [{ op: 'member_unlink', member_id: x.member_id }]", to: "p_ops: [{ op: 'member_link', member_id: x.member_id }]", name: '［違う］で外さない', only: 'I3' },
   { file: GR, from: '  tgOpen(); // ID-TSUNAGU', to: '  // ID-TSUNAGU', name: '開いた時につながない', only: 'I4,I5' },
-  { file: GR, from: "if (kind === 'no') tg.line = null;", to: '', name: '［違う］の後も1行を残す', only: 'I4' },
   { file: GR, from: "mid ? { p_room: rid, p_member: mid, p_none: false } : { p_room: rid, p_member: null, p_none: true }", to: "{ p_room: rid, p_member: mid, p_none: false }", name: '［いない］で p_none を送らない', only: 'I5' },
-  { file: GR, from: "const tgKan = () => !VIEW && (room.owner === true || room.role === 'kan');", to: 'const tgKan = () => !VIEW;', name: '入にも招待を出す', only: 'I6,I7' },
-  { file: GR, from: "    h += tgClosedHtml(); // ID-TSUNAGU", to: '    // ID-TSUNAGU', name: '終えた部屋の名簿を出さない', only: 'I7' },
-  { file: GR, from: "'</p>' + tgClosedHtml(); wireBands(); return; }", to: "'</p>'; wireBands(); return; }", name: '卓の無い終えた部屋の名簿を出さない', only: 'I7' },
-  { file: 'lib/tsunagi.mjs', from: "+ '/r/#i=' + token", to: "+ '/r/' + token", name: '招待の URL をハッシュにしない', only: 'I6' },
   { file: 'js/gamen-taikyoku.mjs', from: '  if (inv) { inviteJoin(inv); return; }', to: '', name: '招待の URL で入らない', only: 'I8' },
   { file: 'js/gamen-core.mjs', from: "case 'invite_gone': return", to: "case 'invite_gone_x': return", name: '切れた招待の字を出さない', only: 'I8' },
 ];

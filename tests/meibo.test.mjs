@@ -48,7 +48,7 @@ async function run(L, quiet) {
     ok('dup → 同じ名前の人がもういます', L.meiboErr({ err: 'dup' }) === '同じ名前の人がもういます');
     ok('left → この人は部屋を出ています。名前は直せません。', L.meiboErr({ err: 'left' }) === 'この人は部屋を出ています。名前は直せません。');
     ok('mj_role → 部屋の持ち主だけが直せます', L.meiboErr({ err: 'mj_role' }) === 'この人はほかのリーグにも出ているので、部屋の持ち主だけが直せます');
-    ok('tsunagi → 部屋の画面の［つながりを外して消す］へ（a25r §1-8）', L.meiboErr({ err: 'tsunagi' }) === 'アカウントにつながっている人です。部屋の画面の［つながりを外して消す］から消してください', L.meiboErr({ err: 'tsunagi' }));
+    ok('tsunagi → 部屋の画面の［名簿を直す］の［消す］へ（a25r §1-8・12-05）', L.meiboErr({ err: 'tsunagi' }) === 'アカウントにつながっている人です。部屋の画面の［名簿を直す］の［消す］から消してください', L.meiboErr({ err: 'tsunagi' }));
     ok('知らない err・null は null（各頁の errText に任せる）', L.meiboErr({ err: 'net' }) === null && L.meiboErr(null) === null);
     // 名の確かめ
     ok('前後の空白を除く', J(L.nameCheck('  一郎 ')) === J({ ok: true, name: '一郎' }));

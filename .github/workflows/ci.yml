@@ -416,7 +416,7 @@ jobs:
           - { name: a30, script: tests/e2e/gamen_a30-e2e.cjs, yuka: 9 }  # A30 欄の字は全部 16px 以上（iPhone の拡大・司さん 11-29）
           - { name: mochi, script: tests/e2e/gamen_mochi-e2e.cjs, yuka: 10 }
           - { name: mm, script: tests/e2e/gamen_mm-e2e.cjs, yuka: 24 }  # MEIBO-merge 戦績の名前まとめ（meibo_merge_sadame v2.3 §4・§5）  # mochi v4.7 §4 対局前の得点の［▾］・欄・入れた後の3か所 / 4b +1 / 4c +1
-          - { name: id, script: tests/e2e/gamen_id-e2e.cjs, yuka: 14 }  # ID-TSUNAGU 人はアドレスで持つ（id_tsunagu_sadame v4.1 §1・§2b・§3・§4）
+          - { name: id, script: tests/e2e/gamen_id-e2e.cjs, yuka: 9 }  # ID-TSUNAGU 人はアドレスで持つ（id_tsunagu_sadame v4.1 §1・§2b・§3・§4）
     name: 画面 ${{ matrix.name }}（webkit）
     steps:
       - uses: actions/checkout@v4

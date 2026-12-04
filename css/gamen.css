@@ -427,6 +427,6 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .nm-card { width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 8px; }
 .nm-ttl { margin: 0; font-size: 20px; font-weight: 700; color: var(--c-ji); }
 .nm-in { min-height: 44px; padding: 0 12px; font: inherit; font-size: 16px; border: 1px solid var(--c-sen); border-radius: 10px; background: var(--c-men); color: var(--c-ji); }
-.nm-past { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; font-size: 14px; background: var(--c-men); border-bottom: 1px solid var(--c-sen); color: var(--c-ji); }
+.nm-in:focus { outline: 0; border-color: var(--c-kin); } /* 12-05 司さん「枠2つもいらんから黒枠のけろ」 */
 .r-tg { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 4px; padding: 8px 12px; border-radius: 10px; font-size: 14px; }
 .r-tg .r-cand { flex-basis: 100%; }

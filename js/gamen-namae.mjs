@@ -3,11 +3,10 @@
  * nameGate(user[, { rpc, errText, uuid }])＝gamen-core の afterLogin が呼ぶ（io を渡さない時は gamen-core の物）（needLogin・showLogin の続き・ホームの currentUser の道の全部）。
  * - 倉庫 mj_my_name(null) で自分の名前を読む。★読めない時（電波・切れ）は通す★・null と確かめた時だけ「あなたの名前」の画面（1欄＋［決める］）。
  *   決めるまで他を出さない（返す Promise を決めた後に解く＝頁は続きを描かない）。名がある人はこの端末に印を置き、次からは読まない。
- * - 決めた返しの linked（終えた部屋でつないだ物）が在れば、画面の上に1回だけ「過去の n 部屋の「○○」をあなたにつなぎました ［違う］」。
- *   ［違う］＝今回つないだ全部を本人の member_unlink（倉庫が unlink の済みを書く）。
+ * - 決めた返しの linked（終えた部屋でつないだ物）は黙ってそのまま（12-05 司さん「いっかい繋いだならそれでええ・違うやどうや出すな」）。
  * ★窓に説明の字を足さない★（題・欄・釦だけ）。★他の人のアドレス・user_id は出さない★（自分の名前しか扱わない）。
  */
-import { nameOk, pastLine } from '../lib/tsunagi.mjs';
+import { nameOk } from '../lib/tsunagi.mjs';
 import { rpc as coreRpc, errText as coreErr, uuid as coreUuid } from './gamen-core.mjs'; // 循環の import（呼ぶ時にだけ使う）＝画面の試験の差し替えた gamen-core の rpc もそのまま通る
 
 const NAMED = (uid) => 'mj-named:' + uid;
@@ -52,8 +51,6 @@ function askName(user, io) {
       if (r && r.ok === true) {
         markNamed(user.id);
         box.remove();
-        const line = pastLine(r.linked);
-        if (line) showPast(line, r.linked, io);
         done();
         return;
       }
@@ -65,27 +62,3 @@ function askName(user, io) {
   });
 }
 
-/* 名を決めた後の1行（1回だけ・頁の一番上）。［違う］＝今回つないだ部屋ごとに本人の member_unlink（終えた部屋でも1つだけの組で通る） */
-function showPast(line, linked, io) {
-  const bar = document.createElement('div');
-  bar.id = 'nmPast'; bar.className = 'nm-past';
-  bar.innerHTML = '<span id="nmPastT"></span><button type="button" class="btn-s" id="nmPastNo">違う</button><span class="err" id="nmPastErr"></span>';
-  bar.querySelector('#nmPastT').textContent = line;
-  document.body.insertBefore(bar, document.body.firstChild);
-  const no = bar.querySelector('#nmPastNo');
-  let busy = false;
-  no.onclick = async () => {
-    if (busy || typeof io.uuid !== 'function') return;
-    busy = true; no.disabled = true;
-    const left = [];
-    for (const x of linked) {
-      let r;
-      try { r = await io.rpc('mj_write', { p_room_id: x.room_id, p_op_id: io.uuid(), p_ops: [{ op: 'member_unlink', member_id: x.member_id }] }); } catch { r = { ok: false, err: 'net' }; }
-      if (!r || r.ok !== true) left.push(x);
-    }
-    busy = false; no.disabled = false;
-    if (!left.length) { bar.remove(); return; }
-    linked = left; // 外せなかった部屋だけ残してもう一度押せる
-    bar.querySelector('#nmPastErr').textContent = io.errText ? io.errText({ err: 'net' }) : '';
-  };
-}

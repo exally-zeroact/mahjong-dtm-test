@@ -420,14 +420,17 @@ async function run(br, port) {
       ok('R10 その組は並びから外れた', !(await lsHas(A.pg, 'hanchan_start')));
     });
 
-    // R11 つながり：v7.1 §3（12-02）から自分の行も［つながりを外して消す］・taken の行は［つながりを外して消す］＝[unlink, active false]・left の行は持ち主が通す（［これは私］の頁は入口ごと外した）
+    // R11 つながり：12-05 から行の釦は［消す］だけ（字は変えない）・自分の行・taken・left は［消す］で [unlink, active false]（確かめに「戦績とのつながりも外れます」）＝[unlink, active false]・left の行は持ち主が通す（［これは私］の頁は入口ごと外した）
     await step('R11', async () => {
       mkRoomT('r11', { links: { m1: 'u1', m2: 'u2', m4: 'u9' }, left: ['m4'] });
       const A = await device('R11', 'u1', 'r11');
       await open(A.pg, '#vRoom [data-seats]'); await toPick(A.pg); await mbOpen(A.pg);
-      ok('R11 自分の行＝［名前を直す］と［つながりを外して消す］・「消せません」の字は無い', (await txt(A.pg, '[data-mboff="m1"]')) === 'つながりを外して消す' && !(await has(A.pg, '[data-mbme]')) && (await has(A.pg, '[data-mbrn="m1"]')), await txt(A.pg, '[data-mb="m1"]'));
-      ok('R11 taken の行＝［つながりを外して消す］', (await txt(A.pg, '[data-mboff="m2"]')) === 'つながりを外して消す');
-      ok('R11 left の行＝［名前を直す］なし・［つながりを外して消す］', !(await has(A.pg, '[data-mbrn="m4"]')) && (await txt(A.pg, '[data-mboff="m4"]')) === 'つながりを外して消す');
+      ok('R11 自分の行＝［名前を直す］と［消す］だけ・［招待］［つながりを外す］は無い', (await txt(A.pg, '[data-mboff="m1"]')) === '消す' && !(await has(A.pg, '[data-mbme]')) && (await has(A.pg, '[data-mbrn="m1"]')) && !(await has(A.pg, '[data-tginv], [data-tgun]')), await txt(A.pg, '[data-mb="m1"]'));
+      const t1 = await offAsk(A.pg, 'm1');
+      ok('R11 自分の行の確かめに「戦績とのつながりも外れます」', t1.includes('その人の戦績とのつながりも外れます（点は残ります）'), t1);
+      await A.pg.click('[data-mbno]');
+      ok('R11 taken の行＝［消す］', (await txt(A.pg, '[data-mboff="m2"]')) === '消す');
+      ok('R11 left の行＝［名前を直す］なし・［消す］', !(await has(A.pg, '[data-mbrn="m4"]')) && (await txt(A.pg, '[data-mboff="m4"]')) === '消す');
       const t = await offAsk(A.pg, 'm2');
       ok('R11 確かめに「戦績とのつながりも外れます」', t.includes('その人の戦績とのつながりも外れます（点は残ります）'), t);
       await A.pg.click('#mbOffOk'); await A.pg.waitForSelector('[data-mbg="m2"]');
@@ -463,9 +466,10 @@ async function run(br, port) {
       DB.get('r13').links.m5 = 'u2'; DB.get('r13').read_ver++;
       await A.pg.click('#mbOffOk');
       await waitFor(async () => (await mbMsg(A.pg)) !== '', 5000);
-      ok('R13 tsunagi＝「この人は今アカウントにつながりました…」', (await mbMsg(A.pg)) === 'この人は今アカウントにつながりました。読み直すと［つながりを外して消す］になります。', await mbMsg(A.pg));
-      await waitFor(async () => (await txt(A.pg, '[data-mboff="m5"]')) === 'つながりを外して消す', 5000);
-      ok('R13 読み直すと［つながりを外して消す］', (await txt(A.pg, '[data-mboff="m5"]')) === 'つながりを外して消す' && DB.get('r13').st.members.find((m) => m.member_id === 'm5').active === true);
+      ok('R13 tsunagi＝「この人は今アカウントにつながりました…」', (await mbMsg(A.pg)) === 'この人は今アカウントにつながりました。もう一度［消す］を押してください。', await mbMsg(A.pg));
+      let t13 = '';
+      await waitFor(async () => { t13 = await offAsk(A.pg, 'm5'); if (t13.includes('戦績とのつながりも外れます')) return true; await A.pg.click('[data-mbno]'); return false; }, 5000, 200);
+      ok('R13 読み直すともう一度の［消す］はつながりも外す確かめ', t13.includes('その人の戦績とのつながりも外れます（点は残ります）') && DB.get('r13').st.members.find((m) => m.member_id === 'm5').active === true);
     });
 
     // R14 終えた部屋は［名簿を直す］が無い

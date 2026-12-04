@@ -140,8 +140,12 @@ function showMade(room, pass) {
   $('mQr').hidden = !url;
   $('mQr').classList.remove('qr-big');
   for (const id of ['btnCopy', 'btnQr']) $(id).hidden = !url;
-  $('btnCopy').textContent = 'URL を写す';
+  $('btnCopy').textContent = 'URL を送る'; // 12-05 司さん「URL を送るで押したら LINE とかで送れるように（リーグでも一緒）」＝端末の共有・無い端末だけ写す
   $('btnCopy').onclick = async () => {
+    if (navigator.share) {
+      try { await navigator.share({ title: room.name || '麻雀', text: room.name || '', url }); return; }
+      catch (e) { if (e && e.name === 'AbortError') return; } // やめた＝何もしない・共有が使えない＝写す
+    }
     try { await navigator.clipboard.writeText(url); $('btnCopy').textContent = '写しました'; }
     catch { $('btnCopy').textContent = '写せませんでした（URL を長押し）'; }
   };
@@ -185,10 +189,6 @@ function joined(res, token) {
   // 入れるのは shared だけ（部屋なしは倉庫が潰す）＝kind 'shared'。番号は控えに持たない
   // 終えた部屋に入っていた人＝{ok:true, again:true, closed:true}＝控えに closed を足して読み専で開く（B3b-1 §3）・ID-TSUNAGU §3：招待で終えた部屋に入った人も again:false・closed:true
   const closed = res.closed === true ? { closed: true } : {};
-  // ID-TSUNAGU §3：招待でつながった＝部屋の頁で1回「○○としてつなぎました［違う］」（部屋を開いた時の mj_link_me はもうつながっているので何も返さない）
-  if (res.link && res.link.r === 'linked' && typeof res.link.name === 'string' && typeof res.link.member_id === 'string') {
-    try { sessionStorage.setItem('mj-linked:' + me.id + ':' + res.room_id, JSON.stringify({ name: res.link.name, member_id: res.link.member_id })); } catch { /* 出せなくても入れる */ }
-  }
   try { localStorage.removeItem('mj-pending-leave:' + me.id + ':' + res.room_id); } catch { /* 残っても後の gone をホームへ倒すだけ */ } // F7 v4 M1：入り直した＝前の出るの印は要らない
   rememberRoom(me.id, { room_id: res.room_id, kind: 'shared', name: res.name, role: res.role, channel_key: res.channel_key, token: token || (old && old.token) || undefined, ...closed });
   openRoom(res.room_id);

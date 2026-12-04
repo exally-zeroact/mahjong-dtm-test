@@ -442,11 +442,11 @@ async function run(br, port) {
       ctl('A5t').forceWrite.push({ ok: false, err: 'tsunagi', member_id: 'm2' });
       await A.pg.click('[data-offok="m2"]');
       await A.pg.waitForSelector('[data-redmsg]');
-      ok('L5t tsunagi は「アカウントにつながっている人です。部屋の画面の［つながりを外して消す］から消してください」', ((await txt(A.pg, '[data-redmsg]')) || '') === 'アカウントにつながっている人です。部屋の画面の［つながりを外して消す］から消してください', await txt(A.pg, '[data-redmsg]'));
+      ok('L5t tsunagi は「アカウントにつながっている人です。部屋の画面の［名簿を直す］の［消す］から消してください」', ((await txt(A.pg, '[data-redmsg]')) || '') === 'アカウントにつながっている人です。部屋の画面の［名簿を直す］の［消す］から消してください', await txt(A.pg, '[data-redmsg]'));
       for (let i = 0; i < 40 && rr() <= r0; i++) await sleep(100);
       await sleep(200);
       ok('L5t 断られたら部屋を読み直す', rr() > r0, { r0, r: rr() });
-      ok('L5t 読み直した後も字が残り・確かめは閉じ・行は名簿に残る', ((await txt(A.pg, '[data-redmsg]')) || '') === 'アカウントにつながっている人です。部屋の画面の［つながりを外して消す］から消してください' && !(await has(A.pg, '[data-offt]')) && (await has(A.pg, '[data-mem="m2"]')));
+      ok('L5t 読み直した後も字が残り・確かめは閉じ・行は名簿に残る', ((await txt(A.pg, '[data-redmsg]')) || '') === 'アカウントにつながっている人です。部屋の画面の［名簿を直す］の［消す］から消してください' && !(await has(A.pg, '[data-offt]')) && (await has(A.pg, '[data-mem="m2"]')));
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
     LINK = null;
 
