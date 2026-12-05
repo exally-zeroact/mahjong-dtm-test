@@ -214,7 +214,8 @@ async function run(br, port) {
       const names = [{ member_id: 'm2', name: '鈴木' }, { member_id: 'm3', name: '佐藤' }];
       ctl('I5').link = [{ ok: true, r: 'ask', names }, { ok: true, r: 'taken', names: [names[1]] }];
       await open(A.pg, '#rAsk');
-      ok('I5 ask＝「この中にあなたはいますか？」名＋［いない］', (await txt(A.pg, '#rAsk > span')) === 'この中にあなたはいますか？' && J(await A.pg.$$eval('#rAskList [data-ask]', (b) => b.map((x) => x.textContent))) === J(['鈴木', '佐藤']) && (await txt(A.pg, '#rAskNone')) === 'いない');
+      ok('I5 ask＝「この中にあなたはいますか？」名＋最初から欄と［登録］（12-05［いない］は除けた）', (await txt(A.pg, '#rAsk > span')) === 'この中にあなたはいますか？' && J(await A.pg.$$eval('#rAskList [data-ask]', (b) => b.map((x) => x.textContent))) === J(['鈴木', '佐藤']) && !(await has(A.pg, '#rAskNone')) && (await has(A.pg, '#rAskName')) && (await txt(A.pg, '#rAskAdd')) === '登録');
+      { const g = await A.pg.evaluate(() => { const L0 = document.getElementById('rAskList').getBoundingClientRect(), bs = [...document.querySelectorAll('#rAskList [data-ask]')].map((x) => x.getBoundingClientRect()); return [Math.round(bs[0].left - L0.left), Math.round(L0.right - bs[bs.length - 1].right)]; }); ok('I5 名の行の左右の余白が揃う（12-05 司さん 赤丸）', Math.abs(g[0] - g[1]) <= 1, g); }
       await A.pg.click('[data-ask="m2"]');
       await A.pg.waitForSelector('#rAskYes');
       ok('I5 名を押す＝「「鈴木」はあなたですか？」［はい］［戻る］・まだ送らない', (await txt(A.pg, '#rAskQ')) === '「鈴木」はあなたですか？' && (await txt(A.pg, '#rAskYes')) === 'はい' && (await txt(A.pg, '#rAskBack')) === '戻る' && calls('I5', 'mj_link_me').length === 1);
@@ -236,7 +237,6 @@ async function run(br, port) {
       const A = await device('I5b', 'u2', 'r5b');
       ctl('I5b').link = [{ ok: true, r: 'ask', names: [{ member_id: 'm2', name: '鈴木' }, { member_id: 'm3', name: '佐藤' }] }];
       await open(A.pg, '#rAsk');
-      await A.pg.click('#rAskNone');
       await A.pg.waitForSelector('#rAskName');
       ok('I5b ［いない］＝名の一覧は残り・欄と［登録］・［いない］［ありません］の確かめは無い・欄は空', J(await A.pg.$$eval('#rAskList [data-ask]', (b) => b.map((x) => x.textContent))) === J(['鈴木', '佐藤']) && !(await has(A.pg, '#rAskNone, #rAskYes')) && (await txt(A.pg, '#rAskAdd')) === '登録' && (await A.pg.$eval('#rAskName', (i) => i.value)) === '' && !(await A.pg.evaluate(() => /ありません/.test(document.getElementById('rAsk').innerText))), await txt(A.pg, '#rAsk'));
       const b = await box(A.pg, '#rAskAdd');
@@ -360,7 +360,7 @@ const MUT = [
   { file: GR, from: "if (VIEW || dead || shut()) return; // §2-1", to: "if (VIEW || dead) return; // §2-1", name: '終えた部屋で tgOpen を呼ぶ', only: 'I5c' },
   { file: GR, from: "    if (shut()) { tgOff(); return; } // S1", to: "    // S1", also: [{ from: "    if (VIEW || shut() || page !== 'room') return '';", to: "    if (VIEW || page !== 'room') return '';" }], name: 'await の後の shut() の見直しを外す（帯の shut() の守りも外す）', only: 'I5d' },
   { file: GR, from: "sendMe([{ op: 'member_add', member_id: id, name: nm }", to: "sendMe([{ op: 'member_unlink', member_id: id }, { op: 'member_add', member_id: id, name: nm }", name: '帯の足しに member_unlink を混ぜる', only: 'I5b' },
-  { file: GR, from: "tg.none = true; tg.msg = null; tg.focus = 'open'; rerender(); };", to: "tg.none = true; tg.msg = null; tg.focus = 'open'; rerender(); rpc('mj_link_me', { p_room: rid, p_member: null, p_none: true }); };", name: '［いない］で p_none を送る', only: 'I5b' },
+  { file: 'css/gamen.css', from: '.r-tg .chips { justify-content: center; }', to: '.r-tg .chips { }', name: '名の行の左右の余白を揃えない', only: 'I5' },
   { file: GR, from: ", { op: 'member_link', member_id: id }], { mid: id, name: nm, addKey: key, add: true, tg: true });", to: "], { mid: id, name: nm, addKey: key, add: true, tg: true });", name: '足す時 member_link を落とす', only: 'I5b' },
   { file: GR, from: "if (st.members.some((m) => m.active && m.name_key === key)) { tg.msg = '同じ名前が名簿にいます。上の名前を押してください'; rerender(); return; }", to: "", name: '同じ字の止めを外す', only: 'I5b' },
   { file: GR, from: "はあなたですか？</span><div class=\"chips\">'", to: "はあなたですか？</span><div class=\"r-cand\">'", name: '［はい］［戻る］を縦に戻す', only: 'I5' },

@@ -2141,7 +2141,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   }
   function tgBandHtml() {
     if (VIEW || shut() || page !== 'room') return '';
-    tg.focus = tg.focus === 'open' || !!(typeof document !== 'undefined' && document.activeElement && document.activeElement.id === 'rAskName'); // open＝［いない］を押した直後は欄へ
+    tg.focus = !!(typeof document !== 'undefined' && document.activeElement && document.activeElement.id === 'rAskName'); // 欄に居た時だけ描き直しの後も欄へ（開いただけでは鍵盤を出さない）
     let h = '';
     if (tg.ask && !myMember()) {
       const dis = tg.busy || meBusy ? ' disabled' : '';
@@ -2151,20 +2151,19 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       } else {
         h += '<div class="r-white r-tg" id="rAsk"><span>この中にあなたはいますか？</span><div class="chips" id="rAskList">'
           + tg.ask.names.map((m) => '<button data-ask="' + esc(m.member_id) + '"' + dis + '><span>' + esc(m.name) + '</span></button>').join('')
-          + (tg.none ? '' : '<button id="rAskNone"' + dis + '><span>いない</span></button>') + '</div>'
-          + (tg.none ? '<label class="r-in" id="rAskIn"><span>名前</span><input id="rAskName" maxlength="20" autocomplete="off" value="' + esc(tg.typed || '') + '"></label>'
-            + '<button class="btn btn-main" id="rAskAdd"' + dis + '>登録</button>' /* 12-05 司さん「足して、これは私→登録」 */ : '')
+          + '</div>' // 12-05 司さん「いないを除けて名前入力して登録する所を最初からおいて」
+          + '<label class="r-in" id="rAskIn"><span>名前</span><input id="rAskName" maxlength="20" autocomplete="off" value="' + esc(tg.typed || '') + '"></label>'
+            + '<button class="btn btn-main" id="rAskAdd"' + dis + '>登録</button>' /* 12-05 司さん「足して、これは私→登録」 */
           + '</div>';
       }
     }
     if (tg.msg) h += '<p class="err" id="rAskMsg">' + esc(tg.msg) + '</p>';
-    if (tg.ask && tg.none && meMsg) h += '<p class="err" id="rAskErr">' + esc(meMsg) + '</p>'; // §2-4：sendMe の字を帯の中にも出す
+    if (tg.ask && meMsg) h += '<p class="err" id="rAskErr">' + esc(meMsg) + '</p>'; // §2-4：sendMe の字を帯の中にも出す
     return h;
   }
   function tgWire() {
     const q = (s) => el.querySelector(s), all = (s) => el.querySelectorAll(s);
     for (const b of all('[data-ask]')) b.onclick = () => { const m = tg.ask && tg.ask.names.find((x) => x.member_id === b.dataset.ask); if (!m || tg.busy) return; tg.conf = { mid: m.member_id, name: m.name }; tg.msg = null; rerender(); };
-    if (q('#rAskNone')) q('#rAskNone').onclick = () => { if (tg.busy) return; tg.none = true; tg.msg = null; tg.focus = 'open'; rerender(); }; // ［いない］＝その場で欄（何も送らない）
     if (q('#rAskYes')) q('#rAskYes').onclick = () => { if (tg.conf) tgPick(tg.conf.mid); };
     if (q('#rAskBack')) q('#rAskBack').onclick = () => { if (tg.busy) return; tg.conf = null; rerender(); }; // 戻るは何も送らない
     if (q('#rAskName')) { const ip = q('#rAskName'); ip.oninput = () => { tg.typed = ip.value; }; ip.onkeydown = (e) => { if (e.key === 'Enter') tgAdd(); }; if (tg.focus) { ip.focus(); try { ip.setSelectionRange(ip.value.length, ip.value.length); } catch { /* 選べなくても打てる */ } } }

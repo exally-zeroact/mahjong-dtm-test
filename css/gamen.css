@@ -429,5 +429,6 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .nm-in { min-height: 44px; padding: 0 12px; font: inherit; font-size: 16px; border: 1px solid var(--c-sen); border-radius: 10px; background: var(--c-men); color: var(--c-ji); }
 .nm-in:focus { outline: 0; border-color: var(--c-kin); } /* 12-05 司さん「枠2つもいらんから黒枠のけろ」 */
 .r-tg { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 4px; padding: 8px 12px; border-radius: 10px; font-size: 14px; }
-.r-tg .r-cand, .r-tg .chips { flex-basis: 100%; } /* 12-05 司さん「縦で高さ取りすぎ」＝名前と［はい］［戻る］は横並び（chips） */
+.r-tg .r-cand, .r-tg .chips { flex-basis: 100%; }
+.r-tg .chips { justify-content: center; } /* 12-05 司さん（赤丸）＝左右の余白を揃える */ /* 12-05 司さん「縦で高さ取りすぎ」＝名前と［はい］［戻る］は横並び（chips） */
 .r-tg .r-in, .r-tg > .btn { width: 100%; } /* ID-JIDOU-NASHI §2-3：［いない］の後の欄と［登録］（16px 字＝高さ44・色は今の部品のまま） */
