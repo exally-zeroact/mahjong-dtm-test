@@ -1,6 +1,6 @@
 /* err-ji-sites.test.mjs — 4o（4o_sadame v5.1）：客に英字のコード・鍵・英語の文を見せない（字が出る所の見張り）
  * js/*.{mjs,js} と lib/*.{mjs,js} の、コメントでない行を 6つの形で拾う（paren・kagi・emsg・retm・orcode・labelk）。
- * 拾った行は KEEP（客に出ない中の値・数と名前だけの括弧＝35行（5x：取り消したリーグの畳みの行を外し、league_delete の中の値 2行を足した）・字そのまま）の中に在る時だけ緑。
+ * 拾った行は KEEP（客に出ない中の値・数と名前だけの括弧＝36行（SHARE v2.1 doShare の中の値 1行を足した・5x：取り消したリーグの畳みの行を外し、league_delete の中の値 2行を足した）・字そのまま）の中に在る時だけ緑。
  *   直した 33 か所の元の字に戻った・新しく同じ形で漏らした ＝ 赤。
  * 自己確認（毎回走る）：直す前の 33 行を1つずつその file の写し（メモリの中）に足すと、33/33 が赤になるか。
  * ★見る範囲は この 6 つの形だけ★：'：' + esc(r.err) やテンプレートの ${r.err} のような形の外の漏れは拾わない
@@ -27,6 +27,7 @@ const KEEP = [
   ["js/gamen-core.mjs","const at = res && (res.at || res.what);"],
   ["js/gamen-core.mjs","const at = res && (res.at || res.what);"], // 5x errText league_delete（中の値）
   ["js/gamen-league.mjs","const e = (res && res.err) || 'net', at = res && (res.at || res.what);"], // 5x sendDel（中の値）
+  ["js/gamen-taikyoku.mjs","const e = res.err, at = res.at || res.what;"], // SHARE v2.1 doShare（中の値・比べるだけ・字は errText）
   ["js/gamen-league.mjs","const e = (res && res.err) || 'net', at = res && (res.at || res.what);"],
   ["js/gamen-room.mjs","} catch (e) { return { error: { message: String((e && e.message) || e) } }; }"],
   ["js/gamen-room.mjs","} catch (e) { return { error: { message: String((e && e.message) || e) } }; }"],
@@ -111,7 +112,7 @@ function leaks(files) {
   return out;
 }
 console.log('err-ji-sites（6つの形・js/ と lib/）');
-ok('KEEP は 35 行・OLD は 33 行', KEEP.length === 35 && OLD.length === 33, KEEP.length + '/' + OLD.length);
+ok('KEEP は 36 行・OLD は 33 行', KEEP.length === 36 && OLD.length === 33, KEEP.length + '/' + OLD.length);
 const tree = readTree();
 ok('js/ と lib/ を読んだ', Object.keys(tree).some((k) => k.startsWith('js/')) && Object.keys(tree).some((k) => k.startsWith('lib/')));
 const now = leaks(tree);

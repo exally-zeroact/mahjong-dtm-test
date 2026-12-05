@@ -48,8 +48,9 @@ const HEX = (s) => crypto.createHash('md5').update(s).digest('hex');   // 決ま
 const SHA = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const roleOf = (R, uid) => (uid === R.owner ? 'owner' : R.roles[uid] || null);
 const TODAY = (() => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); })();
-function mkRoom(rid, { kind = 'shared', closed = false, url_token = null, from_share = false, name } = {}) {
-  const st = LIB.emptyState(); st.rules = RULES;
+function mkRoom(rid, { kind = 'shared', closed = false, url_token = null, from_share = false, name, table = false } = {}) {
+  let st = LIB.emptyState(); st.rules = RULES;
+  if (table) { const x = LIB.applyOps(st, [{ op: 'session_add', session_id: 's-' + rid, date: TODAY, rate: 100 }, { op: 'table_add', table_id: 't-' + rid, session_id: 's-' + rid, label: '卓1' }], { roomRules: RULES, now: NOW(), role: 'kan' }); if (!x.ok) throw new Error('mkRoom の卓が入らない ' + JSON.stringify(x.res)); st = x.state; st.rules = RULES; }   // 終えた・見るだけの頁は卓が無いと #rEmpty で早く返る＝［共有］の行まで来させる
   DB.set(rid, { kind, name: name || (kind === 'solo' ? '対局' : '会' + rid), closed, read_ver: 1, channel_key: 'ch-' + rid, st, results: new Map(), roles: { u2: 'nyu' }, owner: 'u1', url_token, from_share });
 }
 function mjRead(uid, a) {
@@ -78,7 +79,11 @@ function mjWrite(uid, a, c) {
   if (!R || !roleOf(R, uid)) return { ok: false, err: 'gone' };
   if (R.results.has(a.p_op_id)) return clone(R.results.get(a.p_op_id));
   const op = a.p_ops[0] || {};
-  if (a.p_ops.length !== 1 || op.op !== 'room_share') return { ok: false, err: 'stub', op: op.op };
+  if (!a.p_ops.some((x) => x.op === 'room_share')) {   // 開いた時の session_add・table_add など＝lib で当てる（倉庫と同じく ok）
+    try { R.st = LIB.applyOps(R.st, a.p_ops, { roomRules: RULES, now: NOW(), role: roleOf(R, uid) === 'owner' ? 'kan' : roleOf(R, uid) }).state; } catch (e) { return { ok: false, err: 'bad', at: 'lib:' + String(e && e.message || e) }; }
+    R.read_ver++; const res = { ok: true, read_ver: R.read_ver, results: a.p_ops.map(() => ({})) }; R.results.set(a.p_op_id, res); return res;
+  }
+  if (a.p_ops.length !== 1) return { ok: false, err: 'stub', op: 'room_share+' };
   const bad = shareShape(op);
   if (bad) return { ok: false, err: 'bad', i: 0, at: 'shape:' + bad };
   if (c.share.length) { const x = c.share.shift(); if (x !== 'pass') return x; }
@@ -100,7 +105,7 @@ const srv = http.createServer(async (q, r) => {
     if (fn === 'mj_read') { send(mjRead(uid, args)); return; }
     if (fn === 'mj_write') {
       if (c.writeDelay) await sleep(c.writeDelay);
-      if (c.share[0] === 'net') { c.share.shift(); e.res = 'net'; r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify({ data: null, error: { message: 'Failed to fetch' }, status: 0 })); return; }
+      if (c.share[0] === 'net' && ((args || {}).p_ops || []).some((o) => o.op === 'room_share')) { c.share.shift(); e.res = 'net'; r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify({ data: null, error: { message: 'Failed to fetch' }, status: 0 })); return; }
       e.res = mjWrite(uid, args, c); send(e.res); return;
     }
     if (fn === 'mj_my_rooms') { send({ ok: true, rooms: [] }); return; }
@@ -153,7 +158,7 @@ async function run(br, port) {
   const ls = (pg, k) => pg.evaluate((x) => { try { return JSON.parse(localStorage.getItem(x)); } catch { return null; } }, k);
   const lsRow = async (pg, uid, rid) => ((await ls(pg, 'mj-rooms:' + uid)) || []).find((x) => x.room_id === rid) || null;
   const open = async (pg, sel) => { await pg.goto(pg.__url); await pg.waitForSelector(sel); await sleep(300); };
-  const writes = (dev) => calls(dev, 'mj_write');
+  const writes = (dev) => calls(dev, 'mj_write').filter((x) => (x.args.p_ops || []).some((o) => o.op === 'room_share'));
   const only = process.env.ONLY || '';
   const want = (k) => !only || only.split(',').includes(k);
   const step = async (k, f) => { if (!want(k)) return; try { await f(); } catch (e) { fail++; bad.push('止まった(' + k + ') ' + String(e && e.message || e).split('\n')[0].slice(0, 300)); } finally { for (const c of ctxs.splice(0)) await c.close().catch(() => {}); } };
@@ -172,10 +177,10 @@ async function run(br, port) {
       const B = await device('S1b', 'u2', 'a2', { role: 'nyu' });
       await open(B.pg, '#rShareTop');
       ok('S1 開いた shared（入）にも［共有］', await has(B.pg, '#rShareTop'));
-      mkRoom('a3', { closed: true });
+      mkRoom('a3', { closed: true, table: true });
       const C = await device('S1c', 'u2', 'a3', { role: 'nyu', closed: true });
       await open(C.pg, '#vRoom .r-top, #rEmpty');
-      ok('S1 終えた部屋に［共有］を出さない', !(await has(C.pg, '#rShareTop')));
+      ok('S1 終えた部屋に［共有］を出さない（表まで出ている）', (await has(C.pg, '#vRoom .r-top')) && !(await has(C.pg, '#rShareTop')), await has(C.pg, '#rEmpty'));
       mkRoom('a4', { kind: 'solo' });
       const st = LIB.applyOps(LIB.emptyState(), [{ op: 'member_add', member_id: 'mx', name: '山田' }], { roomRules: RULES, now: NOW(), role: 'kan' }).state;
       const D0 = await device('S1d', 'u1', 'a4', SOLO, { extra: { 'mj-room:u1:a4': st } });
@@ -185,10 +190,10 @@ async function run(br, port) {
       const E = await device('S1e', 'u3', 'a5', { ...SOLO, owner: false });
       await open(E.pg, '#vRoom .r-top');
       ok('S1 持ち主でない部屋なしに［共有］を出さない', !(await has(E.pg, '#rShareTop')));
-      mkRoom('a6');
+      mkRoom('a6', { table: true });
       const F = await device('S1f', 'u2', 'a6', { role: 'nyu' }, { url: `http://127.0.0.1:${port}/taikyoku.html?room=a6&league=L1&view=1` });
       await open(F.pg, '#vRoom .r-top, #rEmpty');
-      ok('S1 見るだけ（view=1）に［共有］を出さない', !(await has(F.pg, '#rShareTop')));
+      ok('S1 見るだけ（view=1）に［共有］を出さない（表まで出ている）', (await has(F.pg, '#vRoom .r-top')) && !(await has(F.pg, '#rShareTop')), await has(F.pg, '#rEmpty'));
     });
     // S2 押す（§2-4）：mj_write 1回・room_share の形（name「対局 Y/M/D H:MM」・pass 数字4つ・url_token hex 32・hash）・2度押しも1回
     await step('S2', async () => {
@@ -339,9 +344,8 @@ async function run(br, port) {
 
 const GR = 'js/gamen-room.mjs', GT = 'js/gamen-taikyoku.mjs';
 const MUT = [
-  { file: GR, from: "const shareOk = !!onShare && !VIEW && !shut() && ", to: "const shareOk = !!onShare && !VIEW && ", name: '終えた部屋にも［共有］', only: 'S1' },
+  { file: GR, from: "const shareOk = !!onShare && !shut() && ", to: "const shareOk = !!onShare && ", name: '終えた部屋・見るだけにも［共有］', only: 'S1' },
   { file: GR, from: "(room.owner !== true || st.needs_upload)", to: "(room.owner !== true)", name: '端末だけの写しにも［共有］', only: 'S1' },
-  { file: GR, from: "const shareOk = !!onShare && !VIEW && ", to: "const shareOk = !!onShare && ", name: '見るだけにも［共有］', only: 'S1' },
   { file: 'css/gamen.css', from: '.r-tochu-top { display: flex; justify-content: flex-end; gap: 8px;', to: '.r-tochu-top { display: flex; gap: 8px;', name: '［共有］を右に寄せない', only: 'S1' },
   { file: GR, from: '      if (shareWait) return;\n', to: '', also: [{ from: "(shareWait ? ' disabled' : '')", to: "''" }], name: '押している間も送る（2度押しで2回）', only: 'S2' },
   { file: GT, from: "export const shareName = (d) => '対局 ' + d.getFullYear() + '/'", to: "export const shareName = (d) => '対局 ' + d.getFullYear() + '-'", name: '名の形を変える', only: 'S2' },

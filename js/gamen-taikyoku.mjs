@@ -132,6 +132,7 @@ async function doCreate() {
 function made(room, pass) { if (room.kind === 'solo') openRoom(room.room_id); else showMade(room, pass); }
 /* pass あり＝作った直後（‹ ルール設定・［この設定で対局を始める］）／pass なし＝対局の［ルール］の下から（‹ 対局・［対局に戻る］）。title＝SHARE §2-3 の［共有］から（題「共有」） */
 function showMade(room, pass, title) {
+  leaveRoom(); // SHARE v2.1：部屋の頁から［共有］で来た時、部屋の頁の読み・描き直しを止める（止めないと題が「対局」に戻る）。［対局に戻る］で openRoom が開き直す
   $('mName').textContent = room.name || '';
   $('mPass').textContent = pass ? 'パス ' + '●'.repeat(Math.min(pass.length, 12)) + '（作った時に打った物）' : 'パスは作った時に打った物';
   $('mPass').hidden = room.from_share === true; // SHARE §2-3：［共有］で shared にした部屋は誰もパスを打っていない＝パスの行を出さない
