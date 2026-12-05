@@ -258,14 +258,19 @@ begin
     'bigm', (select (x ->> 'member_n')::int from jsonb_array_elements(r -> 'rooms') x order by (x ->> 'hanchan_n')::int desc limit 1),
     'all', (select count(*) from mahjong.hanchans where room_id = vbig))`)}
 
-  /* ⑥b 一番重い形（§2 v4.1）：部屋 25 に締めない開催を足し、1卓の鎖に3万半荘（席は5人が回る＝member_n の数えを本当に測る） */
+  /* ⑥b 一番重い形（§2 v4.1 → x5_sadame v3）：部屋 25 に締めない開催を足し、3万卓の鎖（卓ごとに1半荘）に3万半荘・席は全部違う組（77人）
+   *   （前の形＝1卓・5人が回る は、半荘ごとに seats を開く数えが同じ組で縮む形だった＝席がばらばらな形・卓が長い鎖の形を測っていなかった） */
   gb := gbig; s := gen_random_uuid(); t := gen_random_uuid();
   insert into mahjong.sessions (id, room_id, date, rule_set_id, rule_version, created_at) values (s, vbig, current_date, gbig, 1, now());
   insert into mahjong.tables (id, room_id, session_id, label, players, rule_set_id, rule_version) values (t, vbig, s, 'A', 4, gbig, 1);
+  insert into mahjong.tables (id, room_id, session_id, label, players, rule_set_id, rule_version, chain_head, chain_no)
+        select gen_random_uuid(), vbig, s, 'A', 4, gbig, 1, t, c from generate_series(1, 29999) c;
+  create temp table _ch on commit drop as select x.id, x.chain_no from mahjong.tables x where x.id = t or x.chain_head = t;
+  create index on _ch(chain_no); analyze _ch;
   insert into mahjong.hanchans (id, room_id, table_id, players, seats, rule_set_id, rule_version, rules_snapshot)
-        select gen_random_uuid(), vbig, t, 4,
-               jsonb_build_object('0', 'p' || (j % 5), '1', 'p' || ((j + 1) % 5), '2', 'p' || ((j + 2) % 5), '3', 'p' || ((j + 3) % 5)),
-               gb, 1, '{"players":4}'::jsonb from generate_series(1, 30000) j;
+        select gen_random_uuid(), vbig, _ch.id, 4,
+               jsonb_build_object('0', 'p' || (j % 20), '1', 'q' || ((j / 20) % 20), '2', 'r' || ((j / 400) % 20), '3', 's' || (j % 17)),
+               gb, 1, '{"players":4}'::jsonb from generate_series(1, 30000) j join _ch on _ch.chain_no = j - 1;
   analyze mahjong.hanchans;
   ms := '{}';
   for i in 1..5 loop t0 := clock_timestamp(); begin r := ${MY('null', 'null', 50, 'true')}; exception when others then r := jsonb_build_object('raised', sqlerrm, 'rooms', '[]'::jsonb); end; ms := ms || (extract(epoch from clock_timestamp() - t0) * 1000)::float8; end loop;
@@ -318,6 +323,36 @@ begin
   /* 掃除を回しても 200日開かない入の行は残る（§1.7） ＝★塊の最後★で回す（tail は cron の古い記録の行を消して鍵を塊の終わりまで握る＝前に置くと重い⑥の間ずっと本物の毎分の tail が lock_timeout 55P03 で sweep:tailbad cron を出していた・12-05 khaw で再現）*/
   perform mahjong_private.mj_sweep_tail(1000);
   ${ROW('kept', `exists (select 1 from mahjong.room_accounts where room_id = r5 and user_id = us[1])`)}
+  /* x5 v3：鎖の数え（chain_sum／chain_member）が半荘から数え直した物と同じか＝足す・取り消す・戻す・席を直す・半荘を消す・卓を消す の後で倉庫全体を比べる */
+  update mahjong.hanchans k set voided = true where k.table_id in (select _ch.id from _ch where _ch.chain_no between 10 and 209);
+  update mahjong.hanchans k set voided = false where k.table_id in (select _ch.id from _ch where _ch.chain_no between 10 and 59);
+  update mahjong.hanchans k set seats = jsonb_build_object('0', 'z1', '1', 'z2', '2', '', '3', 'z1') where k.table_id in (select _ch.id from _ch where _ch.chain_no between 300 and 399);
+  delete from mahjong.hanchans k where k.table_id in (select _ch.id from _ch where _ch.chain_no between 400 and 449);
+  /* 卓を消す速さ（naoshi 止め＝前の形は消すたびに鎖の3万半荘を数え直した）：半荘付きの卓100 を1文で・掃除 1-b の形（半荘を先に消し、半荘の無い卓100 を1文で） */
+  t0 := clock_timestamp();
+  delete from mahjong.tables x where x.id in (select _ch.id from _ch where _ch.chain_no between 500 and 599);
+  res := res || jsonb_build_object('tdel_ms', (extract(epoch from clock_timestamp() - t0) * 1000)::float8);
+  delete from mahjong.hanchans k where k.table_id in (select _ch.id from _ch where _ch.chain_no between 600 and 699);
+  t0 := clock_timestamp();
+  delete from mahjong.tables x where x.id in (select _ch.id from _ch where _ch.chain_no between 600 and 699);
+  res := res || jsonb_build_object('sweep_ms', (extract(epoch from clock_timestamp() - t0) * 1000)::float8);
+  delete from mahjong.tables x where x.id = (select _ch.id from _ch where _ch.chain_no = 0);
+  ${ROW('tally', `with rs as (select coalesce(t2.chain_head, t2.id) as head, count(*)::int as hn, (count(*) filter (where not k.voided))::int as nv
+                               from mahjong.hanchans k join mahjong.tables t2 on t2.id = k.table_id group by 1),
+         rm as (select coalesce(t2.chain_head, t2.id) as head, e.member, count(*)::int as n
+                  from mahjong.hanchans k join mahjong.tables t2 on t2.id = k.table_id
+                  cross join lateral (select distinct x.value as member from jsonb_each_text(k.seats) x where x.value <> '') e
+                 where not k.voided group by 1, 2),
+         cs as (select head, hn, nv from mahjong.chain_sum where hn > 0),
+         cm as (select head, member, n from mahjong.chain_member)
+    select jsonb_build_object(
+      'sum_diff', (select count(*) from ((select * from rs except select * from cs) union all (select * from cs except select * from rs)) z),
+      'mem_diff', (select count(*) from ((select * from rm except select * from cm) union all (select * from cm except select * from rm)) z),
+      'zero_rows', (select count(*) from mahjong.chain_member where n = 0),
+      'big_hn', (select hn from mahjong.chain_sum where head = (select _ch.id from _ch where _ch.chain_no = 0)),
+      'big_nv', (select nv from mahjong.chain_sum where head = (select _ch.id from _ch where _ch.chain_no = 0)),
+      'big_m', (select count(*) from mahjong.chain_member where head = (select _ch.id from _ch where _ch.chain_no = 0)),
+      'z1', (select n from mahjong.chain_member where head = (select _ch.id from _ch where _ch.chain_no = 0) and member = 'z1'))`)}
   raise exception 'MJRESULT%', res::text;
 end ${q('mr')};`;
 
@@ -398,8 +433,12 @@ function check(o) {
   const med = (x) => [...(x?.ms || [])].sort((p, q2) => p - q2)[2];
   const ma = med(o.speed), mb = med(o.worst), wk = o.walk || {}, wmax = Math.max(...(wk.ms || [Infinity]));
   ok(`⑥a 50部屋（3万半荘を375日に分けた部屋1つ）で p_open=true の1頁 中央値 ${ma?.toFixed?.(1)}ms ≤ 100`, o.speed?.n === 50 && o.speed.big === 80 && o.speed.all === 30000 && ma <= 100, J(o.speed));
-  ok(`⑥b 一番重い形（1つの鎖に3万半荘）で1頁 中央値 ${mb?.toFixed?.(1)}ms ≤ 200`, o.worst?.n === 50 && o.worst.big === 30000 && o.worst.bigm === 5 && o.worst.all === 60000 && mb <= 200, J(o.worst));
+  ok(`⑥b 一番重い形（3万卓の鎖に3万半荘・席は全部違う組 77人）で1頁 中央値 ${mb?.toFixed?.(1)}ms ≤ 200`, o.worst?.n === 50 && o.worst.big === 30000 && o.worst.bigm === 77 && o.worst.all === 60000 && mb <= 200, J(o.worst));
   ok(`⑥c 締めた300＋開いた5 を limit 50 で全部たどる：5部屋・頁ごと最大 ${wmax.toFixed(1)}ms ≤ 100`, wk.n === 5 && wmax <= 100, J(wk));
+  const ty = o.tally || {};
+  ok(`x5 鎖の数え＝半荘から数え直した物と同じ（取り消す・戻す・席を直す・半荘を消す・卓を消す・頭の卓を消す の後）`,
+     ty.sum_diff === 0 && ty.mem_diff === 0 && ty.zero_rows === 0 && ty.big_hn === 29749 && ty.big_nv === 29599 && ty.z1 === 100, J(ty));
+  ok(`x5 卓を消す速さ：半荘付きの卓100 ${o.tdel_ms?.toFixed?.(1)}ms・掃除 1-b の形（半荘の無い卓100）${o.sweep_ms?.toFixed?.(1)}ms（卓100 ≤ 120・掃除 ≤ 50＝3万半荘の鎖を開かない）`, o.tdel_ms <= 120 && o.sweep_ms <= 50, J({ tdel_ms: o.tdel_ms, sweep_ms: o.sweep_ms }));
   const md = med(o.dspeed);
   ok(`A6 §2 50部屋のうち消した20（3万半荘の鎖の部屋を含む）で p_deleted=true の1頁 中央値 ${md?.toFixed?.(1)}ms ≤ 200（重さは3万半荘の鎖の数え＝⑥b と同じ所・消した絞りでない）`, o.dspeed?.n === 20 && o.dspeed.big === 30000 && md <= 200, J(o.dspeed));
   return L;
@@ -407,25 +446,42 @@ function check(o) {
 
 /* --waza：関数の字を置き換えて塊の初めに当てる */
 const FN = 'public.mj_my_rooms(timestamptz, uuid, int, boolean, boolean)';
-const brk = (from, to) => `fd := pg_get_functiondef('${FN}'::regprocedure); fd2 := replace(fd, ${q('a')}${from}${q('a')}, ${q('b')}${to}${q('b')});
+const brk = (from, to, fn = FN) => `fd := pg_get_functiondef('${fn}'::regprocedure); fd2 := replace(fd, ${q('a')}${from}${q('a')}, ${q('b')}${to}${q('b')});
   if fd2 = fd then raise exception 'waza の字が見つからない'; end if; execute fd2;`;
+const HC = 'mahjong_private.mj_cs_hc()', TBD = 'mahjong_private.mj_cs_tbd()';
+/* T-redo：v3 の形（卓を消した文の後に、消した卓の頭の鎖を半荘から数え直す・索引に乗せた一番良い形）に戻す＝鎖の3万半荘を開く＝卓を消す速さが赤 */
+const REDO = `execute ${q('w')}drop trigger mj_cs_tbd on mahjong.tables;
+  create function mahjong_private.mj_w_redo() returns trigger language plpgsql security definer set search_path = '' as ${q('f')}
+  declare hs uuid[]; begin
+    select pg_catalog.array_agg(distinct coalesce(o.chain_head, o.id)) into hs from ot o;
+    delete from mahjong.chain_sum c where c.head = any(hs); delete from mahjong.chain_member m where m.head = any(hs);
+    insert into mahjong.chain_sum (head, hn, nv) select coalesce(t.chain_head, t.id), pg_catalog.count(*), pg_catalog.count(*) filter (where not k.voided)
+      from mahjong.tables t join mahjong.hanchans k on k.table_id = t.id where (t.id = any(hs) or t.chain_head = any(hs)) group by 1;
+    insert into mahjong.chain_member (head, member, n) select coalesce(t.chain_head, t.id), e.member, pg_catalog.count(*)
+      from mahjong.tables t join mahjong.hanchans k on k.table_id = t.id
+      cross join lateral (select distinct x.value as member from pg_catalog.jsonb_each_text(k.seats) x where x.value <> '') e
+     where not k.voided and (t.id = any(hs) or t.chain_head = any(hs)) group by 1, 2;
+    return null; end ${q('f')};
+  create trigger mj_w_redo after delete on mahjong.tables referencing old table as ot for each statement execute function mahjong_private.mj_w_redo();${q('w')};`;
 const T2 = (re) => { const k = CARDS.findIndex((c) => re.test(c.name)); if (k < 0) throw new Error('表の組が無い ' + re); return `② 表 ${k + 1}「`; };
 const WZ = [
   ['W1 user_id の絞りを抜く', brk('where a.user_id = v_me and x.deleted_at is null', 'where x.deleted_at is null'), ['① 他の人']],
-  ['W2 hanchan_n が voided の半荘を外す', brk('select pg_catalog.count(*) as hn,', 'select pg_catalog.count(*) filter (where not k.voided) as hn,'), [T2(/^8局/)]],
+  ['W2 hanchan_n が voided の半荘を外す（nv を出す）', brk('left join lateral (select c1.hn, case', 'left join lateral (select c1.nv as hn, case'), [T2(/^8局/)]],
   ['W3 最後の開催で voided を見ない', brk('s.league_id is null and not s.voided', 's.league_id is null'), [T2(/^取り消した開催が最後/)]],
   ['W4 p_open で closed_at を見ない', brk('(not v_open or (x.closed_at is null', '(not v_open or (true'), ['① p_open=true']],
   ['W4b 最後の開催の締めを見ない', brk('not exists (select 1 from mahjong.settle_snaps z where z.session_id = ls.id)', 'true'), [T2(/^最後の開催に締め/)]],
   ['W5 room_bans を見ない', brk('and not exists (select 1 from mahjong.room_bans b where b.room_id = x.id and b.user_id = v_me)', ''), ['① 出された部屋']],
   ['W6 最後の開催を日付で選ぶ（max(date) に戻す）', brk('order by s.created_at desc, s.id desc limit 1) ls', 'order by s.date desc, s.created_at desc limit 1) ls'), [T2(/^日付を前に/)]],
-  ['W7 鎖を見ない（今の卓だけ）', brk('(x.id = ft.h or x.chain_head = ft.h)', 'x.id = ft.h'), [T2(/^区切った鎖/)]],
-  ['W8 鎖の voided の卓を外す', brk('where x.session_id = q.sid and (x.id = ft.h', 'where x.session_id = q.sid and not x.voided and (x.id = ft.h'), [T2(/^鎖 A→B で B を取り消す→鎖の最後/)]],
+  ['W7 鎖を見ない（数えと卓を消す時の引きが卓ごとに数える）', brk('coalesce(t.chain_head, t.id)', 't.id', HC) + brk('coalesce(old.chain_head, old.id)', 'old.id', TBD), [T2(/^区切った鎖/)]],
+  ['W8 鎖の voided の卓を外す（数えの trigger で）', brk('join mahjong.tables t on t.id = r.tid', 'join mahjong.tables t on t.id = r.tid and not t.voided', HC), [T2(/^鎖 A→B で B を取り消す→鎖の最後/)]],
   ['W9 member_n を部屋の members の数にする', brk("'member_n', coalesce(c.mn, 0)", "'member_n', (select pg_catalog.count(*) from mahjong.members mm where mm.room_id = q.id)"), [T2(/^10人/)]],
   ['W10 今の卓を created_at desc の1つにする', brk('then 0 else 1 end),', 'then 0 else 1 end), t.created_at desc, t.id desc,'), [T2(/^同じ開催に鎖でない卓が2つ/)]],
   ['W11 卓の seats を jsonb_each で開く', brk('pg_catalog.jsonb_array_elements_text(lt.seats)', 'pg_catalog.jsonb_each_text(lt.seats)'), ['呼びが例外を投げていない']],
   ['W12 控えの卓を鎖の頭にする', brk('order by x.chain_no desc', 'order by x.chain_no asc'), [T2(/^鎖 A→B（4人→3人）/)]],
   ['W13 頭の判じで voided を見ない', brk('(case when not t.voided', '(case when true'), [T2(/^卓1 を取り消す→/)]],
-  ['W14 member_n が voided の半荘の席も数える', brk("and not k.voided and e.value <> ''", "and e.value <> ''"), [T2(/^取り消した半荘にだけ座った人/)]],
+  ['W14・T-hc member_n が voided の半荘の席も数える（数えの trigger が voided を見ない）', brk('where not r.v', 'where true', HC), [T2(/^取り消した半荘にだけ座った人/), 'x5 鎖の数え']],
+  ['T-tbd 卓を消す時に人ごとを引かない', brk('set n = c.n - d.n from d', 'set n = c.n from d', TBD), ['x5 鎖の数え']],
+  ['T-redo 卓を消す時に鎖を半荘から数え直す（v3 の形）', REDO, ['x5 卓を消す速さ']],
   ['W15 最後の開催でリーグを外さない', brk('s.league_id is null and not s.voided', 'not s.voided'), [T2(/^リーグの日が後に在る/)]],
   ['WD1 消した一覧の持ち主の絞りを room_accounts の人にする', brk('where v_del and x.owner_user_id = v_me', 'where v_del and exists (select 1 from mahjong.room_accounts a2 where a2.room_id = x.id and a2.user_id = v_me)'), ['A6-3']],
   ['WD2 7日の境を8日にする', brk("x.deleted_at >= pg_catalog.now() - interval '7 days'", "x.deleted_at >= pg_catalog.now() - interval '8 days'"), ['A6-4']],

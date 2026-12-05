@@ -2082,16 +2082,10 @@ begin
                                          and not exists (select 1 from mahjong.tables y where y.next_table_id = t.id) then 0 else 1 end),
                                  t.created_at, t.id
                         limit 1) ft on true
-    -- 鎖の半荘は1回だけ読む（hn＝全部・nv＝voided でない）。人は group by でまとめる（count(distinct) の並べ替えより速い・答えは同じ）。
-    left join lateral (select pg_catalog.count(*) as hn, pg_catalog.count(*) filter (where not k.voided) as nv
-                         from mahjong.hanchans k
-                        where k.table_id in (select x.id from mahjong.tables x where x.session_id = q.sid and (x.id = ft.h or x.chain_head = ft.h))) c1 on ft.h is not null
+    -- (5) x5 v3：鎖の半荘の数と人は chain_sum／chain_member を1つ引くだけ（hanchans を開かない＝3万半荘・3万卓の鎖でも同じ速さ）。
+    left join mahjong.chain_sum c1 on ft.h is not null and c1.head = ft.h
     left join lateral (select c1.hn, case when c1.nv > 0
-                                          then (select pg_catalog.count(*) from (select e.value from mahjong.hanchans k
-                                                                                   cross join lateral pg_catalog.jsonb_each_text(k.seats) e
-                                                                                  where k.table_id in (select x.id from mahjong.tables x where x.session_id = q.sid and (x.id = ft.h or x.chain_head = ft.h))
-                                                                                    and not k.voided and e.value <> ''
-                                                                                  group by e.value) g)
+                                          then (select pg_catalog.count(*) from mahjong.chain_member m where m.head = ft.h and m.n > 0)
                                           else (select pg_catalog.count(*) from (select e.value
                                                   from (select x.seats from mahjong.tables x
                                                          where x.session_id = q.sid and (x.id = ft.h or x.chain_head = ft.h)
@@ -6365,6 +6359,124 @@ begin
     || case when r.closed_at is not null then '{"closed": true}'::jsonb else '{}'::jsonb end;
 end $fn$;
 revoke all on function mahjong_private.mj_join_invite(uuid, text, text, text, text) from public, anon, authenticated;
+
+-- ── (5) 一覧の数え（x5_sadame v4）：鎖の頭ごとに 半荘の数（hn＝全部・nv＝voided でない）と 人ごとの半荘の数（n）を持つ ──
+--   mj_my_rooms は 3万半荘・3万卓の鎖でも seats を開かずにここを引くだけ（開くのは半荘を書いた時の1回）。
+--   頭＝coalesce(tables.chain_head, tables.id)（鎖の卓は同じ開催＝mj_w_split）。人＝その半荘の seats の値（jsonb_each_text・'' でない・半荘の中で同じ名は1回）。
+--   hanchans の insert／update（seats・voided・table_id が変わった行だけ）／delete は文ごとの trigger で足し引き。
+--   卓を消した（cascade で半荘も消える＝もう卓が無く頭が引けない行は足し引きから落ちる）→ 消す前の tables の行 trigger がその卓の半荘だけを引く。
+--   当てるたびに全部を数え直す（この節は chain_head を埋め直す所より後＝ずれが在っても当てで直る）。
+create table if not exists mahjong.chain_sum (
+  head uuid primary key,
+  hn   int not null check (hn >= 0),
+  nv   int not null check (nv >= 0)
+);
+create table if not exists mahjong.chain_member (
+  head   uuid not null,
+  member text not null,
+  n      int  not null check (n >= 0),
+  primary key (head, member)
+);
+create or replace function mahjong_private.mj_cs_hc() returns trigger
+language plpgsql security definer set search_path = '' as $fn$
+declare
+  a_t uuid[]; a_s int[]; a_v boolean[]; a_j jsonb[];
+  m_h uuid[]; m_m text[]; m_n int[]; s_h uuid[]; s_hn int[]; s_nv int[];
+begin
+  if tg_op = 'INSERT' then
+    select pg_catalog.array_agg(n.table_id), pg_catalog.array_agg(1), pg_catalog.array_agg(n.voided), pg_catalog.array_agg(n.seats)
+      into a_t, a_s, a_v, a_j from nt n;
+  elsif tg_op = 'DELETE' then
+    select pg_catalog.array_agg(o.table_id), pg_catalog.array_agg(-1), pg_catalog.array_agg(o.voided), pg_catalog.array_agg(o.seats)
+      into a_t, a_s, a_v, a_j from ot o;
+  else
+    select pg_catalog.array_agg(z.t), pg_catalog.array_agg(z.s), pg_catalog.array_agg(z.v), pg_catalog.array_agg(z.j)
+      into a_t, a_s, a_v, a_j
+      from (select o.table_id as t, -1 as s, o.voided as v, o.seats as j from ot o join nt n on n.id = o.id
+             where (o.seats, o.voided, o.table_id) is distinct from (n.seats, n.voided, n.table_id)
+            union all
+            select n.table_id, 1, n.voided, n.seats from ot o join nt n on n.id = o.id
+             where (o.seats, o.voided, o.table_id) is distinct from (n.seats, n.voided, n.table_id)) z;
+  end if;
+  if a_t is null then return null; end if;
+  -- ★check は on conflict の前に入れる行にもかかる＝引く数を insert の値にしない：0 の行を作ってから（別の文で）update で足す★
+  -- 半荘の数
+  select pg_catalog.array_agg(d.head), pg_catalog.array_agg(d.hn), pg_catalog.array_agg(d.nv) into s_h, s_hn, s_nv
+    from (select coalesce(t.chain_head, t.id) as head, pg_catalog.sum(r.s)::int as hn, coalesce(pg_catalog.sum(r.s) filter (where not r.v), 0)::int as nv
+            from rows from (pg_catalog.unnest(a_t), pg_catalog.unnest(a_s), pg_catalog.unnest(a_v)) r(tid, s, v) join mahjong.tables t on t.id = r.tid
+           group by 1) d;
+  if s_h is not null then
+    insert into mahjong.chain_sum (head, hn, nv) select u.h, 0, 0 from pg_catalog.unnest(s_h) u(h) on conflict (head) do nothing;
+    update mahjong.chain_sum c set hn = c.hn + u.hn, nv = c.nv + u.nv
+      from rows from (pg_catalog.unnest(s_h), pg_catalog.unnest(s_hn), pg_catalog.unnest(s_nv)) u(h, hn, nv)
+     where c.head = u.h and (u.hn <> 0 or u.nv <> 0);
+  end if;
+  -- 人ごと（voided でない半荘だけ）。引くだけの人の行が無い時は何もしない（卓が消えた時は消す前に mj_cs_tbd が引き済み）
+  select pg_catalog.array_agg(d.head), pg_catalog.array_agg(d.member), pg_catalog.array_agg(d.n) into m_h, m_m, m_n
+    from (select coalesce(t.chain_head, t.id) as head, e.member, pg_catalog.sum(r.s)::int as n
+            from rows from (pg_catalog.unnest(a_t), pg_catalog.unnest(a_s), pg_catalog.unnest(a_v), pg_catalog.unnest(a_j)) r(tid, s, v, j) join mahjong.tables t on t.id = r.tid
+            cross join lateral (select distinct x.value as member from pg_catalog.jsonb_each_text(r.j) x where x.value <> '') e
+           where not r.v
+           group by 1, 2 having pg_catalog.sum(r.s) <> 0) d;
+  if m_h is null then return null; end if;
+  insert into mahjong.chain_member (head, member, n)
+    select u.h, u.m, 0 from rows from (pg_catalog.unnest(m_h), pg_catalog.unnest(m_m), pg_catalog.unnest(m_n)) u(h, m, n) where u.n > 0
+  on conflict (head, member) do nothing;
+  update mahjong.chain_member c set n = c.n + u.n
+    from rows from (pg_catalog.unnest(m_h), pg_catalog.unnest(m_m), pg_catalog.unnest(m_n)) u(h, m, n)
+   where c.head = u.h and c.member = u.m;
+  delete from mahjong.chain_member c using rows from (pg_catalog.unnest(m_h), pg_catalog.unnest(m_m)) u(h, m)
+   where c.head = u.h and c.member = u.m and c.n = 0;
+  return null;
+end $fn$;
+-- 当てるたびに全部を半荘から数え直す（自己修復・当てる時だけ＝書く道では呼ばない）
+create or replace function mahjong_private.mj_cs_redo() returns void
+language plpgsql security definer set search_path = '' as $fn$
+begin
+  delete from mahjong.chain_sum where true;
+  delete from mahjong.chain_member where true;
+  insert into mahjong.chain_sum (head, hn, nv)
+    select coalesce(t.chain_head, t.id), pg_catalog.count(*), pg_catalog.count(*) filter (where not k.voided)
+      from mahjong.hanchans k join mahjong.tables t on t.id = k.table_id
+     group by 1;
+  insert into mahjong.chain_member (head, member, n)
+    select coalesce(t.chain_head, t.id), e.member, pg_catalog.count(*)
+      from mahjong.hanchans k join mahjong.tables t on t.id = k.table_id
+      cross join lateral (select distinct x.value as member from pg_catalog.jsonb_each_text(k.seats) x where x.value <> '') e
+     where not k.voided
+     group by 1, 2;
+end $fn$;
+-- 卓を消す前（行ごと）：その卓の半荘だけを引く（hanchans_table の索引＝消す卓の半荘の数だけ読む・鎖の他の半荘は開かない）。
+--   この後 cascade で半荘が消える時は卓がもう無い＝mj_cs_hc の足し引きから落ちる（2回引かない）。消すのが取り消されれば引いた分も戻る（同じ取引）。
+create or replace function mahjong_private.mj_cs_tbd() returns trigger
+language plpgsql security definer set search_path = '' as $fn$
+declare h uuid := coalesce(old.chain_head, old.id); c_hn int; c_nv int;
+begin
+  select pg_catalog.count(*)::int, (pg_catalog.count(*) filter (where not k.voided))::int into c_hn, c_nv
+    from mahjong.hanchans k where k.table_id = old.id;
+  if c_hn = 0 then return old; end if;
+  update mahjong.chain_sum c set hn = c.hn - c_hn, nv = c.nv - c_nv where c.head = h;
+  with d as (select e.member, pg_catalog.count(*)::int as n
+               from mahjong.hanchans k
+               cross join lateral (select distinct x.value as member from pg_catalog.jsonb_each_text(k.seats) x where x.value <> '') e
+              where k.table_id = old.id and not k.voided group by 1)
+  update mahjong.chain_member c set n = c.n - d.n from d where c.head = h and c.member = d.member;
+  delete from mahjong.chain_member c where c.head = h and c.n = 0;
+  return old;
+end $fn$;
+revoke all on function mahjong_private.mj_cs_hc() from public, anon, authenticated;
+revoke all on function mahjong_private.mj_cs_redo() from public, anon, authenticated;
+revoke all on function mahjong_private.mj_cs_tbd() from public, anon, authenticated;
+drop trigger if exists mj_cs_ins on mahjong.hanchans;
+create trigger mj_cs_ins after insert on mahjong.hanchans referencing new table as nt for each statement execute function mahjong_private.mj_cs_hc();
+drop trigger if exists mj_cs_upd on mahjong.hanchans;
+create trigger mj_cs_upd after update on mahjong.hanchans referencing old table as ot new table as nt for each statement execute function mahjong_private.mj_cs_hc();
+drop trigger if exists mj_cs_del on mahjong.hanchans;
+create trigger mj_cs_del after delete on mahjong.hanchans referencing old table as ot for each statement execute function mahjong_private.mj_cs_hc();
+drop trigger if exists mj_cs_tbd on mahjong.tables;
+create trigger mj_cs_tbd before delete on mahjong.tables for each row execute function mahjong_private.mj_cs_tbd();
+lock table mahjong.hanchans in share mode;
+select mahjong_private.mj_cs_redo();
 
 -- ── 権限：部屋は誰にも開けない（RLS も入・決まり書き0本） ─────────────────
 do $$
