@@ -535,7 +535,7 @@ async function run(br, port) {
       const b1 = (await txt(B.pg, '#rClosed')) || '';
       const hl = await B.pg.evaluate(() => [...document.querySelectorAll('#rClosed .r-held-line')].map((e) => e.textContent));
       ok('E28 帯＝「この端末の点 2 件のうち、最初の1件は部屋に入ったか確かめられません」・1件目（確かめられません）2件目（入りませんでした）', b1.includes('この端末の点 2 件のうち、最初の1件は部屋に入ったか確かめられません') && hl.length === 2 && hl[0].endsWith('（入ったか確かめられません）') && hl[1].endsWith('（入りませんでした）') && hl[0].includes(NAMES[0]), { b1, hl });
-      ok('E28 帯の間は帯だけ（順位・額・途中経過なし）・［ホームへ戻る］・［この端末の分を捨てる］', !(await has(B.pg, '#tAll')) && !(await has(B.pg, '#vRoom .r-card')) && !(await has(B.pg, '#sTochu')) && (await has(B.pg, '#sHome')) && (await has(B.pg, '#rLgDrop')));
+      ok('E28 帯の間は帯だけ（題は「結果」・順位の塊（読めない帯も）・額・途中経過・日の精算の赤なし）・［ホームへ戻る］・［この端末の分を捨てる］', (await title(B.pg)) === '結果' && !(await has(B.pg, '#sClosedNo')) && !(await has(B.pg, '#tAll, #tAgain, #tUnloaded, #tRankBy, #sNoHan')) && !(await has(B.pg, '#vRoom .r-card')) && !(await has(B.pg, '#sTochu')) && (await has(B.pg, '#sHome')) && (await has(B.pg, '#rLgDrop')), { t: await title(B.pg), cn: await has(B.pg, '#sClosedNo'), all: await has(B.pg, '#tAll, #tAgain, #tUnloaded, #tRankBy, #sNoHan') });
       await shot(B.pg, 'e28_unknown');
       ctl('E28').net = false; await B.pg.evaluate(() => window.dispatchEvent(new Event('online')));
       const t = await waitFor(async () => ((await txt(B.pg, '#rClosed')) || '').includes('このリーグは終わったので、この端末の点 1 件は入りませんでした'), 20000, 200);
