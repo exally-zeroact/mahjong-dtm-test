@@ -427,7 +427,7 @@ const MUT = [
   { file: GR, from: "goHome = false; rerender(); return true;", to: "goHome = false; location.assign('/'); return true;", name: '12-04 戻り止め：送り切ったらホームへ飛ぶ（A11 の古い飛び）', only: 'S1,S5,S6,S9' },
   { file: GR, from: "(shut() ? '' : '<button class=\"btn btn-main\" id=\"sCont\">対局を続ける</button>')", to: "''", name: '［対局を続ける］を出さない', only: 'S1,S9' },
   { file: GR, from: "if (q('#sCont')) q('#sCont').onclick = () => toRoom();", to: "if (q('#sCont')) q('#sCont').onclick = () => location.assign('/');", name: '［対局を続ける］でホームへ行く', only: 'S9' },
-  { file: GR, from: "if (q('#sHome')) q('#sHome').onclick = () => location.assign('/');", to: '', name: '［ホームへ戻る］が効かない', only: 'S1' },
+  { file: GR, from: "render(); };\n    if (q('#sHome')) q('#sHome').onclick = () => location.assign('/');", to: 'render(); };', also: ["if (q('#sHome')) q('#sHome').onclick = () => location.assign('/'); // 12-04：ホームへ戻る（人が押した時だけ）", ''], name: '［ホームへ戻る］が効かない（結果の配線と精算の配線の両方を外す）', only: 'S1' },
   { file: GH, from: 'return local.filter((x) => !finished(uid, x)).map', to: 'return local.map', name: 'ホームを myRooms[0] に戻す', only: 'S1,S2,S8' },
   { file: GR, from: 'function homeOff() { if (!goHome) return; goHome = false; rerender(); }', to: 'function homeOff() {}', name: 'homeOff を空にする', only: 'S4' },
   { file: GR, from: 'if (pendingStart || pendingRule) { homeOff(); kick(); return; }', to: "if (goHome) { goHome = false; location.assign('/'); return; } if (pendingStart || pendingRule) { homeOff(); kick(); return; }", also: ["if (goHome && page !== 'seisan') goHome = false;", ''], name: 'pendingRule が在ってもホームへ（render の page 条件も消す＝二重の守りの片方だけでは効かない）', only: 'S7' },

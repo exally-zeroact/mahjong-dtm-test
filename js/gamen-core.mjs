@@ -136,6 +136,14 @@ export function errText(res, way) {
     if (e === 'full') return '倉庫で止まりました。今は消せません。';
     way = 'league';
   }
+  // way 'league_end'＝［リーグを終了］（LEAGUE-SHUURYOU §2）：L でない＝作った人だけ・bad at league は消された（終えたは呼ぶ側が読み直して結果の画面）・他は league_delete と同じ字
+  if (way === 'league_end') {
+    const at = res && (res.at || res.what);
+    if (e === 'mj_role') return 'リーグを終えられるのは作った人だけです。';
+    if (e === 'bad' && (at === 'league' || at === 'league_id')) return 'このリーグは消されました。';
+    if (e === 'full') return '倉庫で止まりました。今は終えられません。';
+    way = 'league';
+  }
   // way 'league'＝リーグの op（league_create・league_save・league_owner_set／d1_sadame v2.1 §1 の表・bad は at か what を見る）。
   // 表に無い err（mj_session・busy・net・offline・server・mj_op_other_user・dup・知らない err）は下の今の字のまま
   if (way === 'league') {
