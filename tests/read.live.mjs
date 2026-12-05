@@ -95,6 +95,9 @@ function norm(st0) {
   for (const s of st.settles || []) delete s.at;
   return st;
 }
+/* 12-05 客の形：客の写しは mj_read の st から始まる＝倉庫は卓にいつも kai を出す。lib は「kai の鍵が無い卓＝1回戦」と読む（room-state.mjs:473・783）が、
+   0卓から作った卓には鍵を足さない（:444）。写しの側だけ鍵の無い卓に kai:1 を足して倉庫の読みの形にそろえる（倉庫の側は足さない＝倉庫が kai を出さない・違う値は今まで通り赤） */
+const asRead = (st) => { if (!st) return st; const c = JSON.parse(JSON.stringify(st)); for (const t of c.tables || []) if (!Object.prototype.hasOwnProperty.call(t, 'kai')) t.kai = 1; return c; };
 /* 違う所を短く見せる */
 function diff(a, b, p = '') {
   if (canon(a) === canon(b)) return [];
@@ -122,7 +125,7 @@ for (const k of WT_RK) {
   WT_BASE_OPS[k] = WT.base_ops.map((o) => wtOp(k, o));
   const R = rulesOk(WT.rules[k]);
   const b = R.ok ? applyOps(withRules(R.rules), WT_BASE_OPS[k], { now: NOW }) : { ok: false, res: R };
-  WT_BASE[k] = b.ok ? b.state : null;
+  WT_BASE[k] = b.ok ? asRead(b.state) : null;   // 客の形（読み直した st）から case を当てる
 }
 const WT_RUN = WT_OK.map((c) => {
   const ops = c.ops.map((o) => wtOp(c.rules, o));
@@ -177,7 +180,7 @@ const FLOW = [];
     const ops = mk(st);
     const r = applyOps(st, ops, { now: NOW });
     FLOW.push({ name, ops, lib: r.ok ? r.state : null, libErr: r.ok ? null : J(r.res) });
-    st = r.ok ? r.state : null;
+    st = r.ok ? asRead(r.state) : null;   // 次の歩は客の形（読み直した st）から
   }
 }
 
@@ -361,7 +364,7 @@ function check(o) {
   ok('塊の中で思わぬ例外が無い', errs.length === 0, errs.map((k) => k + '=' + o[k]).join(' / '));
   const raised = Object.keys(o).filter((k) => o[k] && typeof o[k] === 'object' && 'raised' in o[k]);
   ok('呼びが例外を投げていない', raised.length === 0, raised.map((k) => k + '=' + o[k].raised).join(' / '));
-  const same = (lib, rd) => (lib && isOk(rd) && rd.st ? diff(norm(lib), norm(rd.st)) : ['写し ' + (lib ? 'あり' : 'なし') + ' 倉庫 ' + J(rd).slice(0, 300)]);
+  const same = (lib, rd) => (lib && isOk(rd) && rd.st ? diff(norm(asRead(lib)), norm(rd.st)) : ['写し ' + (lib ? 'あり' : 'なし') + ' 倉庫 ' + J(rd).slice(0, 300)]);
 
   /* §4-1 表 */
   ok('§4-1 表：ok の case が40以上（want_db ?? want）', WT_OK.length >= 40, String(WT_OK.length));
