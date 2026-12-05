@@ -63,6 +63,13 @@ create index if not exists rooms_owner on mahjong.rooms(owner_user_id);
 alter table mahjong.rooms add column if not exists kind text not null default 'shared';
 alter table mahjong.rooms add column if not exists closed_at timestamptz;
 alter table mahjong.rooms add column if not exists name_key text;
+-- SHARE v2.1 §1：url_token＝URL の token の平文（lib/url-token.mjs の newToken＝小文字 hex 32・sha256＝url_token_hash）。役のある人だけ mj_read で読む（closed・deleted は null）。
+--   ★部屋の URL は倉庫に平文で置く（部屋の人が新しい人を呼べる様に）＝倉庫そのものが漏れた時だけの道（grant・view・realtime・op_results・履歴には出さない）★。null＝古い部屋（作った端末の控えだけ）。
+--   from_share＝［共有］（room_share）で部屋なしから shared にした部屋（画面はパスの行を出さない＝誰も打っていない）。
+alter table mahjong.rooms add column if not exists url_token text;
+alter table mahjong.rooms add column if not exists from_share boolean not null default false;
+alter table mahjong.rooms drop constraint if exists rooms_url_token_ok;
+alter table mahjong.rooms add constraint rooms_url_token_ok check (url_token is null or url_token ~ '^[0-9a-f]{32}$');
 alter table mahjong.rooms drop constraint if exists rooms_kind_ok;
 alter table mahjong.rooms add constraint rooms_kind_ok check (kind in ('shared', 'solo'));
 alter table mahjong.rooms drop constraint if exists rooms_name_key_ok;
@@ -1630,7 +1637,7 @@ returns jsonb
 language plpgsql security definer set search_path = '' as $fn$
 declare
   c_trim  constant text := ' ' || chr(9) || chr(10) || chr(13) || chr(12288);
-  v_me    uuid; v_name text; v_key text; v_rules jsonb; v_url text; v_kind text; v_nk text;
+  v_me    uuid; v_name text; v_key text; v_rules jsonb; v_url text; v_kind text; v_nk text; v_utok text;
   v_all   int; v_cap int; v_room uuid; v_cuser uuid; v_rs uuid; v_no text; v_ch text;
   v_n     bigint; v_i int; v_d1 int; v_err text; v_cons text;
   v_pre   jsonb; v_pair jsonb; v_until timestamptz;
@@ -1659,11 +1666,19 @@ begin
     if v_key is null or v_key !~ '^[0-9]{4}$' then return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'what', 'pass'); end if;
   end if;
   if p_secrets is null or pg_catalog.jsonb_typeof(p_secrets) <> 'object'
-     or (select pg_catalog.count(*) from pg_catalog.jsonb_object_keys(p_secrets)) <> 1 then
+     or exists (select 1 from pg_catalog.jsonb_object_keys(p_secrets) k where k not in ('url_token_hash', 'url_token'))   -- SHARE §1-3：url_token_hash は必須・url_token は任意（他の鍵は bad）
     return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'what', 'secrets');
   end if;
   v_url := case when pg_catalog.jsonb_typeof(p_secrets -> 'url_token_hash') = 'string' then p_secrets ->> 'url_token_hash' end;
   if v_url is null or v_url !~ '^[0-9a-f]{64}$' then return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'what', 'url_token_hash'); end if;
+  -- SHARE §1-3：url_token（任意）＝在れば hex 32 かつ sha256＝url_token_hash（mj_room_join :url の道と同じ式）。無い（古い画面）は null のまま
+  v_utok := null;
+  if p_secrets ? 'url_token' then
+    v_utok := case when pg_catalog.jsonb_typeof(p_secrets -> 'url_token') = 'string' then p_secrets ->> 'url_token' end;
+    if v_utok is null or v_utok !~ '^[0-9a-f]{32}$' or pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(v_utok, 'UTF8')), 'hex') <> v_url then
+      return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'what', 'url_token');
+    end if;
+  end if;
 
   -- ② ルール（弾く時は mj_range:<鍵>）
   begin
@@ -1748,10 +1763,10 @@ begin
   v_ch   := pg_catalog.encode(extensions.gen_random_bytes(16), 'hex');
   begin
     insert into mahjong.rooms (id, name, room_no, pass_hash, url_token_hash, owner_user_id, channel_key,
-                               rule_set_id, rule_version, row_count, kind, name_key)
+                               rule_set_id, rule_version, row_count, kind, name_key, url_token)
     values (v_room, v_name, v_no,
             case when v_kind = 'solo' then '!solo' else extensions.crypt(v_key, extensions.gen_salt('bf', 10)) end,
-            v_url, v_me, v_ch, v_rs, 1, 1, v_kind, v_nk);
+            v_url, v_me, v_ch, v_rs, 1, 1, v_kind, v_nk, v_utok);
     insert into mahjong.rule_sets (id, version, room_id, rules) values (v_rs, 1, v_room, v_rules);
     insert into mahjong.room_accounts (room_id, user_id, role, joined_via) values (v_room, v_me, 'kan', 'create');
     insert into mahjong.creates (op_id, room_id, user_id) values (p_op_id, v_room, v_me);
@@ -3070,7 +3085,7 @@ language plpgsql set search_path = '' as $fn$
 declare
   c_trim constant text := ' ' || chr(9) || chr(10) || chr(13) || chr(12288);
   v_op text := p_o ->> 'op';
-  v_id uuid; v_id2 uuid; v_r uuid; v_s text; v_key text; v_n int; v_x int; v_bv int; v_rc int; k int; v_kd text;
+  v_id uuid; v_id2 uuid; v_r uuid; v_s text; v_key text; v_n int; v_x int; v_bv int; v_rc int; k int; v_kd text; v_utok text;
   v_j jsonb; v_j2 jsonb; v_j3 jsonb; v_rules jsonb; v_d date; v_rate int; v_oc int[];
   v_kai int; v_kt int;   -- 5w §1：送った回戦・鎖の今の回戦
   v_sn int; v_nc int; v_ch2 uuid[]; v_h2 uuid;   -- E2（e_sadame v2 §E2）seen_n・数の入った席の数・卓の鎖・ぶつかった回
@@ -4319,7 +4334,7 @@ begin
     if (v_j ->> 'busy')::boolean then perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'busy', 'i', p_i, 'what', coalesce(v_j ->> 'what', 'name'))); end if;
     if (v_j ->> 'hit')::boolean then perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'dup', 'i', p_i, 'at', 'name_pass')); end if;
     v_kd := pg_catalog.encode(extensions.gen_random_bytes(16), 'hex');
-    update mahjong.rooms x set pass_hash = extensions.crypt(v_key, extensions.gen_salt('bf', 10)), url_token_hash = v_s, channel_key = v_kd,
+    update mahjong.rooms x set pass_hash = extensions.crypt(v_key, extensions.gen_salt('bf', 10)), url_token_hash = v_s, channel_key = v_kd, url_token = null,   -- SHARE §1-5：古い字を出さない
       last_secret_at = pg_catalog.now(), fail_count = 0, locked_until = null where x.id = p_room;
     -- 入の行を消す（L の行〔取り消したリーグも〕と管は残す）・消した入の名簿のつなぎを外す・名乗りを消す（S4）・出した印を全部消す
     select coalesce(pg_catalog.array_agg(a.user_id order by a.user_id), '{}') into v_us from mahjong.room_accounts a
@@ -4357,6 +4372,11 @@ begin
     if v_kd = s.url_token_hash then
       perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'i', p_i, 'at', 'url_token_hash', 'reason', 'same'));
     end if;
+    -- SHARE §1-2：url_token（必須）＝hex 32 かつ sha256＝url_token_hash（mj_room_join の url の道と同じ形と式）
+    v_utok := case when pg_catalog.jsonb_typeof(p_o -> 'url_token') = 'string' then p_o ->> 'url_token' end;
+    if v_utok is null or v_utok !~ '^[0-9a-f]{32}$' or pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(v_utok, 'UTF8')), 'hex') <> v_kd then
+      perform mahjong_private.mj_w_bad(p_i, 'url_token');
+    end if;
     -- 部屋の行 → totals（★新しく押さえる★）。作るの数え（1分5・24時間5）はやめた（caps v1.1・司さん 11-27「上限いらん・リリースは課金の塩梅で決める」）
     --   v10-§6：名前の止め・1人の外れ24時間50 の門はここに置かない（同じ取引の中で自分の数えを読む＝S1）＝mj_write の ④''（塊の外）
     select tt.rooms_all into v_n from mahjong.totals tt where tt.id = 1 for update;
@@ -4367,7 +4387,7 @@ begin
     if (v_j ->> 'hit')::boolean then perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'dup', 'i', p_i, 'at', 'name_pass')); end if;
     v_s2 := pg_catalog.encode(extensions.gen_random_bytes(16), 'hex');
     update mahjong.rooms x set kind = 'shared', name = v_s, name_key = v_rk, pass_hash = extensions.crypt(v_key, extensions.gen_salt('bf', 10)),
-      url_token_hash = v_kd, channel_key = v_s2, fail_count = 0, locked_until = null where x.id = p_room;
+      url_token_hash = v_kd, channel_key = v_s2, fail_count = 0, locked_until = null, url_token = v_utok, from_share = true where x.id = p_room;
     update mahjong.totals set rooms_all = rooms_all + 1 where id = 1;
     -- ★履歴に pass・hash・channel_key を書かない★（名前だけ）
     perform mahjong_private.mj_w_hist(p_room, p_gid, v_op, p_me, p_role, 'rooms', pg_catalog.jsonb_build_object('id', p_room), 'kind',
@@ -4657,7 +4677,7 @@ declare
     "room_delete": [],
     "room_undelete": [],
     "room_secret": ["pass", "url_token_hash"],
-    "room_share": ["name", "pass", "url_token_hash"],
+    "room_share": ["name", "pass", "url_token_hash", "url_token"],
     "room_close": [],
     "league_create": ["league_id", "name", "date_from", "date_to", "rank_by", "min_games", "players_main", "rules", "rules_alt"],
     "league_save": ["league_id", "base_version", "name", "date_from", "date_to", "rank_by", "min_games", "rules", "rules_alt"],
@@ -5264,7 +5284,7 @@ begin
 
   <<body>>
   begin
-    select x.id, x.owner_user_id, x.deleted_at, x.kind, x.name, x.closed_at, x.read_ver, x.ns_ver, x.rule_set_id, x.rule_version, x.channel_key into r
+    select x.id, x.owner_user_id, x.deleted_at, x.kind, x.name, x.closed_at, x.read_ver, x.ns_ver, x.rule_set_id, x.rule_version, x.channel_key, x.url_token, x.from_share into r
       from mahjong.rooms x where x.id = p_room_id;
     if not found or r.deleted_at is not null then v_out := pg_catalog.jsonb_build_object('ok', false, 'err', 'gone'); v_cnt := false; exit body; end if;
     if r.owner_user_id = v_me then
@@ -5349,6 +5369,7 @@ begin
       if v_pg ? 'bad' then v_out := pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'what', 'after'); v_cnt := false; exit body; end if;
       v_out := pg_catalog.jsonb_build_object('ok', true, 'read_ver', v_pg -> 'read_ver',
         'room', pg_catalog.jsonb_build_object('kind', r.kind, 'role', v_role, 'owner', v_role = 'owner', 'closed', r.closed_at is not null, 'rules', v_rules,
+                                              'url_token', case when r.closed_at is null and r.deleted_at is null and v_role in ('owner', 'kan', 'nyu') then r.url_token end, 'from_share', r.from_share,   -- SHARE §1-4
                                               'channel_key', r.channel_key)
                 || case when r.kind = 'shared' then pg_catalog.jsonb_build_object('name', r.name) else '{}'::jsonb end,
         'league', v_lg -> 0, 'days', v_pg -> 'days', 'st', v_pg -> 'st', 'more', v_pg -> 'more')
@@ -5452,6 +5473,7 @@ begin
         into v_days from mahjong.sessions x where x.room_id = p_room_id and x.league_id = v_lid;
       v_out := pg_catalog.jsonb_build_object('ok', true, 'read_ver', r.read_ver,
         'room', pg_catalog.jsonb_build_object('kind', r.kind, 'role', v_role, 'owner', v_role = 'owner', 'closed', r.closed_at is not null, 'rules', v_rules,
+                                              'url_token', case when r.closed_at is null and r.deleted_at is null and v_role in ('owner', 'kan', 'nyu') then r.url_token end, 'from_share', r.from_share,   -- SHARE §1-4
                                               'channel_key', r.channel_key)
                 || case when r.kind = 'shared' then pg_catalog.jsonb_build_object('name', r.name) else '{}'::jsonb end,
         'league', v_lg -> 0, 'days', v_days, 'st', v_st);
@@ -5460,6 +5482,7 @@ begin
 
     v_out := pg_catalog.jsonb_build_object('ok', true, 'read_ver', r.read_ver,
       'room', pg_catalog.jsonb_build_object('kind', r.kind, 'role', v_role, 'owner', v_role = 'owner', 'closed', r.closed_at is not null, 'rules', v_rules,
+                                              'url_token', case when r.closed_at is null and r.deleted_at is null and v_role in ('owner', 'kan', 'nyu') then r.url_token end, 'from_share', r.from_share,   -- SHARE §1-4
                                             'channel_key', r.channel_key)   -- 2c-2f §1：room_secret の後に新しい名を知る道
               || case when r.kind = 'shared' then pg_catalog.jsonb_build_object('name', r.name) else '{}'::jsonb end,
       'st', v_st, 'leagues', v_lg);

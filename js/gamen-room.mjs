@@ -60,6 +60,7 @@ export function markSynced(uid, rid) { try { localStorage.setItem(SYNCED(uid, ri
 const POLL_MS = 10000;               // 読み直し（頁が見えている間だけ）
 const STALE_MS = 30000;              // 最後に倉庫の物を入れてからこれを越えたら「最新を読めていません」
 const SENT_MAX_MS = 6 * 24 * 3600e3; // op_results は7日で掃除（schema.sql:1162）＝送った印から6日を越えた未決の先頭は送らずに held stale
+const SHARE_REOPENED = new Set(); // SHARE v2.1 §2-5：控え solo→倉庫 shared の開き直しは部屋ごとに1回まで（写しが通らない時も回らない）
 const offline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
 /* mj_read を直に呼ぶ（gamen-core の rpc() は data だけで error・status を落とす＝約束⑤と同じ形）。返し＝{data,error,status} か {error} */
 /* P5（p5_sadame v1.3 §4）：a＝readArgs の {v:3, sessions, since?}（mountRoom の読み）か since（数・null）＝その時は {v:3} と since だけ（★v を付ける＝最後の3開催＋取り消していない最後だけが来る★） */
@@ -144,7 +145,7 @@ export function closeErrText(r) {
   return errText(r || {});
 }
 const SETTLED_T = 'この日は終わっています。卓は消せません'; // L §1 A25：締めたリーグの日の卓（err settled・l_sadame v1.3）
-export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, note, closedObi, reopen, league, view }) {
+export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, relogin, note, closedObi, reopen, league, view }) {
   leaveRoom();
   const uid = me.id, rid = room.room_id;
   // D2：リーグの対局は写し・並びを部屋と別の鍵に置く（部屋の写しとリーグの日を混ぜない）
@@ -241,6 +242,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   const laneFree = async (ms = 8000) => { const t0 = Date.now(); while (lane && !dead && Date.now() - t0 < ms) await new Promise((s) => setTimeout(s, 100)); return !lane; }; // 3m F9
   let lane = false;        // 送りと読みは1本ずつ（送り中に次の送り・読みを始めない）
   let dead = false;        // 開き直した・頁を替えた（前の返しを捨てる）
+  let shareWait = false, shareMsg = null; // SHARE v2.1 §2-1・§2-4：［共有］を押している間は止める・電波などの字
   let mounted = false;     // 開き終えるまで送らない（開いた時の ensureTable の commit は開き終えた後の sync→kick で送る）
   let stopped = null;      // 'login'｜'gone'＝送りと読みを止める
   let loginErr = null;     // 'mj_session'｜'mj_reauth'
@@ -338,9 +340,17 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (typeof r.owner === 'boolean' && r.owner !== (room.owner === true)) patch.owner = r.owner; // A6 §1：mj_read の room だけが boolean の owner を持つ（2台目の持ち主の端末にも［部屋を消す］）
     if (typeof r.role === 'string' && r.role && r.role !== room.role) patch.role = r.role; // F7 v4 M2：後から管になった（role_set・継ぎ）＝控えの役も倉庫に合わせる（出る時の字・［ルール］の出し）
     if (typeof r.channel_key === 'string' && r.channel_key && r.channel_key !== room.channel_key) patch.channel_key = r.channel_key; // 2c-2f：名が変わった（room_secret など）＝控えを書き換えて付け直す
+    // SHARE v2.1 §2-2：倉庫の url_token は字（hex 32）の時だけ控えの token へ＝★null（古い部屋・閉じた部屋）は写さない・消さない★（作った端末の URL を残す）
+    if (typeof r.url_token === 'string' && /^[0-9a-f]{32}$/.test(r.url_token) && r.url_token !== room.token) patch.token = r.url_token;
+    if (typeof r.from_share === 'boolean' && r.from_share !== (room.from_share === true)) patch.from_share = r.from_share;
+    // SHARE v2.1 §2-5：別の端末で共有された＝控え solo・倉庫 shared → kind・name を写して1回だけ開き直す（購読・shared の形）
+    const flip = r.kind === 'shared' && room.kind === 'solo';
+    if (flip) patch.kind = 'shared';
+    if (r.kind === 'shared' && typeof r.name === 'string' && r.name && r.name !== room.name) patch.name = r.name;
     if (!Object.keys(patch).length) return;
     Object.assign(room, patch);
     patchRoom(uid, rid, patch);
+    if (flip && reopen && !SHARE_REOPENED.has(uid + ':' + rid)) { SHARE_REOPENED.add(uid + ':' + rid); reopen(); return; }
     st.rules = room.rules;
     if (patch.closed) { tgOff(); try { localStorage.removeItem(PCLOSE); } catch { /* 読めなくても closed が勝つ */ } if (!table && !closedHold()) setTable(closedTable()); } // 終わった＝終える送りの印は要らない
     if ((patch.channel_key || patch.closed) && mounted) joinChan(); // 2c-2f：新しい名へ付け直す（古い名は外す）・終えた部屋は外すだけ
@@ -912,7 +922,10 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     const v = table ? chainView(st, table.table_id) : { date: today(), rate: baseRules().rate ?? null, rows: [], nextNo: 1, windows: [], seatPeople: [], parts: [] }; // C4 §5a：鎖で1つ
     shownTag = tagKey();
     const tkLeft = el.querySelector('#rTaku') ? el.querySelector('#rTaku').scrollLeft : 0; // 描き直しても横の位置を残す
-    let h = viewDayHtml() + (LG && table ? '<div class="r-tochu-top"><button type="button" class="btn-s" id="rTochu">途中経過</button></div>' : '') + takuHtml() + '<div class="r-top"><span>' + esc(md(v.date)) + '・' + rateText(v.rate) + '</span>' + liveTag() + '</div>' + bandsHtml() + noteHtml; // v7.1 §3（12-02）：名前の帯（F7 v4 M3）は外した＝戦績は名前ごと・本人を決めない
+    // SHARE v2.1 §2-1：bar の下の右寄せに［共有］（部屋なしは持ち主で端末だけの写しが無い時・shared は開いた部屋）。VIEW・終えた部屋は出さない
+    const shareOk = !!onShare && !VIEW && !shut() && !(room.kind === 'solo' && (room.owner !== true || st.needs_upload));
+    const topB = (LG && table ? '<button type="button" class="btn-s" id="rTochu">途中経過</button>' : '') + (shareOk ? '<button type="button" class="btn-s" id="rShareTop"' + (shareWait ? ' disabled' : '') + '>共有</button>' : '');
+    let h = viewDayHtml() + (topB ? '<div class="r-tochu-top">' + topB + '</div>' : '') + (shareOk && shareMsg ? '<p class="r-check bad" id="rShareMsg">' + esc(shareMsg) + '</p>' : '') + takuHtml() + '<div class="r-top"><span>' + esc(md(v.date)) + '・' + rateText(v.rate) + '</span>' + liveTag() + '</div>' + bandsHtml() + noteHtml; // v7.1 §3（12-02）：名前の帯（F7 v4 M3）は外した＝戦績は名前ごと・本人を決めない
     if (isAlt(table)) h += '<div class="r-white" id="rAltObi">' + esc(playersLabel(chainLast(table).rules)) + 'の卓（リーグのもう一方のルール）</div>';
     h += mochiHtml(v); // mochi §4・§6-1：▾ は表の有る無しに関わらず点の表の上（右）
     // 5w §3・§4：リーグの日の卓は今の回戦（鎖の最後の卓の kai）の半荘だけ（▾ なし）・見るだけは全回戦を縦に（見出し「N回戦」）。窓と精算は卓の全部のまま（司さん 12-04「リーグ全体でやれや」）
@@ -2895,6 +2908,14 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     // L1alt §2（司さん 12-04）：［＋卓］はいつも主の卓（rules_alt の在る日でも 4人／3人 を選ばせない・今在る alt の卓はそのまま見せて計算する）
     if (q('#rTakuAdd')) q('#rTakuAdd').onclick = () => { if (writeBlocked()) return; addTaku(false); };
     if (q('#rTochu')) q('#rTochu').onclick = () => { page = 'tochu'; render(); };
+    if (q('#rShareTop')) q('#rShareTop').onclick = async () => { // SHARE v2.1 §2-4：2度押しは1回（押している間は止める）
+      if (shareWait) return;
+      shareWait = true; shareMsg = null; render();
+      let m = null;
+      try { m = await onShare(); } finally { shareWait = false; }
+      if (dead) return;
+      shareMsg = m || null; render();
+    };
     if (q('#rTkMore')) q('#rTkMore').onclick = () => { if (!table) return; const hd = tableChain(st, table.table_id)[0]; takuMenu = takuMenu === hd ? null : hd; takuDel = null; render(); }; // NEXT2 §3
     if (q('#rNext')) q('#rNext').onclick = () => { if (!writeBlocked()) nextPick(); }; // 5w §3［次の対局へ］
     if (q('#rTkDel')) q('#rTkDel').onclick = () => { if (!table || writeBlocked()) return; const hd = tableChain(st, table.table_id)[0]; if (chainPts(hd)) { takuDel = hd; render(); return; } takuVoid(hd, true); };

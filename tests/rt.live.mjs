@@ -102,7 +102,7 @@ begin
   ${asWho(3)}
   ${T('made_s', `public.mj_room_create(gen_random_uuid(), null, null, '{"players":4}'::jsonb, jsonb_build_object('url_token_hash', ${URLH()}))`)} rs := (r->>'room_id')::uuid;
   cs0 := ${CK('rs')};
-  ${RS} ${T('wsh', `public.mj_write(rs, gen_random_uuid(), jsonb_build_array(jsonb_build_object('op', 'room_share', 'name', ${lit(NB + 's')}, 'pass', ${lit(PASS)}, 'url_token_hash', ${URLH()})))`)}
+  ${RS} ${T('wsh', `public.mj_write(rs, gen_random_uuid(), (select jsonb_build_array(jsonb_build_object('op', 'room_share', 'name', ${lit(NB + 's')}, 'pass', ${lit(PASS)}, 'url_token', q.t, 'url_token_hash', encode(sha256(convert_to(q.t, 'UTF8')), 'hex'))) from (select md5(random()::text) t) q))`)}
   cs1 := ${CK('rs')};
   ${RV('wsh_rv', 'rs')} ${MSG('msh_old', 'cs0')} ${MSG('msh_new', 'cs1')}
   res := res || jsonb_build_object('cs_changed', cs1 is distinct from cs0);

@@ -945,7 +945,7 @@ console.log('■ 2c-2c 部屋の op 4つ（正本＝408f091 の mj_write ①・m
   const s0 = applyOps(emptyState(), [{ op: 'member_add', member_id: 'p1', name: '一' }]).state; const keep = J(s0);
   const D = (ops, o = {}) => applyOps(s0, ops, { now: NOW, direct: true, role: 'owner', reauthAt: NS, ...o });
   const E = (r) => (r.ok ? 'ok' : r.res.err + (r.res.at ? '@' + r.res.at : '') + (r.res.need ? ':' + r.res.need : '') + '#' + r.res.i);
-  const H = 'a'.repeat(64), MA = { op: 'member_add', member_id: 'p9', name: '九' }, RS = (pass, url_token_hash) => ({ op: 'room_secret', pass, url_token_hash });
+  const H = 'a'.repeat(64), T = 'b'.repeat(32), MA = { op: 'member_add', member_id: 'p9', name: '九' }, RS = (pass, url_token_hash) => ({ op: 'room_secret', pass, url_token_hash });
   ok('部屋の op 4つは PERSON_OPS に入る・WHO/RE は mj_ops の字', ['room_leave', 'room_delete', 'room_undelete', 'room_secret'].every((n) => PERSON_OPS.includes(n)) && J([WHO.room_leave, WHO.room_secret, WHO.room_delete, WHO.room_undelete]) === J(['self', 'kan', 'owner', 'owner_or_kan']) && J([RE.room_leave, RE.room_secret, RE.room_delete, RE.room_undelete]) === J(['no', 'no', 'no', 'no']));
   const cases = [
     ['① 組に1つ：前の op の知らない鍵が先 → bad@x#0', [{ ...MA, x: 1 }, { op: 'room_leave' }], {}, 'bad@x#0'],
@@ -978,13 +978,15 @@ console.log('■ 2c-2c 部屋の op 4つ（正本＝408f091 の mj_write ①・m
     ['room_secret hash 大文字 → bad@url_token_hash', [RS('2741', 'A'.repeat(64))], {}, 'bad@url_token_hash#0'],
     ['room_secret hash 63字 → bad@url_token_hash', [RS('2741', 'a'.repeat(63))], {}, 'bad@url_token_hash#0'],
     ['room_secret hash 無し → bad@url_token_hash', [{ op: 'room_secret', pass: '2741' }], {}, 'bad@url_token_hash#0'],
-    ['段C room_share 正しい（owner・入り直し無し＝re no）→ ok', [{ op: 'room_share', name: '週1の会', pass: '2741', url_token_hash: H }], { reauthAt: undefined }, 'ok'],
-    ["段C ③' room_share を kan → mj_role:owner", [{ op: 'room_share', name: '週1の会', pass: '2741', url_token_hash: H }], { role: 'kan' }, 'mj_role:owner#0'],
-    ['段C room_share 名前が空白だけ → bad@name', [{ op: 'room_share', name: '　 ', pass: '2741', url_token_hash: H }], {}, 'bad@name#0'],
-    ['段C room_share 名前41字 → bad@name', [{ op: 'room_share', name: 'あ'.repeat(41), pass: '2741', url_token_hash: H }], {}, 'bad@name#0'],
-    ['段C room_share pass 英字 → bad@pass', [{ op: 'room_share', name: '週1の会', pass: 'abcd', url_token_hash: H }], {}, 'bad@pass#0'],
+    ['段C room_share 正しい（owner・入り直し無し＝re no）→ ok', [{ op: 'room_share', name: '週1の会', pass: '2741', url_token_hash: H, url_token: T }], { reauthAt: undefined }, 'ok'],
+    ["段C ③' room_share を kan → mj_role:owner", [{ op: 'room_share', name: '週1の会', pass: '2741', url_token_hash: H, url_token: T }], { role: 'kan' }, 'mj_role:owner#0'],
+    ['段C room_share 名前が空白だけ → bad@name', [{ op: 'room_share', name: '　 ', pass: '2741', url_token_hash: H, url_token: T }], {}, 'bad@name#0'],
+    ['段C room_share 名前41字 → bad@name', [{ op: 'room_share', name: 'あ'.repeat(41), pass: '2741', url_token_hash: H, url_token: T }], {}, 'bad@name#0'],
+    ['段C room_share pass 英字 → bad@pass', [{ op: 'room_share', name: '週1の会', pass: 'abcd', url_token_hash: H, url_token: T }], {}, 'bad@pass#0'],
     ['段C room_share hash 無し → bad@url_token_hash', [{ op: 'room_share', name: '週1の会', pass: '2741' }], {}, 'bad@url_token_hash#0'],
-    ['段C ① 組に1つ：[room_share, member_add] → bad@op#0', [{ op: 'room_share', name: '週1の会', pass: '2741', url_token_hash: H }, MA], {}, 'bad@op#0'],
+    ['SHARE room_share url_token 無し → bad@url_token', [{ op: 'room_share', name: '週1の会', pass: '2741', url_token_hash: H }], {}, 'bad@url_token#0'],
+    ['SHARE room_share url_token が base64url 43字 → bad@url_token', [{ op: 'room_share', name: '週1の会', pass: '2741', url_token_hash: H, url_token: 'A'.repeat(43) }], {}, 'bad@url_token#0'],
+    ['段C ① 組に1つ：[room_share, member_add] → bad@op#0', [{ op: 'room_share', name: '週1の会', pass: '2741', url_token_hash: H, url_token: T }, MA], {}, 'bad@op#0'],
     ['段C room_close（owner・入り直し済み）→ ok', [{ op: 'room_close' }], {}, 'ok'],
     ["段C ③'' A31：room_close 入り直し無し → ok", [{ op: 'room_close' }], { reauthAt: undefined }, 'ok'],
     ["段C ③' room_close を kan → mj_role:owner", [{ op: 'room_close' }], { role: 'kan' }, 'mj_role:owner#0'],

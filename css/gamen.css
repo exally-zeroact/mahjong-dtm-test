@@ -328,7 +328,7 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .s-dt { font-size: 13px; padding: 2px 0; }
 .s-dt-h { color: var(--c-ji-usui); font-weight: 700; margin-top: 4px; }
 /* D3 途中経過（絵 v158 ③④） */
-.r-tochu-top { display: flex; justify-content: flex-end; margin: -4px 0 8px; }
+.r-tochu-top { display: flex; justify-content: flex-end; gap: 8px; margin: -4px 0 8px; } /* SHARE §2-1：［途中経過］［共有］を右に並べる */
 .r-vday { display: flex; justify-content: flex-start; margin: 0 0 8px; } /* 5v §3：見るだけの日を選ぶ */
 .r-tc { margin: 0 0 12px; padding: 10px; background: var(--c-men); border: 1px solid var(--c-sen); border-radius: 12px; }
 .r-tc-h { margin-bottom: 6px; font-size: 14px; font-weight: 700; }

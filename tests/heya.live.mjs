@@ -66,7 +66,7 @@ const JN = (name, pass) => `public.mj_room_join('name', null, null, ${lit(pass)}
 const JP = (no, pass) => `public.mj_room_join('pass', ${no}, null, ${lit(pass)})`;
 const JU = (key) => `public.mj_room_join('url', null, ${key}, null)`;
 const OPS = (op, f = {}) => `jsonb_build_array(jsonb_build_object('op', '${op}'${Object.entries(f).map(([k, v]) => `, '${k}', ${v}`).join('')}))`;
-const SH = (name, pass) => OPS('room_share', { name: lit(name), pass: lit(pass), url_token_hash: URLH });
+const SH = (name, pass) => `(select jsonb_build_array(jsonb_build_object('op', 'room_share', 'name', ${lit(name)}, 'pass', ${lit(pass)}, 'url_token', q.t, 'url_token_hash', encode(sha256(convert_to(q.t, 'UTF8')), 'hex'))) from (select md5(random()::text) t) q)`;   // SHARE §1-2：url_token（hex 32）と sha256 の組
 const SEC = (pass) => OPS('room_secret', { pass: lit(pass), url_token_hash: URLH });
 const WR = (room, ops, op = 'gen_random_uuid()') => `public.mj_write(${room}, ${op}, ${ops})`;
 /* 1つ呼んで key に入れる（例外も拾う） */
