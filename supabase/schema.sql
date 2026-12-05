@@ -1512,7 +1512,8 @@ begin
   -- cron の記録＝自分の3つの job（P9 で mj-wwatch を足した）の行だけ・7日より古い物（共有の倉庫・他のアプリの行は触らない＝§1-7）
   begin
     if exists (select 1 from pg_catalog.pg_namespace n where n.nspname = 'cron') then
-      execute 'delete from cron.job_run_details d where d.jobid in (select j.jobid from cron.job j where j.jobname in (''mj-sweep-tick'', ''mj-sweep-tail'', ''mj-wwatch'')) and d.end_time < pg_catalog.now() - interval ''7 days''';
+      -- 12-05：ここだけ skip locked が無く、入口（作る・入る）や試験の取引が同じ古い行を握る間に毎分の tail が 55P03（khaw の sweep:tailbad cron）＝他の手順と同じ形にそろえる（握られた行は次の分で消える）
+      execute 'delete from cron.job_run_details z where z.ctid = any(array(select y.ctid from cron.job_run_details y where y.jobid in (select j.jobid from cron.job j where j.jobname in (''mj-sweep-tick'', ''mj-sweep-tail'', ''mj-wwatch'')) and y.end_time < pg_catalog.now() - interval ''7 days'' limit ' || v_max || ' for update skip locked))';
     end if;
   exception when others then
     raise log 'mj_sweep cron %', sqlstate;
