@@ -1,5 +1,5 @@
 // ③-2 B 画面の自己確認（gamen_32b_sadame.md v1.1 §7）＋KPSP（鍵盤の下の空きは釦より下）。node yaki-e2e.cjs <作業木> [--self]
-const http = require('http'), fs = require('fs'), path = require('path');
+const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const pw = require(require.resolve('playwright', { paths: ['C:/Users/zeroa/Exally-test'] }));
 const ROOT = path.resolve(process.argv[2]);
 const SELF = process.argv.includes('--self');
@@ -124,6 +124,10 @@ async function run(br, port) {
     await kpPut(pg, '#rYaki', '7'); await pg.click('#btnCreate'); await pg.waitForFunction(() => (window.__rpc || []).some((x) => x.fn === 'mj_room_create')).catch(() => {});
     const c = await pg.evaluate(() => (window.__rpc || []).filter((x) => x.fn === 'mj_room_create').map((x) => [x.fn, x.args && x.args.p_rules && x.args.p_rules.yakitori, x.args && x.args.p_rules && x.args.p_rules.yakitori_pt]));
     ok('作る門：on・7＝mj_room_create に yakitori true・7', c.length === 1 && c[0][0] === 'mj_room_create' && c[0][1] === true && c[0][2] === 7, JSON.stringify(c));
+    // SHARE §1-3（本番前 taiketsu 12-05 止め S1）：作る部屋は url_token の平文も送る＝鍵は2つだけ・hex 32・sha256＝url_token_hash
+    const sec = await pg.evaluate(() => { const x = (window.__rpc || []).find((y) => y.fn === 'mj_room_create'); return x && x.args ? x.args.p_secrets : null; });
+    const secOk = !!sec && Object.keys(sec).sort().join(',') === 'url_token,url_token_hash' && /^[0-9a-f]{32}$/.test(sec.url_token) && crypto.createHash('sha256').update(sec.url_token).digest('hex') === sec.url_token_hash;
+    ok('SHARE §1-3 作る部屋の p_secrets＝url_token（hex 32）と url_token_hash（その sha256）の2つ', secOk, JSON.stringify(sec));
     await ctx.close(); }
   // 6. KPSP：鍵盤を開いたまま頁の一番下へずらすと［部屋を作る］が鍵盤より上に出て、そのまま押せる（下の空きが釦より下）
   { const ctx = await br.newContext({ viewport: { width: 390, height: 844 } }); const pg = await ctx.newPage(); pg.setDefaultTimeout(SELF ? 4000 : 30000);
@@ -152,6 +156,8 @@ async function run(br, port) {
     ['pt 0 の見せ方を「あり」に', 'js/gamen-rules.mjs', "'あり・0 pt＝数えません'", "'<b>0</b> pt'"],
     ['off で NaN を残す', 'js/gamen-rules.mjs', "else if (r.yakitori !== true && !(Number.isInteger(r.yakitori_pt) && r.yakitori_pt >= 1 && r.yakitori_pt <= 999)) r.yakitori_pt = 0;", "else if (false) r.yakitori_pt = 0;"],
     ['A29 read() が払い方を落とす', 'js/gamen-rules.mjs', "yakitori_to: r.yakitori_to === undefined ? 'each' : r.yakitori_to };", "yakitori_to: 'each' };"],
+    ['SHARE §1-3 作る部屋で url_token を送らない（止め S1 の前の形）', 'js/gamen-taikyoku.mjs', 'return name === null ? { url_token_hash: h } : { url_token_hash: h, url_token: token };', 'return { url_token_hash: h };'],
+    ['SHARE §1-3 送る url_token が hash と合わない', 'js/gamen-taikyoku.mjs', '{ url_token_hash: h, url_token: token }', "{ url_token_hash: h, url_token: token.replace(/^./, (c) => (c === '0' ? '1' : '0')) }"],
     ['作る門を外す', 'js/gamen-taikyoku.mjs', "if (rules.yakitori === true && !(Number.isInteger", "if (false && !(Number.isInteger"],
     ['P-d read() が画面に出ない鍵を落とす（前の形）', 'js/gamen-rules.mjs', '      const out = { ...keep, players: r.players,', '      const out = { players: r.players,'],
     ['P-d 人数を替えても aka を前の人数のまま', 'js/gamen-rules.mjs', 'const x = swapPlayers(r, n, null); for', 'const x = { ...swapPlayers(r, n, null), aka: r.aka }; for'],
