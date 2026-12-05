@@ -221,10 +221,6 @@ begin
   ${T('d_after', MY('null', 'null', 50, 'false', 'true'))}
   ${T('all3', MY('null', 'null', 50, 'false'))}
 
-  /* 掃除を回しても 200日開かない入の行は残る（§1.7） */
-  perform mahjong_private.mj_sweep_tail(1000);
-  ${ROW('kept', `exists (select 1 from mahjong.room_accounts where room_id = r5 and user_id = us[1])`)}
-
   /* ⑥a 速さ（§2 v4.1）：人4 に 50部屋＝49 は 1日 80半荘（4卓×20）・部屋 25 は 3万半荘を 375日（1日1卓 80半荘）に分けて持つ */
   ${asWho(4)}
   for rk in 1..50 loop
@@ -319,6 +315,9 @@ begin
     'old3', to_regprocedure('public.mj_my_rooms(timestamptz, uuid, int)') is not null,
     'old4', to_regprocedure('public.mj_my_rooms(timestamptz, uuid, int, boolean)') is not null,
     'n', (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'mj_my_rooms'))`)}
+  /* 掃除を回しても 200日開かない入の行は残る（§1.7） ＝★塊の最後★で回す（tail は cron の古い記録の行を消して鍵を塊の終わりまで握る＝前に置くと重い⑥の間ずっと本物の毎分の tail が lock_timeout 55P03 で sweep:tailbad cron を出していた・12-05 khaw で再現）*/
+  perform mahjong_private.mj_sweep_tail(1000);
+  ${ROW('kept', `exists (select 1 from mahjong.room_accounts where room_id = r5 and user_id = us[1])`)}
   raise exception 'MJRESULT%', res::text;
 end ${q('mr')};`;
 
