@@ -1666,7 +1666,7 @@ begin
     if v_key is null or v_key !~ '^[0-9]{4}$' then return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'what', 'pass'); end if;
   end if;
   if p_secrets is null or pg_catalog.jsonb_typeof(p_secrets) <> 'object'
-     or exists (select 1 from pg_catalog.jsonb_object_keys(p_secrets) k where k not in ('url_token_hash', 'url_token'))   -- SHARE §1-3：url_token_hash は必須・url_token は任意（他の鍵は bad）
+     or exists (select 1 from pg_catalog.jsonb_object_keys(p_secrets) k where k not in ('url_token_hash', 'url_token')) then   -- SHARE §1-3：url_token_hash は必須・url_token は任意（他の鍵は bad）
     return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'what', 'secrets');
   end if;
   v_url := case when pg_catalog.jsonb_typeof(p_secrets -> 'url_token_hash') = 'string' then p_secrets ->> 'url_token_hash' end;
