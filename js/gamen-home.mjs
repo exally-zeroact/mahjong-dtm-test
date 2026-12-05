@@ -14,7 +14,8 @@
  * A32（a32_sadame v1.1・司さん 11-29「消す押したらすぐ消せやぼけ」）：確かめの［消す］でその場でカードを出さない・送りは裏・電波やログイン切れは黙って印を残し開いた時と online で送り直す（途中の字・［もう一度］・ログインは出さない）。
  */
 import { currentUser, showLogin, logout, myRooms, patchRoom, rpc, errText, uuid, esc, $, sb, roomLabel, afterLogin } from './gamen-core.mjs';
-import { applyDel } from './heya-modosu.mjs'; // 消した一覧の印合わせ（帯は出さない）
+import { applyDel } from './heya-modosu.mjs';
+import * as LgOut from '../lib/league-out.mjs'; // LEAGUE-SHUURYOU §5：この端末に残ったリーグの送れていない点の帯（league.html と同じ部品） // 消した一覧の印合わせ（帯は出さない）
 import { cardCounts, migrateState, gateText, roomEnded } from '../lib/room-state.mjs';
 
 const md = (d) => (d ? Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10)) : '');
@@ -199,6 +200,19 @@ function paint(list, band) {
   for (const [rid, s] of ui) if (!shown.has(rid) && !s.busy) ui.delete(rid); // カードが無くなった＝確かめ・字を捨てる
 }
 
+/* LEAGUE-SHUURYOU §5（v5 止め2・v5.1 止め4）：この端末に残ったリーグの並び＝リーグごとに赤い帯・［開く］（rid が分かる時）・［この端末の分を捨てる］（終えた・取り消した・先頭が止まった時だけ）。読みを待たずに出す */
+let outAsk = null;
+function paintOut(uid) {
+  const box = $('hLgOut');
+  if (!box) return;
+  const items = uid ? LgOut.scan(uid, localStorage) : [];
+  if (outAsk && !items.some((it) => it.lid === outAsk && it.canDrop)) outAsk = null;
+  box.innerHTML = items.map((it) => LgOut.bandHtml(it, esc, outAsk)).join('');
+  for (const b of box.querySelectorAll('[data-lgdrop]')) b.onclick = () => { outAsk = b.dataset.lgdrop; paintOut(uid); };
+  for (const b of box.querySelectorAll('[data-lgno]')) b.onclick = () => { outAsk = null; paintOut(uid); };
+  for (const b of box.querySelectorAll('[data-lgdrop2]')) b.onclick = () => { LgOut.drop(uid, b.dataset.lgdrop2, localStorage); outAsk = null; paintOut(uid); };
+}
+
 let drawSeq = 0;
 let drawnId; // 2b：最後に描いた人（null＝ログインしていない・undefined＝まだ描いていない）
 let readFell = false; // 2b：最後の読みが届かなかった（電波）＝鍵が戻った時に描き直す
@@ -213,12 +227,13 @@ async function draw() {
   if (!u) {
     acct.innerHTML = '<button class="btn-s" type="button" id="btnIn">ログイン</button>';
     $('btnIn').onclick = () => showLogin(() => draw());
-    paint([], false);
+    paint([], false); outAsk = null; paintOut(null);
     return;
   }
   await afterLogin(u); // ID-TSUNAGU §1：名前が無いと確かめた時だけ名前の画面（決めるまで続きを描かない）
   if (seq !== drawSeq) return;
   resendAll(u.id); // A32 §3：開いた時に消す印を送り直す
+  paintOut(u.id); // LEAGUE-SHUURYOU §5
   acct.innerHTML = '<button class="btn-s" type="button" id="btnOut" title="' + esc(u.email) + '">ログアウト</button>';
   $('btnOut').onclick = async () => { await logout(); draw(); };
   $('hBandAgain').onclick = () => draw();

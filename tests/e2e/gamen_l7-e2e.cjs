@@ -4,7 +4,7 @@
 // 偽の倉庫の足し（定め §4 の写し）：リーグに ended_at。op league_end＝無い・消したリーグ＝bad at league／L でない＝mj_role／終えた後＝ok で何も変えない／他＝ended_at・版+1。
 //   終えたリーグへの他の op（日・卓・半荘・点・締め）は全部 bad at league。
 // 台の操り（CTL）：forceWrite＝返しを差し替える（当てない）／lose＝当ててから返しを落とす（afterLose＝落とす前に台で何かする）／net＝当てずに返しを落とす／forceRead＝読みの返しを差し替える。
-// ここで作らない段（理由は報告に書いた）：ホームの「送れていない点」の帯（gamen-home に無い）・戦績の数（倉庫の my_stats）・D を読めていない（リーグの読みは loaded を返さない）・
+// ここで作らない段（理由は報告に書いた）：戦績の数（倉庫の my_stats）・D を読めていない（リーグの読みは loaded を返さない）・
 //   rules_bad・big の日（読み全体が止まる／±20億の上限で届かない）・対局前の得点（リーグの日に出ない）・精算［直す］の打ちかけ・始めのぶつかり（prefill）・needs_upload。
 // 壊し（--self）は配る中身の字を1か所ずつ書き換える（作業木は触らない）・壊しごとに効く試しだけ回す（ONLY）。also＝同じ壊しで一緒に替える字。
 const http = require('http'), fs = require('fs'), path = require('path'), { pathToFileURL } = require('url');
@@ -603,13 +603,53 @@ async function run(br, port) {
       const t2 = await waitFor(async () => JSON.stringify(await ls(B.pg, OUTK('u2'))) === '[]' && !(await has(B.pg, '#rLgDrop')), 6000);
       ok('E34 捨てた後＝並びが空・釦が消える', t2 >= 0);
     } catch (e) { stop(NM, e); }
+    // E4h／E5h／E8h §5（v5 止め2・v5.1 止め4）・L7(4)(5)(8)：ホームの「送れていない点」の帯（lib/league-out.mjs を league.html と同じに使う）
+    const INFK = (uid, lid = LID) => 'mj-league-info:' + uid + ':' + lid;
+    const lgInf = (rid, o = {}) => ({ league: { league_id: LID, name: '金曜リーグ', ended_at: null, voided: false, ...o }, days: [], rid });
+    const q1 = (n) => [{ op_id: U(n), ops: [{ op: 'cell_set', hanchan_id: U(n + 1), seat: 0, value: 100, base_version: 0 }] }];
+    const openHome = async (pg) => { await pg.goto(`http://127.0.0.1:${port}/`); await pg.waitForSelector('#hLgOut .lg-out', { timeout: SELF ? 6000 : 10000 }); };
+    if (want('E4h')) try { NM = 'E4h';
+      base('e4h'); endDb('e4h');
+      const B = await device('E4h', 'u2', seedOf('u2', 'e4h', { [OUTK('u2')]: q1(990), [INFK('u2')]: lgInf('e4h', { ended_at: '2026-12-05T00:00:00Z' }) }));
+      await openHome(B.pg);
+      const b1 = (await txt(B.pg, '#hLgOut .lg-out-t')) || '';
+      const href = await B.pg.evaluate(() => { const a = document.querySelector('#hLgOut [data-lgopen]'); return a ? a.getAttribute('href') : null; });
+      ok('E4h ホームに赤い帯「リーグ『金曜リーグ』に送れていない点が 1 件あります」・［開く］・［この端末の分を捨てる］', b1 === 'リーグ『金曜リーグ』に送れていない点が 1 件あります' && href === 'taikyoku.html?room=e4h&league=' + LID && (await has(B.pg, '#hLgOut [data-lgdrop]')), [b1, href]);
+      await shot(B.pg, 'e4h_home');
+      await B.pg.click('#hLgOut [data-lgopen]');
+      const t = await waitFor(() => has(B.pg, '#rClosed #rLgDrop'), 8000);
+      ok('E4h ［開く］→部屋の頁で帯（点の行）＋［この端末の分を捨てる］', t >= 0 && (await has(B.pg, '#rClosed .r-held-line')));
+    } catch (e) { stop(NM, e); }
+    if (want('E5h')) try { NM = 'E5h';
+      base('e5h');
+      const B = await device('E5h', 'u2', seedOf('u2', 'e5h', { [OUTK('u2')]: q1(992), [INFK('u2')]: { league: { league_id: LID, name: '金曜リーグ', voided: true }, days: [] }, [OUTK('u2', LID_ALT)]: q1(994) }));
+      await openHome(B.pg);
+      const n0 = await B.pg.evaluate(() => document.querySelectorAll('#hLgOut .lg-out').length);
+      const mine = '#hLgOut [data-lgout="' + LID + '"]';
+      ok('E5h 取り消したリーグ＝rid が無いので［開く］なし・［この端末の分を捨てる］あり／他のリーグの帯も出る', n0 === 2 && !(await has(B.pg, mine + ' [data-lgopen]')) && (await has(B.pg, mine + ' [data-lgdrop]')), n0);
+      await B.pg.click(mine + ' [data-lgdrop]'); await B.pg.waitForSelector(mine + ' [data-lgdrop2]');
+      ok('E5h 確かめ＝「この端末の点 1 件を捨てます。部屋には入りません」', (await txt(B.pg, mine + ' [data-lgaskt]')) === 'この端末の点 1 件を捨てます。部屋には入りません', await txt(B.pg, mine + ' [data-lgaskt]'));
+      await B.pg.click(mine + ' [data-lgdrop2]');
+      const t = await waitFor(async () => !(await has(B.pg, mine)), 4000);
+      ok('E5h ［捨てる］＝そのリーグの帯と並びだけ消える・他のリーグの並びは残る', t >= 0 && (await ls(B.pg, OUTK('u2'))) === null && ((await ls(B.pg, OUTK('u2', LID_ALT))) || []).length === 1 && (await has(B.pg, '#hLgOut .lg-out')));
+    } catch (e) { stop(NM, e); }
+    if (want('E8h')) try { NM = 'E8h';
+      base('e8h');
+      const B = await device('E8h', 'u2', seedOf('u2', 'e8h', { [OUTK('u2')]: q1(996), [INFK('u2')]: lgInf('e8h') }));
+      await openHome(B.pg);
+      ok('E8h 続いているリーグで止まっていない並び＝［開く］だけ（捨てる釦なし）', (await has(B.pg, '#hLgOut [data-lgopen]')) && !(await has(B.pg, '#hLgOut [data-lgdrop]')));
+    } catch (e) { stop(NM, e); }
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 6).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
   return { pass, fail, bad, hold };
 }
 
-const G = 'js/gamen-room.mjs', GC = 'js/gamen-core.mjs';
+const G = 'js/gamen-room.mjs', GC = 'js/gamen-core.mjs', GH = 'js/gamen-home.mjs', LO = 'lib/league-out.mjs';
 const MUT = [
+  { file: GH, from: '  paintOut(u.id); // LEAGUE-SHUURYOU §5', to: '', name: 'ホームに帯を出さない（E4h・E5h・E8h）', only: 'E4h,E5h,E8h' },
+  { file: GH, from: '{ LgOut.drop(uid, b.dataset.lgdrop2, localStorage); outAsk = null;', to: '{ outAsk = null;', name: 'ホームの［捨てる］で並びを消さない（E5h）', only: 'E5h' },
+  { file: LO, from: 'canDrop: over || !!head.held,', to: 'canDrop: true,', name: '続いているリーグにも［捨てる］（E8h）', only: 'E8h' },
+  { file: LO, from: 'canOpen: !!rid,', to: 'canOpen: true,', name: 'rid が無くても［開く］（E5h）', only: 'E5h' },
   { file: G, from: ' + (outbox.length && !lgGone() ? lgDropHtml() : \'\') + ', to: ' + ', name: '消えた部屋の帯に捨てる釦が無い（E34）', only: 'E34' },
   { file: G, from: '    if (R_) wireResult(); // L7 E21', to: '    // L7 E21', name: '満額の道で結果の釦を配線しない（E21）', only: 'E21' },
   { file: G, from: "if (LG && isL() && !shut() && !lgGone()) h += lgEndHtml('r');", to: '', name: '部屋の頁に［リーグを終了］を出さない（E1b）', only: 'E1b' },
