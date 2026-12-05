@@ -322,8 +322,8 @@ async function run(br, port) {
       seed('l4', [day(S1), tb(T(1), S1, '卓1'), seats(T(1), M.slice(0, 4)), H(U(331), T(1), M.slice(0, 4), [40000, 30000, 20000, 10000])]);
       const A = await device('L4', 'u1', seedOf('u1', 'l4'));
       await openL(A.pg, 'l4'); await A.pg.waitForSelector('#rEnd');
-      ok('L4 L の頁の一番下は［リーグを終了］', ((await txt(A.pg, '#rEnd')) || '') === 'リーグを終了');
-      ok('L4 下に「今日の対局を終えます。リーグは次の日も続けられます」', ((await txt(A.pg, '#rLgHint')) || '') === '今日の対局を終えます。リーグは次の日も続けられます');
+      ok('L4 L の頁の一番下は［対局を中断］（LEAGUE-SHUURYOU §1）', ((await txt(A.pg, '#rEnd')) || '') === '対局を中断');
+      ok('L4 下に「今日の分を締めます。次に開くと新しい日で…」（§1）', ((await txt(A.pg, '#rLgHint')) || '') === '今日の分を締めます。次に開くと新しい日でこのリーグの続きです（途中経過は前の日も合わせます）');
       ok('L4 リーグの日は［対局終了］の字を出さない', !((await vtxt(A.pg)) || '').includes('対局終了'));
       await shot(A.pg, 'l4_end');
       await A.pg.click('#rEnd');
@@ -351,7 +351,7 @@ async function run(br, port) {
       ok('L5［戻る］＝何も締めない・頁はそのまま', settles('L5').length === 0 && !(await has(A.pg, '#rLgAsk')) && !atHome(A.pg));
       await A.pg.click('#rEnd'); await A.pg.waitForSelector('#rLgGo'); await A.pg.click('#rLgGo');
       await A.pg.waitForSelector('#sClose2'); // 入っていない物（卓2 の2回目）が在る＝今までと同じ確かめ
-      ok('L5 入っていない物の確かめも［リーグを終了］の字', ((await txt(A.pg, '#sClose2')) || '').endsWith('件のままリーグを終了'), await txt(A.pg, '#sClose2'));
+      ok('L5 入っていない物の確かめも［対局を中断］の字（§1）', ((await txt(A.pg, '#sClose2')) || '').endsWith('件のまま対局を中断'), await txt(A.pg, '#sClose2'));
       ok('L5 精算の頁にも［対局終了］の字を出さない', !((await vtxt(A.pg)) || '').includes('対局終了'));
       await A.pg.click('#sClose2');
       await waitFor(() => settles('L5').length > 0, 8000); await sleep(1200);
@@ -497,19 +497,18 @@ async function run(br, port) {
       seed('l10a', [day(S1), tb(T(1), S1, '卓1'), seats(T(1), M.slice(0, 4)), H(U(401), T(1), M.slice(0, 4), [40000, 30000, 20000, 10000])]);
       const O = await device('L10o', 'u1', seedOf('u1', 'l10a'));
       await openL(O.pg, 'l10a'); await O.pg.waitForSelector('#rAdd');
-      ok('L10 卓が1つの日は［…］も［卓を消す］も出さない', !(await has(O.pg, '#rTkMore')) && !(await has(O.pg, '#rTkDel')));
+      ok('L10 卓が1つの日は［この卓を消す］を出さない', !(await has(O.pg, '#rTkDel')));
       d3Seed('l10');
       const C = await device('L10c', 'u2', seedOf('u2', 'l10'));
       await openL(C.pg, 'l10'); await C.pg.waitForSelector('#rSeisan');
-      ok('L10 L でない人には［…］も［卓を消す］も出さない', !(await has(C.pg, '#rTkMore')) && !(await has(C.pg, '#rTkDel')));
+      ok('L10 L でない人には［この卓を消す］を出さない', !(await has(C.pg, '#rTkDel')));
       const A = await device('L10', 'u1', seedOf('u1', 'l10'));
       await openL(A.pg, 'l10'); await A.pg.waitForSelector('#rTaku');
       await tapTab(A.pg, T(2)); await waitFor(async () => (await onTab(A.pg)) === T(2), 4000);
-      await A.pg.waitForSelector('#rTkMore');
-      ok('L10 NEXT2 §3 頁の下に大きい［卓Nを消す］は無い・［…］は今の卓の札のすぐ右', !(await has(A.pg, '#rTkDel')) && (await A.pg.evaluate(() => { const b = document.querySelector('#rTkMore'); const p = b && b.previousElementSibling; return !!p && p.getAttribute('aria-pressed') === 'true'; })));
-      await A.pg.click('#rTkMore'); await A.pg.waitForSelector('#rTkDel');
+      await A.pg.waitForSelector('#rTkDel');
+      ok('L10 LEAGUE-SHUURYOU §3［…］は無い・［この卓を消す］は［＋卓］のすぐ右に固定', !(await has(A.pg, '#rTkMore')) && (await A.pg.evaluate(() => { const b = document.querySelector('#rTkDel'); const p = b && b.previousElementSibling; return !!p && p.id === 'rTakuAdd' && !!b.parentElement && b.parentElement.id === 'rTaku'; })));
       await shot(A.pg, 'l10_menu');
-      ok('L10 釦の字＝「卓2を消す」', (await txt(A.pg, '#rTkDel')) === '卓2を消す', await txt(A.pg, '#rTkDel'));
+      ok('L10 釦の字＝「この卓を消す」', (await txt(A.pg, '#rTkDel')) === 'この卓を消す', await txt(A.pg, '#rTkDel'));
       const w0 = writes('L10').length;
       await A.pg.click('#rTkDel'); await A.pg.waitForSelector('#rTkDelAsk');
       ok('L10 点が在る卓は確かめ（卓2 には 1 回の点）', ((await txt(A.pg, '#rTkDelAsk')) || '').includes('卓2 には 1 回の点があります。消すと途中経過と精算から外れます（記録は残り、戻せます）'), await txt(A.pg, '#rTkDelAsk'));
@@ -637,7 +636,7 @@ const MUT = [
   { file: G, from: "if (e.tSeats && lgDay(tOf(e.tid)) && isL()) {", to: 'if (lgDay(tOf(e.tid))) {', name: 'L でない人の［人を替える］でも卓の席を送る（L3）', only: 'L3' },
   { file: G, from: "'<p class=\"r-hint\" id=\"pOnly\">この半荘だけ</p>'", to: "''", name: '「この半荘だけ」を出さない（L3）', only: 'L3' },
   { file: G, from: "(!p.only && nonL(tOf(p.tid)) ?", to: '(!p.only ?', name: 'L にも「この半荘だけ」（L2）', only: 'L2' },
-  { file: G, from: "'>リーグを終了</button>') + '<p class=\"r-hint\" id=\"rLgHint\">'", to: "'>対局終了</button>') + '<p class=\"r-hint\" id=\"rLgHint\">'", name: 'リーグの日も［対局終了］（L4）', only: 'L4' },
+  { file: G, from: "'>対局を中断</button>') + '<p class=\"r-hint\" id=\"rLgHint\">'", to: "'>対局終了</button>') + '<p class=\"r-hint\" id=\"rLgHint\">'", name: 'リーグの日も［対局終了］（L4）', only: 'L4' },
   { file: G, from: "const lgNeedAsk = (sid) => lgEndSid(sid) && chainHeads(sid).length > 1;", to: 'const lgNeedAsk = (sid) => false;', name: '卓2つでも確かめずに締める（L5）', only: 'L5' },
   { file: G, from: "if (q('#rLgNo')) q('#rLgNo').onclick = () => { lgAsk = false; lgOk = false; render(); };", to: "if (q('#rLgNo')) q('#rLgNo').onclick = () => { lgAsk = false; lgOk = true; toEnd(); };", name: '［戻る］で締める（L5）', only: 'L5' },
   { file: G, from: "const endL = !!(table && !shut() && lgEndSid(sid) && isL() && chainHeads(sid).some(", to: 'const endL = !!(table && !shut() && lgEndSid(sid) && chainHeads(sid).some(', name: 'L でない人にも［リーグを終了］（L6）', only: 'L6' },
@@ -648,10 +647,10 @@ const MUT = [
   { file: G, from: "|| ln !== loadNote || ld !== lgDone) rerender();", to: '|| ln !== loadNote) rerender();', name: '読めなかった時に途中経過を描き直さない（L8）', only: 'L8' },
   { file: G, from: "readLeague(rid, LG, lgDone ? sn : null)", to: 'readLeague(rid, LG, sn)', name: '読めていない間も since を付ける（L8）', only: 'L8' },
   { file: G, from: "lgEndSid(sid) && !st.settles.some((x) => x.session_id === sid) && dayHeads(sid).length > 1;", to: 'lgEndSid(sid) && !st.settles.some((x) => x.session_id === sid);', name: '卓が1つの日も［卓を消す］（L10）', only: 'L10' },
-  { file: G, from: "if (takuDel === on && m) return", to: 'if (false) return', name: '点が在っても確かめずに消す（L10）', only: 'L10' },
+  { file: G, from: 'if (chainPts(hd)) { takuDel = hd; render(); return; }', to: '', name: '点が在っても確かめずに消す（L10）', only: 'L10' },
   { file: G, from: "b.onclick = () => takuVoid(b.dataset.tkback, false);", to: 'b.onclick = () => takuVoid(b.dataset.tkback, true);', name: '［戻す］で消す印を送る（L10）', only: 'L10' },
   { file: G, from: "const nx = v ? dayHeads(sid)[0] : st.tables.find((t) => t.table_id === hd);", to: 'const nx = null;', name: '消した・戻した後に卓を移らない（L10）', only: 'L10' },
-  { file: G, from: "const takuCan = (sid) => !!LG && isL() &&", to: 'const takuCan = (sid) => !!LG &&', name: 'L でない人にも［…］（L10）', only: 'L10' },
+  { file: G, from: "const takuCan = (sid) => !!LG && isL() &&", to: 'const takuCan = (sid) => !!LG &&', name: 'L でない人にも［この卓を消す］（L10）', only: 'L10' },
   { file: G, from: "    if (rs.length < 2) return v;", to: '    return v;', name: '卓の表を回戦で分けない（L9）', only: 'L9' },
   { file: G, from: "if (b) for (const m of p.seats) if (b.includes(m))", to: 'if (false) for (const m of p.seats) if (b.includes(m))', name: '他の卓の人に赤い1行を出さない（L9）', only: 'L9' },
   { file: G, from: "const r = rs.length ? rs.find((x) => x.no === want) || rs[rs.length - 1] : null;", to: 'const r = null;', name: '途中経過を回戦で分けない（L7）', only: 'L7' },

@@ -586,7 +586,7 @@ async function run(br, port) {
       await waitFor(() => reads('A15') >= 1, 5000); await sleep(800);
       ok('T15 開くと一番新しい日の卓1', (await onTab(A.pg)) === T(52), await tabs(A.pg));
       const none = [];
-      for (const s of ['#rAdd', '#rTakuAdd', '#rEnd', '#rHistGo', '.r-pm', '#rTkMore']) if (await has(A.pg, s)) none.push(s);
+      for (const s of ['#rAdd', '#rTakuAdd', '#rEnd', '#rHistGo', '.r-pm', '#rTkMore', '#rTkDel']) if (await has(A.pg, s)) none.push(s);
       ok('T15 入れる釦が無い（点・±・＋卓・対局終了・変更履歴・卓の…）', none.length === 0, none);
       ok('T15 止めた組の帯は字だけ（釦なし・S1）', (await has(A.pg, '#rHeld')) && (await A.pg.evaluate(() => document.querySelectorAll('#rHeld button').length)) === 0, await txt(A.pg, '#rHeld'));
       ok('T15 ‹ 戦績', ((await txt(A.pg, '#barBack')) || '').includes('戦績'), await txt(A.pg, '#barBack'));
