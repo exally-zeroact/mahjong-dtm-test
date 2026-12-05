@@ -317,7 +317,7 @@ async function run(br, port) {
         const nm0 = await pg.evaluate(() => document.querySelector('#pBase [data-pick]').textContent);
         await pg.fill('#pNew', nm0); await pg.click('#pAdd'); await pg.waitForSelector('#pSame', { timeout: 8000 });
         ok('N1 名簿と同じ名前を打つ：説明の字が無い', await candJi(), await txt(pg, '#pCand'));
-        await pg.fill('#pNew', ''); await pg.waitForSelector('#pCand:empty', { timeout: 8000 });
+        await pg.fill('#pNew', ''); await pg.waitForSelector('#pCand:empty', { state: 'attached', timeout: 8000 });
       }
       ok('N1 前の4人が押されている', JSON.stringify(await pressed(pg)) === JSON.stringify(M4), await pressed(pg));
       const tr = opsOf('N1', 'table_rules')[0];
