@@ -1972,7 +1972,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   const mbOk = () => !shut() && !closingOn() && !writeBlocked();
   const mbTie = (m) => m.taken === true || m.left === true || m.me === true; // v7.1 §3（12-02）：自分につないだ行も［つながりを外して消す］（［変える］を外したので、外せないと消せない）
   function mbOffText(m) {
-    let t = offText(m.name, memberUse(mb.mm.room, mb.mm.sts, m.member_id), { verb: '消す', unlink: mbTie(m), room: !LG });
+    let t = offText(m.name, memberUse(mb.mm.room, mb.mm.sts, m.member_id, mb.mm.ends), { verb: '消す', unlink: mbTie(m), room: !LG });
     if (!LG && table && (lastSeats() || []).includes(m.member_id)) t += '次の半荘は人を選び直します。'; // §1-4 任意3
     return t;
   }
@@ -2023,7 +2023,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     const got = await poolMap(live, (l) => readLeague(rid, l.league_id, null), { isSeatBusy: (x) => !!x && !!x.data && seatBusy(x.data) }); // 4l
     if (dead || !mb || mb.seq !== seq) return;
     if (got.some((x) => !x || x.error || !x.data || x.data.ok !== true || !x.data.st)) { mb.mm = { err: true }; meDraw(); return; }
-    mb.mm = { room: d.st, sts: got.map((x) => x.data.st) };
+    mb.mm = { room: d.st, sts: got.map((x) => x.data.st), ends: got.map((x) => !!(x.data.league && x.data.league.ended_at)) }; // LEAGUE-SHUURYOU §5
     meDraw();
   }
   async function mbSend(mid, kind, ops) {

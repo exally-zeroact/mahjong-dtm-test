@@ -71,6 +71,9 @@ async function run(L, quiet) {
     ok('外した人が居る卓の次の席は決まらない＝今の席に出さない', J(L.memberUse(null, [offSt], 'm1').at) === J([]), L.memberUse(null, [offSt], 'm1'));
     const vS = lgSt(); vS.sessions[0].voided = true;
     ok('取り消した日の卓は今の席に出さない', L.memberUse(null, [vS], 'm1').at.length === 0);
+    const uE = L.memberUse(roomSt(), [lgSt()], 'm1', [true]);
+    ok('LEAGUE-SHUURYOU：終えたリーグ＝点の回数は数える（3）・今の席は出さない（開いた日が無い）', uE.n === 3 && uE.at.length === 0, uE);
+    ok('LEAGUE-SHUURYOU：ends が false・無い時は今まで通り', J(L.memberUse(roomSt(), [lgSt()], 'm1', [false]).at) === J(['卓1']) && J(L.memberUse(roomSt(), [lgSt()], 'm1').at) === J(['卓1']));
     ok('点の無い人は0回', L.memberUse(roomSt(), [lgSt()], 'zz').n === 0);
     // 確かめの字
     ok('点が在る人の字', L.offText('佐藤', { n: 2, at: [] }) === '佐藤さんは半荘 2 回の点があります。外しても点はリーグの順位に残ります。');

@@ -8,7 +8,7 @@
  * ★install は続きの置き場を作らない★（swupd_sadame v1.3.1 §1：WebKit は落ちた install だけが触った控えを中身ごと捨て、名前だけ残して以後の put を黙って捨てる＝11-27 測った）。
  * 入れ替え：install で skipWaiting しない。画面の［入れ替える］で SKIP_WAITING が来た時だけ（js/sw-reg.js）。
  */
-const VER = '621e89ac752a';
+const VER = 'd31d5bea5ec6';
 const ASSETS = /*ASSETS-BEGIN*/[
   ['/css/app.css', '82e16f8a0e06722365c084d040b73b9fff7c5785eddc4703fbad62324b3c8bc6'],
   ['/css/gamen.css', '21cb5d97ab4089d4889d2b4ac4ee4c8914667bbf51ffc97b851ad38cea04ae82'],
@@ -23,9 +23,9 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/js/fit-num.mjs', '88f70792cae3b8220667ac610300a743014202febc28f63e7cf2225a5a4d17b1'],
   ['/js/gamen-core.mjs', '838894e981ef755968727fdf9df799f8c84b518019b8b445e667b4de274134c2'],
   ['/js/gamen-home.mjs', '79b4fc957d8d708b4ff41074c8e7a3ab58acb4479d202be1d217c066dbdc145c'],
-  ['/js/gamen-league.mjs', 'ca2a95208bbbfa37d4985f648664a3804a62c104ae7450cc1583fc6852f865b6'],
+  ['/js/gamen-league.mjs', 'ab492110f9110b319ab5b8dc3e59697b7ba6e473bee6231cc27890855062eaee'],
   ['/js/gamen-namae.mjs', '8d75484b25374e94fcf74cdd33144952cbfb45f04123ab310beb489d5c6e9e8b'],
-  ['/js/gamen-room.mjs', 'd3c65c7b48ca6e89e5e80a6e7e9ed8cd4fae41dec235447a2da7f5a00ed41d5f'],
+  ['/js/gamen-room.mjs', '0d4e43845ab48fbb4171b7943e3300d2ce1a5ff4feb9de7f4e27ff1fafd559ea'],
   ['/js/gamen-rules.mjs', 'ff53dd105a02dd99521fdef33f823d5355cf22ce97c61d3f44a5e2410bd8061c'],
   ['/js/gamen-senseki.mjs', 'fcfab3fd0d195f8f76c1727f2fb3e32f2aff57eae878e33859f16da8f6806288'],
   ['/js/gamen-taikyoku.mjs', '94061c92001abd30887f908ff210dcb6d77c32e18215b55d90829a4cbbd1e959'],
@@ -43,7 +43,7 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/lib/kamicha.mjs', '81b97b12e8de435e524750263a5300b3090e543eff3d0477cd86babf9933b1c8'],
   ['/lib/league-rank.mjs', 'b581d6419d0e47096699ebd290a156aa2d027fb94eff5d0b420e899833401e57'],
   ['/lib/league-round.mjs', 'af5b84f663c2900ba0dab2a859918fdbeee5fe196b4c122a23e57154361b129d'],
-  ['/lib/meibo.mjs', 'd10d01e158cfc990e97d07627b96cab7c55913578f4c205f386891f747acc783'],
+  ['/lib/meibo.mjs', '3d6c9946f9a223580917269d4d8191f2de2b8a631336a8413316be8f183b258f'],
   ['/lib/my-stats.mjs', 'e0d1478c4848a7131265c917a4ecbbf3c864ada07efa8ee096b9794647df043c'],
   ['/lib/name-group.mjs', '6d61f6139b654c811abf4c77efad6b8d93e85cf7a15c5f82c75febf593364afc'],
   ['/lib/name-hist.mjs', 'e54a1705339aba9cb6bd18021a3a5872ff228a35e7154c5dfe0a89dec2e29989'],

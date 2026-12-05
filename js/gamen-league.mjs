@@ -182,7 +182,7 @@ function renderList() {
     }
     const R = x.read.room;
     const owner = R.owner === true, closed = R.closed === true;
-    const live = x.read.leagues.filter((l) => !l.voided);
+    const live = x.read.leagues.filter((l) => !l.voided && !l.ended_at); // LEAGUE-SHUURYOU §5：終えたリーグは一覧から消す（戦績には残る）
     liveAll += live.length;
     if (!live.length) continue;
     h += '<section class="lg-room" data-room="' + esc(rid) + '"><h3 class="sec lg-heya" data-heya>部屋 ' + esc(roomName(x)) + (closed ? '<small class="lg-owari" data-owari>終わった部屋</small>' : '') + '</h3><div class="list">';
@@ -244,7 +244,7 @@ async function rosterLoad(rid) {
   const got = await poolMap(live, (l) => rpc('mj_read', { p_room_id: rid, p_what: 'league', p_args: { league_id: l.league_id } })); // 4l
   if (rooms.get(rid) !== x || x.rseq !== seq) return;
   if (got.some((r) => !r || r.ok !== true || !r.st)) { x.mm = { err: true }; renderList(); return; }
-  x.mm = { sts: got.map((r) => r.st) };
+  x.mm = { sts: got.map((r) => r.st), ends: got.map((r) => !!(r.league && r.league.ended_at)) }; // LEAGUE-SHUURYOU §5：終えたリーグの日は締めた扱い
   renderList();
 }
 function rosterHtml(rid, x, mem, gone, closed) {
@@ -264,7 +264,7 @@ function rosterHtml(rid, x, mem, gone, closed) {
       h += '<div class="li li-sub lg-ed" data-ed="rename"><input class="h-in" id="rnIn" maxlength="20" autocomplete="off" value="' + esc(ed.val != null ? ed.val : m.name) + '" aria-label="新しい名前"><span class="lg-btns"><button class="btn-s" type="button" data-rnok="' + mid + '" data-r="' + R + '"' + (busy ? ' disabled' : '') + '>保存</button><button class="btn-s" type="button" data-edno="' + R + '">やめる</button></span></div>';
     }
     if (ed && ed.mid === m.member_id && ed.kind === 'off') {
-      const u = memberUse(x.read.st, (x.mm && x.mm.sts) || [], m.member_id);
+      const u = memberUse(x.read.st, (x.mm && x.mm.sts) || [], m.member_id, (x.mm && x.mm.ends) || []);
       h += '<div class="li li-sub lg-ed" data-ed="off"><span class="lg-names" data-offt>' + esc(offText(m.name, u)) + '</span><span class="lg-btns"><button class="btn-s" type="button" data-offok="' + mid + '" data-r="' + R + '"' + (busy ? ' disabled' : '') + '>外す</button><button class="btn-s" type="button" data-edno="' + R + '">やめる</button></span></div>';
     }
     h += msg(m);
