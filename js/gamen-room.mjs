@@ -1284,14 +1284,14 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     function renderTochu() {
     const lg = lgInfo && lgInfo.league;
     const head = table ? st.tables.find((x) => x.table_id === tableChain(st, table.table_id)[0]) || table : null;
-    if (lgEnded()) bar({ back: '結果', onBack: () => { page = 'seisan'; result = true; render(); }, title: '途中経過' }); // LEAGUE-SHUURYOU v9：終えたリーグの途中経過から戻る＝結果の画面
+    if (lgEnded() || result) bar({ back: '結果', onBack: () => { page = 'seisan'; result = true; render(); }, title: '途中経過' }); // LGFLASH v4：読みの前も戻るは結果（入力の部屋へ戻さない） // LEAGUE-SHUURYOU v9：終えたリーグの途中経過から戻る＝結果の画面
     else bar({ back: head ? head.label || '卓' : '対局', onBack: toRoom, title: '途中経過' });
     shownTag = tagKey();
     const lgName = lg && typeof lg.name === 'string' && lg.name ? lg.name : ROOM_DEFAULT;
     let h = '<div class="r-top"><span>' + esc(lgName) + '</span>' + liveTag() + '</div>' + bandsHtml();
     const rk = rankOut(); h += rk.h; // LGEND P2：結果の画面と同じ部品（順位の表は1か所＝壊しも1か所に当たる）
     if (!rk.ok) { el.innerHTML = h; wireTochu(); return; } // 門＝数を1つも出さない
-    const sid = lgEnded() ? dOf() : table ? table.session_id : null; // v9：終えたリーグの卓ごとは D の日（半荘の無い日は出さない）
+    const sid = lgEnded() || result ? dOf() : table ? table.session_id : null; // v9：終えたリーグの卓ごとは D の日（半荘の無い日は出さない）
     const heads = sid ? tableChains(st, sid) : [];
     if (heads.length) {
       const date = (st.sessions.find((x) => x.session_id === sid) || {}).date;
@@ -2857,7 +2857,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   // ★入っていない物が1件でもある間（今か、終えた時の控えに）は、お金の数を1つも出さない（止めて警告）★＝partial の1つの判じを下の全部が見る
   function renderSeisan(sid, mode) {
     const ask = endAsk; endAsk = false; // A27 §1（止め1）：早い return（読み込み中・出せない・足し①）の前に必ず下ろす＝後の［精算を見る］で締めない
-    const R_ = mode === 'result', ended = lgEnded();
+    const R_ = mode === 'result', ended = lgEnded() || R_; // LGFLASH v4：結果の画面（result は終えたリーグだけに立つ）は ok の後の読みの前でも終えた形（#sGo を出さない）
     if (ended) viewSnap = false; // v7：終えたリーグは控えを見せない（1か所）
     shownTag = tagKey();
     if (R_) { // LEAGUE-SHUURYOU v7・v7.1：結果の画面＝同じ精算の体＋上に全体の順位・下に［途中経過］［ホームへ戻る］だけ（早い return でも順位とホーム）

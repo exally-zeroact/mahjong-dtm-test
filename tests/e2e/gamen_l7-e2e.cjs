@@ -44,7 +44,7 @@ let mutate = null;
 let LIB = null, RL = null, RULES = null, LR4 = null;
 const DB = new Map();   // rid → { kind, name, rules, closed, read_ver, channel_key, st, results, roles, owner, leagues: [], days: [] }
 const LOG = [];
-const CTL = {};         // dev → { forceWrite: [返し…], forceRead: [返し…], lose: n, afterLose: fn, net: bool }
+const CTL = {};         // dev → { forceWrite: [返し…], forceRead: [返し…], lose: n, afterLose: fn, net: bool, slowRead: ms（league_end を送った後の mj_read を遅らせる・LGFLASH） }
 const ctl = (dev) => (CTL[dev] = CTL[dev] || { forceWrite: [] });
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const NOW = () => new Date().toISOString();
@@ -176,7 +176,7 @@ const srv = http.createServer(async (q, r) => {
     const raw = (o) => { r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify(o)); };
     const send = (o) => raw({ data: o, error: null, status: 200 });
     const lost = () => raw({ data: null, error: { message: 'lost' } }); // 返しが届かない（rpcRaw は error＝retry・rpc は net）
-    if (fn === 'mj_read') { LOG.push({ dev, fn, what: args.p_what, args: clone(args.p_args || {}) }); const c = ctl(dev); if (c.forceRead && c.forceRead.length) { send(c.forceRead.shift()); return; } send(mjRead(uid, args)); return; }
+    if (fn === 'mj_read') { const c0 = ctl(dev); if (c0.slowRead && LOG.some((x) => x.dev === dev && x.fn === 'mj_write' && (x.ops || []).some((o) => o.op === 'league_end'))) await sleep(c0.slowRead); LOG.push({ dev, fn, what: args.p_what, args: clone(args.p_args || {}) }); const c = ctl(dev); if (c.forceRead && c.forceRead.length) { send(c.forceRead.shift()); return; } send(mjRead(uid, args)); return; }
     if (fn === 'mj_write') {
       const e = { dev, fn, op_id: args.p_op_id, ops: clone(args.p_ops) }; LOG.push(e);
       const c = ctl(dev);
@@ -390,6 +390,26 @@ async function run(br, port) {
     } catch (e) { stop(NM, e); }
 
     // E6 v4.1 L7(6)(7)(16)(20)：中断の日に入っていない物1つ→他の端末が埋める→開き直す（空の日2）→終える＝日1 の額を全部・白い1行・控えの比べは出さない
+    // LGFLASH v4：league_end の ok の後、ended_at を運ぶ読みが遅い（6秒）間も結果の画面は終えた形＝#sMiss（押せない）・#sGo 無し・入力の頁でない・途中経過の戻るは［結果］
+    if (want('E3s')) try { NM = 'E3s';
+      mkRoom('e3s'); mkLeague('e3s', { league_id: LID, rules: LR4 });
+      seed('e3s', [day(S1), tb(T(1), S1, '卓1'), seats(T(1), M.slice(0, 4)), H(U(341), T(1), M.slice(0, 4), [40000, 30000, 20000, 5000]), snap(S1)]);
+      const A = await device('E3s', 'u1', seedOf('u1', 'e3s'));
+      await openL(A.pg, 'e3s'); await waitFor(() => opsOf('E3s', 'session_add').length > 0, 8000); await A.pg.waitForSelector('#rLgEnd');
+      await A.pg.click('#rLgEnd'); await A.pg.waitForSelector('#rLgEndGo');
+      ctl('E3s').slowRead = 6000; const t0 = Date.now();
+      await A.pg.click('#rLgEndGo');
+      await waitFor(() => endW('E3s').length > 0, 8000); await waitFor(() => isResult(A.pg), 3000);
+      ok('E3s 読みの前＝結果の画面・赤の n件（押せない #sMiss）・［入っていない物］へ飛ぶ釦は無い・入力の頁でない', Date.now() - t0 < 5000 && (await isResult(A.pg)) && (await has(A.pg, '#sMiss')) && !(await has(A.pg, '#sGo')) && !(await has(A.pg, '#eKp')), { ms: Date.now() - t0, t: await title(A.pg), miss: await has(A.pg, '#sMiss'), go: await has(A.pg, '#sGo') });
+      await A.pg.click('#sTochu'); await waitFor(async () => (await title(A.pg)) === '途中経過', 3000);
+      ok('E3s 読みの前の途中経過＝戻りの字は「結果」', Date.now() - t0 < 5800 && ((await txt(A.pg, '#barBack')) || '').includes('結果'), [Date.now() - t0, await title(A.pg), await txt(A.pg, '#barBack')]);
+      await A.pg.click('#barBack'); await waitFor(() => isResult(A.pg), 3000);
+      ok('E3s 戻る＝結果の画面（部屋・入力でない）', (await isResult(A.pg)) && !(await has(A.pg, '#eKp')) && !(await has(A.pg, '#rLgEnd')), await title(A.pg));
+      ctl('E3s').slowRead = 0;
+      await waitFor(isResultBy(A.pg, '#sMiss'), 10000); await sleep(300);
+      ok('E3s 読みの後も同じ＝#sMiss・#sGo 無し', (await isResult(A.pg)) && (await has(A.pg, '#sMiss')) && !(await has(A.pg, '#sGo')), await title(A.pg));
+    } catch (e) { stop(NM, e); }
+
     if (want('E6')) try { NM = 'E6';
       base('e6', [H(U(331), T(1), M.slice(0, 4), [40000, 30000, 20000, null])]);
       const A = await device('E6', 'u1', seedOf('u1', 'e6'));
@@ -651,6 +671,8 @@ const MUT = [
   { file: LO, from: 'canDrop: over || !!head.held,', to: 'canDrop: true,', name: '続いているリーグにも［捨てる］（E8h）', only: 'E8h' },
   { file: LO, from: 'canOpen: !!rid,', to: 'canOpen: true,', name: 'rid が無くても［開く］（E5h）', only: 'E5h' },
   { file: G, from: ' + (outbox.length && !lgGone() ? lgDropHtml() : \'\') + ', to: ' + ', name: '消えた部屋の帯に捨てる釦が無い（E34）', only: 'E34' },
+  { file: G, from: "ended = lgEnded() || R_;", to: "ended = lgEnded();", name: '読みの前の結果の画面を終えていない形で描く（E3s）', only: 'E3s' },
+  { file: G, from: "if (lgEnded() || result) bar({ back: '結果'", to: "if (lgEnded()) bar({ back: '結果'", name: '読みの前の途中経過の戻るを対局にする（E3s）', only: 'E3s' },
   { file: G, from: '    if (R_) wireResult(); // L7 E21', to: '    // L7 E21', name: '満額の道で結果の釦を配線しない（E21）', only: 'E21' },
   { file: G, from: "if (LG && isL() && !shut() && !lgGone()) h += lgEndHtml('r');", to: '', name: '部屋の頁に［リーグを終了］を出さない（E1b）', only: 'E1b' },
   { file: G, from: "if (LG && isL() && !shut() && !lgGone()) h += lgEndHtml('r');", to: "if (LG && !shut() && !lgGone()) h += lgEndHtml('r');", name: 'L でない人にも［リーグを終了］（E3）', only: 'E3' },
@@ -676,7 +698,7 @@ const MUT = [
   { file: G, from: 'if (ended) viewSnap = false;', to: '', name: '終えた後も控えを見るまま（E9）', only: 'E9' },
   { file: G, from: "(lgDone ? '<p class=\"setsumei\" id=\"sNoHan\">", to: "(true ? '<p class=\"setsumei\" id=\"sNoHan\">", name: '読めていない間も「まだ半荘がありません」（E12）', only: 'E12' },
   { file: G, from: 'const dOf = () => { if (!lgDone) return null;', to: 'const dOf = () => {', name: '読めていない間も D の額を出す（E12）', only: 'E12' },
-  { file: G, from: "if (lgEnded()) bar({ back: '結果',", to: "if (false) bar({ back: '結果',", name: '途中経過の戻りが「結果」でない（E21）', only: 'E21' },
+  { file: G, from: "if (lgEnded() || result) bar({ back: '結果',", to: "if (false) bar({ back: '結果',", name: '途中経過の戻りが「結果」でない（E21）', only: 'E21' },
   { file: G, from: "if (!['seisan', 'tochu'].includes(page) || (closedHold() && page === 'tochu')) { page = 'seisan'; result = true;", to: "if (false) { page = 'seisan'; result = true;", name: '終えた時に結果の画面へ移さない（E22・E32）', only: 'E22,E32' },
   { file: G, from: 'if (!VIEW && lgEnded()) { // LEAGUE-SHUURYOU v11.1 S2', to: 'if (lgEnded()) { // LEAGUE-SHUURYOU v11.1 S2', name: '見るだけも結果の画面へ移す（E24）', only: 'E24' },
   { file: G, from: 'const headUnknown = () => lgEnded() && outbox.length > 0 && !!outbox[0].sent_at', to: 'const headUnknown = () => lgEnded() && outbox.length > 0 && false', name: '送った印を見ずに「入りませんでした」（E28）', only: 'E28' },
