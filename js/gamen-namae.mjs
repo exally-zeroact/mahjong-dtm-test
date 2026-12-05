@@ -36,7 +36,7 @@ function askName(user, io) {
     box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'nmTitle');
     box.innerHTML = '<div class="nm-card"><p class="nm-ttl" id="nmTitle">あなたの名前</p>'
       + '<input class="nm-in" id="nmIn" type="text" maxlength="20" autocomplete="off" aria-labelledby="nmTitle">'
-      + '<p class="err" id="nmErr"></p><button type="button" class="btn btn-main" id="nmGo">決める</button></div>';
+      + '<p class="err" id="nmErr"></p><button type="button" class="btn btn-main" id="nmGo">登録</button></div>';
     document.body.appendChild(box);
     const inp = box.querySelector('#nmIn'), btn = box.querySelector('#nmGo'), err = box.querySelector('#nmErr');
     let busy = false;

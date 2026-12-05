@@ -1304,13 +1304,13 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (ck && ps.length) h = h.replace('<div class="r-mochi-li">', '<div class="r-mochi-li r-mochi-cols"><span class="b"></span><small>得点（pt）</small><small>チップ（枚）</small></div><div class="r-mochi-li">'); // 欄の見出し（一番上の人の前）
     if (can) {
       if (mochiForm.adding === null) h += '<button type="button" class="btn-s r-mochi-add" id="rMochiAdd">＋名前</button>';
-      else h += '<div class="r-mochi-li"><input class="h-in" id="rMochiNm" value="' + esc(mochiForm.adding) + '" maxlength="20" autocomplete="off" aria-label="足す人の名前"><button type="button" class="btn-s" id="rMochiNmGo">足す</button></div>';
+      else h += '<div class="r-mochi-li"><input class="h-in" id="rMochiNm" value="' + esc(mochiForm.adding) + '" maxlength="20" autocomplete="off" aria-label="足す人の名前"><button type="button" class="btn-s" id="rMochiNmGo">登録</button></div>';
     }
     h += '<div class="r-mochi-li r-mochi-rate"><span class="b">レート（1pt＝）</span><input class="box" id="mRate" value="' + esc(mochiForm.rate) + '" autocomplete="off" aria-label="対局前の得点のレート（空＝レートなし）"' + ro + '></div>';
     if (ck) h += '<div class="r-mochi-li r-mochi-cv"><span class="b">チップ1枚 pt</span><input class="box" id="mChipV" value="' + esc(mochiForm.cv) + '" autocomplete="off" aria-label="対局前のチップ・祝儀の1枚の pt"' + ro + '></div>';
     h += mochiSumText(); // 総当たり2 4b：OK の絵 e7 に無い説明の行を消した
     const mb0 = can && mochiForm.back ? st.members.find((m) => m.member_id === mochiForm.back && !m.active) : null; // 3x R2b
-    if (mb0) h += '<div class="r-red" id="rMochiBack"><b>' + esc(mb0.name) + 'さんは前に名簿から外した人です。同じ人ですか？</b></div><button type="button" class="btn btn-main" id="mBack"' + (mochiBackH.busy ? ' disabled' : '') + '>同じ人（' + esc(mb0.name) + 'を戻す）</button><button type="button" class="btn btn-line" id="mOther">別の人（名前を変えて足す 例：' + esc(mb0.name) + '2）</button>' + (mochiBackH.msg ? '<p class="err" id="mBackErr">' + esc(mochiBackH.msg) + '</p>' : '');
+    if (mb0) h += '<div class="r-red" id="rMochiBack"><b>' + esc(mb0.name) + 'さんは前に名簿から外した人です。同じ人ですか？</b></div><button type="button" class="btn btn-main" id="mBack"' + (mochiBackH.busy ? ' disabled' : '') + '>同じ人（' + esc(mb0.name) + 'を戻す）</button><button type="button" class="btn btn-line" id="mOther">別の人（名前を変えて登録 例：' + esc(mb0.name) + '2）</button>' + (mochiBackH.msg ? '<p class="err" id="mBackErr">' + esc(mochiBackH.msg) + '</p>' : '');
     if (mochiMsg) h += '<p class="err" id="rMochiErr">' + esc(mochiMsg) + '</p>';
     if (can) h += '<button type="button" class="btn btn-main" id="rMochiGo">入れる</button>';
     else if (!writeBlocked()) h += '<p class="r-hint" id="rMochiOld">読み込み直してから入れられます。</p>';
@@ -1957,7 +1957,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     } else h += '<p class="r-hint">名簿にほかの名前がありません。</p>';
     h += mbHtml();
     h += '<p class="sec">名簿にいない時</p><label class="r-in"><span>名前</span><input id="meNew" maxlength="20" autocomplete="off" placeholder="（打つ）"></label>';
-    h += '<button class="btn btn-main" id="meNewGo"' + (meBusy ? ' disabled' : '') + '>足して、これは私</button>';
+    h += '<button class="btn btn-main" id="meNewGo"' + (meBusy ? ' disabled' : '') + '>登録</button>';
     h += '<p class="err" id="meErr">' + esc(meMsg || '') + '</p>';
     el.innerHTML = h;
     el.querySelector('#meNew').value = typed;
@@ -2146,14 +2146,14 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (tg.ask && !myMember()) {
       const dis = tg.busy || meBusy ? ' disabled' : '';
       if (tg.conf) {
-        h += '<div class="r-white r-tg" id="rAsk"><span id="rAskQ">「' + esc(tg.conf.name) + '」はあなたですか？</span><div class="r-cand">'
+        h += '<div class="r-white r-tg" id="rAsk"><span id="rAskQ">「' + esc(tg.conf.name) + '」はあなたですか？</span><div class="chips">' /* 12-05 司さん「縦で高さ取りすぎ」＝横並び */
           + '<button id="rAskYes"' + dis + '><span>はい</span></button><button id="rAskBack"' + dis + '><span>戻る</span></button></div></div>';
       } else {
-        h += '<div class="r-white r-tg" id="rAsk"><span>この中にあなたはいますか？</span><div class="r-cand" id="rAskList">'
+        h += '<div class="r-white r-tg" id="rAsk"><span>この中にあなたはいますか？</span><div class="chips" id="rAskList">'
           + tg.ask.names.map((m) => '<button data-ask="' + esc(m.member_id) + '"' + dis + '><span>' + esc(m.name) + '</span></button>').join('')
           + (tg.none ? '' : '<button id="rAskNone"' + dis + '><span>いない</span></button>') + '</div>'
           + (tg.none ? '<label class="r-in" id="rAskIn"><span>名前</span><input id="rAskName" maxlength="20" autocomplete="off" value="' + esc(tg.typed || '') + '"></label>'
-            + '<button class="btn btn-main" id="rAskAdd"' + dis + '>足して、これは私</button>' : '')
+            + '<button class="btn btn-main" id="rAskAdd"' + dis + '>登録</button>' /* 12-05 司さん「足して、これは私→登録」 */ : '')
           + '</div>';
       }
     }
@@ -2244,7 +2244,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     let h = (p.offB && p.offB.length ? '<div class="r-red" id="pOffB"><b>' + esc(p.offB.join('・')) + 'さんを消したので、打つ人を選び直してください（打った点は残っています）</b></div>' : '') + (p.reN ? '<i id="pReN" hidden data-k="' + (p.reK ? (p.reK === 'kae' ? 'kae' : 'new') : 'n') + '" data-lab="' + esc(p.reK ? p.lab : n + '人打ち') + '"></i>' : '') /* 12-02 司さん「全部いらん」＝帯の字は出さない・選び直しの印だけ */ + '<div id="pBase">';
     if (act.length) h += '<p class="sec">この部屋の人（名簿）・この半荘の' + n + '人を押す　<b class="kon">' + p.seats.length + '／' + n + '</b></p><div class="chips">' + act.map((m) => '<button data-pick="' + esc(m.member_id) + '" aria-pressed="' + p.seats.includes(m.member_id) + '">' + esc(m.name) + '</button>').join('') + '</div>';
     if (hist.length) h += '<p class="sec">この端末で前に使った名前（ほかの部屋）</p><div class="chips">' + hist.map((nm) => '<button data-hist="' + esc(nm) + '">' + esc(nm) + '</button>').join('') + '</div>';
-    h += '</div><p class="sec">新しい人</p><label class="r-in"><span>名前</span><input id="pNew" maxlength="20" autocomplete="off" placeholder="（打つ）"></label>';
+    h += '</div><p class="sec">新しい人</p><label class="r-in"><span>名前</span><input id="pNew" maxlength="20" autocomplete="off" placeholder="（打つ）"></label><button class="btn btn-main" id="pAdd">登録</button>'; // 12-05 司さん「候補も除けて登録で統一」
     h += '<div id="pCand"></div><p class="err" id="pErr"></p>';
     // A20 §3：外した人の打った点は保存するまで見せ続ける（押し直せば戻る）
     const out = Object.keys(p.carry || {}).filter((m) => !p.seats.includes(m));
@@ -2267,14 +2267,25 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     }
     return say.length ? '<p class="r-check bad" id="pElse">' + say.join('。') + '</p>' : '';
   }
+  // 12-05 司さん「候補も除けて登録で統一」：打っている間は何も出さない。［登録］を押した名前（candKey）が名簿の人・消した人と同じ時だけ確かめを出す
+  let candKey = null;
+  function pRegister() {
+    const inp = el.querySelector('#pNew'), typed = inp.value.trim(), key = nameKey(typed);
+    el.querySelector('#pErr').textContent = '';
+    if (!typed || !key) { el.querySelector('#pErr').textContent = '名前を入れてください。'; return; }
+    const same = st.members.find((m) => m.active && m.name_key === key);
+    if (same || sameKey(st, key, null)) { candKey = key; drawCand(); return; }
+    candKey = null;
+    const r = addMember(typed);
+    if (r.err) { el.querySelector('#pErr').textContent = r.err; return; }
+    pickDone(r.mid || r.dup);
+  }
   function drawCand() {
     const inp = el.querySelector('#pNew');
     const typed = inp.value.trim(), key = nameKey(typed);
-    el.querySelector('#pBase').hidden = !!typed;
-    el.querySelector('#pFoot').hidden = !!typed;
     el.querySelector('#pErr').textContent = '';
     const box = el.querySelector('#pCand');
-    if (!typed) { box.innerHTML = ''; return; }
+    if (!typed || key !== candKey) { box.innerHTML = ''; return; }
     const act = st.members.filter((m) => m.active);
     const same = act.find((m) => m.name_key === key);
     const gone = same ? null : sameKey(st, key, null); // 3x（12-02 司さん「名前は入っとるやつで判断しろ」）：名簿から消した人と同じ名前＝同じ人か訊く（新しい人で足すと同じ名前が2人になる）
@@ -2283,24 +2294,13 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
       const s = memberStats(gone.member_id);
       box.innerHTML = '<div class="r-red"><b>' + esc(gone.name) + 'さんは前に名簿から外した人です。同じ人ですか？</b><span>半荘 ' + s.count + '回' + (s.last ? '・最後は ' + md(s.last) : '') + '</span></div>' +
         '<button class="btn btn-main" id="pBack" data-m="' + esc(gone.member_id) + '"' + (backH.busy ? ' disabled' : '') + '>同じ人（' + esc(gone.name) + 'を戻して入れる）</button>' +
-        '<button class="btn btn-line" id="pOther" data-n="' + esc(gone.name) + '">別の人（名前を変えて足す 例：' + esc(gone.name) + '2）</button>' +
+        '<button class="btn btn-line" id="pOther" data-n="' + esc(gone.name) + '">別の人（名前を変えて登録 例：' + esc(gone.name) + '2）</button>' +
         (backH.msg ? '<p class="err" id="pBackErr">' + esc(backH.msg) + '</p>' : '');
     } else if (same) {
       const s = memberStats(same.member_id);
       box.innerHTML = '<div class="r-red"><b>' + esc(same.name) + 'さんはもう名簿にいます。同じ人ですか？</b><span>半荘 ' + s.count + '回' + (s.last ? '・最後は ' + md(s.last) : '') + '</span></div>' +
         '<button class="btn btn-main" id="pSame" data-m="' + esc(same.member_id) + '">同じ人（名簿の' + esc(same.name) + 'を入れる）</button>' +
-        '<button class="btn btn-line" id="pOther" data-n="' + esc(same.name) + '">別の人（名前を変えて足す 例：' + esc(same.name) + '2）</button>'; // 12-02 司さん「全部いらん」＝説明の字は出さない（候補の下・同じ名前の下）
-    } else {
-      const fromRoom = act.filter((m) => m.name_key.startsWith(key));
-      const fromHist = histNames().filter((nm) => nameKey(nm).startsWith(key));
-      let h = '<p class="sec">候補</p><div class="r-cand">';
-      h += fromRoom.map((m) => '<button data-pick="' + esc(m.member_id) + '"><span>' + esc(m.name) + '</span><small>この部屋の人・半荘 ' + memberStats(m.member_id).count + '回</small></button>').join('');
-      // A34：打った名前の行は1つだけ（端末の前の名前と同じ字なら［新しい人で足す］は出さない・自分にするのは［あなたの名前を選ぶ］から）
-      const histSame = fromHist.some((nm) => nameKey(nm) === key);
-      h += fromHist.map((nm) => '<button data-hist="' + esc(nm) + '"' + (nameKey(nm) === key ? ' data-hsame="1"' : '') + '><span>' + esc(nm) + '</span><small>この端末で前に使った</small></button>').join('');
-      if (!histSame) h += '<button data-new="1"><span>' + esc(typed) + '</span><small>新しい人で足す</small></button>';
-      h += '</div>';
-      box.innerHTML = h;
+        '<button class="btn btn-line" id="pOther" data-n="' + esc(same.name) + '">別の人（名前を変えて登録 例：' + esc(same.name) + '2）</button>'; // 12-02 司さん「全部いらん」＝説明の字は出さない（候補の下・同じ名前の下）
     }
     wireCand();
   }
@@ -2914,7 +2914,8 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     const inp = q('#pNew');
     inp.addEventListener('input', drawCand);
     inp.addEventListener('compositionend', drawCand);
-    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { const b = q('[data-new]') || q('#pSame') || q('[data-hsame]'); if (b) b.click(); } });
+    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) pRegister(); });
+    q('#pAdd').onclick = pRegister;
     mbWire();
     for (const b of q('#pBase').querySelectorAll('[data-pick]')) b.onclick = () => { if (seat(b.dataset.pick)) renderPick(); };
     for (const b of q('#pBase').querySelectorAll('[data-hist]')) b.onclick = () => { const r = addMember(b.dataset.hist); pickDone(r.mid || r.dup); };
@@ -2944,11 +2945,6 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
   }
   function wireCand() {
     const q = (s) => el.querySelector(s);
-    const box = q('#pCand');
-    for (const b of box.querySelectorAll('[data-pick]')) b.onclick = () => pickDone(b.dataset.pick);
-    for (const b of box.querySelectorAll('[data-hist]')) b.onclick = () => { const r = addMember(b.dataset.hist); pickDone(r.mid || r.dup); };
-    const nb = box.querySelector('[data-new]');
-    if (nb) nb.onclick = () => { const r = addMember(q('#pNew').value.trim()); if (r.err) { q('#pErr').textContent = r.err; return; } pickDone(r.mid || r.dup); };
     if (q('#pSame')) q('#pSame').onclick = () => pickDone(q('#pSame').dataset.m);
     if (q('#pBack')) q('#pBack').onclick = async () => { // 3x：戻して入れる＝倉庫が ok の後だけ・押した時の選ぶ頁のままの時だけ席に入れる
       const mid = q('#pBack').dataset.m, p0 = picking;

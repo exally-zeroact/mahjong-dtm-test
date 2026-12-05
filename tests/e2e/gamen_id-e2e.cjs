@@ -158,9 +158,9 @@ async function run(br, port) {
       const A = await device('I1', 'u2', 'r1');
       ctl('I1').name = null; ctl('I1').nameDelay = 400;
       await open(A.pg, '#nmGate');
-      ok('I1 名が無い＝名前の画面（題と欄と［決める］だけ）・部屋は出ない', (await txt(A.pg, '#nmTitle')) === 'あなたの名前' && (await has(A.pg, '#nmIn')) && (await txt(A.pg, '#nmGo')) === '決める' && !(await has(A.pg, '#rAdd')) && !(await has(A.pg, '#nmGate .r-hint, #nmGate .setsumei')));
+      ok('I1 名が無い＝名前の画面（題と欄と［登録］だけ）・部屋は出ない', (await txt(A.pg, '#nmTitle')) === 'あなたの名前' && (await has(A.pg, '#nmIn')) && (await txt(A.pg, '#nmGo')) === '登録' && !(await has(A.pg, '#rAdd')) && !(await has(A.pg, '#nmGate .r-hint, #nmGate .setsumei')));
       const b = await box(A.pg, '#nmGo'), bi = await box(A.pg, '#nmIn');
-      ok('I1 ［決める］と欄＝16px・高さ44', b && b.h === 44 && b.f === '16px' && bi && bi.h === 44 && bi.f === '16px', [b, bi]);
+      ok('I1 ［登録］と欄＝16px・高さ44', b && b.h === 44 && b.f === '16px' && bi && bi.h === 44 && bi.f === '16px', [b, bi]);
       await A.pg.click('#nmGo');
       ok('I1 空で押す＝字「名前は1〜20字です」・倉庫へ書かない', (await txt(A.pg, '#nmErr')) === '名前は1〜20字です' && !calls('I1', 'mj_my_name').some((x) => x.args.p_name !== null));
       await A.pg.keyboard.press('Escape'); await sleep(200);
@@ -218,6 +218,8 @@ async function run(br, port) {
       await A.pg.click('[data-ask="m2"]');
       await A.pg.waitForSelector('#rAskYes');
       ok('I5 名を押す＝「「鈴木」はあなたですか？」［はい］［戻る］・まだ送らない', (await txt(A.pg, '#rAskQ')) === '「鈴木」はあなたですか？' && (await txt(A.pg, '#rAskYes')) === 'はい' && (await txt(A.pg, '#rAskBack')) === '戻る' && calls('I5', 'mj_link_me').length === 1);
+      const row = (s) => A.pg.$$eval(s, (b) => b.map((x) => Math.round(x.getBoundingClientRect().top)));
+      { const t = await row('#rAskYes, #rAskBack'); ok('I5 ［はい］［戻る］は横並び（12-05 司さん「縦で高さ取りすぎ」）', t.length === 2 && t[0] === t[1], t); }
       await A.pg.click('#rAskBack');
       await A.pg.waitForSelector('#rAskList');
       ok('I5 ［戻る］＝一覧に戻る・送らない', calls('I5', 'mj_link_me').length === 1);
@@ -227,7 +229,7 @@ async function run(br, port) {
       await A.pg.waitForSelector('#rAskMsg');
       ok('I5 ［はい］で1回送る（p_member）・先に取られた＝字と一覧の出し直し（佐藤だけ）', (await txt(A.pg, '#rAskMsg')) === '先に他の人がつながりました' && J(await A.pg.$$eval('#rAskList [data-ask]', (b) => b.map((x) => x.textContent))) === J(['佐藤']) && calls('I5', 'mj_link_me').length === 2 && J(calls('I5', 'mj_link_me')[1].args) === J({ p_room: 'r5', p_member: 'm2', p_none: false }), calls('I5', 'mj_link_me').map((x) => x.args));
     });
-    // I5b (b)(c)（§2-3・§2-5・§2-6b）：［いない］＝名の一覧は残し［いない］の所が「名前」の欄＋［足して、これは私］・［ありません］は無い・p_none を送らない
+    // I5b (b)(c)（§2-3・§2-5・§2-6b）：［いない］＝名の一覧は残し［いない］の所が「名前」の欄＋［登録］・［ありません］は無い・p_none を送らない
     //   同じ字＝送らず帯に字・打った字は描き直しで消えない・足す＝mj_write 1回で member_add＋member_link（同じ id・unlink なし）・足したら帯が消える
     await step('I5b', async () => {
       mkRoom('r5b');
@@ -236,9 +238,9 @@ async function run(br, port) {
       await open(A.pg, '#rAsk');
       await A.pg.click('#rAskNone');
       await A.pg.waitForSelector('#rAskName');
-      ok('I5b ［いない］＝名の一覧は残り・欄と［足して、これは私］・［いない］［ありません］の確かめは無い・欄は空', J(await A.pg.$$eval('#rAskList [data-ask]', (b) => b.map((x) => x.textContent))) === J(['鈴木', '佐藤']) && !(await has(A.pg, '#rAskNone, #rAskYes')) && (await txt(A.pg, '#rAskAdd')) === '足して、これは私' && (await A.pg.$eval('#rAskName', (i) => i.value)) === '' && !(await A.pg.evaluate(() => /ありません/.test(document.getElementById('rAsk').innerText))), await txt(A.pg, '#rAsk'));
+      ok('I5b ［いない］＝名の一覧は残り・欄と［登録］・［いない］［ありません］の確かめは無い・欄は空', J(await A.pg.$$eval('#rAskList [data-ask]', (b) => b.map((x) => x.textContent))) === J(['鈴木', '佐藤']) && !(await has(A.pg, '#rAskNone, #rAskYes')) && (await txt(A.pg, '#rAskAdd')) === '登録' && (await A.pg.$eval('#rAskName', (i) => i.value)) === '' && !(await A.pg.evaluate(() => /ありません/.test(document.getElementById('rAsk').innerText))), await txt(A.pg, '#rAsk'));
       const b = await box(A.pg, '#rAskAdd');
-      ok('I5b ［足して、これは私］＝16px・高さ44', b && b.h === 44 && b.f === '16px', b);
+      ok('I5b ［登録］＝16px・高さ44', b && b.h === 44 && b.f === '16px', b);
       await A.pg.fill('#rAskName', '鈴木'); await A.pg.click('#rAskAdd'); await sleep(300);
       ok('I5b (c) 同じ字＝送らない・「同じ名前が名簿にいます。上の名前を押してください」が帯に出る', calls('I5b', 'mj_write').length === 0 && (await txt(A.pg, '#rAskMsg')) === '同じ名前が名簿にいます。上の名前を押してください', await txt(A.pg, '#rAskMsg'));
       await A.pg.fill('#rAskName', 'つかさ');
@@ -361,6 +363,7 @@ const MUT = [
   { file: GR, from: "tg.none = true; tg.msg = null; tg.focus = 'open'; rerender(); };", to: "tg.none = true; tg.msg = null; tg.focus = 'open'; rerender(); rpc('mj_link_me', { p_room: rid, p_member: null, p_none: true }); };", name: '［いない］で p_none を送る', only: 'I5b' },
   { file: GR, from: ", { op: 'member_link', member_id: id }], { mid: id, name: nm, addKey: key, add: true, tg: true });", to: "], { mid: id, name: nm, addKey: key, add: true, tg: true });", name: '足す時 member_link を落とす', only: 'I5b' },
   { file: GR, from: "if (st.members.some((m) => m.active && m.name_key === key)) { tg.msg = '同じ名前が名簿にいます。上の名前を押してください'; rerender(); return; }", to: "", name: '同じ字の止めを外す', only: 'I5b' },
+  { file: GR, from: "はあなたですか？</span><div class=\"chips\">'", to: "はあなたですか？</span><div class=\"r-cand\">'", name: '［はい］［戻る］を縦に戻す', only: 'I5' },
   { file: GR, from: "if (tg.ask && !myMember()) {", to: "if (tg.ask) {", name: 'つながっていても帯を描く', only: 'I5e' },
   { file: GR, from: "if (patch.closed) { tgOff(); ", to: "if (patch.closed) { ", also: [{ from: "    if (VIEW || shut() || page !== 'room') return '';", to: "    if (VIEW || page !== 'room') return '';" }], name: '終えた合図で帯を消さない（帯の shut() の守りも外す）', only: 'I5f' },
   { file: GR, from: "ip.oninput = () => { tg.typed = ip.value; };", to: "ip.oninput = () => {};", name: '帯の欄の字を描き直しで消す', only: 'I5b' },

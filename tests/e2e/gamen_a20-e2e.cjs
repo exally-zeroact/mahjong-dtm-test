@@ -312,12 +312,12 @@ async function run(br, port) {
       ok('N1 帯・名簿の下・始めるの下の字が無い（全部いらん）', await noJi(pg));
       { // 12-02 コンサル：名前を打った時の候補の下・同じ名前の下にも説明の字を出さない（全部いらん・同じ頁の残り）
         const candJi = () => pg.evaluate(() => !/押すとその人|打った字の頭|2人目は足せない/.test(document.body.innerText));
-        await pg.fill('#pNew', 'たなか'); await pg.waitForSelector('#pCand [data-new]', { timeout: 8000 });
-        ok('N1 新しい名前を打つ：候補の字は「候補」だけ・説明の字が無い・［新しい人で足す］は在る', (await candJi()) && (await txt(pg, '#pCand .sec')) === '候補', await txt(pg, '#pCand'));
+        await pg.fill('#pNew', 'たなか'); await sleep(300);
+        ok('N1 新しい名前を打つ：候補は出ない（12-05 司さん「候補も除けて登録で統一」）・説明の字が無い・［登録］は在る', (await candJi()) && (await txt(pg, '#pCand')) === '' && (await txt(pg, '#pAdd')) === '登録', await txt(pg, '#pCand'));
         const nm0 = await pg.evaluate(() => document.querySelector('#pBase [data-pick]').textContent);
-        await pg.fill('#pNew', nm0); await pg.waitForSelector('#pSame', { timeout: 8000 });
+        await pg.fill('#pNew', nm0); await pg.click('#pAdd'); await pg.waitForSelector('#pSame', { timeout: 8000 });
         ok('N1 名簿と同じ名前を打つ：説明の字が無い', await candJi(), await txt(pg, '#pCand'));
-        await pg.fill('#pNew', ''); await pg.waitForSelector('#pBase:not([hidden])', { timeout: 8000 });
+        await pg.fill('#pNew', ''); await pg.waitForSelector('#pCand:empty', { timeout: 8000 });
       }
       ok('N1 前の4人が押されている', JSON.stringify(await pressed(pg)) === JSON.stringify(M4), await pressed(pg));
       const tr = opsOf('N1', 'table_rules')[0];
@@ -379,7 +379,7 @@ async function run(br, port) {
         // 4／4 のまま新しい名前を足す＝5人目は入らず字で知らせる（黙って入らないにしない・5人を送らない）
         pg = await room('n4c', [...base(RULES), H1, split(R4y)], RULES, 'N4c');
         await pg.click('#rAdd'); await pg.waitForSelector('#pGo');
-        await pg.fill('#pNew', 'ごにんめ'); await pg.waitForSelector('#pCand [data-new]'); await pg.click('#pCand [data-new]'); await pg.waitForSelector('#pBase:not([hidden])');
+        await pg.fill('#pNew', 'ごにんめ'); await pg.click('#pAdd'); await pg.waitForSelector('#pErr:not(:empty)');
         ok('N4c 4／4 で新しい人を足す＝押されたのは4人のまま・字で知らせる', (await pressed(pg)).length === 4 && /もう4人です/.test(await txt(pg, '#pErr')), [await pressed(pg), await txt(pg, '#pErr')]);
         // 12-02 総当たり2 P1：［始める］の前に ‹ で戻って入り直す＝選びかけ（田中）のまま（前の半荘の面子へ黙って戻らない）
         pg = await room('n4d', [...base(RULES), { op: 'member_add', member_id: 'm5', name: '田中' }, H1, split(R4y)], RULES, 'N4d');
@@ -465,7 +465,7 @@ const MUT = [
   { file: G, from: "    const onBad = () => { ruleMemo = true;", to: '    const onBad = () => { return; ruleMemo = true;', name: '読めない帯を出さない（E）', only: 'E' },
   { file: G, from: "      const rr = { ...ruleCtl.full(), ...ruleCtl.read() };", to: '      const rr = { ...R, ...ruleCtl.full(), ...ruleCtl.read() };', name: '12-02 本番の不具合：送る rules の下に R を敷く（4人3打ち→3人・4人で yon3 が戻る・F）', only: 'F' },
   { file: G, from: "/* 12-02 司さん「全部いらん」＝帯の字は出さない・選び直しの印だけ */", to: "+ '<p class=\"r-hint\">押すだけでこの半荘に入る。</p>'", name: '全部いらん：名簿の下の字を戻す（N1）', only: 'N' },
-  { file: G, from: "'<p class=\"sec\">候補</p><div class=\"r-cand\">'", to: "'<p class=\"sec\">候補（押すとその人がこの半荘に入る）</p><div class=\"r-cand\">'", name: '全部いらん：候補の説明の字を戻す（N1）', only: 'N' },
+  { file: G, from: "if (!typed || key !== candKey) { box.innerHTML = ''; return; }", to: "if (!typed) { box.innerHTML = ''; return; } if (key !== candKey) { box.innerHTML = '<p class=\"sec\">候補</p>'; return; }", name: '12-05 候補を戻す（打っただけで箱に字が出る・N1）', only: 'N' },
   { file: G, from: ": kSeats || ls || preSeats();", to: ': ls || preSeats();', name: 'taiketsu 止め：印の後も前の半荘の席を先にする（N4b）', only: 'N' },
   { file: G, from: "renderPick(); if (full) el.querySelector('#pErr')", to: "renderPick(); if (false) el.querySelector('#pErr')", name: '5人目を足した時の字を出さない（N4c）', only: 'N' },
   { file: G, from: "seats: (d ? d.filter(actOf) : tOk ? tS : ls ||", to: 'seats: (tOk ? tS : ls ||', name: '総当たり2 P1：戻った時の選びかけを使わない（N4d）', only: 'N' },
