@@ -337,6 +337,20 @@ async function run(br, port) {
       await A.pg.waitForSelector('#vMade:not([hidden])');
       ok('S9 倉庫の url_token が控えの token を上書きし URL に出る', ((await lsRow(A.pg, 'u1', 'i1')) || {}).token === TD && URLOK(await txt(A.pg, '#mUrl'), TD), await txt(A.pg, '#mUrl'));
     });
+    // S10 リーグの卓の頁（見るだけでない）＝owner も nyu も［共有］・URL は倉庫の url_token（§3・S1f の見るだけと対）
+    await step('S10', async () => {
+      const TD = HEX('k1-db');
+      mkRoom('k1', { table: true, url_token: TD });
+      for (const [dev, uid, row] of [['S10o', 'u1', { owner: true, role: 'owner' }], ['S10n', 'u2', { role: 'nyu' }]]) {
+        const A = await device(dev, uid, 'k1', row, { url: `http://127.0.0.1:${port}/taikyoku.html?room=k1&league=L1` });
+        await open(A.pg, '#rShareTop');
+        ok('S10 リーグの卓の頁（' + dev + '）に［共有］', (await txt(A.pg, '#rShareTop')) === '共有');
+        await waitFor(async () => ((await lsRow(A.pg, uid, 'k1')) || {}).token === TD, 4000);
+        await A.pg.click('#rShareTop');
+        await A.pg.waitForSelector('#vMade:not([hidden])');
+        ok('S10 リーグの［共有］（' + dev + '）＝倉庫の url_token の URL・書かない', URLOK(await txt(A.pg, '#mUrl'), TD) && writes(dev).length === 0, await txt(A.pg, '#mUrl'));
+      }
+    });
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 6).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
   return { pass, fail, bad };
@@ -361,6 +375,7 @@ const MUT = [
   { file: GR, from: "if (typeof r.url_token === 'string' && /^[0-9a-f]{32}$/.test(r.url_token) && r.url_token !== room.token) patch.token = r.url_token;", to: "if (r.url_token !== room.token) patch.token = r.url_token;", name: '倉庫の null で控えの token を消す', only: 'S7b' },
   { file: GR, from: "if (flip && reopen && !SHARE_REOPENED.has(uid + ':' + rid)) { SHARE_REOPENED.add(uid + ':' + rid); reopen(); return; }", to: "", name: 'solo→shared で開き直さない', only: 'S8' },
   { file: GR, from: "    if (flip) patch.kind = 'shared';\n", to: '', name: 'solo→shared の kind を写さない', only: 'S8,S6' },
+  { file: GR, from: "const shareOk = !!onShare && !shut() && ", to: "const shareOk = !!onShare && !LG && !shut() && ", name: 'リーグの卓の頁に［共有］を出さない', only: 'S10' },
   { file: GR, from: "&& r.url_token !== room.token) patch.token = r.url_token;", to: "&& !room.token) patch.token = r.url_token;", name: '控えの token を倉庫の字より先にする', only: 'S9' },
 ];
 
