@@ -71,11 +71,11 @@ const BAD = [
   ['パスがそろえて73 byte 以上', call(uid(), '甲', '㍿'.repeat(7), '{"players":4}', sec(hex())), 'bad', 'pass'],
   ['パスが null', call(uid(), '甲', null, '{"players":4}', sec(hex())), 'bad', 'pass'],
   ['秘密が null', call(uid(), '甲', PASS, '{"players":4}', null), 'bad', 'secrets'],
-  ['秘密が空の物', call(uid(), '甲', PASS, '{"players":4}', '{}'), 'bad', 'secrets'],
+  ['秘密が空の物', call(uid(), '甲', PASS, '{"players":4}', '{}'), 'bad', 'url_token_hash'],   // SHARE v2.1 §1-3：鍵は url_token_hash（必須）・url_token（任意）＝空は hash が無い
   ['秘密が2つ（前の合言葉）', call(uid(), '甲', PASS, '{"players":4}', JSON.stringify({ url_token_hash: hex(), admin_secret: 'Ab3dEf6hIj9kLm2P' })), 'bad', 'secrets'],
   ['秘密が3つ（前の形）', call(uid(), '甲', PASS, '{"players":4}', JSON.stringify({ url_token_hash: hex(), admin_secret: 'Ab3dEf6hIj9kLm2P', device_token_hash: hex() })), 'bad', 'secrets'],
   ['秘密が配列', call(uid(), '甲', PASS, '{"players":4}', '[1]'), 'bad', 'secrets'],
-  ['秘密の1つが別の名', call(uid(), '甲', PASS, '{"players":4}', JSON.stringify({ device_token_hash: hex() })), 'bad', 'url_token_hash'],
+  ['秘密の1つが別の名', call(uid(), '甲', PASS, '{"players":4}', JSON.stringify({ device_token_hash: hex() })), 'bad', 'secrets'],   // SHARE v2.1 §1-3：知らない鍵は secrets
   ['url が hex でない', call(uid(), '甲', PASS, '{"players":4}', sec('g'.repeat(64))), 'bad', 'url_token_hash'],
   ['url が大文字の hex', call(uid(), '甲', PASS, '{"players":4}', sec(hex().toUpperCase())), 'bad', 'url_token_hash'],
   ['url が63字', call(uid(), '甲', PASS, '{"players":4}', sec(hex().slice(1))), 'bad', 'url_token_hash'],
