@@ -232,6 +232,17 @@ async function run(br, port) {
     });
     // I5b (b)(c)（§2-3・§2-5・§2-6b）：［いない］＝名の一覧は残し［いない］の所が「名前」の欄＋［登録］・［ありません］は無い・p_none を送らない
     //   同じ字＝送らず帯に字・打った字は描き直しで消えない・足す＝mj_write 1回で member_add＋member_link（同じ id・unlink なし）・足したら帯が消える
+    // I5w 名が多くて折り返す時も各行の左右の余白が揃う（12-05 司さん 赤丸・2名では箱が字の幅に縮み壊しが効かない＝CI 47463273718）
+    await step('I5w', async () => {
+      mkRoom('r5w');
+      const A = await device('I5w', 'u2', 'r5w');
+      const names = ['山田太郎', '鈴木一郎', '佐藤花子', '高橋次郎', '田中三郎', '伊藤四郎', '渡辺五郎'].map((n, i) => ({ member_id: 'w' + i, name: n }));
+      ctl('I5w').link = [{ ok: true, r: 'ask', names }];
+      await open(A.pg, '#rAsk');
+      const rows = await A.pg.evaluate(() => { const L0 = document.getElementById('rAskList').getBoundingClientRect(), by = {}; for (const x of document.querySelectorAll('#rAskList [data-ask]')) { const b = x.getBoundingClientRect(), t = Math.round(b.top); (by[t] = by[t] || []).push(b); } return Object.values(by).map((r) => [Math.round(r[0].left - L0.left), Math.round(L0.right - r[r.length - 1].right)]); });
+      ok('I5w 名が折り返す（2行以上）', rows.length >= 2, rows);
+      ok('I5w 折り返した各行の左右の余白が揃う（12-05 司さん 赤丸）', rows.length >= 2 && rows.every((g) => Math.abs(g[0] - g[1]) <= 1), rows);
+    });
     await step('I5b', async () => {
       mkRoom('r5b');
       const A = await device('I5b', 'u2', 'r5b');
@@ -360,7 +371,7 @@ const MUT = [
   { file: GR, from: "if (VIEW || dead || shut()) return; // §2-1", to: "if (VIEW || dead) return; // §2-1", name: '終えた部屋で tgOpen を呼ぶ', only: 'I5c' },
   { file: GR, from: "    if (shut()) { tgOff(); return; } // S1", to: "    // S1", also: [{ from: "    if (VIEW || shut() || page !== 'room') return '';", to: "    if (VIEW || page !== 'room') return '';" }], name: 'await の後の shut() の見直しを外す（帯の shut() の守りも外す）', only: 'I5d' },
   { file: GR, from: "sendMe([{ op: 'member_add', member_id: id, name: nm }", to: "sendMe([{ op: 'member_unlink', member_id: id }, { op: 'member_add', member_id: id, name: nm }", name: '帯の足しに member_unlink を混ぜる', only: 'I5b' },
-  { file: 'css/gamen.css', from: '.r-tg .chips { justify-content: center; }', to: '.r-tg .chips { }', name: '名の行の左右の余白を揃えない', only: 'I5' },
+  { file: 'css/gamen.css', from: '.r-tg .chips { justify-content: center; }', to: '.r-tg .chips { }', name: '名の行の左右の余白を揃えない', only: 'I5w' },
   { file: GR, from: ", { op: 'member_link', member_id: id }], { mid: id, name: nm, addKey: key, add: true, tg: true });", to: "], { mid: id, name: nm, addKey: key, add: true, tg: true });", name: '足す時 member_link を落とす', only: 'I5b' },
   { file: GR, from: "if (st.members.some((m) => m.active && m.name_key === key)) { tg.msg = '同じ名前が名簿にいます。上の名前を押してください'; rerender(); return; }", to: "", name: '同じ字の止めを外す', only: 'I5b' },
   { file: GR, from: "はあなたですか？</span><div class=\"chips\">'", to: "はあなたですか？</span><div class=\"r-cand\">'", name: '［はい］［戻る］を縦に戻す', only: 'I5' },
