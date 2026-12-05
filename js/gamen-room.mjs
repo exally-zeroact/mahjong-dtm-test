@@ -2111,7 +2111,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   /* ID-JIDOU-NASHI（id_jidou_nashi_sadame v4.1 §2・12-05 夜 司さん「戻らずに名前入力やないか？／終えた部屋に入れんのやないんか？／こんな画面いるか？」）：
    * 帯は開いている部屋だけ（VIEW・終えた部屋・shut() では mj_link_me を呼ばず描かない・await の後でも見直す）。
    * 名を押す→「「○○」はあなたですか？［はい］［戻る］」・［いない］→名の一覧は残し［いない］の所が「名前」の欄＋［足して、これは私］。
-   * 足す＝meNew と同じ確かめ・ops は member_add＋member_link だけ（今のつながりを黙って外さない）・p_none は送らない（倉庫の p_none・stamp は古い画面のため）。 */
+   * 足す＝meNew と同じ確かめ・ops は member_add＋member_link だけ（今のつながりを黙って外さない）・p_none は［×］だけが送る（v5.0 V3＝1対局1回・倉庫に覚える・始めた本人には倉庫が none を返す V0）。 */
   function tgOff() { tg.ask = null; tg.conf = null; tg.none = false; tg.typed = ''; } // 終えた・つながった＝帯を消す
   function tgTake(res, again) {
     const v = linkView(res);
@@ -2142,6 +2142,18 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     else tg.msg = errText(r || { err: 'net' }, 'write');
     rerender();
   }
+  async function tgNone() { // v5.0 V3：帯の右の［×］＝この中にいない＝倉庫に覚えて、この部屋ではもう出さない（どの端末でも）
+    if (tg.busy || meBusy || dead || shut() || !tg.ask || tg.conf) return; // 帯の釦と同じ押せない形（［登録］を送っている間も押さない）
+    tg.busy = true; tg.msg = null; rerender();
+    let r;
+    try { r = await rpc('mj_link_me', { p_room: rid, p_member: null, p_none: true, p_stamp: tg.ask.stamp || null }); } catch { r = { ok: false, err: 'net' }; }
+    tg.busy = false;
+    if (dead) return;
+    if (shut()) { tgOff(); rerender(); return; }
+    if (r && r.ok === true) { tgOff(); tg.msg = null; }
+    else tg.msg = !r || ['net', 'offline'].includes(r.err) ? 'つながりませんでした。もう一度押してください' : errText(r, 'write'); // 電波＝押し直し・他（busy・mj_session 等）＝今の字
+    rerender();
+  }
   function tgAdd() { // §2-3：meNew と同じ確かめ（1〜20字・同じ字・押し直しは同じ id）
     if (tg.busy || meBusy || dead || !meOk() || myMember()) return;
     const nm = (tg.typed || '').trim(), key = nameKey(nm);
@@ -2162,7 +2174,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
         h += '<div class="r-white r-tg" id="rAsk"><span id="rAskQ">「' + esc(tg.conf.name) + '」はあなたですか？</span><div class="chips">' /* 12-05 司さん「縦で高さ取りすぎ」＝横並び */
           + '<button id="rAskYes"' + dis + '><span>はい</span></button><button id="rAskBack"' + dis + '><span>戻る</span></button></div></div>';
       } else {
-        h += '<div class="r-white r-tg" id="rAsk"><span>この中にあなたはいますか？</span><div class="chips" id="rAskList">'
+        h += '<div class="r-white r-tg" id="rAsk"><div class="r-tg-head"><span>この中にあなたはいますか？</span><button class="btn-s r-tg-x" id="rAskX" aria-label="この中にいない"' + dis + '>×</button></div><div class="chips" id="rAskList">'
           + tg.ask.names.map((m) => '<button data-ask="' + esc(m.member_id) + '"' + dis + '><span>' + esc(m.name) + '</span></button>').join('')
           + '</div>' // 12-05 司さん「いないを除けて名前入力して登録する所を最初からおいて」
           + '<label class="r-in" id="rAskIn"><span>名前</span><input id="rAskName" maxlength="20" autocomplete="off" value="' + esc(tg.typed || '') + '"></label>'
@@ -2181,6 +2193,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (q('#rAskBack')) q('#rAskBack').onclick = () => { if (tg.busy) return; tg.conf = null; rerender(); }; // 戻るは何も送らない
     if (q('#rAskName')) { const ip = q('#rAskName'); ip.oninput = () => { tg.typed = ip.value; }; ip.onkeydown = (e) => { if (e.key === 'Enter') tgAdd(); }; if (tg.focus) { ip.focus(); try { ip.setSelectionRange(ip.value.length, ip.value.length); } catch { /* 選べなくても打てる */ } } }
     if (q('#rAskAdd')) q('#rAskAdd').onclick = () => tgAdd();
+    if (q('#rAskX')) q('#rAskX').onclick = () => tgNone(); // v5.0 V3
   }
   function mePick(mid) {
     const x = st.members.find((m) => m.member_id === mid && m.active);

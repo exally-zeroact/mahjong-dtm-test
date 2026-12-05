@@ -140,8 +140,7 @@ function showMade(room, pass, title) {
   $('mUrl').textContent = url || 'URL と QR は部屋を作った端末で出せます'; // SHARE §2-3：URL の元が無い（古い部屋を別の端末で）＝1行
   $('mQr').innerHTML = url ? qrSvg(url) : '';
   $('mQr').hidden = !url;
-  $('mQr').classList.remove('qr-big');
-  for (const id of ['btnCopy', 'btnQr']) $(id).hidden = !url;
+  $('btnCopy').hidden = !url; // SHARE v2.2（12-05 司さん「QR は見えとるのに［QRを見せる］いらん・中央に［URLを送る］だけ」）＝QR は初めから・釦は1つ
   $('btnCopy').textContent = 'URL を送る'; // 12-05 司さん「URL を送るで押したら LINE とかで送れるように（リーグでも一緒）」＝端末の共有・無い端末だけ写す
   $('btnCopy').onclick = async () => {
     if (navigator.share) {
@@ -151,8 +150,6 @@ function showMade(room, pass, title) {
     try { await navigator.clipboard.writeText(url); $('btnCopy').textContent = '写しました'; }
     catch { $('btnCopy').textContent = '写せませんでした（URL を長押し）'; }
   };
-  $('btnQr').textContent = 'QR を見せる';
-  $('btnQr').onclick = () => { const big = $('mQr').classList.toggle('qr-big'); $('btnQr').textContent = big ? 'QR を小さく' : 'QR を見せる'; };
   $('btnToRoom').textContent = pass ? 'この設定で対局を始める' : '対局に戻る';
   $('btnToRoom').onclick = () => openRoom(room.room_id);
   show('vMade');

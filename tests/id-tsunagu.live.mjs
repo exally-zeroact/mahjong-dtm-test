@@ -4,7 +4,7 @@
  * 1つの取引の塊（最後にわざと例外を投げて全部戻す＝倉庫に何も残さない）＝meibo-merge.live.mjs と同じ形：
  *  ① 名前：名の無い人は need_name（mj_link_me・招待）・mj_my_name の読み／書き（trim・21字は bad）
  *  ② 開いた部屋の選び方（ID-JIDOU-NASHI＝★同じ字でつながない★）：同じ字が1つでも ask→名を選ぶとつながる（claims の行も消える）・⓪もうつながっている＝none
- *     ［いない］＝判子つきの ask の済み→次は none・名を足す／直すと判子が変わり ask・古い判子の［いない］は書かずに ask・判子 null（古い画面）は今の判子で書く
+ *     ［いない］（［×］）＝ask の済み→次は none・★v5.0：名を足す／直しても none（1対局1回）・古い判子でも書く★・始めた本人（owner）が開く＝none（名が無くても・何も書かない）
  *     ②名簿に空きが無い＝自分の名で足してつなぐ・済みの行が在る人は足さない（名0の部屋の判子は md5('')）
  *  ③ 門：部屋の外の人・追い出された人は not_member で何も書かれない
  *  ④ 招待：作る（token は返しだけ・送り直しの返しに token が無い）・つながっている名は taken・入っていない人が使う（joined_via invite・used_at）
@@ -117,6 +117,8 @@ begin
   ${LM('n7_link', 'ra')}
   ${asWho(1)}
   ${NM('n1_bad', 'あいうえおかきくけこさしすせそたちつてとな')}
+  ${LM('o1_noname', 'ra')}
+  ${ROW('o1_noname_done', DONE('ra', 1) + ' is null')}
   ${NM('n1', '　司 ')}
   ${NM('n1_read', null)}
   ${asWho(2)} ${NM('n2', '庚')}
@@ -148,7 +150,8 @@ begin
   ${ROW('l3_stale_st', DST('ra', 3) + ' = ' + SP('l3_ask'))}
   /* 名を直す（甲→甲2）→ 前の判子の［ありません］は ask・新しい判子なら書く */
   ${asWho(1)} ${W('rn_ko', 'ra', [{ op: 'member_rename', member_id: MA.ko, name: '甲2' }])}
-  ${asWho(3)} ${LM('l3_rn', 'ra', 'null', 'true', SP('l3_stale'))}
+  ${asWho(3)} ${LM('l3_rn_open', 'ra')}
+  ${LM('l3_rn', 'ra', 'null', 'true', SP('l3_stale'))}
   ${LM('l3_fin', 'ra', 'null', 'true', SP('l3_rn'))}
   ${ROW('l3_fin_st', DST('ra', 3) + ' = mahjong_private.mj_link_stamp(ra)')}
   ${LM('l3_after2', 'ra')}
@@ -195,6 +198,8 @@ begin
   ${W('off_hei', 'ra', [{ op: 'member_active', member_id: MA.hei, active: false }])}
   ${W('inv_ko', 'ra', [{ op: 'member_invite', member_id: MA.ko }])} tk4 := ${TOK('inv_ko')};
   /* 古い画面（p_stamp なし）の［いない］＝今の判子で書く */
+  ${LM('o1_open', 'ra')}
+  ${ROW('o1_open_done', DONE('ra', 1) + ' is null')}
   ${LM('l1_null', 'ra', 'null', 'true')}
   ${ROW('l1_null_st', DST('ra', 1) + ' = mahjong_private.mj_link_stamp(ra)')}
   ${asWho(5)}
@@ -302,12 +307,13 @@ function check(o) {
   ok('② ⓪もうつながっている＝none', o.l2_again?.r === 'none', J(o.l2_again));
   ok('② ③ask＝つながっていない名の一覧（ヤノは出ない）・判子32字', o.l3_ask?.r === 'ask' && Array.isArray(o.l3_ask.names) && !o.l3_ask.names.some((x) => x.member_id === MA.yano) && o.l3_ask.names.some((x) => x.member_id === MA.ken) && S32(o.l3_ask.stamp), J(o.l3_ask));
   ok('② ［いない］＝帯の判子で ask の済み・次は none', o.l3_none?.r === 'none' && o.l3_done === 'ask' && o.l3_st === true && o.l3_after?.r === 'none', J([o.l3_none, o.l3_done, o.l3_st, o.l3_after]));
-  ok('② ［いない］の後に同じ字を手で足す→開くと ask（判子が変わった）・つながらない', isOk(o.add_mori) && o.l3_late?.r === 'ask' && (o.l3_late.names || []).some((x) => x.member_id === MA.mori2) && o.l3_late.stamp !== o.l3_ask?.stamp && o.l3_late_u === true, J([o.l3_late, o.l3_late_u]));
-  ok('② 古い判子の［ありません］＝書かずに今の名簿で ask（足した名が在る・判子は前のまま）', o.l3_stale?.r === 'ask' && (o.l3_stale.names || []).some((x) => x.member_id === MA.mori2) && o.l3_stale.stamp === o.l3_late?.stamp && o.l3_stale_st === true, J([o.l3_stale, o.l3_stale_st]));
-  ok('② 名を直す→前の判子の［ありません］は ask・新しい判子で書くと none・次も none', isOk(o.rn_ko) && o.l3_rn?.r === 'ask' && o.l3_rn.stamp !== o.l3_stale?.stamp && o.l3_fin?.r === 'none' && o.l3_fin_st === true && o.l3_after2?.r === 'none', J([o.l3_rn, o.l3_fin, o.l3_fin_st, o.l3_after2]));
+  ok('② v5.0［×］の後に同じ字を手で足しても none（1対局1回）・つながらない', isOk(o.add_mori) && o.l3_late?.r === 'none' && o.l3_late_u === true, J([o.l3_late, o.l3_late_u]));
+  ok('② v5.0 古い判子の［×］も書いて none（判子は比べない）', o.l3_stale?.r === 'none' && o.l3_stale_st === false, J([o.l3_stale, o.l3_stale_st]));
+  ok('② v5.0 名を直しても［×］は none・書いた判子は今の判子・次も none', isOk(o.rn_ko) && o.l3_rn_open?.r === 'none' && o.l3_rn?.r === 'none' && o.l3_fin?.r === 'none' && o.l3_fin_st === true && o.l3_after2?.r === 'none', J([o.l3_rn_open, o.l3_rn, o.l3_fin, o.l3_fin_st, o.l3_after2]));
+  ok('② v5.0 始めた本人（owner）が開く＝none・何も書かない（名が無い時も need_name でなく none）', o.o1_noname?.ok === true && o.o1_noname.r === 'none' && o.o1_noname_done === true && o.o1_open?.r === 'none' && o.o1_open_done === true, J([o.o1_noname, o.o1_noname_done, o.o1_open, o.o1_open_done]));
   ok('② 古い画面（p_stamp なし）の［いない］＝今の判子で書く', o.l1_null?.r === 'none' && o.l1_null_st === true, J([o.l1_null, o.l1_null_st]));
   ok('② 済みの行（判子 null）が在る人は名0の部屋でも足さない＝none・名簿は変わらない', o.c3_open?.r === 'none' && o.c3_m === 1, J([o.c3_open, o.c3_m]));
-  ok('② 名0の部屋の判子は md5(\'\')（32字）・それで書くと none・名を足すと ask（判子が違う）', o.c_st0 === 'd41d8cd98f00b204e9800998ecf8427e' && o.c3_none?.r === 'none' && o.c3_st === o.c_st0 && o.c3_again?.r === 'none' && isOk(o.c_add) && o.c3_ask?.r === 'ask' && (o.c3_ask.names || []).some((x) => x.member_id === MA.c1) && S32(o.c3_ask.stamp) && o.c3_ask.stamp !== o.c_st0, J([o.c_st0, o.c3_none, o.c3_st, o.c3_again, o.c3_ask]));
+  ok('② 名0の部屋の判子は md5(\'\')（32字）・それで書くと none・名を足すと ask（判子が違う）', o.c_st0 === 'd41d8cd98f00b204e9800998ecf8427e' && o.c3_none?.r === 'none' && o.c3_st === o.c_st0 && o.c3_again?.r === 'none' && isOk(o.c_add) && o.c3_ask?.r === 'none', J([o.c_st0, o.c3_none, o.c3_st, o.c3_again, o.c3_ask]));
   ok('② 名簿に空きが無い部屋＝自分の名（庚）で足してつなぐ', o.l2c?.r === 'linked' && o.l2c_m?.n === 1 && o.l2c_m?.name === '庚' && o.l2c_m?.u === true, J([o.l2c, o.l2c_m]));
   /* ③ */
   ok('③ 部屋の外の人・出された人は not_member で何も書かれない', errOf(o.g5) === 'not_member' && errOf(o.g6) === 'not_member' && o.g_users === 0, J([o.g5, o.g6, o.g_users]));
@@ -357,8 +363,9 @@ const WZ = [
   ['Z2 招待の used_at を見ない', brk(FI, 'v_alive := found and v_used is null and', 'v_alive := found and'), ['④ 入り直す人がつながらずに']],
   ['Z3 招待の7日を見ない', brk(FI, "and v_cr > pg_catalog.now() - interval '7 days'", ''), ['④ 切れた（7日）']],
   ['Z4 同じ字が1つならつなぐ（① を戻す）', brk(FK, '  -- ⓐ（names と判子は1つの文＝mj_link_ask）', ONE), ['② 同じ字が1つでも自動でつながらない', '⑥ 終えた部屋：開くと ask']],
-  ['Z5 古い判子でも書く', brk(FM, 'if p_stamp is not null and p_stamp is distinct from', 'if false and p_stamp is distinct from'), ['② 古い判子の［ありません］']],
-  ['Z6 済みの行が在っても ② で足す', brk(FK, 'if v_d.room_id is null and not p_closed', 'if not p_closed'), ['② 済みの行（判子 null）が在る人']],
+  ['Z5 始めた本人にも帯（v5.0）', brk(FM, "if v_role = 'owner' and p_member is null and not p_none then", 'if false then'), ['② v5.0 始めた本人']],
+  ['Z5b 済みでも判子が違えば出す（v5.0 を戻す）', brk(FK, '  if found then return', "  if found and v_d.stamp is not distinct from (v_x ->> 'stamp') then return"), ['② v5.0［×］の後に同じ字', '② v5.0 名を直しても']],
+  ['Z6 済みの行が在っても ② で足す（v5.0 の先の none と ② の守りを両方外す＝片方だけは同じ中身）', brk(FK, '  if found then return', '  if false then return') + brk(FK, 'if v_d.room_id is null and not p_closed', 'if not p_closed'), ['② 済みの行（判子 null）が在る人']],
 ];
 
 let pass = 0, fail = 0, exit = 0;

@@ -6182,7 +6182,7 @@ begin
   -- ⓐ（names と判子は1つの文＝mj_link_ask）
   v_x := mahjong_private.mj_link_ask(p_room);
   select * into v_d from mahjong.room_link_done d where d.room_id = p_room and d.user_id = p_me;
-  if found and v_d.stamp is not distinct from (v_x ->> 'stamp') then return '{"r": "none"}'::jsonb; end if;
+  if found then return '{"r": "none"}'::jsonb; end if;   -- v5.0 V1：答えた（［×］＝ask の行）人は判子を見ずに済み＝1対局1回（unlink は ⓪ で先に none）
   -- ②（ask の行が在る人＝［ありません］と言った人の名は黙って足さない）
   select pg_catalog.count(*) filter (where m.active), pg_catalog.count(*) filter (where not m.active) into v_a, v_i
     from mahjong.members m where m.room_id = p_room and m.name_key = v_nk;
@@ -6222,9 +6222,6 @@ begin
   if v_me is null then return pg_catalog.jsonb_build_object('ok', false, 'err', 'mj_session'); end if;
   if p_room is null then return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'what', 'room'); end if;
   if p_none is null or (p_none and p_member is not null) then return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'what', 'none'); end if;
-  if not exists (select 1 from mahjong.accounts a where a.user_id = v_me and a.display_name is not null) then
-    return pg_catalog.jsonb_build_object('ok', false, 'err', 'need_name');
-  end if;
   select x.deleted_at, x.closed_at, x.kind into r from mahjong.rooms x where x.id = p_room;
   if not found or r.deleted_at is not null then return pg_catalog.jsonb_build_object('ok', false, 'err', 'gone'); end if;
   v_role := mahjong_private.mj_link_role(p_room, v_me);
@@ -6232,20 +6229,24 @@ begin
     perform mahjong_private.mj_w_count(null, v_me, null, 0);
     return pg_catalog.jsonb_build_object('ok', false, 'err', 'not_member');
   end if;
+  -- v5.0 V2：始めた本人が開いた＝帯なし（何も書かない・日の数に入れない）。p_member／p_none は今のまま（古い画面・API）
+  if v_role = 'owner' and p_member is null and not p_none then
+    perform mahjong_private.mj_w_count(p_room, v_me, v_role, 0);
+    return '{"ok": true, "r": "none"}'::jsonb;
+  end if;
+  if not exists (select 1 from mahjong.accounts a where a.user_id = v_me and a.display_name is not null) then
+    return pg_catalog.jsonb_build_object('ok', false, 'err', 'need_name');
+  end if;
   v_k := mahjong_private.mj_w_over(p_room, v_me, v_role, 1, 1);
   if v_k is not null then
     perform mahjong_private.mj_w_count(p_room, v_me, v_role, 0);
     return pg_catalog.jsonb_build_object('ok', false, 'err', 'busy', 'what', v_k);
   end if;
   if p_none then
-    v_a := mahjong_private.mj_link_ask(p_room);
-    if p_stamp is not null and p_stamp is distinct from (v_a ->> 'stamp') then
-      v_x := '{"r": "ask"}'::jsonb || v_a;   -- 帯を開いている間に名簿が変わった＝書かずに今の名簿で出し直す
-    else
-      insert into mahjong.room_link_done as d (room_id, user_id, why, stamp) values (p_room, v_me, 'ask', v_a ->> 'stamp')
-        on conflict (room_id, user_id) do update set stamp = excluded.stamp, at = pg_catalog.now() where d.why = 'ask';   -- unlink を ask で上書きしない
-      v_x := '{"r": "none"}'::jsonb;
-    end if;
+    v_a := mahjong_private.mj_link_ask(p_room);   -- v5.0 V2：p_stamp は比べない（古い画面のために引数だけ残す）＝［×］はいつも書いて済み
+    insert into mahjong.room_link_done as d (room_id, user_id, why, stamp) values (p_room, v_me, 'ask', v_a ->> 'stamp')
+      on conflict (room_id, user_id) do update set stamp = excluded.stamp, at = pg_catalog.now() where d.why = 'ask';   -- unlink を ask で上書きしない
+    v_x := '{"r": "none"}'::jsonb;
   elsif p_member is not null then
     v_x := mahjong_private.mj_link_core(p_room, v_me, p_member, 'ask');
     if v_x ->> 'r' = 'taken' then v_x := v_x || mahjong_private.mj_link_ask(p_room); end if;

@@ -214,7 +214,7 @@ async function run(br, port) {
       const names = [{ member_id: 'm2', name: '鈴木' }, { member_id: 'm3', name: '佐藤' }];
       ctl('I5').link = [{ ok: true, r: 'ask', names }, { ok: true, r: 'taken', names: [names[1]] }];
       await open(A.pg, '#rAsk');
-      ok('I5 ask＝「この中にあなたはいますか？」名＋最初から欄と［登録］（12-05［いない］は除けた）', (await txt(A.pg, '#rAsk > span')) === 'この中にあなたはいますか？' && J(await A.pg.$$eval('#rAskList [data-ask]', (b) => b.map((x) => x.textContent))) === J(['鈴木', '佐藤']) && !(await has(A.pg, '#rAskNone')) && (await has(A.pg, '#rAskName')) && (await txt(A.pg, '#rAskAdd')) === '登録');
+      ok('I5 ask＝「この中にあなたはいますか？」名＋最初から欄と［登録］（12-05［いない］は除けた）', (await txt(A.pg, '#rAsk .r-tg-head > span')) === 'この中にあなたはいますか？' && J(await A.pg.$$eval('#rAskList [data-ask]', (b) => b.map((x) => x.textContent))) === J(['鈴木', '佐藤']) && !(await has(A.pg, '#rAskNone')) && (await has(A.pg, '#rAskName')) && (await txt(A.pg, '#rAskAdd')) === '登録');
       { const g = await A.pg.evaluate(() => { const L0 = document.getElementById('rAskList').getBoundingClientRect(), bs = [...document.querySelectorAll('#rAskList [data-ask]')].map((x) => x.getBoundingClientRect()); return [Math.round(bs[0].left - L0.left), Math.round(L0.right - bs[bs.length - 1].right)]; }); ok('I5 名の行の左右の余白が揃う（12-05 司さん 赤丸）', Math.abs(g[0] - g[1]) <= 1, g); }
       await A.pg.click('[data-ask="m2"]');
       await A.pg.waitForSelector('#rAskYes');
@@ -312,6 +312,29 @@ async function run(br, port) {
       ok('I5f 終えた合図で帯が消える', t >= 0);
     });
     // I6 名簿（12-05 司さん「ごちゃごちゃ・対局の名簿から招待を出すな」）：持ち主でも行は［名前を直す］［消す］だけ・つながった名も［消す］（押すと unlink＋active false）・［招待］［つながりを外す］は無い
+    // I5x（id_jidou_nashi v5.0 V3・V5 (f)(g)(h)(i)）：帯の右の［×］＝p_none を1回・ok で帯が消える・電波で落ちたら帯が残り字・2度押し1回・確かめの段では出さない／始めた本人（倉庫が none）には帯なし
+    await step('I5x', async () => {
+      mkRoom('r5x');
+      const O = await device('I5o', 'u1', 'r5x');
+      await open(O.pg, '#rAdd');
+      await waitFor(async () => calls('I5o', 'mj_link_me').length >= 1, 5000); await sleep(300);
+      ok('I5x (f) 始めた本人（倉庫が none）＝#rAsk 無し', calls('I5o', 'mj_link_me').length === 1 && !(await has(O.pg, '#rAsk')));
+      const A = await device('I5x', 'u2', 'r5x');
+      ctl('I5x').link = [{ ok: true, r: 'ask', names: [{ member_id: 'm2', name: '鈴木' }] }, { ok: false, err: 'net' }, { ok: true, r: 'none' }];
+      await open(A.pg, '#rAsk');
+      ok('I5x 帯の頭の右に［×］（この中にいない）', (await txt(A.pg, '#rAskX')) === '×' && (await A.pg.getAttribute('#rAskX', 'aria-label')) === 'この中にいない');
+      await A.pg.click('[data-ask="m2"]'); await A.pg.waitForSelector('#rAskYes');
+      ok('I5x (i) 確かめの段では［×］を出さない', !(await has(A.pg, '#rAskX')));
+      await A.pg.click('#rAskBack'); await A.pg.waitForSelector('#rAskX');
+      await A.pg.click('#rAskX');
+      await waitFor(async () => (await txt(A.pg, '#rAskMsg')) !== null, 4000);
+      ok('I5x (h) 電波で落ちた＝帯が残り「つながりませんでした。もう一度押してください」', (await has(A.pg, '#rAsk')) && (await txt(A.pg, '#rAskMsg')) === 'つながりませんでした。もう一度押してください', await txt(A.pg, '#rAskMsg'));
+      ctl('I5x').linkDelay = 600;
+      await A.pg.evaluate(() => { const b = document.getElementById('rAskX'); b.click(); b.click(); });
+      const t = await waitFor(async () => !(await has(A.pg, '#rAsk')), 5000); await sleep(700);
+      const xs = calls('I5x', 'mj_link_me').filter((c) => c.args.p_none === true);
+      ok('I5x (g) ［×］＝p_none を送る（2度押しでも1回・落ちた分と合わせて2回）・ok で帯が消える', t >= 0 && xs.length === 2 && J(xs[1].args) === J({ p_room: 'r5x', p_member: null, p_none: true, p_stamp: null }), calls('I5x', 'mj_link_me').map((x) => x.args));
+    });
     await step('I6', async () => {
       mkRoom('r6', { links: { m2: 'u9' }, day: true });
       const A = await device('I6', 'u1', 'r6');
@@ -361,6 +384,9 @@ async function run(br, port) {
 
 const GR = 'js/gamen-room.mjs', GN = 'js/gamen-namae.mjs';
 const MUT = [
+  { file: GR, from: "try { r = await rpc('mj_link_me', { p_room: rid, p_member: null, p_none: true,", to: "try { r = await rpc('mj_link_me', { p_room: rid, p_member: null, p_none: false,", name: '［×］で p_none を送らない（v5.0）', only: 'I5x' },
+  { file: GR, from: '    if (r && r.ok === true) { tgOff(); tg.msg = null; }', to: '    if (r && r.ok === true) { tg.msg = null; }', name: '［×］の ok で帯を消さない（v5.0）', only: 'I5x' },
+  { file: GR, from: '    if (tg.busy || meBusy || dead || shut() || !tg.ask || tg.conf) return;', to: '    if (dead || shut() || !tg.ask || tg.conf) return;', name: '［×］の2度押しの止めを外す（v5.0）', only: 'I5x' },
   { file: GR, from: "data-mboff=\"' + mid + '\">消す</button>';", to: "data-mboff=\"' + mid + '\">' + (mbTie(m) ? 'つながりを外して消す' : '消す') + '</button>' + '<button class=\"btn-s\" data-tgun=\"' + mid + '\">つながりを外す</button>';", name: 'つながった名の行に釦を足す', only: 'I6' },
   { file: GR, from: "(mbTie(m) ? [{ op: 'member_unlink', member_id: mid }] : []).concat", to: '[].concat', name: 'つながった名の［消す］で unlink を送らない', only: 'I6' },
   { file: 'js/gamen-core.mjs', from: 'try { await nameGate(user); }', to: 'try { void nameGate; }', name: '名前の門を通さない', only: 'I1' },

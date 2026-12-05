@@ -220,7 +220,9 @@ async function run(br, port) {
       await A.pg.waitForSelector('#vMade:not([hidden])');
       const op = writes('S3')[0].args.p_ops[0];
       ok('S3 題「共有」・部屋名＝送った名', (await txt(A.pg, '#title')) === '共有' && (await txt(A.pg, '#mName')) === op.name, [await txt(A.pg, '#title'), await txt(A.pg, '#mName')]);
-      ok('S3 URL＝/r/<送った token>・QR が出る・［URL を送る］［QR を見せる］', URLOK(await txt(A.pg, '#mUrl'), op.url_token) && (await shown(A.pg, '#mQr svg')) && (await shown(A.pg, '#btnCopy')) && (await shown(A.pg, '#btnQr')), await txt(A.pg, '#mUrl'));
+      ok('S3 URL＝/r/<送った token>・QR が初めから出る・［URL を送る］だけ（［QR を見せる］なし・v2.2）', URLOK(await txt(A.pg, '#mUrl'), op.url_token) && (await shown(A.pg, '#mQr svg')) && (await shown(A.pg, '#btnCopy')) && !(await A.pg.$('#btnQr')), await txt(A.pg, '#mUrl'));
+      const mid = await A.pg.evaluate(() => { const k = document.querySelector('.h-kyk'), b = document.querySelector('#btnCopy'); if (!k || !b) return null; const a = k.getBoundingClientRect(), c = b.getBoundingClientRect(); return { l: c.left - a.left, r: a.right - c.right }; });
+      ok('S3 ［URL を送る］は真ん中（左右の余白が同じ・v2.2）', !!mid && Math.abs(mid.l - mid.r) <= 1 && mid.l > 8, mid);
       ok('S3 パスの行を出さない（［共有］で作った部屋）', !(await shown(A.pg, '#mPass')));
       ok('S3 戻りの釦＝［対局に戻る］', (await txt(A.pg, '#btnToRoom')) === '対局に戻る');
       const row = await lsRow(A.pg, 'u1', 'c1');
@@ -293,7 +295,7 @@ async function run(br, port) {
       await open(A.pg, '#rShareTop');
       await A.pg.click('#rShareTop');
       await A.pg.waitForSelector('#vMade:not([hidden])');
-      ok('S7 URL の元が無い＝1行「URL と QR は部屋を作った端末で出せます」・QR と釦を出さない', (await txt(A.pg, '#mUrl')) === 'URL と QR は部屋を作った端末で出せます' && !(await shown(A.pg, '#mQr')) && !(await shown(A.pg, '#btnCopy')) && !(await shown(A.pg, '#btnQr')), await txt(A.pg, '#mUrl'));
+      ok('S7 URL の元が無い＝1行「URL と QR は部屋を作った端末で出せます」・QR と釦を出さない', (await txt(A.pg, '#mUrl')) === 'URL と QR は部屋を作った端末で出せます' && !(await shown(A.pg, '#mQr')) && !(await shown(A.pg, '#btnCopy')), await txt(A.pg, '#mUrl'));
       ok('S7 作る道の部屋はパスの行を出す', await shown(A.pg, '#mPass'));
     });
     // S7b 作った端末の古い部屋（倉庫 url_token null）＝読んだ後も控えの token が残り URL が出る
@@ -371,6 +373,8 @@ const MUT = [
   { file: GT, from: "return doShare(room, true); // 新しい", to: "return errText(res); // 新しい", name: 'dup で送り直さない', only: 'S5' },
   { file: GT, from: "if (!again && (e === 'dup'", to: "if ((e === 'dup'", name: 'dup の送り直しが止まらない', only: 'S5' },
   { file: GT, from: "if (e === 'bad' && at === 'kind') { openRoom(rid); return ''; }", to: "", name: 'bad kind で読み直さない', only: 'S6' },
+  { file: 'taikyoku.html', from: 'id="btnCopy">URL を送る</button></div>', to: 'id="btnCopy">URL を送る</button><button class="btn btn-line" type="button" id="btnQr">QR を見せる</button></div>', name: '［QR を見せる］を戻す（v2.2）', only: 'S3' },
+  { file: 'css/gamen.css', from: '.h-kyk { display: flex; justify-content: center;', to: '.h-kyk { display: flex; justify-content: flex-start;', name: '［URL を送る］を左に寄せる（v2.2）', only: 'S3' },
   { file: GT, from: "  $('mUrl').textContent = url || 'URL と QR は部屋を作った端末で出せます';", to: "  $('mUrl').textContent = url;", name: 'URL の元が無い時の1行を出さない', only: 'S7' },
   { file: GR, from: "if (typeof r.url_token === 'string' && /^[0-9a-f]{32}$/.test(r.url_token) && r.url_token !== room.token) patch.token = r.url_token;", to: "if (r.url_token !== room.token) patch.token = r.url_token;", name: '倉庫の null で控えの token を消す', only: 'S7b' },
   { file: GR, from: "if (flip && reopen && !SHARE_REOPENED.has(uid + ':' + rid)) { SHARE_REOPENED.add(uid + ':' + rid); reopen(); return; }", to: "", name: 'solo→shared で開き直さない', only: 'S8' },
