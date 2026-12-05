@@ -48,7 +48,9 @@ const say = (n, c, info) => { if (c) pass++; else fail++; console.log(`  ${c ? '
 const msgOf = (text) => { try { return JSON.parse(text).message || text; } catch (_) { return text; } };
 
 const USERS = `select u.id from auth.users u where u.email like '%@${MAIL}'`;
-const SWEEP = `delete from mahjong.rooms r where r.owner_user_id in (${USERS});
+// 12-05：部屋を直に消すだけだと開いた shared の数 totals.rooms_all が +1 ずつずれた（khaw 184→186＝(4)）＝heya と同じく消した数を引く
+const SWEEP = `with d as (delete from mahjong.rooms r where r.owner_user_id in (${USERS}) returning kind, closed_at)
+    update mahjong.totals set rooms_all = greatest(rooms_all - (select count(*) from d where kind = 'shared' and closed_at is null), 0) where id = 1;
   delete from mahjong.limits l where exists (select 1 from (${USERS}) x where l.key like '%' || x.id::text || '%');
   delete from auth.users u where u.email like '%@${MAIL}';`;
 const claims = `perform set_config('request.jwt.claims', jsonb_build_object('sub', v_u, 'session_id', v_s, 'role', 'authenticated', 'amr', jsonb_build_array(jsonb_build_object('method', 'password', 'timestamp', floor(extract(epoch from now())) - 5)))::text, true);`;
