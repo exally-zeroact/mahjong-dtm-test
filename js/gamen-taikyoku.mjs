@@ -89,6 +89,11 @@ async function goRules(kind) {
   rulesCtl = mountRules($('cRules'), { rules: st.memory[c] || { ...defaultRules(n), rate: 100, ...(c === '4y' ? { yon3: true } : {}) }, readOnly: false, memory, onBad: memo, sp: $('cKpSp') });
   reread = false;
 }
+// SHARE v2.1 §1-3：作る部屋（shared）は url_token の平文も倉庫へ＝持ち主の2台目・入った人の端末でも［共有］で URL と QR が出る（本番前 taiketsu 12-05 止め S1）。部屋なし（solo）は hash だけ（［共有］の room_share で初めて置く）
+async function createSecrets(name, token) {
+  const h = await tokenHash(token);
+  return name === null ? { url_token_hash: h } : { url_token_hash: h, url_token: token };
+}
 async function doCreate() {
   const btn = $('btnCreate');
   $('cErr').textContent = '';
@@ -109,7 +114,7 @@ async function doCreate() {
   try { p = JSON.parse(localStorage.getItem(PENDING()) || 'null'); } catch { p = null; }
   if (!p || p.bodyH !== bodyH) { p = { op_id: uuid(), token: newToken(), bodyH }; localStorage.setItem(PENDING(), JSON.stringify(p)); }
   busy(btn, true);
-  const res = await rpc('mj_room_create', { p_op_id: p.op_id, p_name: name, p_pass: pass, p_rules: rules, p_secrets: { url_token_hash: await tokenHash(p.token) } });
+  const res = await rpc('mj_room_create', { p_op_id: p.op_id, p_name: name, p_pass: pass, p_rules: rules, p_secrets: await createSecrets(name, p.token) });
   busy(btn, false);
   if (!res.ok) {
     if (res.err === 'mj_session') { relogin(doCreate); return; }
