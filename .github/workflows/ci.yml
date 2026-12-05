@@ -126,6 +126,10 @@ jobs:
         run: node tests/meibo.test.mjs
       - name: 人の部品の自己確認（lib をわざと壊して赤になるか）
         run: node tests/meibo.test.mjs --self-test
+      - name: リーグの送れていない点の帯（lib/league-out.mjs・LEAGUE-SHUURYOU §5）＝期待値（拾う範囲・続いているリーグは捨てさせない・送った印は確かめられません・消すのはそのリーグだけ）
+        run: node tests/league-out.test.mjs
+      - name: リーグの送れていない点の帯の自己確認（lib をわざと壊して赤になるか）
+        run: node tests/league-out.test.mjs --self-test
       - name: この端末で前に使った名前の並べ方（lib/name-hist.mjs・A33）＝期待値（直すは同じ枠・重ねない・古い名が無ければ足さない・key で当てる・消す・30 まで）
         run: node tests/name-hist.test.mjs
       - name: 前に使った名前の並べ方の自己確認（lib をわざと壊して赤になるか）

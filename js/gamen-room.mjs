@@ -77,9 +77,10 @@ export async function readLeague(rid, lid, since) {
 }
 /* D2：リーグの控え（league＝D1 §2 の形・days＝その日の版）。'league' の返しが ok で league が在る時だけ書く */
 const LINFO = (uid, lid) => 'mj-league-info:' + uid + ':' + lid;
-export function saveLeagueInfo(uid, lid, d) {
+export function saveLeagueInfo(uid, lid, d, rid) { // LEAGUE-SHUURYOU §5 v5 止め2：rid も控える（league の物に room_id が無い＝ホーム・league.html の帯の［開く］に使う）
   if (!d || typeof d !== 'object' || !d.league || typeof d.league !== 'object') return null;
-  const v = { league: d.league, days: Array.isArray(d.days) ? d.days : [] };
+  let r0 = null; if (!rid) { try { const o = JSON.parse(localStorage.getItem(LINFO(uid, lid)) || 'null'); if (o && typeof o.rid === 'string') r0 = o.rid; } catch { /* 前の rid が読めない＝無し */ } }
+  const v = { league: d.league, days: Array.isArray(d.days) ? d.days : [], rid: rid || r0 };
   try { localStorage.setItem(LINFO(uid, lid), JSON.stringify(v)); } catch { /* 書けなくても読みのたびに置く */ }
   return v;
 }
@@ -498,7 +499,7 @@ export function mountRoom(el, { me, room, showShare, bar, page: first, relogin, 
     if (room.gone === true) { room.gone = false; patchRoom(uid, rid, { gone: false }); } // A6 §1：読めた＝部屋は在る（戻された）＝gone を外す（same の読みでも）
     if (d.same) { lastIn = Date.now(); return 'same'; }
     roomInfo(d.room); // ★closed は写しを置き換える前に控えへ（約束⑦）・rules も控えへ（約束④）
-    if (LG) { const li = saveLeagueInfo(uid, LG, d); if (li) lgInfo = li; } // D2：L か・リーグの版・その日の版（置き換えない時も新しくする）
+    if (LG) { const li = saveLeagueInfo(uid, LG, d, rid); if (li) lgInfo = li; } // D2：L か・リーグの版・その日の版（置き換えない時も新しくする）
     if (st.needs_upload) return 'skip';              // 端末だけの写し＝2e まで倉庫の物で上書きしない
     if (closedHold()) return 'skip';                 // 約束③
     // P-a §1-6：± は押した時から並びに居る（open の組も下の当て直しで当たる）＝ここで閉じない

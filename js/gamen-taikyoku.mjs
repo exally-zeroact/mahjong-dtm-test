@@ -294,7 +294,7 @@ function readRules(roomId, share0, seq, lid, room0) {
         if (room) share = room.kind !== 'solo' ? () => showMade(room, null) : null;
       }
       if (!room) { openRoom(roomId, undefined, lid); return; }
-      if (lid) saveLeagueInfo(me.id, lid, d);
+      if (lid) saveLeagueInfo(me.id, lid, d, roomId);
       mountRoom($('vRoom'), roomOpts(room, share, undefined, lid));
       return;
     }
