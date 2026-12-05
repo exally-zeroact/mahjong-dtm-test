@@ -20,7 +20,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const COLS = ['who_plain', 'who_league', 'on_deleted', 'writes_history', 'revert', 'versioned', 're'];
 const o = true, x = false;
 export const FIXED = {
-  count: 44,   // ID-TSUNAGU：member_invite・5x：league_delete・5w：table_next・C4：table_rules・A29：yaki_set・mochi v4.7：mochi_rate・4k：mochi_chip
+  count: 45,   // LEAGUE-SHUURYOU：league_end・ID-TSUNAGU：member_invite・5x：league_delete・5w：table_next・C4：table_rules・A29：yaki_set・mochi v4.7：mochi_rate・4k：mochi_chip
   /* 種に書いてはいけない v15 の列（倉庫では空だけ＝mj_ops_old_empty） */
   oldEmpty: ['kan', 'nyu', 'needs_secret'],
   rows: {
@@ -68,6 +68,7 @@ export const FIXED = {
     account_remove:   ['kan',          'same',            x, o, 'none',          x, 'no'],
     league_owner_set: ['owner',        'owner',           x, o, 'prev',          x, 'no'],
     league_delete:    ['none',         'L',               x, o, 'none',          x, 'no'],    // 5x
+    league_end:       ['none',         'L',               x, o, 'none',          x, 'no'],    // LEAGUE-SHUURYOU
   },
 };
 

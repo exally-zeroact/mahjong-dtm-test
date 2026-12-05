@@ -147,6 +147,7 @@ create index if not exists leagues_room on mahjong.leagues(room_id);
 -- v18 E：リーグの持ち主 L（作った人・外部キーにしない＝K-3 で継ぐ）と取り消し印（league_create の戻し）
 alter table mahjong.leagues add column if not exists owner_user_id uuid;
 alter table mahjong.leagues add column if not exists voided boolean not null default false;
+alter table mahjong.leagues add column if not exists ended_at timestamptz;   -- LEAGUE-SHUURYOU §4：［リーグを終了］（league_end）で立てる・null＝続いている
 alter table mahjong.leagues drop constraint if exists leagues_owner_ok;
 alter table mahjong.leagues add constraint leagues_owner_ok check (owner_user_id is not null);
 -- 2c-2d1（write7 v1.1）：作った人 created_by（人ごと24時間5本の数え・変えない・null＝前の行・外部キー無し）と
@@ -722,7 +723,8 @@ insert into mahjong.mj_ops (name, who_plain, who_league, on_deleted, writes_hist
   ('role_set',         'owner',        'same',            false, true,  'prev',          false, 'no'),
   ('account_remove',   'kan',          'same',            false, true,  'none',          false, 'no'),
   ('league_owner_set', 'owner',        'owner',           false, true,  'prev',          false, 'no'),
-  ('league_delete',    'none',         'L',               false, true,  'none',          false, 'no')     -- 5x：リーグを消す（L だけ・voided を立てる・行は消さない）
+  ('league_delete',    'none',         'L',               false, true,  'none',          false, 'no'),    -- 5x：リーグを消す（L だけ・voided を立てる・行は消さない）
+  ('league_end',       'none',         'L',               false, true,  'none',          false, 'no')     -- LEAGUE-SHUURYOU §4：リーグを終える（L だけ・ended_at を立てる・精算しない）
 on conflict (name) do update set
   kan = null, nyu = null, needs_secret = null,
   who_plain = excluded.who_plain, who_league = excluded.who_league, on_deleted = excluded.on_deleted,
@@ -2883,6 +2885,8 @@ begin
   else
     select l.* into g from mahjong.leagues l where l.id = p_league and l.room_id = p_room;
     if not found or g.voided then perform mahjong_private.mj_w_bad(p_i, 'league'); end if;
+    -- LEAGUE-SHUURYOU §4：終えたリーグ（ended_at）へは league_end・league_delete・league_owner_set だけ（日・卓・半荘・精算・league_save＝bad at league）
+    if g.ended_at is not null and p_op not in ('league_end', 'league_delete', 'league_owner_set') then perform mahjong_private.mj_w_bad(p_i, 'league'); end if;
     v_need := case v_wl
       when 'same'  then mahjong_private.mj_w_need(v_wp, p_role)
       when 'nyu'   then null
@@ -3143,6 +3147,7 @@ begin
       v_id2 := mahjong_private.mj_w_uuid(p_o, 'league_id', p_i);
       select x.* into g from mahjong.leagues x where x.id = v_id2 and x.room_id = p_room for share;
       if not found or g.voided then perform mahjong_private.mj_w_bad(p_i, 'league_id'); end if;
+      if g.ended_at is not null then perform mahjong_private.mj_w_bad(p_i, 'league'); end if;   -- LEAGUE-SHUURYOU §4：終えたリーグに日を足さない
     end if;
     perform mahjong_private.mj_w_role(p_room, v_op, v_id2, null, p_me, p_role, p_i);
     if v_id2 is null then
@@ -4591,6 +4596,21 @@ begin
     perform mahjong_private.mj_w_hist(p_room, p_gid, v_op, p_me, p_role, 'leagues', pg_catalog.jsonb_build_object('id', v_id), 'voided',
       'false'::jsonb, 'true'::jsonb, g.version + 1);
     return pg_catalog.jsonb_build_object('r', pg_catalog.jsonb_build_object('i', p_i, 'v', g.version + 1), 'made', 0, 'hist', 1);
+
+  elsif v_op = 'league_end' then
+    -- LEAGUE-SHUURYOU §4（定め v11.1）：L だけ（mj_w_role who_league L）・無い／取り消し済み＝bad at league・精算はしない（ended_at を立てるだけ）
+    --   もう終えた＝ok・何も変えない・履歴なし（2台目・送り直し）。終えた後の日への書きは mj_w_role の ended の門で bad at league
+    v_id := mahjong_private.mj_w_uuid(p_o, 'league_id', p_i);
+    select x.* into g from mahjong.leagues x where x.id = v_id and x.room_id = p_room for update;
+    if not found then perform mahjong_private.mj_w_bad(p_i, 'league'); end if;
+    perform mahjong_private.mj_w_role(p_room, v_op, v_id, null, p_me, p_role, p_i);
+    if g.ended_at is not null then
+      return pg_catalog.jsonb_build_object('r', pg_catalog.jsonb_build_object('i', p_i, 'v', g.version), 'made', 0, 'hist', 0);
+    end if;
+    update mahjong.leagues x set ended_at = pg_catalog.now(), version = x.version + 1 where x.id = v_id returning x.ended_at into g.ended_at;
+    perform mahjong_private.mj_w_hist(p_room, p_gid, v_op, p_me, p_role, 'leagues', pg_catalog.jsonb_build_object('id', v_id), 'ended_at',
+      'null'::jsonb, pg_catalog.to_jsonb(pg_catalog.to_char(g.ended_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')), g.version + 1);
+    return pg_catalog.jsonb_build_object('r', pg_catalog.jsonb_build_object('i', p_i, 'v', g.version + 1), 'made', 0, 'hist', 1);
   end if;
   raise exception 'mj_write: 当て方の無い op %', v_op;
 end $fn$;
@@ -4642,7 +4662,8 @@ declare
     "league_create": ["league_id", "name", "date_from", "date_to", "rank_by", "min_games", "players_main", "rules", "rules_alt"],
     "league_save": ["league_id", "base_version", "name", "date_from", "date_to", "rank_by", "min_games", "rules", "rules_alt"],
     "league_owner_set": ["league_id"],
-    "league_delete": ["league_id"]}'::jsonb;
+    "league_delete": ["league_id"],
+    "league_end": ["league_id"]}'::jsonb;
   v_me uuid; v_role text; v_ret jsonb; v_o jsonb; v_x jsonb; v_name text; v_k text; v_uid uuid; v_i int; v_len int;
   v_n int := 0; v_made int := 0; v_items jsonb := '[]'::jsonb; v_gid uuid := pg_catalog.gen_random_uuid();
   v_b0 jsonb := '{}'::jsonb; v_hs jsonb := '{}'::jsonb; v_fresh jsonb := '{}'::jsonb; v_ts jsonb := '{}'::jsonb;
@@ -5318,6 +5339,7 @@ begin
              'created_at', pg_catalog.to_char(l.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),   -- A24（11-27）：同じ名のリーグを作った日時で見分ける（画面は端末の時刻で出す・Z＝UTC・小数なしで WebKit も読める）
              'l', l.owner_user_id = v_me or (v_role = 'owner' and not exists (select 1 from auth.users u where u.id = l.owner_user_id)))
              || case when l.voided then '{"voided": true}'::jsonb else '{}'::jsonb end
+             || case when l.ended_at is not null then pg_catalog.jsonb_build_object('ended_at', pg_catalog.to_char(l.ended_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')) else '{}'::jsonb end   -- LEAGUE-SHUURYOU §4：終えたリーグ＝ended_at（Z・小数なし）
              order by l.created_at, l.id), '[]'::jsonb)
       into v_lg from mahjong.leagues l where l.room_id = p_room_id and (v_lid is null or l.id = v_lid);
 

@@ -360,7 +360,7 @@ const body = `
   ${W('hr1', 2, 'ra', A(O('session_add', { session_id: U(), date: '2026-11-28', rate: null }), O('history_revert')))}
   ${asWho(2)}
   arr := '{}';
-  for nm in select name from mahjong.mj_ops where name not in (${[...NAMES31, 'mochi_chip', 'mochi_rate', 'table_next'].map((n) => `'${n}'`).join(', ')}) order by name loop   /* 4k の後：mochi_chip・mochi_rate は作った op（not_yet でない・試験は mochi.live／mochichip.live） */
+  for nm in select name from mahjong.mj_ops where name not in (${[...NAMES31, 'mochi_chip', 'mochi_rate', 'table_next', 'league_end', 'member_invite'].map((n) => `'${n}'`).join(', ')}) order by name loop   /* 4k の後：mochi_chip・mochi_rate は作った op（not_yet でない・試験は mochi.live／mochichip.live） */
     r := public.mj_write(ra, gen_random_uuid(), jsonb_build_array(jsonb_build_object('op', nm)));
     arr := arr || jsonb_build_object(nm, r);
   end loop;
