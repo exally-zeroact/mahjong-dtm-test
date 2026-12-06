@@ -2911,7 +2911,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const bz = ' aria-busy="' + (goHome ? 'true' : 'false') + '"';
     // L §1 A23：リーグの日は L だけ・字は［リーグを終了］・卓2つ以上は1回確かめ
     const closeArea = (label) => (shut() || (lgEndSid(d.sid) && !isL()) ? '' : lgAsk === 'seisan' ? lgAskHtml(d.sid, 's') : confirming && s.missing.length
-      ? '<button class="btn btn-line" id="sBack">戻って入れる</button><p class="r-check bad" id="sCloseQ">まだ精算できない所があります（' + s.missing.length + ' か所）。このまま終えると、この対局の精算は出ません。</p><button class="btn btn-main" id="sClose2"' + cz + bz + '>' + endW(d.sid, '対局終了') + '</button>'
+      ? '<button class="btn btn-line" id="sBack">戻って入れる</button><p class="r-check bad" id="sCloseQ">このまま終えると、この対局の精算は出ません。</p><button class="btn btn-main" id="sClose2"' + cz + bz + '>' + endW(d.sid, '対局終了') + '</button>'
       : '<button class="btn btn-main" id="sClose"' + cz + bz + '>' + endW(d.sid, label) + '</button>');
     let h = top;
     if (ended && snap && snap.content && snap.content.sig !== sessionSig(st, d.sid)) h += '<div class="r-white" id="sAfterStop">終えた後に変わりました。今の数が最後の精算です</div>'; // v5.1 stop1
