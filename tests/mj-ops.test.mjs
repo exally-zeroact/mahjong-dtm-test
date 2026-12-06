@@ -54,7 +54,7 @@ export const FIXED = {
     table_rules:      ['nyu',          'L',               x, o, 'none',          x, 'no'],   // C4 途中でルールを変える（c4_sadame v3.3 §2）・A35（a35_sadame §1）リーグの日は L
     history_revert:   ['revert_rule',  'revert_rule',     x, o, 'prev',          x, 'no'],
     settle_snap:      ['nyu',          'nyu',             x, o, 'none',          x, 'no'],
-    league_create:    ['nyu',          'same',            x, o, 'void',          x, 'no'],
+    league_create:    ['kan',          'same',            x, o, 'void',          x, 'no'],
     league_save:      ['none',         'L',               x, o, 'rules_version', x, 'no'],
     room_export:      ['nyu',          'same',            o, x, 'none',          x, 'no'],
     rules_save:       ['kan',          'same',            x, o, 'rules_version', x, 'no'],
