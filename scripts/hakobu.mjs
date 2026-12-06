@@ -6,7 +6,10 @@
  *   運び先へは名札の判じが通るまで1字も書かない。判じは使い捨ての箱で tests/supa-config-matches-repo.test.mjs を
  *   子の node で走らせる（import しない・あの試験を1字も変えない・この道具は ref を1字も持たない）。
  *
- * 使い方: node scripts/hakobu.mjs --sha <40字> --to <本番の作業木> [--dry]
+ * 使い方: node scripts/hakobu.mjs --sha <40字> [--eda prod-<x>] --to <本番の作業木> [--dry]
+ *         --eda（12-06 定め hakobu_eda_sadame）＝テスト線 main でなく枝 refs/remotes/origin/prod-<x> の頭と40字同じだけ通す。
+ *           名前は ^prod-[a-z0-9-]+$ だけ（main は止め）。網は呼ばない＝先に git fetch origin <eda>:refs/remotes/origin/<eda>。
+ *           枝の CI は道具の外で kensan-kazu に --branch <eda> を足した1行の終わり値0（push では main しか CI が走らない）。
  *         node scripts/hakobu.mjs --self-test     （網を呼ばない・使い捨ての repo だけ）
  * 終わり値: 0＝運んだ（--dry は数えただけ）／1＝止めた・書いた後の判じが駄目／2＝使い方の誤り
  *
@@ -137,10 +140,12 @@ function runNafuda(cwd) {
 }
 
 /* ══════════ 本体（self-test から from・waza を渡せる） ══════════ */
-export function hakobu({ from = ROOT, sha, to, dry = false, waza = '', log = console.log } = {}) {
+export function hakobu({ from = ROOT, sha, eda = null, to, dry = false, waza = '', log = console.log } = {}) {
   const ops = [];
   /* 1. 引数 */
   if (!/^[0-9a-f]{40}$/.test(String(sha || ''))) stop('sha', '--sha は 40字の16進（短い sha・枝名・HEAD は止め）: ' + sha);
+  const edaAri = eda !== null && eda !== undefined;
+  if (edaAri && waza !== 'eda-mei' && !/^prod-[a-z0-9-]+$/.test(String(eda))) stop('eda-mei', '--eda は prod-<英小文字・数字・-> だけ（main・/・..・大文字・空は止め）: ' + eda);
   if (!to || !fs.existsSync(to)) stop('to', '--to が無い: ' + to);
   const toTop = git(to, ['rev-parse', '--show-toplevel'], { ok: true });
   if (toTop.status !== 0 || path.resolve(toTop.out) !== path.resolve(to)) stop('to', '--to が作業木の根でない: ' + to);
@@ -152,18 +157,20 @@ export function hakobu({ from = ROOT, sha, to, dry = false, waza = '', log = con
   if (repoOf(fromOrigin.out) !== SRC_REPO) stop('from-origin', '運び元の origin が ' + SRC_REPO + ' でない: ' + (fromOrigin.out || '無し'));
   const has = git(from, ['cat-file', '-e', sha + '^{commit}'], { ok: true });
   if (has.status !== 0) stop('sha', '運び元に無い commit: ' + sha);
-  const atama = git(from, ['rev-parse', '-q', '--verify', 'refs/remotes/origin/main'], { ok: true }).out;
+  const ref = edaAri && waza !== 'eda-ref' ? 'refs/remotes/origin/' + eda : 'refs/remotes/origin/main';
+  const atama = git(from, ['rev-parse', '-q', '--verify', ref], { ok: true }).out;
   const headOk = waza === 'atama'
-    ? git(from, ['merge-base', '--is-ancestor', sha, 'refs/remotes/origin/main'], { ok: true }).status === 0
+    ? git(from, ['merge-base', '--is-ancestor', sha, ref], { ok: true }).status === 0
     : atama === sha;
-  if (!headOk) stop('atama', `手元の refs/remotes/origin/main（${atama.slice(0, 9) || '無し'}）と同じ sha でない（祖先も運ばない）`);
+  if (!headOk) stop('atama', `手元の ${ref}（${atama.slice(0, 9) || '無し'}）と同じ sha でない（祖先も運ばない）`);
+  if (edaAri) log(`枝 origin/${eda} の頭 ${sha.slice(0, 9)} を運ぶ（main でない＝枝の CI は kensan-kazu --branch ${eda} の終わり値0で見た物だけ）`);
 
   /* 3. 運び先 */
   const toOrigin = git(to, ['remote', 'get-url', 'origin'], { ok: true });
   const toRepo = repoOf(toOrigin.out);
   if (waza !== 'origin' && toRepo !== DST_REPO) stop('to-origin', '運び先の origin が ' + DST_REPO + ' でない: ' + (toOrigin.out || '無し'));
-  const eda = git(to, ['symbolic-ref', '-q', '--short', 'HEAD'], { ok: true }).out;
-  if (eda !== 'main') stop('eda', '運び先の枝が main でない: ' + (eda || '外れた HEAD'));
+  const sakiEda = git(to, ['symbolic-ref', '-q', '--short', 'HEAD'], { ok: true }).out;
+  if (sakiEda !== 'main') stop('eda', '運び先の枝が main でない: ' + (sakiEda || '外れた HEAD'));
   const st = git(to, ['status', '--porcelain', '-uall']);
   if (st) stop('mi-commit', '運び先に未commit（?? も）が在る:\n' + st.split('\n').slice(0, 10).join('\n'));
 
@@ -288,7 +295,7 @@ function selfTest() {
   const put = (dir, p, s) => { const f = path.join(dir, p); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); };
 
   /* 偽の運び元 */
-  function moto({ origin = 'https://github.com/' + SRC_REPO + '.git', extra = {}, nafudaTest = true, symlink = false } = {}) {
+  function moto({ origin = 'https://github.com/' + SRC_REPO + '.git', extra = {}, nafudaTest = true, symlink = false, eda = false } = {}) {
     const d = mk(); fs.mkdirSync(d);
     G(d, ['init', '-q', '-b', 'main']);
     G(d, ['remote', 'add', 'origin', origin]);
@@ -309,7 +316,16 @@ function selfTest() {
     G(d, ['commit', '-q', '-m', 'm2']);
     const s2 = G(d, ['rev-parse', 'HEAD']);
     G(d, ['update-ref', 'refs/remotes/origin/main', s2]);
-    return { d, s1, s2 };
+    if (!eda) return { d, s1, s2 };
+    /* 枝：s1 から分かれた s3（main の祖先でも子孫でもない）を refs/remotes/origin/prod-x に */
+    G(d, ['checkout', '-q', '-b', 'eda', s1]);
+    put(d, 'lib/x.mjs', 'export const x = 1;\nexport const y = 4;\n');
+    G(d, ['add', 'lib/x.mjs']);
+    G(d, ['commit', '-q', '-m', 'e3']);
+    const s3 = G(d, ['rev-parse', 'HEAD']);
+    G(d, ['checkout', '-q', 'main']);
+    G(d, ['update-ref', 'refs/remotes/origin/prod-x', s3]);
+    return { d, s1, s2, s3 };
   }
   /* 偽の運び先 */
   function saki({ origin = 'https://github.com/' + DST_REPO + '.git', nafuda = cfg('prod', REF.prod), eda = 'main', extra = {}, dirty = false } = {}) {
@@ -343,6 +359,12 @@ function selfTest() {
     const cr = ['index.html', 'lib/x.mjs'].reduce((s, p) => s + (fs.readFileSync(path.join(b, p), 'utf8').match(/\r/g) || []).length, 0);
     return mae.equals(ato) && x.includes('y = 3') && cr === 0 && !fs.existsSync(path.join(b, 'README.md'))
       && fs.readFileSync(path.join(b, NAFUDA_TEST)).equals(testSrc);
+  });
+  K('通る（--eda）：枝 origin/prod-x の頭（main の祖先でない）→ 枝の中身が運ばれる・名札 不変', (w) => {
+    const a = moto({ eda: true }); const b = saki();
+    const mae = fs.readFileSync(path.join(b, NAFUDA));
+    const r = tryRun({ from: a.d, sha: a.s3, eda: 'prod-x', to: b, waza: w });
+    return r.ok && fs.readFileSync(path.join(b, 'lib/x.mjs'), 'utf8').includes('y = 4') && fs.readFileSync(path.join(b, NAFUDA)).equals(mae);
   });
   K('消す：sha に無い old.html・tests/old.test.mjs は消え、supa-config（本番だけの作り）は残る', (w) => {
     const a = moto(); const b = saki({ extra: { 'old.html': 'o\n', 'tests/old.test.mjs': 'o\n' } });
@@ -389,6 +411,10 @@ function selfTest() {
   };
   tomaru('sha が短い', 'sha', () => moto(), () => saki(), (a) => a.s2.slice(0, 12));
   tomaru('祖先の sha（origin/main と同じでない）', 'atama', () => moto(), () => saki(), (a) => a.s1);
+  tomaru('--eda 有りで sha が main の頭（枝の頭と違う）', 'atama', () => moto({ eda: true }), () => saki(), (a) => a.s2, { eda: 'prod-x' });
+  tomaru('--eda の枝の ref が無い', 'atama', () => moto(), () => saki(), (a) => a.s2, { eda: 'prod-x' });
+  tomaru('--eda main', 'eda-mei', () => moto(), () => saki(), (a) => a.s2, { eda: 'main' });
+  tomaru('--eda prod/../x（形が違う）', 'eda-mei', () => moto(), () => saki(), (a) => a.s2, { eda: 'prod/../x' });
   tomaru('運び元 origin が mahjong-dtm-test でない', 'from-origin', () => moto({ origin: 'https://github.com/' + DST_REPO + '.git' }), () => saki(), (a) => a.s2);
   tomaru('sha に名札の試験が無い', 'nafuda-test', () => moto({ nafudaTest: false }), () => saki(), (a) => a.s2);
   tomaru('運び先 origin が mahjong-dtm-test', 'to-origin', () => moto(), () => saki({ origin: 'git@github.com:' + SRC_REPO + '.git' }), (a) => a.s2);
@@ -419,6 +445,7 @@ function selfTest() {
     ['never', 'NEVER_SHIP を空'], ['origin', 'origin の判じを常に真'], ['exit', '子の exit を見ない'], ['gyou', '「✓ 合っている」を見ない'],
     ['sagyougi', '作業木から読む'], ['dry', '--dry で書く'], ['atama', '頭と同じかを見ない（祖先を通す）'], ['nokosu-2', '②を消さない'],
     ['nokosu-1', '①を消す'], ['oomoji', '大小を畳まない'], ['jun', '書いてから消す'],
+    ['eda-mei', '--eda の名前を見ない'], ['eda-ref', '--eda でも origin/main と比べる'],
   ];
   let midori = 0, zenbu = 0;
   console.log('\n[hakobu --self-test] 網を呼ばない・使い捨ての repo だけ');
@@ -452,9 +479,10 @@ if (isMain) {
   else {
     const val = (k) => { const i = a.indexOf(k); return i >= 0 ? a[i + 1] : undefined; };
     const sha = val('--sha'), to = val('--to');
-    if (!sha || !to) { console.log('使い方: node scripts/hakobu.mjs --sha <40字> --to <本番の作業木> [--dry] ／ --self-test'); process.exit(2); }
+    const eda = a.includes('--eda') ? (val('--eda') ?? '') : null;
+    if (!sha || !to) { console.log('使い方: node scripts/hakobu.mjs --sha <40字> [--eda prod-<x>] --to <本番の作業木> [--dry] ／ --self-test'); process.exit(2); }
     try {
-      const r = hakobu({ sha, to: path.resolve(to), dry: a.includes('--dry') });
+      const r = hakobu({ sha, eda, to: path.resolve(to), dry: a.includes('--dry') });
       process.exit(r.ok ? 0 : 1);
     } catch (e) {
       console.log('★止めた★（' + (e.code || '?') + '）' + e.message);
