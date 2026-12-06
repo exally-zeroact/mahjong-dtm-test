@@ -187,6 +187,7 @@ async function run(br, port) {
   const ok = (name, c, info) => { if (c) pass++; else { fail++; bad.push(name + (info !== undefined ? '  ' + JSON.stringify(info).slice(0, 400) : '')); } };
   DB.clear(); LOG.length = 0; LW = 1; for (const k of Object.keys(CTL)) delete CTL[k];
   const ctxs = []; let lastPg = null;
+  let cutN = 0; // 移る時に切れた送りの数（上の pageerror）
   const device = async (dev, uid, seedLs) => {
     const ctx = await br.newContext({ viewport: { width: 390, height: 844 } }); ctxs.push(ctx);
     await ctx.addInitScript(([dev, uid, s]) => {
@@ -194,7 +195,8 @@ async function run(br, port) {
       if (!localStorage.getItem('__seeded')) { for (const [k, v] of Object.entries(s)) localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v)); localStorage.setItem('__seeded', '1'); }
     }, [dev, uid, seedLs || {}]);
     const pg = await ctx.newPage(); pg.setDefaultTimeout(SELF ? 6000 : 15000); lastPg = pg;
-    pg.on('pageerror', (e) => bad.push('頁の例外 ' + dev + ': ' + String(e.message || e).slice(0, 200)));
+    // WebKit は移る時に切れた送り（偽の倉庫の fetch・STUB の call が受けている）を「/__rpc due to access control checks」の頁の例外で出す（A13＝送りの最中にホームへ移る・12-06 run 47652500058）＝その字だけ数えない
+    pg.on('pageerror', (e) => { const m = String(e.message || e); if (/\/__rpc due to access control checks\.?$/.test(m)) { cutN++; return; } bad.push('頁の例外 ' + dev + ': ' + m.slice(0, 200)); });
     return { pg, ctx };
   };
   const rowOf = (rid, uid, at, extra = {}) => { const R = DB.get(rid); return { room_id: rid, kind: R.kind, name: R.name, role: 'kan', ...(R.owner === uid ? { owner: true } : {}), rules: RULES, ...(R.kind === 'shared' ? { channel_key: R.channel_key } : {}), at, ...extra }; };
@@ -274,6 +276,8 @@ async function run(br, port) {
       const C = await device('C2', 'u1', seedOf('u1', [rowOf('d2l', 'u1', 9)]));
       await openR(C.pg, 'd2l', '&league=L1'); await roomReady(C.pg); await sleep(300); await rulesPage(C.pg);
       ok('D2 リーグの対局＝ルールの頁に箱が無い', (await has(C.pg, '#rRules')) && !(await has(C.pg, '#rDelBox')));
+      await A.pg.goto(`http://127.0.0.1:${port}/index.html`); await A.pg.waitForSelector('.h-card[data-rid="d2"]'); await sleep(450);
+      ok('D2 持ち主でない＝ホームのカードに［消す］が無い（RULEKESU：消すはホームのカードだけ）', !(await has(A.pg, '.h-x[data-x="ask"][data-rid="d2"]')));
     });
 
     await step('D3', async () => {
@@ -593,7 +597,7 @@ async function run(br, port) {
     });
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 4).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
-  return { pass, fail, bad };
+  return { pass, fail, bad, cutN };
 }
 
 const GR = 'js/gamen-room.mjs', GH = 'js/gamen-home.mjs', HM = 'js/heya-modosu.mjs', TK = 'taikyoku.html';
@@ -605,6 +609,8 @@ const MUT = [
   { file: GR, from: "const endN = !!(table && !shut() && !lgEndSid(sid) && v.windows.length);", to: "const endN = !!(table && !lgEndSid(sid) && v.windows.length);", also: ["    if (table && !shut()) {", "    if (table) {"], name: '終えた部屋にも［対局終了］を出す', only: 'D14' },
   { file: GR, from: "closeErr = null; endAsk = true; render(); };", to: "closeErr = null; render(); };", name: '［対局終了］が精算を開くだけで締めない', only: 'E1' },
   { file: GR, from: "const ask = endAsk; endAsk = false; // A27", to: "const ask = endAsk; // A27", name: '精算の頁の頭で印を下ろさない（止め1 の前の形）', only: 'E4' },
+  { file: GH, from: "  const top = own && !s.open ? '<button class=\"h-x\" type=\"button\" data-x=\"ask\"'", to: "  const top = !s.open ? '<button class=\"h-x\" type=\"button\" data-x=\"ask\"'", name: '持ち主でない人のカードにも［消す］を出す', only: 'D2' },
+  { file: GH, from: "  else if (k === 'no') { ui.delete(rid); repaint(); }", to: "  else if (k === 'no') { /* 壊し */ }", name: '［やめる］で確かめが閉じない', only: 'D1' },
   { file: GH, from: "全員が開けなくなり、戻せません。", to: "全員が開けなくなります。7日の間は、ホームの［対局］（部屋を作る・入る）の一番下から戻せます。", name: '2段目の字が古い（A28 の前＝7日の間は戻せます）', only: 'D1' },
   { file: TK, from: "そのまま入れる</p>\n  </div>\n</section>", to: "そのまま入れる</p>\n  </div>\n  <div id=\"tModosu\" class=\"h-dels\"><div class=\"h-del\"><button class=\"btn btn-line\" type=\"button\" data-undo=\"x\">元に戻す</button></div></div>\n</section>", name: '対局の頁に戻す所が残る（A28 §3 の前）', only: 'D1,D7' },
   // A6（そのまま）
@@ -654,7 +660,7 @@ function dryCheck() {
   let code = 0;
   if (!SELF) {
     const r = await run(br, port);
-    console.log(nm + ' ' + r.pass + '/' + (r.pass + r.fail));
+    console.log(nm + ' ' + r.pass + '/' + (r.pass + r.fail)); if (r.cutN) console.log('  移る時に切れた送り（数えない） ' + r.cutN);
     for (const b of r.bad) console.log('  ✗ ' + b);
     code = r.fail ? 1 : 0;
   } else {
