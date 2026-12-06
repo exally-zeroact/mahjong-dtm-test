@@ -107,7 +107,7 @@ details.card > summary { min-height: 44px; display: flex; align-items: center; f
 .hand { min-height: 52px; }
 .row-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; }
 .row-h h2 { margin: 0; font-size: 14px; color: var(--c-ji-usui); font-weight: 600; }
-.btn-s { position: relative; min-height: 36px; padding: 0 12px; font: inherit; font-size: 14px; font-weight: 600; border: 1px solid var(--c-sen); border-radius: 8px; background: var(--c-men); color: var(--c-kon); }
+.btn-s { position: relative; min-height: 36px; padding: 0 14px; font: inherit; font-size: 14px; font-weight: 600; border: 1px solid var(--c-sen); border-radius: 18px; background: var(--c-men); color: var(--c-kon); }
 .btn-s::after { content: ""; position: absolute; inset: -4px 0; }
 .res-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .res-top .big { font-size: 28px; font-weight: 700; color: var(--c-kon); font-variant-numeric: tabular-nums; }
@@ -141,7 +141,7 @@ body.tensu .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; 
 body.tensu .chips[hidden] { display: none; }
 body.tensu .chip { position: relative; min-height: 36px; padding: 0 12px; font: inherit; font-size: 14px; border: 1px solid var(--c-sen); border-radius: 18px; background: var(--c-men); color: var(--c-ji); }
 body.tensu .chip::after { content: ""; position: absolute; inset: -4px 0; }
-body.tensu .chip[aria-pressed="true"] { border: 2px solid var(--c-kon); background: var(--c-kon-usui); color: var(--c-kon); font-weight: 600; }
+body.tensu .chip[aria-pressed="true"] { border-color: var(--c-kon); background: var(--c-kon-usui); color: var(--c-kon); font-weight: 700; } /* 12-06 KESU：選んだ札は全画面同じ形（ルールの .mini・［上家］と同じ＝枠1px 紺・薄紺・太字700） */
 body.tensu .card.pick[aria-pressed="true"] { border: 2px solid var(--c-kon); }
 body.tensu .hand-sec, body.tensu .kb-sec { margin: 0 0 12px; }
 body.tensu .hand-sec .row-h { margin: 0 0 8px; }

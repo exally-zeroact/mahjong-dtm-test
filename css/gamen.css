@@ -152,7 +152,7 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .kp .kp-ok { grid-column: span 2; }
 .kp-sp { height: calc(284px + env(safe-area-inset-bottom)); }
 /* ［上家］＝字 14px→高さ 36・押す所 44（見えない ::after）・押したら色だけ変わる（字はいつも 上家） */
-.r-kam { position: relative; height: 36px; min-width: 64px; padding: 0 12px; font: inherit; font-size: 14px; border: 1.5px solid var(--c-sen); border-radius: 18px; background: var(--c-men); color: var(--c-ji); }
+.r-kam { position: relative; height: 36px; min-width: 64px; padding: 0 12px; font: inherit; font-size: 14px; border: 1px solid var(--c-sen); border-radius: 18px; background: var(--c-men); color: var(--c-ji); }
 .r-kam::after { content: ""; position: absolute; inset: -4px 0; }
 .r-kam[aria-pressed="true"] { border-color: var(--c-kon); background: var(--c-kon-usui); color: var(--c-kon); font-weight: 700; }
 .r-ent-tb .r-er { grid-template-columns: minmax(0, 1fr) auto auto 118px; }
@@ -347,7 +347,7 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .r-tc-hk { display: flex; align-items: center; gap: 8px; }
 .r-kai select, .r-tc-hk select { font: inherit; font-size: 16px; min-height: 44px; padding: 0 8px; border: 1px solid var(--c-sen); border-radius: 8px; background: var(--c-men); color: var(--c-ji); }
 .r-tc-hk select { margin-left: auto; font-weight: 400; }
-.r-tk-del { color: var(--c-aka); border-color: var(--c-aka); } /* LEAGUE-SHUURYOU §3：［＋卓］の右に固定 */
+.r-tk-del { font-weight: 600; color: var(--c-aka); border-color: var(--c-aka); } /* 12-06 KESU：字の太さは他の［消す］と同じ 600 */ /* LEAGUE-SHUURYOU §3：［＋卓］の右に固定 */
 .r-tc-wrap { overflow-x: auto; }
 .r-tc table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
 .r-tc th { padding: 4px 3px; font-size: 11px; font-weight: 600; text-align: right; color: var(--c-ji-usui); border-bottom: 1px solid var(--c-sen); white-space: nowrap; }
@@ -394,7 +394,8 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .s-ttl-go { display: flex; align-items: center; gap: 8px; } .s-ttl-go > span { flex: 1; min-width: 0; }
 .s-naiyou { display: inline-flex; align-items: center; flex: none; text-decoration: none; } /* 5v：リーグの表の題の右の［内容］（36px・押す所44は ::after） */
 .s-cnt { display: block; margin: 1px 0 0; font-size: 12px; font-weight: 400; line-height: 1.35; color: var(--c-ji-usui); white-space: normal; }
-.s-pl button { font-size: 14px; }
+.s-pl button { font-size: 14px; min-height: 36px; } /* 12-06 KESU：4つ並ぶので字 14px＝高さ 36（字に合わせる・押す所 44 は ::after） */
+.s-pl button { position: relative; } .s-pl button::after { content: ""; position: absolute; inset: -4px 0; }
 .s-sort { position: relative; height: 36px; padding: 0; font: inherit; font-size: 13px; font-weight: 600; border: 0; background: transparent; color: var(--c-ji-usui); white-space: nowrap; }
 .s-sort[aria-sort="ascending"], .s-sort[aria-sort="descending"] { color: var(--c-kon); font-weight: 700; }
 .s-rk td { height: 44px; padding: 6px 3px; font-size: 15px; }
