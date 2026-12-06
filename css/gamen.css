@@ -217,7 +217,7 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .h-card { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-top: 1px solid var(--c-sen); }
 .h-conts-t + .h-card { border-top: 0; }
 .h-card > .h-xq { flex-basis: 100%; margin: 0 0 10px; }
-.h-x { position: relative; order: 2; flex: none; display: inline-flex; align-items: center; height: 36px; padding: 0 14px; font: inherit; font-size: 14px; font-weight: 700; border: 1px solid var(--c-aka); border-radius: 10px; background: var(--c-men); color: var(--c-aka); } /* 12-06 司さん「統一感だせ」＝［再開］と同じ形・リーグ一覧の［削除］と同じ赤い枠 */
+.h-x { position: relative; order: 2; flex: none; display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; font: inherit; font-size: 14px; font-weight: 600; border: 1px solid var(--c-aka); border-radius: 18px; background: var(--c-men); color: var(--c-aka); } /* 12-06 統一＝リーグ一覧の［削除］（.btn-s.lg-del-s）と同じ形 */
 .h-x::after { content: ""; position: absolute; inset: -4px 0; }
 /* A28：そのカードの下の確かめ・字（［消す］［やめる］［もう一度］は16px の字→高さ44） */
 .h-xq { margin-top: 6px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--c-sen); background: var(--c-men); color: var(--c-ji); }
@@ -230,7 +230,7 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .h-r { font-size: 16px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .h-m { margin-top: 2px; color: var(--c-ji-usui); opacity: 1; }
 .h-owari { margin-left: 8px; font-size: 13px; font-weight: 600; opacity: .85; }
-.h-go { flex: none; display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: 10px; font-size: 14px; font-weight: 700; background: var(--c-kon); color: var(--c-kon-ji); }
+.h-go { flex: none; display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 1px solid var(--c-sen); border-radius: 18px; font-size: 14px; font-weight: 600; background: var(--c-men); color: var(--c-kon); } /* 12-06 司さん「アプリ全体で統一」＝リーグ一覧の［再開］（.btn-s）と同じ形 */
 .h-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
 .h-tile { display: flex; flex-direction: column; gap: 8px; min-height: 120px; padding: 14px; border-radius: 16px; border: 1px solid var(--c-sen); background: var(--c-men); color: var(--c-ji); text-decoration: none; }
 .h-tile > span:last-child { display: flex; flex-direction: column; }

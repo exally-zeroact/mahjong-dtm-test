@@ -221,7 +221,7 @@ function renderList() {
       // 12-04 夜 司さん：行の右端に［削除］＝L にだけ（開いている部屋も終えた部屋も）・押すと 5x の消す確かめ（中身は同じ）
       const delHere = l.l === true && ldel && ldel.rid === rid && ldel.lid === l.league_id;
       // 12-04 夜 コンサル：確かめを開いている間も［削除］は同じ場所に残す（押された印 aria-pressed＝行の並びを変えない）
-      if (l.l === true) h += '<button class="btn-s lg-del-s" type="button" data-ldel="' + esc(l.league_id) + '" data-r="' + esc(rid) + '" aria-pressed="' + (delHere ? 'true' : 'false') + '">削除</button>';
+      if (l.l === true) h += '<button class="btn-s lg-del-s" type="button" data-ldel="' + esc(l.league_id) + '" data-r="' + esc(rid) + '" aria-pressed="' + (delHere ? 'true' : 'false') + '">消す</button>';
       h += '</div>';
       if (delHere) h += '<div class="li li-sub lg-del" id="lDelBox">' + delAskHtml() + '</div>';
       if (!closed) {

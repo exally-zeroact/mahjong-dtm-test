@@ -2203,7 +2203,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       const mid = esc(m.member_id);
       h += '<div class="r-mbrow" data-mb="' + mid + '"><span class="row-name">' + esc(m.name) + '</span><span class="lg-btns">';
       if (m.left !== true) h += '<button class="btn-s" data-mbrn="' + mid + '">名前を直す</button>';
-      h += '<button class="btn-s" data-mboff="' + mid + '">消す</button>'; // 12-05 司さん：行は［名前を直す］［消す］だけ（つながった名の［消す］は外して消す＝mbTie）
+      h += '<button class="btn-s lg-del-s" data-mboff="' + mid + '">消す</button>'; // 12-05 司さん：行は［名前を直す］［消す］だけ（つながった名の［消す］は外して消す＝mbTie）
       h += '</span></div>';
       if (ed && ed.mid === m.member_id && ed.kind === 'rename') h += '<div class="r-mbed" data-ed="rename"><input class="h-in" id="mbIn" maxlength="20" autocomplete="off" value="' + esc(ed.val != null ? ed.val : m.name) + '" aria-label="新しい名前"><span class="lg-btns"><button class="btn-s" id="mbRnOk"' + (busy ? ' disabled' : '') + '>保存</button><button class="btn-s" data-mbno>やめる</button></span></div>';
       if (ed && ed.mid === m.member_id && ed.kind === 'off') {
