@@ -372,8 +372,8 @@ function wireRoster() {
 function canMake(x) {
   const R = x.read && x.read.room;
   if (!R) return false;
-  const myOk = !x.my || ((x.my.role === 'kan' || x.my.role === 'owner') && x.my.closed !== true); // mj_my_rooms で先に絞る
-  return myOk && (R.role === 'kan' || R.role === 'owner' || R.owner === true) && R.closed !== true && R.kind !== 'solo';
+  const myOk = !x.my || x.my.closed !== true; // mj_my_rooms で先に絞る・KENGEN v4＝入った人も作れる（役を見ない）
+  return myOk && R.closed !== true && R.kind !== 'solo';
 }
 function openPick() {
   const ok = order.filter((rid) => canMake(rooms.get(rid)));

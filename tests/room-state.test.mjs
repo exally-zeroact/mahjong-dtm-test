@@ -875,7 +875,7 @@ console.log('■ 2c-2b 人の op 5つ・役の門・入り直しの門（正本�
   const ck = /c_keys\s+(?:constant\s+)?jsonb\s*:=\s*'(\{[\s\S]*?\})'::jsonb/.exec(sql);
   const cKeys = ck ? JSON.parse(ck[1]) : null;
   ok('KEYS の名と鍵は schema の c_keys と同じ（34個）', !!cKeys && OP_NAMES.length === Object.keys(cKeys).length && OP_NAMES.every((n) => J(cKeys[n]) === J(KEYS_OF(n))), ck ? J(Object.keys(cKeys)) : 'c_keys が読めない');
-  ok('PERSON_OPS＝who_plain が nyu でない c_keys の op（schema から引く）', !!cKeys && J([...PERSON_OPS].sort()) === J(Object.keys(cKeys).filter((n) => rows[n] && rows[n].who_plain !== 'nyu' && n !== 'table_rules').sort()), J(PERSON_OPS));   // C4 table_rules は役 kan だが状態を変える op（direct の門は applyOps で別に見る）
+  ok('PERSON_OPS＝who_plain が nyu でない c_keys の op（schema から引く）', !!cKeys && J([...PERSON_OPS].sort()) === J(Object.keys(cKeys).filter((n) => rows[n] && (rows[n].who_plain !== 'nyu' || n === 'league_create') && n !== 'table_rules').sort()), J(PERSON_OPS));   // C4 table_rules は役 kan だが状態を変える op（direct の門は applyOps で別に見る）
   ok('needOf＝mj_w_need（nyu/self/self_or_kan 通す・kan は kan/owner・owner は owner だけ・知らない who は閉じる）',
     needOf('self', 'nyu') === null && needOf('self_or_kan', 'nyu') === null && needOf('kan', 'nyu') === 'kan' && needOf('kan', 'kan') === null && needOf('kan', 'owner') === null &&
     needOf('owner_or_kan', 'nyu') === 'kan' && needOf('owner', 'kan') === 'owner' && needOf('owner', 'owner') === null && needOf('revert_rule', 'owner') === 'revert_rule' && needOf(undefined, 'owner') === 'none');
@@ -1007,14 +1007,14 @@ console.log("■ 2c-2d1 リーグの op 3つ・③' は who_league が same か 
     J(KEYS_OF('league_create')) === J(['league_id', 'name', 'date_from', 'date_to', 'rank_by', 'min_games', 'players_main', 'rules', 'rules_alt']) &&
     J(KEYS_OF('league_save')) === J(['league_id', 'base_version', 'name', 'date_from', 'date_to', 'rank_by', 'min_games', 'rules', 'rules_alt']) &&
     J(KEYS_OF('league_owner_set')) === J(['league_id']));
-  ok('リーグの op は PERSON_OPS（direct）・WHO＝kan/none/owner/none/none・RE＝no×5（A31・5x league_delete・LEAGUE-SHUURYOU league_end）', LEAGUE_OPS.every((n) => PERSON_OPS.includes(n)) && J(LEAGUE_OPS.map((n) => WHO[n])) === J(['kan', 'none', 'owner', 'none', 'none']) && J(LEAGUE_OPS.map((n) => RE[n])) === J(['no', 'no', 'no', 'no', 'no']));
+  ok('リーグの op は PERSON_OPS（direct）・WHO＝nyu/none/owner/none/none（KENGEN v4 league_create は入った人も）・RE＝no×5（A31・5x league_delete・LEAGUE-SHUURYOU league_end）', LEAGUE_OPS.every((n) => PERSON_OPS.includes(n)) && J(LEAGUE_OPS.map((n) => WHO[n])) === J(['nyu', 'none', 'owner', 'none', 'none']) && J(LEAGUE_OPS.map((n) => RE[n])) === J(['no', 'no', 'no', 'no', 'no']));
   const SKIP = OP_NAMES.filter((n) => !ROLE_AT_GATE(n)).sort();
   ok("③' を飛ばす op＝13（league_end（LEAGUE-SHUURYOU）・session_add・session_edit・table_add・table_edit・table_seats・table_next（5w）・table_rules（A35）・hanchan_seats・member_rename・member_active・league_save・league_delete（5x））", J(SKIP) === J(['hanchan_seats', 'league_delete', 'league_end', 'league_save', 'member_active', 'member_rename', 'session_add', 'session_edit', 'table_add', 'table_edit', 'table_next', 'table_rules', 'table_seats']), J(SKIP));
   const LC = { op: 'league_create', league_id: L1, name: 'リーグ', date_from: '2026-11-01', date_to: null, rank_by: 'pt', min_games: 0, players_main: 4, rules: {}, rules_alt: null };
   const cases = [
     ["league_save を nyu（who_plain none）→ ③' で止めない＝ok（L は倉庫だけ）", [{ op: 'league_save', league_id: L1, base_version: 1 }], { role: 'nyu' }, 'ok'],
     ["league_save を role 無し → ok（③' を飛ばす）", [{ op: 'league_save', league_id: L1, base_version: 1 }], { role: undefined }, 'ok'],
-    ['league_create を nyu → mj_role:kan（who_league same）', [LC], { role: 'nyu' }, 'mj_role:kan#0'],
+    ['league_create を nyu → ok（KENGEN v4）・状態は変えない', [LC], { role: 'nyu' }, 'ok'],
     ['league_create を kan → ok・状態は変えない', [LC], { role: 'kan' }, 'ok'],
     ['league_owner_set を kan → mj_role:owner', [{ op: 'league_owner_set', league_id: L1 }], { role: 'kan' }, 'mj_role:owner#0'],
     ["③'' A31：league_owner_set を owner・入り直し無し → ok", [{ op: 'league_owner_set', league_id: L1 }], { reauthAt: undefined }, 'ok'],
@@ -1100,7 +1100,7 @@ console.log('■ C4 途中でルールを変える（c4_sadame v3.3 §2・§3・
   const R2 = umaR([40, 20, -20, -40]);
   // 役・direct
   ok('C4 table_rules は並びに積めない（err direct）', err(applyOps(st0, [tr(R2)], { role: 'kan' })) === 'direct@undefined');
-  ok('C4 table_rules は kan の役（nyu は mj_role）', applyOps(st0, [tr(R2)], { direct: true, role: 'nyu' }).res.err === 'mj_role');
+  ok('C4 table_rules は入った人（nyu）も通る（KENGEN v4）', applyOps(st0, [tr(R2)], { direct: true, role: 'nyu' }).ok === true);
   // 区切り（鍵同じ）
   const a = applyOps(st0, [tr(R2)], K);
   ok('C4 区切り（チップの鍵同じ）→ ok・前の卓に next_table_id と split_same true', a.ok && Tb(a.state, 't1').next_table_id === T2 && Tb(a.state, 't1').split_same === true, J(a.res));
@@ -1337,7 +1337,7 @@ console.log('■ D2 リーグの頁の写し scope（d2_sadame v1.1 §2）');
     ['A35 締めた日の取り消した卓は bad@table_id（取り消しが締めの前）', sdVt, [trA('u1')], { scope: scD }, 'bad@table_id'],
     ['A35 scope でなくても日に league_id・締めた日 → settled@t1/s1', lgS, [trA('t1')], { role: 'kan' }, 'settled@t1/s1'],
     ['A35 scope でない league_id の日・役 nyu → 通す（倉庫が決める）', lgO, [trA('t1')], {}, 'ok'],
-    ['A35 ふつうの日・役 nyu → mj_role:kan（今まで通り）', base(), [trA('t1')], {}, 'mj_role:kan'],
+    ['A35 ふつうの日・役 nyu → ok（KENGEN v4）', base(), [trA('t1')], {}, 'ok'],
     ['A35 ふつうの日・役 kan → ok・締めた後でも ok（ふつうの日に締めの門は無い）', shut(base(), 's1'), [trA('t1')], { role: 'kan' }, 'ok'],
   ]) {
     const r = applyOps(st, ops, { now: '2026-11-23T21:00:00+09:00', direct: true, ...o });

@@ -8,7 +8,7 @@
  * ★install は続きの置き場を作らない★（swupd_sadame v1.3.1 §1：WebKit は落ちた install だけが触った控えを中身ごと捨て、名前だけ残して以後の put を黙って捨てる＝11-27 測った）。
  * 入れ替え：install で skipWaiting しない。画面の［入れ替える］で SKIP_WAITING が来た時だけ（js/sw-reg.js）。
  */
-const VER = '52ab48cae551';
+const VER = 'd5fc2db2fbb8';
 const ASSETS = /*ASSETS-BEGIN*/[
   ['/css/app.css', '77877533cec43dbee35450777c269fe5684d650cab62ce04a94dfb3bdf1f603b'],
   ['/css/gamen.css', '577d255a307feee1b01d5d96dea38bd70ddfe7b12815840b76dcdfaabd4351f6'],
@@ -23,7 +23,7 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/js/fit-num.mjs', '88f70792cae3b8220667ac610300a743014202febc28f63e7cf2225a5a4d17b1'],
   ['/js/gamen-core.mjs', 'cb21044d31e2dd1c0946b3ee6b78b4580372ce72a391b82044eb4462a3e95982'],
   ['/js/gamen-home.mjs', 'b49731151f768a346d08eaa70fa2b8e983c5390a6bd72e40dc79904e641dd666'],
-  ['/js/gamen-league.mjs', 'd29ce617a7612b4ef3a302d4a541f5a7888085afab69f014c1182b685aadcae5'],
+  ['/js/gamen-league.mjs', '4236ffba49e5e82716fad2581aeb173ef3bb7f09a552472d997d667837d69a5d'],
   ['/js/gamen-namae.mjs', '8d75484b25374e94fcf74cdd33144952cbfb45f04123ab310beb489d5c6e9e8b'],
   ['/js/gamen-room.mjs', '650d87fcae11965e5dc10485bcd3e43487ab868b44ac23601af04f91913228f1'],
   ['/js/gamen-rules.mjs', 'ff53dd105a02dd99521fdef33f823d5355cf22ce97c61d3f44a5e2410bd8061c'],
@@ -54,7 +54,7 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/lib/players-label.mjs', '87a7305f8e48aed623ac23ccca49de55c9f1be3a49bcff8f8b16626d7662a554'],
   ['/lib/read-pool.mjs', '4e21759eda65ab84afb6f7315c8766cdbd7c2f4f4d198f126b88efe05a93e826'],
   ['/lib/revert.mjs', '1834aa91d22aa9c4b2a299105ba18c9938986169007f449b6e0c9025b0354dd6'],
-  ['/lib/room-state.mjs', 'c1811e564413d340536600d2e6afe8a8adf3a960fa82cdde5a2c3105dce56c4a'],
+  ['/lib/room-state.mjs', '50ca433e004f8e7fa152fba303ed9a0e87dd72222dabdfb6549116accc4820cd'],
   ['/lib/rules.mjs', '637c30d72677bf957c2a320802163a1a674c55b24d4db5118ae4f1947dcfdb88'],
   ['/lib/safe-int.mjs', 'c3d97c57acb9e2308a2e0e827a715a18b39659985877044b8c5b8d4379fb6b83'],
   ['/lib/score-table.mjs', 'ebde7f0da8aa0905d774caeef696b46e1c2c6832f8674cf2c3fbb38a73644dd0'],

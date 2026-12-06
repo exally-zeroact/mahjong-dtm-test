@@ -51,10 +51,10 @@ export const FIXED = {
     extra_add:        ['nyu',          'nyu',             x, o, 'neg',           x, 'no'],
     mochi_chip:       ['nyu',          'nyu',             x, o, 'none',          o, 'no'],   // 4k §1-2 対局前のチップ・祝儀の1枚の pt10（mochi_rate と同じ形）
     mochi_rate:       ['nyu',          'nyu',             x, o, 'none',          o, 'no'],   // mochi v4.7 §1-4 対局前の得点のレート（取り消しは無い＝行から直す §1-12）
-    table_rules:      ['kan',          'L',               x, o, 'none',          x, 'no'],   // C4 途中でルールを変える（c4_sadame v3.3 §2）・A35（a35_sadame §1）リーグの日は L
+    table_rules:      ['nyu',          'L',               x, o, 'none',          x, 'no'],   // C4 途中でルールを変える（c4_sadame v3.3 §2）・A35（a35_sadame §1）リーグの日は L
     history_revert:   ['revert_rule',  'revert_rule',     x, o, 'prev',          x, 'no'],
     settle_snap:      ['nyu',          'nyu',             x, o, 'none',          x, 'no'],
-    league_create:    ['kan',          'same',            x, o, 'void',          x, 'no'],
+    league_create:    ['nyu',          'same',            x, o, 'void',          x, 'no'],
     league_save:      ['none',         'L',               x, o, 'rules_version', x, 'no'],
     room_export:      ['nyu',          'same',            o, x, 'none',          x, 'no'],
     rules_save:       ['kan',          'same',            x, o, 'rules_version', x, 'no'],

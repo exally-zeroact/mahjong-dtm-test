@@ -714,10 +714,10 @@ insert into mahjong.mj_ops (name, who_plain, who_league, on_deleted, writes_hist
   ('extra_add',        'nyu',          'nyu',             false, true,  'neg',           false, 'no'),
   ('mochi_rate',       'nyu',          'nyu',             false, true,  'none',          true,  'no'),    -- mochi v4.7 §1-4：対局前の得点のレート（取り消しは無い＝行から直す §1-12）
   ('mochi_chip',       'nyu',          'nyu',             false, true,  'none',          true,  'no'),    -- 4k §1-2：対局前のチップ・祝儀の1枚の pt10（mochi_rate と同じ形）
-  ('table_rules',      'kan',          'L',               false, true,  'none',          false, 'no'),    -- C4 途中でルールを変える・A35 リーグの日は L（mj_w_t の mj_w_role）
+  ('table_rules',      'nyu',          'L',               false, true,  'none',          false, 'no'),    -- C4 途中でルールを変える・A35 リーグの日は L（mj_w_t の mj_w_role）
   ('history_revert',   'revert_rule',  'revert_rule',     false, true,  'prev',          false, 'no'),
   ('settle_snap',      'nyu',          'nyu',             false, true,  'none',          false, 'no'),
-  ('league_create',    'kan',          'same',            false, true,  'void',          false, 'no'),
+  ('league_create',    'nyu',          'same',            false, true,  'void',          false, 'no'),    -- KENGEN v4（12-06 司さん「入ったやつは全て同じことできるようにしとけや」）＝入った人も作れる（作った人が L）
   ('league_save',      'none',         'L',               false, true,  'rules_version', false, 'no'),
   ('room_export',      'nyu',          'same',            true,  false, 'none',          false, 'no'),
   ('rules_save',       'kan',          'same',            false, true,  'rules_version', false, 'no'),

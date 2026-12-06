@@ -1,7 +1,7 @@
 /* a35.live.mjs — ★A35（a35_sadame v1.1 §1）リーグの日の途中でルールを変える（table_rules）を本物のテスト倉庫で叩く★（手元・鍵が要る＝tests-no-ci.json）
  *   リーグの日＝役は L（mj_w_t の mj_w_role）・持ち主でも管でも L でなければ mj_role need L・取り消したリーグは bad at league
  *   締めた日（settle_snap）＝err settled（送り直しは ok）・終わった半荘の rules_snapshot とリーグの今の版は変わらない・リーグの日は account_rules に覚えない
- *   ふつうの部屋の日は今のまま（nyu＝mj_role need kan・kan＝ok で覚える）
+ *   ふつうの部屋の日（KENGEN v4）＝nyu も kan も ok で覚える
  * 全部を1つの塊の中で書いて戻す（倉庫に何も残さない・最後に残りを数える）。
  * --waza：倉庫の関数をわざと壊して、狙った行が赤になるか（壊した物は塊の初めに当てる＝塊ごと戻る）
  * 使い方: node tests/a35.live.mjs [--waza]
@@ -232,8 +232,8 @@ begin
     ${asWho(1)} ${W('a5', [tr(T2, T4, R4b)])}
     ${asWho(2)} ${W('a6', [tr(T2, T4, R3)])} ${ROW('a6_t4', TB(T4))} ${ROW('a6_ar', AR(2))}
     ${undo('vl', `update mahjong.leagues g set voided = true where g.id = '${L1}'; ${asWho(2)} ${W('v1', [tr(T4, T6, R4b)])}`)}
-    -- ② ふつうの部屋の日（今のまま）
-    ${asWho(4)} ${W('p1', [tr(T3, T5, R2)])}
+    -- ② ふつうの部屋の日（KENGEN v4＝nyu も ok・p2 と同じ卓なので undo で分ける）
+    ${undo('p1u', `${asWho(4)} ${W('p1', [tr(T3, T5, R2)])} ${ROW('p1_ar', AR(4))}`)}
     ${asWho(3)} ${W('p2', [tr(T3, T5, R2)])} ${ROW('p2_ar', AR(3))}
     -- ③ 締めた後
     ${asWho(2)} ${W('sn', [SNAP])}
@@ -268,7 +268,7 @@ function check(o) {
   ok('①リーグの日：持ち主でも L でなければ mj_role need L', isRole(o.a5, 'L'), J(o.a5));
   ok('①リーグの日：4人→3人も変えられる（席は []）', o.a6?.ok === true && o.a6_t4?.players === 3 && J(o.a6_t4?.seats) === '[]', J([o.a6, o.a6_t4]));
   ok('①取り消したリーグの日＝bad at league', o.v1?.ok === false && o.v1?.err === 'bad' && o.v1?.at === 'league', J(o.v1));
-  ok('②ふつうの日：nyu は mj_role need kan（今のまま）', isRole(o.p1, 'kan'), J(o.p1));
+  ok('②ふつうの日：nyu も ok で本人に覚える（KENGEN v4）', o.p1?.ok === true && o.p1_ar === 1, J([o.p1, o.p1_ar]));
   ok('②ふつうの日：kan は ok で本人に覚える（今のまま）', o.p2?.ok === true && o.p2_ar === 1, J([o.p2, o.p2_ar]));
   ok('③締めた日：err settled（table_id・session_id）・続きの卓は作らない', o.sn?.ok === true && o.s1?.ok === false && o.s1?.err === 'settled' && o.s1?.i === 0 && o.s1?.table_id === T4 && o.s1?.session_id === S1 && o.s1_t4?.next == null, J([o.sn, o.s1, o.s1_t4]));
   ok('③締めた後でも送り直しは ok', o.s2?.ok === true, J(o.s2));

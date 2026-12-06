@@ -208,7 +208,7 @@ const ST15 = (key) => ROW(key, `select jsonb_build_object(
     'ch', (select channel_key from mahjong.rooms where id = ra), 'url', (select url_token_hash from mahjong.rooms where id = ra),
     'lg', (select jsonb_agg(l.owner_user_id order by l.name) from mahjong.leagues l where l.room_id = ra))`);
 /* ⑯ 2c-2d1 リーグの op 3つ（write7_league_sadame_v11.md）：GA〜GH＝リーグの id・GS*＝開催日・GT*＝卓 */
-const [GA, GB, GC, GE, GF, GH] = [U(), U(), U(), U(), U(), U()];
+const [GA, GB, GC, GE, GF, GH, GK] = [U(), U(), U(), U(), U(), U(), U()];
 const [GS1, GS2, GS3, GS4, GS5, GS6, GT2, GT3, GT4, GT5] = Array.from({ length: 10 }, U);
 const R4 = { players: 4 }, R4b = { players: 4, chip_pt10: 10 }, R3 = { players: 3, kyotaku_end: 'kieru' };
 const lc = (id, f = {}) => O('league_create', { league_id: id, name: 'リ', date_from: '2026-11-01', date_to: '2026-11-30', players_main: 4, rules: R4, ...f });
@@ -1136,7 +1136,7 @@ const body = `
   ${ROW('ls2_v', `select last_seen = now() - interval '5 minutes' from mahjong.room_accounts where room_id = ra and user_id = us[2]`)}
   /* ⑯ 2c-2d1 リーグの op 3つ（write7_league_sadame_v11.md・各節を undo で分ける） */
   ${RS}
-  ${undo('g1', `${W('g1a', 2, 'ra', A(lc(GA)))}
+  ${undo('g1', `${undo('g1n', `${W('g1a', 2, 'ra', A(lc(GK)))} ${ROW('g1a_r', LGR(GK))}`)}
     ${W('g1b', 1, 'ra', A(lc(GA, { rules_alt: R3 })))}
     ${ROW('g1b_r', LGR(GA))}
     ${W('g1c', 3, 'ra', A(lsv(GA, { name: '管' })))}
@@ -1759,7 +1759,7 @@ function check(out, lib, say) {
   ok('⑮ K-3 段1：継いだ本人はその呼びから持ち主（room_delete が通る）', isOk('zk3b1') && s15('zk3b1_s').own === 3 && s15('zk3b1_s').del === true, J([R('zk3b1'), s15('zk3b1_s')]));
   /* ⑯ 2c-2d1 リーグの op 3つ */
   const g = (k) => out[k] || {};
-  ok("⑯ league_create：入 → mj_role need kan（③' の門＝who_league same）", isErr('g1a', 'mj_role', { need: 'kan', i: 0 }) && has('g1a', none), J([R('g1a'), d('g1a')]));
+  ok('⑯ league_create：入も通る（KENGEN v4）・L と作った人は入の本人', isOk('g1a') && g('g1a_r').own === u[1] && g('g1a_r').by === u[1], J([R('g1a'), g('g1a_r')]));
   ok('⑯ league_create：管は通る・L と作った人は自分・版1・alt も版1・行3（リーグ1＋版2）・履歴1', isOk('g1b') && has('g1b', { rc: 3, hc: 1, h: 1 })
     && g('g1b_r').own === u[0] && g('g1b_r').by === u[0] && g('g1b_r').rv === 1 && g('g1b_r').rva === 1 && g('g1b_r').alt === true, J([R('g1b'), d('g1b'), g('g1b_r')]));
   ok('⑯ league_save：L でない管 → mj_role need L（何も書かない）', isErr('g1c', 'mj_role', { need: 'L', i: 0 }) && has('g1c', none), J([R('g1c'), d('g1c')]));
