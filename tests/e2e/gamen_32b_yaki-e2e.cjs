@@ -25,7 +25,7 @@ else {
   ], { roomRules: R });
   if (!r.ok) { document.body.dataset.err = JSON.stringify(r.res); }
   localStorage.setItem('mj-room:u1:r1', JSON.stringify(r.state));
-  mountRoom(document.getElementById('app'), { me: { id: 'u1' }, room: { room_id: 'r1', rules: R }, showShare() {}, bar() {}, page: p.get('page') || 'room' });
+  mountRoom(document.getElementById('app'), { me: { id: 'u1' }, room: { room_id: 'r1', rules: R, closed: p.get('cl') === '1' }, showShare() {}, bar() {}, page: p.get('page') || 'room' });
 }
 document.body.dataset.ready = '1';
 </script>`;
@@ -64,7 +64,7 @@ async function run(br, port) {
     const { pg, ctx } = await open(qs);
     ok(nm + '：やきとりの行が出ない', (await pg.$$('.r-pm[data-k="yaki"]')).length === 0);
     await ctx.close();
-    const o = await open(qs + '&page=rules');
+    const o = await open(qs + '&page=rules&cl=1'); // KENGEN v4：入った人も打てる形になった＝見るだけの字は閉じた部屋で見る
     const t = await o.pg.evaluate(() => [...document.querySelectorAll('.li')].map((e) => e.textContent).find((s) => s.startsWith('やきとり')) || null);
     ok(nm + '：ルールの字「やきとり' + want + '」', t === 'やきとり' + want, t);
     await o.ctx.close();

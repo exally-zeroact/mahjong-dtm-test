@@ -408,13 +408,13 @@ async function run(br, port) {
       ok('C3c 内訳の値が変わる（−1）・花の合わないの字が無い', (await txt(D.pg, F2 + ' .r-fixv')) === '−1' && !((await D.pg.evaluate(() => document.body.innerText)) || '').includes('花の合計'), await txt(D.pg, F2));
     }
 
-    // C8 kan でない人（nyu）には打てる形が出ない（見るだけ）
+    // C8 KENGEN v4（kengen_sadame_v1）：入った人（nyu）にも［このルールにする］と打つ箱が出る（table_rules の役 kan→nyu）
     if (want('C8')) {
       mkRoom('h8', [...base(), H1], { roles: { u2: 'nyu' } });
       const A = await device('A8', 'u2', seedOf('u2', 'h8', ctlRoom('h8', { role: 'nyu', owner: undefined })));
       await openR(A.pg, 'h8'); await sleep(300);
       await A.pg.click('#barR'); await A.pg.waitForSelector('#rRules');
-      ok('C8 nyu には［このルールにする］も打つ箱も無い', !(await has(A.pg, '#rRuleGo')) && !(await has(A.pg, '#rRules .box')) && !(await has(A.pg, '#rRules [data-open]')));
+      ok('C8 nyu にも［このルールにする］と打つ箱が出る', (await has(A.pg, '#rRuleGo')) && (await has(A.pg, '#rRules .box')));
     }
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 6).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
@@ -437,7 +437,7 @@ const MUT = [
   { file: G, from: "const ten = '/tensu.html?r=' + encodeURIComponent(JSON.stringify(R))", to: "const ten = '/tensu.html?r=' + encodeURIComponent(JSON.stringify(LG ? R : room.rules))", name: '3v ［点数］に作った時のルールを渡す（C4）', only: 'C4' },
   { file: G, from: '    pmErr = null; ruleNote = null; takuNote = null;', to: '    pmErr = null; takuNote = null;', name: '± を入れても帯「ルールが変わりました」を消さない（A10）', only: 'C4' },
   { file: G, from: "      else if (hi.why === 'bad' && outbox[0].held.at === 'table_id' && outbox[0].ops.some((o) => o.op === 'extra_add')) h +=", to: '      else if (false) h +=', name: 'bad at table_id の帯を出さない（C5）', only: 'C5' },
-  { file: G, from: "    return needOf(WHO.table_rules, room.role) === null;", to: '    return true;', name: 'nyu にも打てる形を出す（C8）', only: 'C8' },
+  { file: L, from: "table_rules: 'nyu'", to: "table_rules: 'kan'", name: 'KENGEN を戻す＝nyu に打てる形を出さない（C8）', only: 'C8' },
   { file: G, from: "{ rules: draft, readOnly: !edit, lockPlayers: !memOk,", to: '{ rules: draft, readOnly: !edit, lockPlayers: true,', name: '人数を押せない（C6）', only: 'C6' },
   { file: G, from: "i === 0 ? 'ルールを変える前' : i + '度目のルール変更の後'", to: "'ルールを変える前'", name: '3o 半荘0の部分が2つで名が重なる（C3e）', only: 'C3' },
   { file: G, from: "upto < from ? partName(i, from, upto) + '（半荘なし）'", to: "upto < from ? '回なし'", name: '3n 半荘0の部分を「回なし」にする（C3d）', only: 'C3' },
