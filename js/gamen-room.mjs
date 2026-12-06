@@ -145,13 +145,16 @@ export function closeErrText(r) {
   return errText(r || {});
 }
 const SETTLED_T = 'この日は終わっています。卓は消せません'; // L §1 A25：締めたリーグの日の卓（err settled・l_sadame v1.3）
-export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, relogin, note, closedObi, reopen, league, view }) {
+export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, relogin, note, closedObi, reopen, league, view, fromList }) {
   leaveRoom();
   const uid = me.id, rid = room.room_id;
   // D2：リーグの対局は写し・並びを部屋と別の鍵に置く（部屋の写しとリーグの日を混ぜない）
   const LG = league && typeof league.league_id === 'string' && league.league_id ? league.league_id : null;
   // 5v（5v_sadame_v2 §2）：戦績の［内容］＝リーグの対局を★見るだけ★で開く（リーグの時だけ）。shut()＝終えた部屋と同じく何も作らない・書かない・入れる釦を出さない
   const VIEW = view === true && !!LG;
+  const FROM_LIST = VIEW && fromList === true; // LGFIX v4 F2：一覧の［途中経過］から＝‹ は2段ともリーグ一覧
+  const LASTT = LG ? 'mj_lglast:' + me.id + ':' + LG : null;
+  const toList = () => { location.href = '/league.html?room=' + encodeURIComponent(room.room_id); };
   // LEAGUE-SHUURYOU v7.1：lgEnded() の元は1つ＝最後の読みの league.ended_at（saveLeagueInfo が LINFO に置いた物）。LG・lgInfo が無い時は false（ふつうの部屋は変わらない）
   const lgEnded = () => !!(LG && lgInfo && lgInfo.league && lgInfo.league.ended_at);
   const shut = () => !!room.closed || VIEW || lgEnded(); // v10.1：終えたリーグも閉じた部屋と同じく何も作らない・書かない
@@ -615,7 +618,10 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   let takuMsg = null;    // D2：［＋卓］が通らなかった字（errText way 'league'）
   // C4 §3：卓を選ぶ所（ensureTable・repick・closedTable・startShared）は★鎖の最後の卓★（区切った前の卓は回を直す時だけ・回の卓のまま）
   const chainLast = (t) => { if (!t) return null; const ch = tableChain(st, t.table_id); return st.tables.find((x) => x.table_id === ch[ch.length - 1]) || t; };
-  function setTable(t) { table = chainLast(t); R = table ? table.rules : baseRules(); n = R.players; kieru = R.kyotaku_end === 'kieru'; }
+  // LGFIX v4 F4：［再開］で開く卓＝この端末がこのリーグで最後に開いていた卓（今の日・取り消していない時）。見るだけ・終えた部屋は覚えない
+  const lastLgTable = (sid) => { if (!LASTT) return null; let id = null; try { id = localStorage.getItem(LASTT); } catch { return null; } const t = id ? st.tables.find((x) => x.table_id === id) : null; return t && !t.voided && t.session_id === sid ? t : null; };
+  function setTable(t) { if (t && LASTT && !VIEW) { try { localStorage.setItem(LASTT, t.table_id); } catch { /* 覚えられなくても1つ目を開く */ } }
+    table = chainLast(t); R = table ? table.rules : baseRules(); n = R.players; kieru = R.kyotaku_end === 'kieru'; }
   const tOf = (tid) => chainLast(st.tables.find((x) => x.table_id === tid) || null); // 結んだ卓（入力・人を選ぶ）の今の鎖の最後
   // その日の卓（区切った鎖は頭だけ・取り消した卓は出さない）＝［卓1］［卓2］…の並び（倉庫の st の順）
   const dayHeads = (sid) => st.tables.filter((t) => t.session_id === sid && !t.voided && !st.tables.some((x) => x.next_table_id === t.table_id));
@@ -810,7 +816,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   function ensureTable(create) {
     if (shut()) return closedTable(); // ★終えた部屋は何も作らない★・5v 見るだけも
     const sid0 = pickSession(st); // 区切りは［対局終了］を押した時だけ（時間・日付で決めない・司さん 11-20）
-    const t0 = sid0 && firstTable(sid0);
+    const t0 = sid0 && (lastLgTable(sid0) || firstTable(sid0)); // LGFIX v4 F4
     if (t0) return t0;
     if (shared && !st.needs_upload) return null; // ★開催は倉庫で決める（v1 止め2）＝shared は開いた時に何も作らない（最初の点で startShared）
     if (!create && !st.needs_upload && firstWait) return null; // 4i：solo も最初の読みの前は作らない（他の端末の夜を空の開催で隠さない）
@@ -835,7 +841,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const cur = table ? st.tables.find((x) => x.table_id === table.table_id) || null : null;
     if (sid) {
       if (cur && cur.session_id === sid && !cur.voided) { setTable(cur); return; }
-      const t = firstTable(sid);
+      const t = (!cur && lastLgTable(sid)) || firstTable(sid); // LGFIX v4 F4：開いた時だけ最後に開いた卓
       if (table && table.session_id === sid && t) takuNote = '開いていた卓が無くなったので、' + (t.label || '卓1') + 'を開きました';
       setTable(t); return;
     }
@@ -1116,7 +1122,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const lgName = LG && lgInfo && lgInfo.league && typeof lgInfo.league.name === 'string' && lgInfo.league.name ? lgInfo.league.name : ROOM_DEFAULT; // 名が無い・まだ読めていない時＝do the math（11-27 司さん）
     const tHead = table ? st.tables.find((x) => x.table_id === tableChain(st, table.table_id)[0]) || table : null;
     const tDate = table ? (st.sessions.find((x) => x.session_id === table.session_id) || {}).date : null;
-    bar({ back: VIEW ? '戦績' : LG ? lgName : 'ホーム', onBack: VIEW ? () => { location.href = '/senseki.html'; } : LG ? () => { location.href = '/league.html?room=' + encodeURIComponent(rid); } : undefined,
+    bar({ back: FROM_LIST ? lgName : VIEW ? '戦績' : LG ? lgName : 'ホーム', onBack: FROM_LIST ? toList : VIEW ? () => { location.href = '/senseki.html'; } : LG ? () => { location.href = '/league.html?room=' + encodeURIComponent(rid); } : undefined,
       title: LG && tHead ? md(tDate) + ' ' + (tHead.label || '卓') : '対局', right: 'ルール', onRight: () => { page = 'rules'; render(); }, ten });
     // 卓がまだ無い（shared で開催を倉庫で決める前）＝部屋のルールで空の表だけ出す（最初の点で startShared）
     const noteHtml = note ? '<p class="r-check bad" id="rCloseNote">' + esc(note) + '</p>' : '';
@@ -1283,6 +1289,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const lg = lgInfo && lgInfo.league;
     const head = table ? st.tables.find((x) => x.table_id === tableChain(st, table.table_id)[0]) || table : null;
     if (lgEnded() || result) bar({ back: '結果', onBack: () => { page = 'seisan'; result = true; render(); }, title: '途中経過' }); // LGFLASH v4：読みの前も戻るは結果（入力の部屋へ戻さない） // LEAGUE-SHUURYOU v9：終えたリーグの途中経過から戻る＝結果の画面
+    else if (FROM_LIST) bar({ back: lg && typeof lg.name === 'string' && lg.name ? lg.name : ROOM_DEFAULT, onBack: toList, title: '途中経過' }); // LGFIX v4 F2
     else bar({ back: head ? head.label || '卓' : '対局', onBack: toRoom, title: '途中経過' });
     shownTag = tagKey();
     const lgName = lg && typeof lg.name === 'string' && lg.name ? lg.name : ROOM_DEFAULT;

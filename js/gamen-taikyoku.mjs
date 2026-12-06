@@ -262,6 +262,7 @@ async function urlJoin(token) {
 }
 
 /* ── 部屋の中 ── */
+let fromList = false; // LGFIX v4 F2：リーグ一覧の［途中経過］から来た（view=1 の時だけ）＝途中経過で開き ‹ は一覧へ
 let viewQ = false; // 5v：URL の view=1（league と一緒の時だけ）＝リーグの対局を見るだけで開く
 let openSeq = 0; // 開き直したら前の「ルールを読む」の続きを捨てる
 const CLOSED_OBI = 'この部屋は終わりました。見ることはできます。';
@@ -274,7 +275,7 @@ async function openRoom(roomId, note, lid) {
   if (!room && lid) room = { room_id: roomId, kind: 'shared', name: '', role: null };
   // A15g §3.1：控えに無い部屋（ホームの倉庫の行・別の端末で入った）も断らない＝入っているかは mj_read が決める（ok なら控えに足す・gone なら足さない）
   if (!room) room = { room_id: roomId, kind: 'shared', name: '', role: null, fromDb: true };
-  history.replaceState(null, '', '/taikyoku.html?room=' + encodeURIComponent(roomId) + (lid ? '&league=' + encodeURIComponent(lid) + (viewQ ? '&view=1' : '') : ''));
+  history.replaceState(null, '', '/taikyoku.html?room=' + encodeURIComponent(roomId) + (lid ? '&league=' + encodeURIComponent(lid) + (viewQ ? '&view=1' + (fromList ? '&from=list' : '') : '') : ''));
   obi('');
   // 終えた部屋の帯は mountRoom の前（ルールが届いていない端末・gateOnly の道でも出る・B3b-1 §3 止め2）。足し①の帯が出る時は mountRoom が外す（帯は1枚）
   if (room.closed === true) obi(CLOSED_OBI, 'warn');
@@ -289,7 +290,7 @@ async function openRoom(roomId, note, lid) {
 function roomOpts(room, share, note, lid) {
   const rid = room.room_id;
   const onShare = room.kind === 'solo' ? (room.owner === true ? () => doShare(room) : null) : share ? () => showMade(room, null, '共有') : null; // SHARE v2.1 §2-1
-  return { me, room, showShare: share, onShare, bar, relogin, note, ...(lid ? { league: { league_id: lid }, view: viewQ } : {}),
+  return { me, room, showShare: share, onShare, bar, relogin, note, ...(lid ? { league: { league_id: lid }, view: viewQ, ...(viewQ && fromList ? { fromList: true, page: 'tochu' } : {}) } : {}),
     closedObi: (on) => { if (on) obi(CLOSED_OBI, 'warn'); else if ($('obi').textContent === CLOSED_OBI) obi(''); },
     reopen: (n) => openRoom(rid, n, lid) };
 }
@@ -384,6 +385,7 @@ function start(user) {
   if (token) { urlJoin(token); return; }
   const q = new URLSearchParams(location.search);
   viewQ = !!q.get('league') && q.get('view') === '1';
+  fromList = viewQ && q.get('from') === 'list';
   if (q.get('room')) { openRoom(q.get('room'), undefined, q.get('league') || undefined); return; }
   show('vChoose'); // A28 §3：消した部屋を戻す所は出さない
 }

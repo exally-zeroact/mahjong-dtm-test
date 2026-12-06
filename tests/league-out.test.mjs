@@ -45,7 +45,7 @@ async function run(L) {
   ok('確かめの字：送った印あり＝「確かめられません」・「入りません」と言わない', /確かめられません/.test(L.confirmText(by.LB)) && !/入りません/.test(L.confirmText(by.LB)), L.confirmText(by.LB));
   ok('確かめの字：送った印なし＝「部屋には入りません」', /部屋には入りません/.test(L.confirmText(by.LE)), L.confirmText(by.LE));
   const hA = L.bandHtml(by.LA, esc, null), hD = L.bandHtml(by.LD, esc, null), hB = L.bandHtml(by.LB, esc, 'LB');
-  ok('帯 LA：字・［開く］の先＝taikyoku.html?room=R1&league=LA・捨てる釦なし', /送れていない点が 2 件/.test(hA) && hA.includes('taikyoku.html?room=R1&amp;league=LA'.replace('&amp;', '&')) && !hA.includes('data-lgdrop'), hA);
+  ok('帯 LA：字・［開く］の先＝taikyoku.html?room=R1&league=LA・捨てる釦なし', /送られていないデータが 2 件/.test(hA) && !/送れていない点/.test(hA) && hA.includes('taikyoku.html?room=R1&amp;league=LA'.replace('&amp;', '&')) && !hA.includes('data-lgdrop'), hA);
   ok('帯 LD：「この端末では確かめられません」を足す（黙らない）', hD.includes('この端末では確かめられません'), hD);
   ok('帯 LB 確かめ中：［捨てる］［やめる］と確かめの字', hB.includes('data-lgdrop2="LB"') && hB.includes('data-lgno') && hB.includes('確かめられません'), hB);
   ok('名前は esc される', L.bandHtml({ ...by.LA, name: '<b>' }, esc, null).includes('&lt;b&gt;'));

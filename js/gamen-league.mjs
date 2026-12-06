@@ -23,6 +23,7 @@ import { setBack, fitBar } from './appbar.mjs'; // 4j
 import { playersLabel } from '../lib/players-label.mjs'; // yon3 §4 止め6
 import { mountRules, ruleKeyErr } from './gamen-rules.mjs';
 import { makeAizuRead } from '../lib/aizu-read.mjs';
+import { leaguePlayed } from '../lib/league-rank.mjs'; // LGFIX v4 F2
 import { poolMap } from '../lib/read-pool.mjs'; // 4l：倉庫の読みの席（人ごとに同時4本）を踏まない並べ読み
 import * as LgOut from '../lib/league-out.mjs'; // LEAGUE-SHUURYOU §5：この端末に残ったリーグの送れていない点の帯（ホームと同じ部品）
 import { meiboErr, nameCheck, memberOp, memberUse, offText, pressOp, keepId } from '../lib/meibo.mjs';
@@ -122,10 +123,28 @@ async function loadAll() {
   }
   const got = await poolMap(order, (rid) => readOne(rid), { isSeatBusy: (k, rid) => k === 'busy' && (rooms.get(rid) || {}).errWhat === 'read_one' }); // 4l：同時3本・席待ちだけ読み直す
   if (seq !== loadSeq) return;
+  playAll(seq); // LGFIX v4 F2（待たない＝読めるまでは今の釦）
   if (got.includes('mj_session')) relogin(() => loadAll());
   if (only && got[0] === 'gone') listMsg = { text: errText({ err: 'gone' }, 'league') };
   loaded = true;
   renderList();
+}
+
+/* LGFIX v4 F2：リーグごとに mj_read 'league'（一覧を開いた時と［読み直す］の時だけ）で点が入ったかを x.played（Map lid→bool）に置く。倉庫は変えない */
+async function playLoad(rid) {
+  const x = rooms.get(rid); if (!x || !x.read) return;
+  const seq = (x.pseq = (x.pseq || 0) + 1);
+  const live = x.read.leagues.filter((l) => !l.voided && !l.ended_at);
+  if (!live.length) return;
+  const got = await poolMap(live, (l) => rpc('mj_read', { p_room_id: rid, p_what: 'league', p_args: { league_id: l.league_id } }));
+  if (rooms.get(rid) !== x || x.pseq !== seq) return;
+  const m = new Map();
+  live.forEach((l, i) => { const r = got[i]; if (r && r.ok === true && r.st) m.set(l.league_id, leaguePlayed(r.st)); }); // 読めないリーグは入れない＝今の釦
+  x.played = m;
+  renderList();
+}
+async function playAll(seq) {
+  for (const rid of order) { if (seq !== loadSeq) return; await playLoad(rid); }
 }
 
 /* ── 合図（2c-2f と同じ管の名・event 'w'）＝受けたらその部屋を読み直す（0.3秒まとめ）
@@ -205,7 +224,12 @@ function renderList() {
       if (l.l === true) h += '<button class="btn-s lg-del-s" type="button" data-ldel="' + esc(l.league_id) + '" data-r="' + esc(rid) + '" aria-pressed="' + (delHere ? 'true' : 'false') + '">削除</button>';
       h += '</div>';
       if (delHere) h += '<div class="li li-sub lg-del" id="lDelBox">' + delAskHtml() + '</div>';
-      if (!closed) h += '<div class="li li-sub lg-play"><a class="btn-s" data-play="' + esc(l.league_id) + '" href="taikyoku.html?room=' + encodeURIComponent(rid) + '&amp;league=' + encodeURIComponent(l.league_id) + '">このリーグで対局を始める</a></div>';
+      if (!closed) {
+        // LGFIX v4 F2：点が入ったリーグ＝左［途中経過］（見るだけ・日を作らない）・右［再開］（今の釦と同じ先）。読めない／まだの間は今の釦
+        const go = 'taikyoku.html?room=' + encodeURIComponent(rid) + '&amp;league=' + encodeURIComponent(l.league_id);
+        if (x.played && x.played.get(l.league_id) === true) h += '<div class="li li-sub lg-play lg-play2"><a class="btn-s" data-tochu="' + esc(l.league_id) + '" href="' + go + '&amp;view=1&amp;from=list">途中経過</a><a class="btn-s" data-play="' + esc(l.league_id) + '" href="' + go + '">再開</a></div>';
+        else h += '<div class="li li-sub lg-play"><a class="btn-s" data-play="' + esc(l.league_id) + '" href="' + go + '">このリーグで対局を始める</a></div>';
+      }
     }
     const all = Array.isArray(x.read.st.members) ? x.read.st.members.filter((m) => m && m.member_id) : [];
     const mem = all.filter((m) => m.active !== false), gone = all.filter((m) => m.active === false);
@@ -227,7 +251,7 @@ function renderList() {
   wireDel($('vList'));
   for (const b of $('vList').querySelectorAll('[data-roster]')) b.onclick = () => { const x = rooms.get(b.dataset.roster); x.roster = !x.roster; x.mm = null; x.redit = null; if (x.roster) rosterLoad(b.dataset.roster); renderList(); };
   wireRoster();
-  for (const b of $('vList').querySelectorAll('[data-reread]')) b.onclick = async () => { const k = await readOne(b.dataset.reread); if (k === 'mj_session') relogin(() => loadAll()); renderList(); };
+  for (const b of $('vList').querySelectorAll('[data-reread]')) b.onclick = async () => { const k = await readOne(b.dataset.reread); if (k === 'mj_session') relogin(() => loadAll()); renderList(); if (k === 'ok') playLoad(b.dataset.reread); };
 }
 let outAsk = null; // LEAGUE-SHUURYOU §5：［この端末の分を捨てる］の確かめを開いているリーグ
 function wireOut() {

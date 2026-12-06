@@ -294,6 +294,7 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .r-tk-add { border-style: dashed; }
 .r-tk-add:disabled { opacity: .5; }
 .lg-play { justify-content: flex-end; }
+.lg-play2 { justify-content: space-between; } /* LGFIX v4 F2：左［途中経過］・右［再開］ */
 .lg-play .btn-s { display: inline-flex; align-items: center; text-decoration: none; }
 .lg-del-s { margin-left: 0; color: var(--c-aka); border-color: var(--c-aka); } /* 12-04 夜：行の右端の［削除］（危険色の字と枠・14px 字＝高さ 36・押す所 44 は .btn-s::after） */
 .lg-del-s[aria-pressed="true"] { background: var(--c-aka-usui); } /* 12-04 夜：確かめを開いている間の［削除］＝押された印（同じ場所・同じ大きさ） */

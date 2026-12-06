@@ -149,7 +149,7 @@ function onBox(ev) {
 }
 
 const card = (rid, name, m, gate, own) => '<div class="h-card' + (own ? ' h-own' : '') + '" data-rid="' + esc(rid) + '"><a class="h-cont" href="/taikyoku.html?room=' + encodeURIComponent(rid) + '" data-rid="' + esc(rid) + '"><span class="h-l">続きの部屋</span><span class="h-r">' + esc(name) + '</span>' +
-  (m ? '<span class="h-m">' + esc(m) + '</span>' : '') + (gate ? '<span class="h-m h-gate">' + esc(gateText(gate)) + '</span>' : '') + '<span class="h-go">対局に戻る ›</span></a>' + xHtml(rid, name, own) + '</div>';
+  (m ? '<span class="h-m">' + esc(m) + '</span>' : '') + (gate ? '<span class="h-m h-gate">' + esc(gateText(gate)) + '</span>' : '') + '<span class="h-go">再開</span></a>' + xHtml(rid, name, own) + '</div>';
 /* 端末の写しから（倉庫の行が無いカード）＝今までの字のまま */
 function localCard(uid, r) {
   const lt = lastTable(uid, r.room_id);
