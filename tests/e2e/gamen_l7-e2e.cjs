@@ -277,7 +277,7 @@ async function run(br, port) {
       ok('E1 頁の下＝［リーグを終了］だけ（［対局を中断］#rEnd・［精算を見る］#rSeisan・「中断」の字が無い）', (await txt(A.pg, '#rLgEnd')) === 'リーグを終了' && !(await has(A.pg, '#rEnd')) && !(await has(A.pg, '#rSeisan')) && !v1.includes('中断'), v1.slice(0, 300));
       await shot(A.pg, 'e1_room');
       await A.pg.click('#rLgEnd'); await A.pg.waitForSelector('#rLgEndGo');
-      ok('E1 確かめ＝題「リーグを終えますか？」・本文（戻せません）・［終える］（精算できない所なし・「ほかの端末」「入っていない物」「中断」の字なし）', ((await txt(A.pg, '#rLgEndAsk')) || '') === 'リーグを終えますか？終えると点は入れられず、リーグの一覧からも消えます。順位と戦績は戦績の画面に残ります。終えた後は戻せません。' && (await txt(A.pg, '#rLgEndGo')) === '終える' && !(await has(A.pg, '#rLgEndBox')) && !((await txt(A.pg, '#rLgEndAsk')) || '').includes('中断') && (await txt(A.pg, '#rLgEndGo')) === 'リーグを終える', await txt(A.pg, '#rLgEndAsk'));
+      ok('E1 確かめ＝題「リーグを終えますか？」・本文（戻せません）・［終える］（精算できない所なし・「ほかの端末」「入っていない物」「中断」の字なし）', ((await txt(A.pg, '#rLgEndAsk')) || '') === 'リーグを終えますか？終えると点は入れられず、リーグの一覧からも消えます。順位と戦績は戦績の画面に残ります。終えた後は戻せません。' && (await txt(A.pg, '#rLgEndGo')) === '終える' && !(await has(A.pg, '#rLgEndBox')) && !((await txt(A.pg, '#rLgEndAsk')) || '').includes('中断'), await txt(A.pg, '#rLgEndAsk'));
       ok('E1 確かめの間は何も送らない', endW('E1').length === 0);
       await A.pg.click('#rLgEndGo');
       await waitFor(() => endW('E1').length > 0, 8000);
