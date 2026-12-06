@@ -224,9 +224,9 @@ async function run(br, port) {
       const xs = opsOf('A3', 'extra_set');
       ok('C3 extra_set は前の卓（t1）・base_version＝写しの行の版', xs.length === 1 && xs[0].table_id === 't1' && xs[0].value === 3 && xs[0].base_version === 1, xs);
       ok('C3 倉庫の前の卓の行が直った（鎖の最後へ行かない）', DB.get('c1').st.extras.some((x) => x.table_id === 't1' && x.member_id === 'm1' && x.value === 3) && !DB.get('c1').st.extras.some((x) => x.table_id === T2));
-      await waitFor(async () => /入っていない物が変わりました/.test((await txt(A.pg, '#vRoom')) || ''), 4000);
-      ok('C3 終えた後に直した＝結果の画面に「入っていない物が変わりました」（12-04 ［対局終了］で締めてから［直す］）', /入っていない物が変わりました/.test((await txt(A.pg, '#vRoom')) || ''), await txt(A.pg, '#vRoom'));
-      ok('C3 前の卓の合計が0でない＝精算は止めて警告（入っていない物）', ((await txt(A.pg, '#sGo')) || '').includes('チップ'), await txt(A.pg, '#sGo'));
+      await waitFor(async () => /まだ精算できない所が変わりました/.test((await txt(A.pg, '#vRoom')) || ''), 4000);
+      ok('C3 終えた後に直した＝結果の画面に「まだ精算できない所が変わりました」（12-04 ［対局終了］で締めてから［直す］）', /まだ精算できない所が変わりました/.test((await txt(A.pg, '#vRoom')) || ''), await txt(A.pg, '#vRoom'));
+      ok('C3 前の卓の合計が0でない＝精算は止めて警告（まだ精算できない所）', ((await txt(A.pg, '#sGo')) || '').includes('チップ'), await txt(A.pg, '#sGo'));
       // 鍵が同じ区切り
       mkRoom('c2', [...base(), H1, { op: 'extra_add', table_id: 't1', member_id: 'm1', kind: 'chip', add: 2 }, { op: 'extra_add', table_id: 't1', member_id: 'm2', kind: 'chip', add: -2 }, split(umaR([30, 10, -10, -30])),
         { op: 'extra_set', table_id: 't1', member_id: 'm3', kind: 'chip', value: 1, base_version: 0 }]); // 鍵が同じ区切りの後に前の卓に行が在っても（倉庫の extra_set は前の卓を直せる）口は出さない

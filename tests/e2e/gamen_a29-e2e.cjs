@@ -316,7 +316,7 @@ async function run(br, port) {
       ok('Y10 部屋の確かめは bad で字（緑の ✓ を出さない）', ck === Y10T && (await has(A.pg, '#vRoom .r-check.bad')), ck);
       await A.pg.click('#rEnd'); await A.pg.waitForSelector('#sGo'); // 12-04：卓の頁の［精算を見る］は無い＝［対局終了］で精算（結果）の頁へ
       const sg = await txt(A.pg, '#sGo');
-      ok('Y10 精算は止めて「入っていない物」に字', !!sg && sg.includes(Y10T), sg);
+      ok('Y10 精算は止めて「まだ精算できない所」に字', !!sg && sg.includes(Y10T), sg);
     }
     // M お金（手で数えた値）：4人 [40000,30000,20000,10000]・1枚 10pt・それぞれ。佐藤だけ押す → 差 [+10,+10,−30,+10]pt
     if (want('M')) {

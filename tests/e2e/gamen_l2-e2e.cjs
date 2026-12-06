@@ -346,7 +346,7 @@ async function run(br, port) {
       }
       await A.pg.click('#rLgEnd'); await A.pg.waitForSelector('#rLgEndAsk');
       const q = (await txt(A.pg, '#rLgEndAsk')) || '';
-      ok('L5［リーグを終了］の確かめ＝「（日付）・卓2 は点がまだの回が 1 つあります」・「全部の卓を締めます」は無い・「日N」なし', q.includes(MDT + '・卓2 は点がまだの回が 1 つあります') && !/日d・/.test(q) && !q.includes('全部の卓を締めます') && !q.includes('中断'), q);
+      ok('L5［リーグを終了］の確かめ＝「まだ精算できない所があります（1 か所）」と「（日付）・卓2：…点がまだ」の行（SETSUMEI W1：卓ごとの「点がまだの回」の行は無い）・「全部の卓を締め」は無い・「日N」なし', q.includes('まだ精算できない所があります（1 か所）') && q.includes('・' + MDT + '・卓2：') && q.includes('点がまだ') && !q.includes('点がまだの回が') && !/日d・/.test(q) && !q.includes('全部の卓を締め') && !q.includes('中断'), q);
       await shot(A.pg, 'l5_ask');
       await A.pg.click('#rLgEndNo'); await A.pg.waitForSelector('#rLgEnd'); await sleep(300);
       ok('L5［やめる］＝何も締めない・終えない', settles('L5').length === 0 && !writes('L5').some((w) => w.ops.some((o) => o.op === 'league_end')) && !atHome(A.pg));
@@ -503,7 +503,7 @@ async function run(br, port) {
       ok('L10 釦の字＝「この卓を消す」', (await txt(A.pg, '#rTkDel')) === 'この卓を消す', await txt(A.pg, '#rTkDel'));
       const w0 = writes('L10').length;
       await A.pg.click('#rTkDel'); await A.pg.waitForSelector('#rTkDelAsk');
-      ok('L10 点が在る卓は確かめ（卓2 には 1 回の点）', ((await txt(A.pg, '#rTkDelAsk')) || '').includes('卓2 には 1 回の点があります。消すと途中経過と精算から外れます（記録は残り、戻せます）'), await txt(A.pg, '#rTkDelAsk'));
+      ok('L10 点が在る卓は確かめ（SETSUMEI W5：「卓2 を消しますか？」・1 回分）', ((await txt(A.pg, '#rTkDelAsk b')) || '') === '卓2 を消しますか？' && ((await txt(A.pg, '#rTkDelAsk span')) || '') === '1 回分の点が途中経過と精算から外れます。消した卓の［戻す］で戻せます。' && (await txt(A.pg, '#rTkDel2')) === '消す', await txt(A.pg, '#rTkDelAsk'));
       await A.pg.click('#rTkDelNo'); await A.pg.waitForSelector('#rTkDel'); await sleep(300);
       ok('L10［やめる］＝何も送らない', writes('L10').length === w0);
       await A.pg.click('#rTkDel'); await A.pg.waitForSelector('#rTkDel2'); await A.pg.click('#rTkDel2');

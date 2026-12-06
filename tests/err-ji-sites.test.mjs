@@ -37,7 +37,6 @@ const KEEP = [
   ["js/gamen-room.mjs","catch (e) { res = { error: { message: String((e && e.message) || e) } }; }"],
   ["js/gamen-room.mjs","const missT = (seats) => { const ms = p.seats.filter((m) => typed(m) !== null && !seats.includes(m)); return ms.length ? '（' + ms.map((m) => nameOf(m) + ' ' + boxNum(typed(m)) + '点').join('・') + ' は、この回に居ないので入れていません）' : ''; }; // 4n 止め2"],
   ["js/gamen-room.mjs","entry.note = other.length ? '他の端末が先に ' + noT + 'を入れました（' + other.join('・') + '）' : '他の端末が先に ' + noT + 'を始めました。空いた所に打った点を入れました。';"],
-  ["js/gamen-room.mjs","return '<div class=\"r-white\" id=\"' + pre + 'LgAsk\"><b>全部の卓を締めます（' + esc(parts.join('・')) + '）。まだ打っている卓はありませんか</b>' + open.map((x) => '<span>' + esc(x) + '</span>').join('') + '</div>' +"],
   ["js/gamen-room.mjs","const ruleChangedText = (v) => { const k = uptoOf(v), r = v.rows.find((y) => y.no === k); return k > 0 ? 'ルールが変わりました（' + hanText(table && table.table_id, r ? r.hanchan_id : null, k) + 'まで前のルール）' : 'ルールが変わりました'; }; // 5w §5"],
   ["js/gamen-room.mjs","catch (e) { res = { error: { message: String((e && e.message) || e) } }; }"],
   ["js/gamen-room.mjs","'<button class=\"btn btn-main\" id=\"rNdSend\">名前を変えて送る</button><button class=\"btn btn-line\" id=\"rNdDrop\">捨てる（' + nm + 'さんの点は入りません）</button></div>';"],
@@ -54,11 +53,15 @@ const KEEP = [
   ["js/gamen-room.mjs","'<button class=\"btn btn-main\" id=\"pBack\" data-m=\"' + esc(gone.member_id) + '\"' + (backH.busy ? ' disabled' : '') + '>同じ人（' + esc(gone.name) + 'を戻して入れる）</button>' +"],
   ["js/gamen-room.mjs","catch (e) { res = { error: { message: String((e && e.message) || e) } }; }"],
   ["js/gamen-room.mjs","if (Object.prototype.hasOwnProperty.call(KN, m.what)) return pre + KN[m.what] + 'の合計が ' + fmtCnt(m.diff) + ' で合いません（' + (m.what === 'yaki' || m.what === 'tobi' ? KN[m.what] : 'チップ・祝儀') + 'を入れていません）';"],
-  ["js/gamen-room.mjs","h += '<div class=\"r-red\"><b>入っていない物が変わりました（' + lastMissing.length + '件 → ' + s.missing.length + '件）</b></div>' + goBtn;"],
+  ["js/gamen-room.mjs","h += '<div class=\"r-red\"><b>まだ精算できない所が変わりました（' + lastMissing.length + ' → ' + s.missing.length + ' か所）</b></div>' + goBtn;"], // SETSUMEI v2 W7（数だけの括弧）
   ["js/gamen-room.mjs","h += '<div class=\"r-red\"><b>終えた後に変わりました（' + chWho.length + '人）</b><span>' + chWho.map((m) => esc(s.name(m))).join('・') + '</span></div>';"],
   ["js/gamen-room.mjs","h += '<p class=\"sec\">誰が誰に（' + pay.length + '回' + (viewSnap ? '' : 'で済む') + '）</p>';"],
   ["js/gamen-taikyoku.mjs","const err = d && d.ok === false ? d.err : e && (e.status === 401 || res.status === 401 || /jwt/i.test(e.message || '')) ? 'mj_session' : 'net';"],
   ["lib/outbox.mjs","const msg = String(e.message || '');"],
+  ["js/gamen-room.mjs","if (M.length) h += '<span class=\"r-lg-q\" id=\"' + pre + 'LgEndBox\">まだ精算できない所があります（' + M.length + ' か所）。このまま終えると、リーグの精算は出ません。</span>';"], // SETSUMEI v2（数だけの括弧）
+  ["js/gamen-room.mjs","const goBtn = s.missing.length && ended ? '<div class=\"r-red\" id=\"sMiss\"><b>まだ精算できない所があります（' + s.missing.length + ' か所）。精算は出ません</b>' + s.missing.map((m) => '<span>・' + esc(mt(m)) + '</span>').join('') + '</div>' // v7：終えたリーグは #sGo を出さない（行だけ）"], // SETSUMEI v2（数だけの括弧）
+  ["js/gamen-room.mjs",": s.missing.length ? '<button class=\"r-red r-red-btn\" id=\"sGo\"><b>まだ精算できない所があります（' + s.missing.length + ' か所）</b>' + s.missing.map((m) => '<span>・' + esc(mt(m)) + '</span>').join('') + '<span class=\"r-link\">押すとその場所へ</span></button>' : '';"], // SETSUMEI v2（数だけの括弧）
+  ["js/gamen-room.mjs","? '<button class=\"btn btn-line\" id=\"sBack\">戻って入れる</button><p class=\"r-check bad\" id=\"sCloseQ\">まだ精算できない所があります（' + s.missing.length + ' か所）。このまま終えると、この対局の精算は出ません。</p><button class=\"btn btn-main\" id=\"sClose2\"' + cz + bz + '>' + endW(d.sid, '対局終了') + '</button>'"], // SETSUMEI v2（数だけの括弧）
 ];
 // [file, 直す前の字]＝自己確認で足す（4o_table_v5.json の FIX）
 const OLD = [
@@ -115,7 +118,7 @@ function leaks(files) {
   return out;
 }
 console.log('err-ji-sites（6つの形・js/ と lib/）');
-ok('KEEP は 39 行・OLD は 33 行', KEEP.length === 39 && OLD.length === 33, KEEP.length + '/' + OLD.length);
+ok('KEEP は 42 行・OLD は 33 行', KEEP.length === 42 && OLD.length === 33, KEEP.length + '/' + OLD.length);
 const tree = readTree();
 ok('js/ と lib/ を読んだ', Object.keys(tree).some((k) => k.startsWith('js/')) && Object.keys(tree).some((k) => k.startsWith('lib/')));
 const now = leaks(tree);

@@ -208,7 +208,7 @@ async function run(br, port) {
   const cardOf = (v, rid) => v.cards.find((c) => c.rid === rid) || null;
   const goHome = async (pg) => { await pg.goto(`http://127.0.0.1:${port}/index.html`); await pg.waitForSelector('#btnOut'); await sleep(500); return view(pg); };
   const tap = (pg, rid, x) => pg.click('#tsuzuki .h-card[data-rid="' + rid + '"] ' + (x === 'ask' ? '.h-x' : '[data-x="' + x + '"]'));
-  const Q = (name) => '「' + name + '」を消しますか。入っていた人も誰も開けなくなります。消した部屋は戻せません。この部屋の半荘は全員の戦績から消えます。';
+  const Q = (name) => '「' + name + '」を消しますか？ 全員が開けなくなり、戻せません。この部屋の半荘は全員の戦績から消えます。'; // SETSUMEI v2 W4
   const rulesPage = async (pg) => { await pg.waitForFunction(() => { const r = document.getElementById('barR'); return r && !r.hidden && r.textContent === 'ルール'; }); await pg.click('#barR'); await pg.waitForSelector('#rRules'); await sleep(200); };
   const roomReady = async (pg) => { await pg.waitForSelector('#vRoom .r-top'); await sleep(400); };
   const gone = async (pg, rid) => (await waitFor(async () => !(await view(pg)).ids.includes(rid), 4000)) >= 0;
@@ -252,7 +252,7 @@ async function run(br, port) {
       ok('H2 ［やめる］で元のカード（確かめ無し・［消す］在る）・送らない', !!b1 && !b1.xq && b1.x === true && delW('H2A').length === 0, v1);
       await tap(A.pg, 'h2a', 'ask'); await sleep(150);
       const v2 = await view(A.pg); const a2 = cardOf(v2, 'h2a');
-      ok('H2 並び2組の部屋＝「この端末のまだ送られていないデータ 2 件も消えます。」', !!a2 && a2.q === Q('水曜会') && a2.n === 'この端末のまだ送られていないデータ 2 件も消えます。', v2);
+      ok('H2 並び2組の部屋＝「まだ送られていないデータ 2 件も消えます。」', !!a2 && a2.q === Q('水曜会') && a2.n === 'まだ送られていないデータ 2 件も消えます。', v2);
       ok('H2 他のカードに確かめが出ない', !cardOf(v2, 'h2b').xq, v2);
     });
 

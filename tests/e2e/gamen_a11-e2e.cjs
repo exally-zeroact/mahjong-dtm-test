@@ -349,10 +349,10 @@ async function run(br, port) {
       await openR(A.pg, 'a9'); await A.pg.waitForSelector('#rEnd'); await sleep(400);
       await toSeisan(A.pg);
       await A.pg.click('#rEnd'); await A.pg.waitForSelector('#sClose2');
-      ok('S9 1回目は確かめ（［1件のまま対局終了］）', ((await txt(A.pg, '#sClose2')) || '') === '1件のまま対局終了', await txt(A.pg, '#sClose2'));
+      ok('S9 1回目は確かめ（［対局終了］・数なし・行「まだ精算できない所があります（1 か所）。このまま終えると、この対局の精算は出ません。」）', ((await txt(A.pg, '#sClose2')) || '') === '対局終了' && ((await txt(A.pg, '#sCloseQ')) || '') === 'まだ精算できない所があります（1 か所）。このまま終えると、この対局の精算は出ません。', [await txt(A.pg, '#sClose2'), await txt(A.pg, '#sCloseQ')]);
       ctl('A9').delayWrite = 500;
       await A.pg.click('#sClose2'); await sleep(150);
-      ok('S9 送りの間は精算に残る・「に対局終了」の行（入っていない物 1件）', (atRoom(A.pg) && (await endView(A.pg))) && ((await why(A.pg)).white || []).some((x) => /入っていない物 1件のまま/.test(x)), await why(A.pg));
+      ok('S9 送りの間は精算に残る・「に対局終了」の行（精算できない所が残ったまま）', (atRoom(A.pg) && (await endView(A.pg))) && ((await why(A.pg)).white || []).some((x) => /精算できない所が残ったまま・精算なし/.test(x)), await why(A.pg));
       await waitFor(() => DB.get('a9').st.settles.length === 1, 6000); await sleep(800);
       ok('S9 結果の画面に残る・settle の missing が1件', (await stayView(A.pg)) && DB.get('a9').st.settles.length === 1 && DB.get('a9').st.settles[0].missing.length === 1, [A.pg.url(), DB.get('a9').st.settles.length]);
       // S9b［対局を続ける］＝同じ部屋の卓の頁・終えた控えは消えない
