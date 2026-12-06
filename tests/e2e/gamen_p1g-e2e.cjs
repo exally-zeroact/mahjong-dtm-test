@@ -22,6 +22,7 @@ export function sb() { return { auth: { onAuthStateChange() {} },
   removeChannel() { return Promise.resolve(); } }; }
 export async function rpc(fn, args) {
   if (fn === 'mj_my_rooms') return { ok: true, rooms: [{ room_id: 'ra', kind: 'shared', name: '会ra', role: 'kan', closed: false, created_at: '2026-01-01T00:00:00.000Z', last_write_at: null }] };
+  if (fn === 'mj_read' && args && args.p_what === 'league') { window.__n.lg = (window.__n.lg || 0) + 1; return { ok: true, st: { members: [] } }; } // LGFIX v4 F2：一覧を開いた時のリーグごとの読み（途中経過の釦）＝部屋の読みとは別に数える
   if (fn === 'mj_read') {
     const n = window.__n; n.read++; n.live++; n.max = Math.max(n.max, n.live); n.starts.push(performance.now());
     await new Promise((s) => setTimeout(s, window.__readMs));
@@ -70,6 +71,7 @@ async function run(br, port) {
     await sleep(300);
     const n0 = await N();
     ok('開いた時の読みは1回', n0.read === 1, n0);
+    ok('開いた時のリーグの読みはリーグ1つに1回', (await pg.evaluate(() => window.__n.lg || 0)) === 1);
 
     // P1 合図1回＝1秒以内に1回読み、新しいリーグが一覧に出る
     NM = 'P1';

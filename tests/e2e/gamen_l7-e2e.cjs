@@ -166,7 +166,7 @@ async function mjWrite(dev, uid, a) {
   const res = { ok: true, read_ver: R.read_ver }; R.results.set(a.p_op_id, res); return res;
 }
 function myRooms(uid) {
-  return { ok: true, rooms: [...DB.entries()].filter(([, R]) => roleOf(R, uid)).map(([rid, R], i) => ({ room_id: rid, kind: R.kind, name: R.name, role: roleOf(R, uid), closed: R.closed, created_at: new Date(Date.UTC(2026, 0, 1) + i * 1000).toISOString(), last_write_at: null })) };
+  return { ok: true, rooms: [...DB.entries()].filter(([, R]) => roleOf(R, uid)).map(([rid, R], i) => ({ room_id: rid, kind: R.kind, name: R.name, role: roleOf(R, uid), closed: R.closed, created_at: new Date(Date.UTC(2026, 0, 1) + i * 1000).toISOString(), last_write_at: null })).reverse() }; // 本物の mj_my_rooms と同じ新しい順（coalesce(last_write_at, created_at) desc）＝LGFIX F6 の3部屋で新しい部屋が隠れない
 }
 const srv = http.createServer(async (q, r) => {
   let u = decodeURIComponent(q.url.split('?')[0]);
