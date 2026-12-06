@@ -650,9 +650,11 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       '<button class="btn btn-main" id="' + pre + 'LgGo"' + (closingOn() || goHome ? ' disabled' : '') + '>全部の卓を締める</button><button class="btn btn-line" id="' + pre + 'LgNo">戻る</button>';
   }
   /* ── LEAGUE-SHUURYOU §2（定め v11.1）：［リーグを終了］・結果の画面・終えた時の打ちかけ ── */
-  // 半荘が1つ以上ある取り消していない日（古い順）＝結果の画面・途中経過・M はこの日だけを数える（stop3）
+  // 半荘が1つ以上ある（または 0 でない項目が残る）取り消していない日（古い順）＝結果の画面・途中経過・M はこの日だけを数える（stop3・LGFIX S1）
   const hanOf = (sid) => { const ts = st.tables.filter((t) => t.session_id === sid && !t.voided).map((t) => t.table_id); return st.hanchans.filter((h) => !h.voided && ts.includes(h.table_id)); };
-  const lgDays = () => st.sessions.map((x, i) => ({ x, i })).filter((o) => !o.x.voided && hanOf(o.x.session_id).length > 0)
+  // LGFIX v4 taiketsu S1：半荘を全部取り消しても 0 でない項目（チップ・祝儀・対局前の得点・外へ払う物）が残る日も「日」＝通しの精算と M から黙って落とさない
+  const extOf = (sid) => { const ts = st.tables.filter((t) => t.session_id === sid && !t.voided).map((t) => t.table_id); return (st.extras || []).filter((e) => ts.includes(e.table_id) && e.value !== null && e.value !== undefined && e.value !== 0); };
+  const lgDays = () => st.sessions.map((x, i) => ({ x, i })).filter((o) => !o.x.voided && (hanOf(o.x.session_id).length > 0 || extOf(o.x.session_id).length > 0))
     .sort((a, b) => String(a.x.date || '').localeCompare(String(b.x.date || '')) || a.i - b.i).map((o) => o.x);
   const dayNo = (sid) => lgDays().findIndex((x) => x.session_id === sid) + 1;
   // v8.1 止め1：D は置かない＝描くたびに今の st と lgDone から（lgDone が偽の間は無し）

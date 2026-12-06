@@ -432,7 +432,7 @@ const MUT = [
   { file: G, from: "base_version: row ? row.version : 0 }", to: 'base_version: 0 }', name: '［直す］の base_version を写しの版にしない（C3）', only: 'C3' },
   { file: G, from: "(closingOn() || goHome ? ' disabled' : '') + '>直す</button>'", to: "(closingOn() ? ' disabled' : '') + '>直す</button>'", name: 'A11-v2-1 送りの間も［直す］を押せる（C5）', only: 'C5' },
   { file: G, from: "if (!dead && page === 'seisan' && fixing && el.querySelector('#sFixV')) return;", to: '', name: 'A11-v2-1 打っている間も描き直す（C5）', only: 'C5' },
-  { file: G, from: "  function setTable(t) { table = chainLast(t);", to: '  function setTable(t) { table = t || null;', name: '卓を鎖の最後にしない（C2・C4）', only: 'C2,C4' },
+  { file: G, from: "    table = chainLast(t); R = table ? table.rules : baseRules();", to: '    table = t || null; R = table ? table.rules : baseRules();', name: '卓を鎖の最後にしない（C2・C4）', only: 'C2,C4' },
   { file: G, from: "    if (was && table && table.table_id !== was && tableChain(st, table.table_id).includes(was)) ruleNote", to: '    if (false) ruleNote', name: '区切られた時に帯を出さない（C4）', only: 'C4' },
   { file: G, from: "const ten = '/tensu.html?r=' + encodeURIComponent(JSON.stringify(R))", to: "const ten = '/tensu.html?r=' + encodeURIComponent(JSON.stringify(LG ? R : room.rules))", name: '3v ［点数］に作った時のルールを渡す（C4）', only: 'C4' },
   { file: G, from: '    pmErr = null; ruleNote = null; takuNote = null;', to: '    pmErr = null; takuNote = null;', name: '± を入れても帯「ルールが変わりました」を消さない（A10）', only: 'C4' },

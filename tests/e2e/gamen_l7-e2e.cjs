@@ -252,11 +252,13 @@ async function run(br, port) {
   const only = process.env.ONLY || '';
   const want = (k) => !only || only.split(',').includes(k);
   const S1 = U(1), T = (i) => U(100 + i);
-  const D1 = '日1 の精算';
+  const D1 = '精算'; // LGFIX v4 F5：結果の画面の題は「精算」（通しの精算）
   const isResult = async (pg) => (await title(pg)) === D1 && (await has(pg, '#tAll')) && (await has(pg, '#sHome'));
   // 終えた直後は ok で先に結果の体を描き、ended_at はその後の読みで入る（lgEnded の元は読み1つ・v7.1）＝赤の箱・白い1行は読みが届いてから。CI の遅い読みで先に見て赤（47493658703）＝その印まで待つ
   const isResultBy = (pg, s) => async () => (await isResult(pg)) && (await has(pg, s));
   const rankN = (pg) => pg.evaluate(() => [...document.querySelectorAll('#tAll tr[data-m]')].map((tr) => tr.dataset.m + ':' + tr.querySelectorAll('td')[2].textContent));
+  const cards = (pg) => pg.evaluate(() => [...document.querySelectorAll('#vRoom .r-card')].map((c) => (c.querySelector('.r-w-name') || {}).textContent + ' ' + (c.querySelector('.r-card-big') || {}).textContent));
+  const pays = (pg) => pg.evaluate(() => [...document.querySelectorAll('#vRoom .r-pay')].map((r) => r.querySelector('.minus').textContent + '>' + r.querySelector('.r-pay-to').textContent.replace(/^→\s*/, '') + ' ' + r.querySelector('.r-pay-n').textContent.replace(/[^\d]/g, '')));
   const busy6 = () => Array.from({ length: 6 }, () => ({ ok: false, err: 'busy' }));
   const OUTK = (uid, lid = LID) => 'mj-league-out:' + uid + ':' + lid;
   const stop = (NM, e) => { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); };
@@ -264,24 +266,22 @@ async function run(br, port) {
   const base = (rid, more) => { mkRoom(rid); mkLeague(rid, { league_id: LID, rules: LR4 }); seed(rid, [day(S1), tb(T(1), S1, '卓1'), seats(T(1), M.slice(0, 4)), H(U(301), T(1), M.slice(0, 4), FULL), ...(more || [])]); };
   let NM = '';
   try {
-    // E1 §1・§2(a)(b)・L7(1)(15)：リーグの日＝［対局を中断］の下に［リーグを終了］→中断は締めて結果に残る（終えない）→その結果の画面の［リーグを終了］で終える
+    // E1 LGFIX v4 F1・F5（前 §1・§2(a)(b)）：リーグの日の L の卓の頁＝［対局を中断］・「中断」の字・［精算を見る］が無く、下は［リーグを終了］だけ→確かめ→終えると結果の画面（題「精算」）
     if (want('E1')) try { NM = 'E1';
       base('e1');
       const A = await device('E1', 'u1', seedOf('u1', 'e1'));
-      await openL(A.pg, 'e1'); await A.pg.waitForSelector('#rLgEnd');
-      ok('E1 頁の下＝［対局を中断］その下に［リーグを終了］', (await txt(A.pg, '#rEnd')) === '対局を中断' && (await txt(A.pg, '#rLgEnd')) === 'リーグを終了' && (await A.pg.evaluate(() => !!(document.querySelector('#rEnd').compareDocumentPosition(document.querySelector('#rLgEnd')) & 4))));
+      await openL(A.pg, 'e1'); await A.pg.waitForSelector('#rLgEnd'); await sleep(300);
+      const v1 = (await vtxt(A.pg)) || '';
+      ok('E1 頁の下＝［リーグを終了］だけ（［対局を中断］#rEnd・［精算を見る］#rSeisan・「中断」の字が無い）', (await txt(A.pg, '#rLgEnd')) === 'リーグを終了' && !(await has(A.pg, '#rEnd')) && !(await has(A.pg, '#rSeisan')) && !v1.includes('中断'), v1.slice(0, 300));
       await shot(A.pg, 'e1_room');
-      await A.pg.click('#rEnd');
-      await waitFor(() => opsOf('E1', 'settle_snap').length > 0, 8000); await A.pg.waitForSelector('#sCont');
-      ok('E1 中断＝その日を締める（settle_snap 1）・league_end は送らない・結果に残る（続ける・ホーム）', opsOf('E1', 'settle_snap').length === 1 && endW('E1').length === 0 && (await has(A.pg, '#sHome')) && !lgRow('e1').ended_at);
-      ok('E1 中断の後の結果の画面にも［リーグを終了］（§2(b)）', (await txt(A.pg, '#sLgEnd')) === 'リーグを終了');
-      await A.pg.click('#sLgEnd'); await A.pg.waitForSelector('#sLgEndGo');
-      ok('E1 確かめ＝字と［リーグを終える］（入っていない物なし）', ((await txt(A.pg, '#sLgEndAsk')) || '').startsWith('リーグを終えます。リーグの一覧から消え、点は入れられなくなります。順位と戦績は残ります。') && (await txt(A.pg, '#sLgEndGo')) === 'リーグを終える', await txt(A.pg, '#sLgEndAsk'));
+      await A.pg.click('#rLgEnd'); await A.pg.waitForSelector('#rLgEndGo');
+      ok('E1 確かめ＝字と［リーグを終える］（入っていない物なし・「中断」の字なし）', ((await txt(A.pg, '#rLgEndAsk')) || '').startsWith('リーグを終えます。リーグの一覧から消え、点は入れられなくなります。順位と戦績は残ります。') && !((await txt(A.pg, '#rLgEndAsk')) || '').includes('中断') && (await txt(A.pg, '#rLgEndGo')) === 'リーグを終える', await txt(A.pg, '#rLgEndAsk'));
       ok('E1 確かめの間は何も送らない', endW('E1').length === 0);
-      await A.pg.click('#sLgEndGo');
+      await A.pg.click('#rLgEndGo');
       await waitFor(() => endW('E1').length > 0, 8000);
       await waitFor(() => isResult(A.pg), 8000);
-      ok('E1 終えた＝倉庫に ended_at・結果の画面（日1 の精算・全体の順位・途中経過・ホーム）・続ける／終了の釦は無い', !!lgRow('e1').ended_at && (await isResult(A.pg)) && (await has(A.pg, '#sTochu')) && !(await has(A.pg, '#sCont')) && !(await has(A.pg, '#sLgEnd')) && !(await has(A.pg, '#rLgEnd')), await title(A.pg));
+      ok('E1 終えた＝倉庫に ended_at・結果の画面（題「精算」・全体の順位・途中経過・ホーム）・続ける／終了の釦は無い・settle_snap を送らない', !!lgRow('e1').ended_at && (await isResult(A.pg)) && (await has(A.pg, '#sTochu')) && !(await has(A.pg, '#sCont')) && !(await has(A.pg, '#sLgEnd')) && !(await has(A.pg, '#rLgEnd')) && opsOf('E1', 'settle_snap').length === 0, await title(A.pg));
+      ok('E1 結果の画面にも「中断」の字が無い', !((await vtxt(A.pg)) || '').includes('中断'));
       await shot(A.pg, 'e1_result');
     } catch (e) { stop(NM, e); }
 
@@ -319,6 +319,8 @@ async function run(br, port) {
       await shot(A.pg, 'e2_ask');
       await A.pg.click('#rLgEndNo'); await A.pg.waitForSelector('#rLgEnd'); await sleep(300);
       ok('E2［やめる］＝何も送らない', endW('E2').length === 0 && !(await has(A.pg, '#rLgEndAsk')));
+      await A.pg.click('#rLgEnd'); await A.pg.waitForSelector('#rLgEndBack'); await A.pg.click('#rLgEndBack'); await A.pg.waitForSelector('#rLgEnd'); await sleep(300);
+      ok('E2［戻って入れる］＝卓の頁に戻る（リーグの途中は精算の頁へ入らない・LGFIX v4 F5）', (await has(A.pg, '#rAdd')) && !(await has(A.pg, '#sClose')) && !(await has(A.pg, '#sGo')) && (await title(A.pg)) !== '精算' && endW('E2').length === 0, await title(A.pg));
       await A.pg.click('#rLgEnd'); await A.pg.waitForSelector('#rLgEndGo'); await A.pg.click('#rLgEndGo');
       await waitFor(() => endW('E2').length > 0, 8000);
       ok('E2 送り＝league_end の組1つだけ・settle_snap なし', endW('E2').length === 1 && endW('E2')[0].ops.length === 1 && opsOf('E2', 'settle_snap').length === 0 && !!lgRow('e2').ended_at);
@@ -331,14 +333,12 @@ async function run(br, port) {
       ok('E2 league.html＝終えたリーグは一覧に無い・続いているリーグは在る', !(await has(A.pg, '[data-lg="' + LID + '"]')) && (await has(A.pg, '[data-lg="' + LID_ALT + '"]')));
     } catch (e) { stop(NM, e); }
 
-    // E3 L7(3)：L でない人には［リーグを終了］を出さない（部屋の頁・精算の頁）
+    // E3 L7(3)・LGFIX v4 F5：L でない人には［リーグを終了］も［対局を中断］も［精算を見る］も出さない（リーグの途中に円を出さない）
     if (want('E3')) try { NM = 'E3';
       base('e3');
       const B = await device('E3', 'u2', seedOf('u2', 'e3'));
-      await openL(B.pg, 'e3'); await B.pg.waitForSelector('#rSeisan'); await sleep(300);
-      ok('E3 L でない人の部屋の頁＝［リーグを終了］も［対局を中断］も無い', !(await has(B.pg, '#rLgEnd')) && !(await has(B.pg, '#rEnd')));
-      await B.pg.click('#rSeisan'); await B.pg.waitForSelector('#vRoom .r-top'); await sleep(300);
-      ok('E3 L でない人の精算の頁＝［リーグを終了］が無い', !(await has(B.pg, '#sLgEnd')));
+      await openL(B.pg, 'e3'); await B.pg.waitForSelector('#rAdd'); await sleep(400);
+      ok('E3 L でない人の卓の頁＝［リーグを終了］・［対局を中断］・［精算を見る］が無い', !(await has(B.pg, '#rLgEnd')) && !(await has(B.pg, '#rEnd')) && !(await has(B.pg, '#rSeisan')) && !((await vtxt(B.pg)) || '').includes('中断'));
     } catch (e) { stop(NM, e); }
 
     // E3a v4.1 L7(3)・stop2：前の日（中断）に合計違い・今の日は空＝M は「日1・…（前の日・ここからは直せません）」・［戻って入れる］なし・［n件のまま終える］で終える
@@ -386,7 +386,7 @@ async function run(br, port) {
         ok('E4 ' + nm + '＝結果の画面・帯「このリーグは終わりました」・入れる釦なし', (await isResult(X.pg)) && (await txt(X.pg, '#rLgEnded')) === 'このリーグは終わりました' && !(await has(X.pg, '#rAdd')) && !(await has(X.pg, '#rLgEnd')), await title(X.pg));
       }
       ok('E4 どちらも日を作らない（session_add なし・何も書かない）', writes('E4b').length === 0 && writes('E4c').length === 0, [writes('E4b').map((w) => w.ops), writes('E4c').map((w) => w.ops)]);
-      ok('E4 中断の控えと今が違う＝白い1行「中断の後に変わりました。今の数が最後の精算です」', (await txt(C.pg, '#sAfterStop')) === '中断の後に変わりました。今の数が最後の精算です');
+      ok('E4 中断の控えと今が違っても「中断の後に変わりました」は出さない・「中断」の字0（LGFIX v4 F5(d)）', !(await has(C.pg, '#sAfterStop')) && !((await vtxt(C.pg)) || '').includes('中断') && !((await vtxt(B.pg)) || '').includes('中断'));
     } catch (e) { stop(NM, e); }
 
     // E6 v4.1 L7(6)(7)(16)(20)：中断の日に入っていない物1つ→他の端末が埋める→開き直す（空の日2）→終える＝日1 の額を全部・白い1行・控えの比べは出さない
@@ -410,27 +410,25 @@ async function run(br, port) {
       ok('E3s 読みの後も同じ＝#sMiss・#sGo 無し', (await isResult(A.pg)) && (await has(A.pg, '#sMiss')) && !(await has(A.pg, '#sGo')), await title(A.pg));
     } catch (e) { stop(NM, e); }
 
+    // E6 v4.1・LGFIX v4 F5(d)：前に中断した日（控えは入っていない物1つ）→他の端末が埋める→開き直す（空の日2）→終える＝通しの額を全部・控えは使わない（「中断の後に変わりました」も比べも出さない）
     if (want('E6')) try { NM = 'E6';
-      base('e6', [H(U(331), T(1), M.slice(0, 4), [40000, 30000, 20000, null])]);
-      const A = await device('E6', 'u1', seedOf('u1', 'e6'));
-      await openL(A.pg, 'e6'); await A.pg.waitForSelector('#rEnd'); await A.pg.click('#rEnd');
-      await A.pg.waitForSelector('#sClose2'); await A.pg.click('#sClose2');
-      await waitFor(() => opsOf('E6', 'settle_snap').length > 0, 8000); await sleep(800);
-      const sn = opsOf('E6', 'settle_snap')[0];
-      ok('E6 1件のまま中断（settle_snap の missing 1）', !!sn && sn.missing.length === 1, sn && sn.missing);
+      base('e6', [H(U(331), T(1), M.slice(0, 4), [40000, 30000, 20000, null]), snap(S1, 'old', [{ table: 1, no: 2, why: 'cells' }])]);
       seedAs('e6', 'u2', [{ op: 'cell_set', hanchan_id: U(331), seat: 3, value: 10000, base_version: 0 }]);
+      const A = await device('E6', 'u1', seedOf('u1', 'e6'));
       await openL(A.pg, 'e6'); await waitFor(() => opsOf('E6', 'session_add').length > 0, 8000); await A.pg.waitForSelector('#rLgEnd');
       await A.pg.click('#rLgEnd'); await A.pg.waitForSelector('#rLgEndGo');
-      ok('E6 確かめ＝「日1 は中断の後に変わりました」・入っていない物なし＝［リーグを終える］', ((await txt(A.pg, '#rLgEndAsk')) || '').includes('日1 は中断の後に変わりました') && (await txt(A.pg, '#rLgEndGo')) === 'リーグを終える', await txt(A.pg, '#rLgEndAsk'));
+      const q = (await txt(A.pg, '#rLgEndAsk')) || '';
+      ok('E6 確かめ＝「中断」の字なし・入っていない物なし＝［リーグを終える］', !q.includes('中断') && (await txt(A.pg, '#rLgEndGo')) === 'リーグを終える', q);
       await A.pg.click('#rLgEndGo');
-      await waitFor(() => endW('E6').length > 0, 8000); await waitFor(isResultBy(A.pg, '#sAfterStop'), 8000);
+      await waitFor(() => endW('E6').length > 0, 8000); await waitFor(isResultBy(A.pg, '#vRoom .r-card'), 8000);
       const v = (await vtxt(A.pg)) || '';
-      ok('E6 結果＝日1（空の日2 でない）・額を全部（1人ずつ）・白い1行', (await isResult(A.pg)) && (await has(A.pg, '#vRoom .r-card')) && !(await has(A.pg, '#sMiss')) && (await txt(A.pg, '#sAfterStop')) === '中断の後に変わりました。今の数が最後の精算です', { t: await title(A.pg), all: await has(A.pg, '#tAll'), home: await has(A.pg, '#sHome'), card: await has(A.pg, '#vRoom .r-card'), miss: await has(A.pg, '#sMiss'), after: await txt(A.pg, '#sAfterStop'), v: v.slice(0, 200) });
-      ok('E6 控えの比べは出さない（終えた時→今・［終えた時のまま見る］・中断の赤い行・し直す釦）', !(await has(A.pg, '#sSnap')) && !v.includes('終えた時 → 今') && !v.includes('終えた後に変わりました') && !v.includes('件のまま・額は出しません') && !v.includes('し直す'), v.slice(0, 300));
+      const c6 = (await cards(A.pg)).sort();
+      ok('E6 結果＝2半荘の通しの額（山田 +5,000・鈴木 +1,000・佐藤 −2,000・高橋 −4,000）・赤なし', (await isResult(A.pg)) && !(await has(A.pg, '#sMiss')) && JSON.stringify(c6) === JSON.stringify(['佐藤 −2,000', '山田 +5,000', '鈴木 +1,000', '高橋 −4,000'].sort()), c6);
+      ok('E6 控えは使わない（白い1行・終えた時→今・［終えた時のまま見る］・し直す・「中断」の字なし）', !(await has(A.pg, '#sAfterStop')) && !(await has(A.pg, '#sSnap')) && !v.includes('終えた時 → 今') && !v.includes('終えた後に変わりました') && !v.includes('件のまま・額は出しません') && !v.includes('し直す') && !v.includes('中断'), v.slice(0, 300));
       await shot(A.pg, 'e6_result');
       const C = await device('E6c', 'u2', seedOf('u2', 'e6'));
-      await openL(C.pg, 'e6'); await waitFor(() => isResult(C.pg), 8000);
-      ok('E6 L でない人が後から開く＝同じ結果の画面（日1 の額）', (await isResult(C.pg)) && (await has(C.pg, '#vRoom .r-card')) && writes('E6c').length === 0, await title(C.pg));
+      await openL(C.pg, 'e6'); await waitFor(isResultBy(C.pg, '#vRoom .r-card'), 8000);
+      ok('E6 L でない人が後から開く＝同じ結果の画面（同じ額）', (await isResult(C.pg)) && JSON.stringify((await cards(C.pg)).sort()) === JSON.stringify(c6) && writes('E6c').length === 0, await title(C.pg));
     } catch (e) { stop(NM, e); }
 
     // E6q §2・L7(6)：この端末に送れていない点が在る＝［リーグを終了］は押せない・字
@@ -468,25 +466,6 @@ async function run(br, port) {
       await D.pg.click('#rLgEndGo'); await waitFor(() => endW('E7d').length > 1, 8000); await waitFor(() => isResult(D.pg), 8000);
       const w = endW('E7d');
       ok('E7 もう1回押す＝同じ op_id で送り直す→結果の画面', w.length === 2 && w[0].op_id === w[1].op_id && (await isResult(D.pg)), w.map((x) => x.op_id));
-    } catch (e) { stop(NM, e); }
-
-    // E9 v6・L7(9)：［終えた時のまま見る］を見ている間に L が終えた＝読み直しで描ける（例外なし）・控えの表を出さない
-    if (want('E9')) try { NM = 'E9';
-      base('e9');
-      // L でない人は中断の後に開くと「L を待っています」（日を作らない・D2 §3）＝中断の前から卓に居る人が読み直しで精算へ行く筋
-      const V = await device('E9', 'u2', seedOf('u2', 'e9'));
-      await openL(V.pg, 'e9'); await V.pg.waitForSelector('#rSeisan');
-      const A = await device('E9a', 'u1', seedOf('u1', 'e9'));
-      await openL(A.pg, 'e9'); await A.pg.waitForSelector('#rEnd'); await A.pg.click('#rEnd');
-      await waitFor(() => opsOf('E9a', 'settle_snap').length > 0, 8000); await sleep(800);
-      seed('e9', [H(U(341), T(1), M.slice(0, 4), [10000, 20000, 30000, 40000])]); await aizu(V.pg, 'e9'); await sleep(600);
-      await V.pg.waitForSelector('#rSeisan'); await V.pg.click('#rSeisan');
-      await V.pg.waitForSelector('#sSnap'); await V.pg.click('#sSnap'); await V.pg.waitForSelector('#sNow');
-      ok('E9 終える前＝［終えた時のまま見る］を開いている', await has(V.pg, '#sNow'));
-      endDb('e9'); await aizu(V.pg, 'e9');
-      await waitFor(async () => !(await has(V.pg, '#sNow')), 6000); await sleep(400);
-      const v = (await vtxt(V.pg)) || '';
-      ok('E9 読み直し＝今の数で描く（例外なし・控えの表なし・［今の数に戻る］なし）', PERR.E9.length === 0 && !(await has(V.pg, '#sNow')) && !(await has(V.pg, '#sSnap')) && !v.includes('終えた時 → 今') && (await has(V.pg, '#vRoom .r-card')), { e: PERR.E9, v: v.slice(0, 200) });
     } catch (e) { stop(NM, e); }
 
     // E12 v7・L7(12)(18)：結果の画面で読めなくなった＝読みの帯と［もう一度］（「まだ半荘がありません」も額も出さない）→読めたら日1 の精算
@@ -623,6 +602,66 @@ async function run(br, port) {
       const t2 = await waitFor(async () => JSON.stringify(await ls(B.pg, OUTK('u2'))) === '[]' && !(await has(B.pg, '#rLgDrop')), 6000);
       ok('E34 捨てた後＝並びが空・釦が消える', t2 >= 0);
     } catch (e) { stop(NM, e); }
+    // F5a LGFIX v4 F5：2日（1日目は前に中断した日）のリーグを終える＝結果の円は2日の卓を合わせた通しの額（二重に数えない）
+    //   手で数えた期待値（LR4＝持ち点25000・返し30000・ウマ 20/10/−10/−20・オカ20pt・レート50）：
+    //   日1 [40000,30000,20000,10000]＝山田 +50 鈴木 +10 佐藤 −20 高橋 −40（pt）／日2 [10000,20000,30000,40000]＝山田 −40 鈴木 −20 佐藤 +10 高橋 +50
+    //   通し＝山田 +10 鈴木 −10 佐藤 −10 高橋 +10（pt）×50＝+500・−500・−500・+500／誰が誰に＝鈴木→山田 500・佐藤→高橋 500
+    //   （日2 だけなら 山田 −2,000…・2回数えると +1,000…＝どちらも赤）
+    if (want('F5a')) try { NM = 'F5a';
+      const P = M.slice(0, 4), S2 = U(2);
+      mkRoom('f5a'); mkLeague('f5a', { league_id: LID, rules: LR4 });
+      seed('f5a', [day(S1, '2026-11-01'), tb(T(1), S1, '卓1'), seats(T(1), P), H(U(501), T(1), P, FULL), snap(S1),
+        day(S2), tb(T(2), S2, '卓1'), seats(T(2), P), H(U(502), T(2), P, [10000, 20000, 30000, 40000])]);
+      const A = await device('F5a', 'u1', seedOf('u1', 'f5a'));
+      await openL(A.pg, 'f5a'); await A.pg.waitForSelector('#rLgEnd'); await sleep(300);
+      ok('F5a 卓の頁に［精算を見る］も円も無い（日を作らない）', !(await has(A.pg, '#rSeisan')) && !(await has(A.pg, '#vRoom .r-pay')) && !(await has(A.pg, '#vRoom .r-card')) && opsOf('F5a', 'session_add').length === 0);
+      await A.pg.click('#rLgEnd'); await A.pg.waitForSelector('#rLgEndGo'); await A.pg.click('#rLgEndGo');
+      await waitFor(() => endW('F5a').length > 0, 8000); await waitFor(isResultBy(A.pg, '#vRoom .r-card'), 8000);
+      const c = (await cards(A.pg)).sort(), p = (await pays(A.pg)).sort();
+      ok('F5a 1人ずつ＝山田 +500・鈴木 −500・佐藤 −500・高橋 +500（2日の通し）', JSON.stringify(c) === JSON.stringify(['山田 +500', '鈴木 −500', '佐藤 −500', '高橋 +500'].sort()), c);
+      ok('F5a 誰が誰に＝鈴木→山田 500・佐藤→高橋 500（2回）', JSON.stringify(p) === JSON.stringify(['鈴木>山田 500', '佐藤>高橋 500'].sort()), p);
+      const top = (await txt(A.pg, '#vRoom .r-top')) || '';
+      ok('F5a 頭の字＝期間（11/1〜）・半荘2回・題「精算」', top.includes('11/1〜') && top.includes('半荘2回') && (await title(A.pg)) === '精算', top);
+      ok('F5a 「中断」の字・白い1行・settle_snap なし', !((await vtxt(A.pg)) || '').includes('中断') && !(await has(A.pg, '#sAfterStop')) && opsOf('F5a', 'settle_snap').length === 0);
+      await shot(A.pg, 'f5a_result');
+    } catch (e) { stop(NM, e); }
+
+    // F5b LGFIX v4 F5（lgDays：半荘を全部取り消してチップだけ残った日も数える）：日1＝半荘は取り消し・チップ 山田 +5 鈴木 −5／日2＝[10000,20000,30000,40000]
+    //   手で数えた期待値：日1 チップ 5枚×2pt＝山田 +10 鈴木 −10（pt）×50＝+500・−500／日2＝山田 −2,000 鈴木 −1,000 佐藤 +500 高橋 +2,500
+    //   通し＝山田 −1,500 鈴木 −1,500 佐藤 +500 高橋 +2,500／誰が誰に＝山田→高橋 1,500・鈴木→高橋 1,000・鈴木→佐藤 500
+    if (want('F5b')) try { NM = 'F5b';
+      const P = M.slice(0, 4), S2 = U(2);
+      mkRoom('f5b'); mkLeague('f5b', { league_id: LID, rules: LR4 });
+      seed('f5b', [day(S1, '2026-11-01'), tb(T(1), S1, '卓1'), seats(T(1), P), H(U(511), T(1), P, FULL),
+        { op: 'extra_add', table_id: T(1), member_id: M[0], kind: 'chip', add: 5 }, { op: 'extra_add', table_id: T(1), member_id: M[1], kind: 'chip', add: -5 },
+        { op: 'hanchan_void', hanchan_id: U(511) }, snap(S1),
+        day(S2), tb(T(2), S2, '卓1'), seats(T(2), P), H(U(512), T(2), P, [10000, 20000, 30000, 40000])]);
+      const A = await device('F5b', 'u1', seedOf('u1', 'f5b'));
+      await openL(A.pg, 'f5b'); await A.pg.waitForSelector('#rLgEnd');
+      await A.pg.click('#rLgEnd'); await A.pg.waitForSelector('#rLgEndGo'); await A.pg.click('#rLgEndGo');
+      await waitFor(() => endW('F5b').length > 0, 8000); await waitFor(isResultBy(A.pg, '#vRoom .r-card'), 8000);
+      const c = (await cards(A.pg)).sort(), p = (await pays(A.pg)).sort();
+      ok('F5b 1人ずつ＝山田 −1,500・鈴木 −1,500・佐藤 +500・高橋 +2,500（チップだけの日も入る）', JSON.stringify(c) === JSON.stringify(['山田 −1,500', '鈴木 −1,500', '佐藤 +500', '高橋 +2,500'].sort()), c);
+      ok('F5b 誰が誰に＝山田→高橋 1500・鈴木→高橋 1000・鈴木→佐藤 500', JSON.stringify(p) === JSON.stringify(['山田>高橋 1500', '鈴木>高橋 1000', '鈴木>佐藤 500'].sort()), p);
+      ok('F5b 赤なし（入っていない物なし）', !(await has(A.pg, '#sMiss')));
+    } catch (e) { stop(NM, e); }
+
+    // F4h LGFIX v4 F4：ホームの続きの部屋のカード＝右下の字「再開」・「対局に戻る」は0・押すと同じ部屋の卓の頁（今の点が残る）
+    if (want('F4h')) try { NM = 'F4h';
+      mkRoom('f4h');
+      seed('f4h', [{ op: 'session_add', session_id: U(3), date: TODAY, rate: RULES.rate }, tb(T(9), U(3), '卓1'), H(U(521), T(9), M.slice(0, 4), FULL)]);
+      const A = await device('F4h', 'u1', seedOf('u1', 'f4h'));
+      await A.pg.goto(`http://127.0.0.1:${port}/`);
+      const sel = '#tsuzuki .h-card[data-rid="f4h"]';
+      await A.pg.waitForSelector(sel + ' .h-go', { timeout: SELF ? 6000 : 10000 });
+      ok('F4h カードの右下の字＝「再開」', (await txt(A.pg, sel + ' .h-go')) === '再開', await txt(A.pg, sel + ' .h-go'));
+      ok('F4h ホームの続きの部屋に「対局に戻る」の字が0', !((await txt(A.pg, '#tsuzuki')) || '').includes('対局に戻る'), await txt(A.pg, '#tsuzuki'));
+      await shot(A.pg, 'f4h_home');
+      await A.pg.click(sel + ' a.h-cont');
+      const t = await waitFor(() => has(A.pg, '.r-no[data-h="' + U(521) + '"]'), 8000);
+      ok('F4h 押すと同じ部屋の卓の頁・前の点が残る', t >= 0 && A.pg.url().includes('room=f4h') && writes('F4h').every((w) => !w.ops.some((o) => o.op === 'session_add')), A.pg.url());
+    } catch (e) { stop(NM, e); }
+
     // E4h／E5h／E8h §5（v5 止め2・v5.1 止め4）・L7(4)(5)(8)：ホームの「送れていない点」の帯（lib/league-out.mjs を league.html と同じに使う）
     const INFK = (uid, lid = LID) => 'mj-league-info:' + uid + ':' + lid;
     const lgInf = (rid, o = {}) => ({ league: { league_id: LID, name: '金曜リーグ', ended_at: null, voided: false, ...o }, days: [], rid });
@@ -634,7 +673,7 @@ async function run(br, port) {
       await openHome(B.pg);
       const b1 = (await txt(B.pg, '#hLgOut .lg-out-t')) || '';
       const href = await B.pg.evaluate(() => { const a = document.querySelector('#hLgOut [data-lgopen]'); return a ? a.getAttribute('href') : null; });
-      ok('E4h ホームに赤い帯「リーグ『金曜リーグ』に送れていない点が 1 件あります」・［開く］・［この端末の分を捨てる］', b1 === 'リーグ『金曜リーグ』に送れていない点が 1 件あります' && href === 'taikyoku.html?room=e4h&league=' + LID && (await has(B.pg, '#hLgOut [data-lgdrop]')), [b1, href]);
+      ok('E4h ホームに赤い帯「リーグ『金曜リーグ』に送られていないデータが 1 件あります」（F3）・［開く］・［この端末の分を捨てる］', b1 === 'リーグ『金曜リーグ』に送られていないデータが 1 件あります' && href === 'taikyoku.html?room=e4h&league=' + LID && (await has(B.pg, '#hLgOut [data-lgdrop]')), [b1, href]);
       await shot(B.pg, 'e4h_home');
       await B.pg.click('#hLgOut [data-lgopen]');
       const t = await waitFor(() => has(B.pg, '#rClosed #rLgDrop'), 8000);
@@ -648,7 +687,7 @@ async function run(br, port) {
       const mine = '#hLgOut [data-lgout="' + LID + '"]';
       ok('E5h 取り消したリーグ＝rid が無いので［開く］なし・［この端末の分を捨てる］あり／他のリーグの帯も出る', n0 === 2 && !(await has(B.pg, mine + ' [data-lgopen]')) && (await has(B.pg, mine + ' [data-lgdrop]')), n0);
       await B.pg.click(mine + ' [data-lgdrop]'); await B.pg.waitForSelector(mine + ' [data-lgdrop2]');
-      ok('E5h 確かめ＝「この端末の点 1 件を捨てます。部屋には入りません」', (await txt(B.pg, mine + ' [data-lgaskt]')) === 'この端末の点 1 件を捨てます。部屋には入りません', await txt(B.pg, mine + ' [data-lgaskt]'));
+      ok('E5h 確かめ＝「この端末のデータ 1 件を捨てます。部屋には入りません」（F3）', (await txt(B.pg, mine + ' [data-lgaskt]')) === 'この端末のデータ 1 件を捨てます。部屋には入りません', await txt(B.pg, mine + ' [data-lgaskt]'));
       await B.pg.click(mine + ' [data-lgdrop2]');
       const t = await waitFor(async () => !(await has(B.pg, mine)), 4000);
       ok('E5h ［捨てる］＝そのリーグの帯と並びだけ消える・他のリーグの並びは残る', t >= 0 && (await ls(B.pg, OUTK('u2'))) === null && ((await ls(B.pg, OUTK('u2', LID_ALT))) || []).length === 1 && (await has(B.pg, '#hLgOut .lg-out')));
@@ -676,7 +715,6 @@ const MUT = [
   { file: G, from: '    if (R_) wireResult(); // L7 E21', to: '    // L7 E21', name: '満額の道で結果の釦を配線しない（E21）', only: 'E21' },
   { file: G, from: "if (LG && isL() && !shut() && !lgGone()) h += lgEndHtml('r');", to: '', name: '部屋の頁に［リーグを終了］を出さない（E1b）', only: 'E1b' },
   { file: G, from: "if (LG && isL() && !shut() && !lgGone()) h += lgEndHtml('r');", to: "if (LG && !shut() && !lgGone()) h += lgEndHtml('r');", name: 'L でない人にも［リーグを終了］（E3）', only: 'E3' },
-  { file: G, from: "(lgEndSid(d.sid) && isL() && !shut() && !lgGone() ? lgEndHtml('s') : '')", to: "''", name: '中断の結果の画面に［リーグを終了］を出さない（E1）', only: 'E1' },
   { file: G, from: "if (page === 'seisan') { if (result) return renderSeisan(dOf(), 'result');", to: "if (page === 'seisan') { if (false) return renderSeisan(dOf(), 'result');", name: '結果の印を見ない（E1b）', only: 'E1b' },
   { file: G, from: "if (!M.length) return h + '<button class=\"btn btn-aka\" id=\"' + pre + 'LgEndGo\"'", to: "if (true) return h + '<button class=\"btn btn-aka\" id=\"' + pre + 'LgEndGo\"'", name: '入っていない物があっても箱なしで終える（E2）', only: 'E2' },
   { file: G, from: '(M.some((m) => m.sid === cur) ?', to: '(false ?', name: '今の日でも［戻って入れる］を出さない（E2）', only: 'E2' },
@@ -688,14 +726,10 @@ const MUT = [
   { file: G, from: 'p_op_id: q.op_id, p_ops:', to: 'p_op_id: uuid(), p_ops:', name: '送り直しで op_id を変える（E7）', only: 'E7' },
   { file: G, from: "if (d && d.ok === false && d.err === 'bad' && (d.at ? d.at : d.what) === 'league') { lgEndQ = null; since = null; render(); sync(); return; }", to: '', name: 'bad league で読み直さない（E7）', only: 'E7' },
   { file: GC, from: "if (e === 'mj_role') return 'リーグを終えられるのは作った人だけです。';", to: '', name: 'mj_role の字が無い（E7）', only: 'E7' },
-  { file: G, from: 'if (ended && snap && snap.content && snap.content.sig !== sessionSig(st, d.sid)) h +=', to: 'if (false) h +=', name: '中断の後に変わった白い1行を出さない（E6・E4）', only: 'E6,E4' },
-  { file: G, from: 'const last = ended || R_ ? null : snap;', to: 'const last = snap;', name: '終えたリーグでも中断の控えで描く（E6）', only: 'E6' },
-  { file: G, from: '.filter((o) => !o.x.voided && hanOf(o.x.session_id).length > 0)', to: '.filter((o) => !o.x.voided)', name: '半荘の無い日も D にする（E6）', only: 'E6' },
   { file: G, from: 'const partial = lastMissing.length > 0 || s.missing.length > 0;', to: 'const partial = lastMissing.length > 0;', name: '入っていない物が在っても額を出す（E2）', only: 'E2' },
   { file: G, from: 'const goBtn = s.missing.length && ended ?', to: 'const goBtn = false ?', name: '終えたリーグでも［入っていない物］へ飛ぶ釦（E2）', only: 'E2' },
   { file: G, from: 'const shut = () => !!room.closed || VIEW || lgEnded();', to: 'const shut = () => !!room.closed || VIEW;', also: [{ file: G, from: "lgEnded() ? 'ended' : ", to: '' }], name: '終えたリーグでも日を作る（E4）', only: 'E4' },
   { file: G, from: "else if (lgEnded() && !closedHold()) h += '<div class=\"r-white\" id=\"rLgEnded\">", to: "else if (false) h += '<div class=\"r-white\" id=\"rLgEnded\">", name: '「このリーグは終わりました」を出さない（E4）', only: 'E4' },
-  { file: G, from: 'if (ended) viewSnap = false;', to: '', name: '終えた後も控えを見るまま（E9）', only: 'E9' },
   { file: G, from: "(lgDone ? '<p class=\"setsumei\" id=\"sNoHan\">", to: "(true ? '<p class=\"setsumei\" id=\"sNoHan\">", name: '読めていない間も「まだ半荘がありません」（E12）', only: 'E12' },
   { file: G, from: 'const dOf = () => { if (!lgDone) return null;', to: 'const dOf = () => {', name: '読めていない間も D の額を出す（E12）', only: 'E12' },
   { file: G, from: "if (lgEnded() || result) bar({ back: '結果',", to: "if (false) bar({ back: '結果',", name: '途中経過の戻りが「結果」でない（E21）', only: 'E21' },
@@ -710,6 +744,15 @@ const MUT = [
   { file: G, from: 'if (!we && lgEnded()) render();', to: 'if (false) render();', name: '点の頁に居ると終えても描き直さない（E32）', only: 'E32' },
   { file: G, from: 'const g = grabDrafts(); if (g.length) lost = (lost || []).concat(g);', to: 'const g = grabDrafts();', name: '打ちかけを黙って捨てる（E32）', only: 'E32' },
   { file: G, from: 'if (x && Array.isArray(x.cells) && x.cells[i] !== null && x.cells[i] !== undefined && v === boxNum(Number(x.cells[i]))) return;', to: '', name: '変えていない直しも打ちかけの行にする（E33）', only: 'E33' },
+  { file: LO, from: "'』に送られていないデータが '", to: "'』に送れていない点が '", name: 'F3 帯の字を前の「送れていない点」に戻す（E4h）', only: 'E4h' },
+  { file: LO, from: "'この端末のデータ ' + it.n + ' 件を捨てます。部屋には入りません'", to: "'この端末の点 ' + it.n + ' 件を捨てます。部屋には入りません'", name: 'F3 捨てる確かめの字を前の「この端末の点」に戻す（E5h）', only: 'E5h' },
+  { file: GH, from: '<span class="h-go">再開</span></a>', to: '<span class="h-go">対局に戻る ›</span></a>', name: 'F4 ホームのカードの字を「対局に戻る ›」に戻す（F4h）', only: 'F4h' },
+  { file: G, from: 'const d = seisanData(sid, mode), s = d.s;', to: 'const d = seisanData(sid), s = d.s;', name: 'F5 結果の円を最後の日だけにする（F5a・F5b・E6・E4）', only: 'F5a,F5b,E6,E4' },
+  { file: G, from: 'const sids = lgDays().map((x) => x.session_id); return { ...leagueBreakdown', to: 'const sids = lgDays().concat(lgDays()).map((x) => x.session_id); return { ...leagueBreakdown', name: 'F5 通しの精算で日を二重に数える（F5a）', only: 'F5a' },
+  { file: G, from: 'hanOf(o.x.session_id).length > 0 || extOf(o.x.session_id).length > 0', to: 'hanOf(o.x.session_id).length > 0', name: 'F5 チップだけ残った日を数えない（F5b）', only: 'F5b' },
+  { file: 'lib/room-state.mjs', from: '    for (const m of one.missing) missing.push({ ...m, sid });', to: '', name: 'F5 前の日の入っていない物を通しの精算で落とす（E3a）', only: 'E3a' },
+  { file: G, from: 'if (table && !lgEndSid(table.session_id)) return renderSeisan(table.session_id);', to: 'if (table) return renderSeisan(table.session_id);', name: 'F5 リーグの途中に精算の頁へ入る（E2）', only: 'E2' },
+  { file: G, from: "    // LGFIX v3 F1：リーグの日に［対局を中断］は出さない（中断は作らない・司さん 12-06）", to: "    if (table && lgEndSid(sid) && isL()) h += '<p>対局を中断</p>';", name: 'F1 リーグの日に「中断」の字（E1）', only: 'E1' },
 ];
 (async () => {
   LIB = await import(pathToFileURL(path.join(ROOT, 'lib/room-state.mjs')).href);

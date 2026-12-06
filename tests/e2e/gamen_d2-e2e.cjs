@@ -454,7 +454,7 @@ async function run(br, port) {
       ok('T9 need の無い mj_role は D1 の字のまま', et[5] === 'この操作は管か持ち主だけです（リーグの設定はそのリーグの L だけ）。', et[5]);
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
-    // T10 league.html の［このリーグで対局を始める］→ taikyoku.html?room=&league=（控えに部屋が無い端末でも開く）・終えた部屋には出さない
+    // T10（LGFIX v4 F2：点の無いリーグは今の釦のまま）league.html の［このリーグで対局を始める］→ taikyoku.html?room=&league=（控えに部屋が無い端末でも開く）・終えた部屋には出さない
     if (want('T10')) try { NM = 'T10';
       DB.clear(); // 一覧は u1 の入っている部屋の全部＝前の段の部屋を出さない
       mkRoom('ra'); mkLeague('ra', { league_id: LID, rules: LR4 });
@@ -620,7 +620,7 @@ const MUT = [
   { file: G, from: "return VIEW ? h.replace(/<button\\b[^>]*>[\\s\\S]*?<\\/button>/g, '') : h;", to: 'return h;', name: '5v S1 見るだけでも帯に釦（T15）', only: 'T15' },
   { file: G, from: 'const shut = () => !!room.closed || VIEW || lgEnded();', to: 'const shut = () => !!room.closed || lgEnded();', name: '5v 見るだけでも入れる釦（T15）', only: 'T15' },
   { file: G, from: "    if (ss.length < 2) return '';", to: "    return '';", name: '5v 日を選ぶ欄を出さない（T15）', only: 'T15' },
-  { file: G, from: "back: VIEW ? '戦績'", to: "back: false ? '戦績'", name: '5v ‹ 戦績 にしない（T15）', only: 'T15' },
+  { file: G, from: ": VIEW ? '戦績' : LG ? lgName : 'ホーム'", to: ": false ? '戦績' : LG ? lgName : 'ホーム'", name: '5v ‹ 戦績 にしない（T15）', only: 'T15' },
   { file: 'js/gamen-taikyoku.mjs', from: '  fitBar(); // 4j\n}', to: '}', name: '‹戻る の幅を題に合わせない（T14）', only: 'T14' },
   { file: G, from: "      if (cur && cur.session_id === sid && !cur.voided) { setTable(cur); return; }\n", to: '', name: '読み直しで選んだ卓を残さない（T2・T8）', only: 'T2,T8' },
   { file: G, from: "table_id: e.tid, seats: e.seats,", to: 'table_id: table.table_id, seats: e.seats,', name: '保存を開いた時の卓でなく今の卓へ（T8）', only: 'T8' },
@@ -646,7 +646,7 @@ const MUT = [
   { file: G, from: "p_what: 'league', p_args:", to: "p_what: 'room', p_args:", name: 'リーグの対局を room で読む（T10・T2）', only: 'T10,T2' },
   { file: G, from: "  const KEYR = LG ? 'mj-league:' + uid + ':' + LG : KEY(uid, rid);", to: '  const KEYR = KEY(uid, rid);', name: 'リーグの写しを部屋の鍵に置く（T10）', only: 'T10' },
   { file: G, from: "    if (!LG || !table) return '';", to: "    if (!table) return '';", name: 'ふつうの部屋にも卓の並び（T11）', only: 'T11' },
-  { file: 'js/gamen-league.mjs', from: "      if (!closed) h += '<div class=\"li li-sub lg-play\">", to: "      if (false) h += '<div class=\"li li-sub lg-play\">", name: 'リーグに［このリーグで対局を始める］を出さない（T10）', only: 'T10' },
+  { file: 'js/gamen-league.mjs', from: "else h += '<div class=\"li li-sub lg-play\"><a class=\"btn-s\" data-play=", to: "else h += '<div class=\"li li-sub lg-play\"><a class=\"btn-s\" data-playx=", name: 'リーグに［このリーグで対局を始める］を出さない（T10・点の無いリーグ＝LGFIX v4 F2）', only: 'T10' },
   { file: 'js/gamen-core.mjs', from: "if (at === 'alt') return 'この日はもう一方の卓を作れません';", to: "if (at === 'alt') return 'x';", name: 'bad alt の字を変える（T9）', only: 'T9' },
   { file: 'js/gamen-core.mjs', from: "if (e === 'dup' && at === 'session') return '';", to: '', name: 'リーグの日の dup に字を出す（T9）', only: 'T9' },
   { file: 'js/gamen-taikyoku.mjs', from: "if (!room && lid && room0) { // 控えに無い部屋", to: "if (false) { // 控えに無い部屋", name: '控えに無い部屋のリーグを今だけの形で開かない（T10＝控えに足すか開けない）', only: 'T10' },

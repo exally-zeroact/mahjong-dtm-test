@@ -169,7 +169,7 @@ const srv = http.createServer(async (q, r) => {
     let body = ''; try { for await (const c of q) body += c; } catch (_) { return; } // 画面が閉じて問いが切れた（aborted・ECONNRESET）＝答えずに捨てる（握らないと試験の箱ごと落ちる・33c4f7f の a25r で1回）
     const { fn, args, dev, uid } = JSON.parse(body);
     const send = (o) => { r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify({ data: o, error: null, status: 200 })); };
-    if (fn === 'mj_read') { LOG.push({ dev, fn, what: args.p_what, args: clone(args.p_args || {}) }); const c = ctl(dev); if (c.forceRead && c.forceRead.length) { send(c.forceRead.shift()); return; } send(mjRead(uid, args)); return; }
+    if (fn === 'mj_read') { LOG.push({ dev, fn, what: args.p_what, args: clone(args.p_args || {}) }); const c = ctl(dev); if (c.forceRead && c.forceRead.length) { send(c.forceRead.shift()); return; } if (c.failLg && args.p_what === 'league' && (args.p_args || {}).league_id === c.failLg) { send({ ok: false, err: 'server' }); return; } send(mjRead(uid, args)); return; }
     if (fn === 'mj_write') { const e = { dev, fn, op_id: args.p_op_id, ops: clone(args.p_ops) }; LOG.push(e); e.res = await mjWrite(dev, uid, args); send(e.res); return; }
     if (fn === 'mj_my_rooms') { send(myRooms(uid)); return; }
     send({ ok: false, err: 'stub' }); return;
@@ -316,58 +316,49 @@ async function run(br, port) {
 
     const settles = (dev) => opsOf(dev, 'settle_snap');
     const atHome = (pg) => { const u = new URL(pg.url()); return u.pathname === '/' || u.pathname === '/index.html'; };
-    // L4 A23［リーグを終了］（卓1つ）：L にだけ・［対局終了］の字は出さない・下に字・押すと締めて結果の画面に残る（12-04）
+    // L4 LGFIX v4 F1・F5：リーグの日の L の卓の頁＝［対局を中断］も「中断」の字も［精算を見る］も無い・頁の下は［リーグを終了］だけ・押すと［リーグを終了］の確かめ（締めない）
     if (want('L4')) try { NM = 'L4';
       mkRoom('l4'); mkLeague('l4', { league_id: LID, rules: LR4 });
       seed('l4', [day(S1), tb(T(1), S1, '卓1'), seats(T(1), M.slice(0, 4)), H(U(331), T(1), M.slice(0, 4), [40000, 30000, 20000, 10000])]);
       const A = await device('L4', 'u1', seedOf('u1', 'l4'));
-      await openL(A.pg, 'l4'); await A.pg.waitForSelector('#rEnd');
-      ok('L4 L の頁の一番下は［対局を中断］（LEAGUE-SHUURYOU §1）', ((await txt(A.pg, '#rEnd')) || '') === '対局を中断');
-      ok('L4 下に「今日の分を締めます。次に開くと新しい日で…」（§1）', ((await txt(A.pg, '#rLgHint')) || '') === '今日の分を締めます。次に開くと新しい日でこのリーグの続きです（途中経過は前の日も合わせます）');
-      ok('L4 リーグの日は［対局終了］の字を出さない', !((await vtxt(A.pg)) || '').includes('対局終了'));
+      await openL(A.pg, 'l4'); await A.pg.waitForSelector('#rLgEnd'); await sleep(300);
+      const v4 = (await vtxt(A.pg)) || '';
+      ok('L4 L の卓の頁に［対局を中断］#rEnd・#rLgHint・［精算を見る］#rSeisan が無い（F1・F5）', !(await has(A.pg, '#rEnd')) && !(await has(A.pg, '#rLgHint')) && !(await has(A.pg, '#rSeisan')));
+      ok('L4 「中断」「対局終了」「精算を見る」の字が0', !v4.includes('中断') && !v4.includes('対局終了') && !v4.includes('精算を見る'), v4.slice(0, 300));
+      ok('L4 頁の一番下の釦は［リーグを終了］', (await A.pg.evaluate(() => { const bs = [...document.querySelectorAll('#vRoom button')]; return bs.length ? bs[bs.length - 1].id : null; })) === 'rLgEnd' && (await txt(A.pg, '#rLgEnd')) === 'リーグを終了');
       await shot(A.pg, 'l4_end');
-      await A.pg.click('#rEnd');
-      await waitFor(() => settles('L4').length > 0, 8000); await sleep(1200);
-      ok('L4 卓1つの日は確かめ無しで締める（settle_snap 1つ）', settles('L4').length === 1 && settles('L4')[0].session_id === S1, settles('L4'));
-      ok('L4 締めても結果の画面に残る・［対局を続ける］［ホームへ戻る］（12-04 司さん）', !atHome(A.pg) && (await has(A.pg, '#sCont')) && (await has(A.pg, '#sHome')), A.pg.url());
+      await A.pg.click('#rLgEnd'); await A.pg.waitForSelector('#rLgEndAsk'); await sleep(300);
+      ok('L4［リーグを終了］＝リーグを終える確かめ（卓を締める確かめでない）・何も送らない', !(await has(A.pg, '#rLgAsk')) && settles('L4').length === 0 && writes('L4').every((w) => !w.ops.some((o) => o.op === 'league_end' || o.op === 'settle_snap')));
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
-    // L5 A23［リーグを終了］（卓2つ・v1.2 止め2）：押すと必ず1回確かめ（卓ごとの回の数・点がまだの回）・［戻る］は何も締めない・［全部の卓を締める］で締める
+    // L5 LGFIX v4 F1（卓2つ）：どの卓を開いても［対局を中断］も卓2つの確かめ（#rLgAsk）も無い・［リーグを終了］の確かめに点がまだの回の行
     if (want('L5')) try { NM = 'L5';
       mkRoom('l5'); mkLeague('l5', { league_id: LID, rules: LR4 });
       seed('l5', [day(S1), tb(T(1), S1, '卓1'), tb(T(2), S1, '卓2'), seats(T(1), M.slice(0, 4)), seats(T(2), M.slice(4, 8)),
         H(U(341), T(1), M.slice(0, 4), [40000, 30000, 20000, 10000]),
         H(U(342), T(2), M.slice(4, 8), [40000, 30000, 20000, 10000]), H(U(343), T(2), M.slice(4, 8), [40000, null, null, null])]);
       const A = await device('L5', 'u1', seedOf('u1', 'l5'));
-      await openL(A.pg, 'l5'); await A.pg.waitForSelector('#rEnd');
-      await A.pg.click('#rEnd'); await A.pg.waitForSelector('#rLgAsk');
-      const q = (await txt(A.pg, '#rLgAsk')) || '';
-      ok('L5 確かめ＝全部の卓（卓1 1回・卓2 2回）と「まだ打っている卓はありませんか」', q.includes('全部の卓を締めます（卓1 1回・卓2 2回）') && q.includes('まだ打っている卓はありませんか'), q);
-      ok('L5 点がまだの回が在る卓を出す', q.includes('卓2 は点がまだの回が 1 つあります'), q);
-      ok('L5 確かめの間は何も送らない', settles('L5').length === 0);
+      await openL(A.pg, 'l5'); await A.pg.waitForSelector('#rLgEnd');
+      for (const tid of [T(1), T(2)]) {
+        await tapTab(A.pg, tid); await waitFor(async () => (await onTab(A.pg)) === tid, 4000); await sleep(200);
+        ok('L5 ' + (tid === T(1) ? '卓1' : '卓2') + '＝［対局を中断］・#rLgAsk・［精算を見る］・「中断」の字が無い', !(await has(A.pg, '#rEnd')) && !(await has(A.pg, '#rLgAsk')) && !(await has(A.pg, '#rLgGo')) && !(await has(A.pg, '#rSeisan')) && !((await vtxt(A.pg)) || '').includes('中断'));
+      }
+      await A.pg.click('#rLgEnd'); await A.pg.waitForSelector('#rLgEndAsk');
+      const q = (await txt(A.pg, '#rLgEndAsk')) || '';
+      ok('L5［リーグを終了］の確かめ＝「日1・卓2 は点がまだの回が 1 つあります」・「全部の卓を締めます」は無い', q.includes('日1・卓2 は点がまだの回が 1 つあります') && !q.includes('全部の卓を締めます') && !q.includes('中断'), q);
       await shot(A.pg, 'l5_ask');
-      await A.pg.click('#rLgNo'); await A.pg.waitForSelector('#rEnd');
-      await sleep(400);
-      ok('L5［戻る］＝何も締めない・頁はそのまま', settles('L5').length === 0 && !(await has(A.pg, '#rLgAsk')) && !atHome(A.pg));
-      await A.pg.click('#rEnd'); await A.pg.waitForSelector('#rLgGo'); await A.pg.click('#rLgGo');
-      await A.pg.waitForSelector('#sClose2'); // 入っていない物（卓2 の2回目）が在る＝今までと同じ確かめ
-      ok('L5 入っていない物の確かめも［対局を中断］の字（§1）', ((await txt(A.pg, '#sClose2')) || '').endsWith('件のまま対局を中断'), await txt(A.pg, '#sClose2'));
-      ok('L5 精算の頁にも［対局終了］の字を出さない', !((await vtxt(A.pg)) || '').includes('対局終了'));
-      await A.pg.click('#sClose2');
-      await waitFor(() => settles('L5').length > 0, 8000); await sleep(1200);
-      ok('L5［全部の卓を締める］＝その日を締める（settle_snap 1つ）→結果の画面に残る', settles('L5').length === 1 && settles('L5')[0].session_id === S1 && !atHome(A.pg) && (await has(A.pg, '#sHome')), { s: settles('L5'), u: A.pg.url() });
+      await A.pg.click('#rLgEndNo'); await A.pg.waitForSelector('#rLgEnd'); await sleep(300);
+      ok('L5［やめる］＝何も締めない・終えない', settles('L5').length === 0 && !writes('L5').some((w) => w.ops.some((o) => o.op === 'league_end')) && !atHome(A.pg));
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
-    // L6 A23 L でない人には［リーグを終了］も［対局終了］も出さない（部屋の頁・精算の頁）
+    // L6 L でない人：［リーグを終了］も［対局を中断］も［精算を見る］も無い（F5：L でない人もリーグの途中に円を出さない）
     if (want('L6')) try { NM = 'L6';
       mkRoom('l6'); mkLeague('l6', { league_id: LID, rules: LR4 });
       seed('l6', [day(S1), tb(T(1), S1, '卓1'), seats(T(1), M.slice(0, 4)), H(U(351), T(1), M.slice(0, 4), [40000, 30000, 20000, 10000])]);
       const A = await device('L6', 'u2', seedOf('u2', 'l6'));
-      await openL(A.pg, 'l6'); await A.pg.waitForSelector('#rSeisan');
-      ok('L6 L でない人の部屋の頁＝［リーグを終了］も字も無い', !(await has(A.pg, '#rEnd')) && !(await has(A.pg, '#rLgHint')) && !((await vtxt(A.pg)) || '').includes('対局終了'));
-      await A.pg.click('#rSeisan'); await A.pg.waitForSelector('#vRoom .r-top');
-      await sleep(300);
-      ok('L6 L でない人の精算の頁＝締める釦が無い', !(await has(A.pg, '#sClose')) && !(await has(A.pg, '#sLgHint')) && !((await vtxt(A.pg)) || '').includes('対局終了'));
+      await openL(A.pg, 'l6'); await A.pg.waitForSelector('#rAdd'); await sleep(400);
+      const v6 = (await vtxt(A.pg)) || '';
+      ok('L6 L でない人の卓の頁＝［リーグを終了］・［対局を中断］・［精算を見る］・字が無い', !(await has(A.pg, '#rLgEnd')) && !(await has(A.pg, '#rEnd')) && !(await has(A.pg, '#rSeisan')) && !(await has(A.pg, '#rLgHint')) && !v6.includes('対局終了') && !v6.includes('中断') && !v6.includes('精算を見る'), v6.slice(0, 300));
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
     // D3 の期待値＝偽の倉庫の st を lib（league-rank.test で期待値を確かめた物）に通した数。画面はその名・pt の並びをそのまま出す
@@ -455,7 +446,7 @@ async function run(br, port) {
       seed('l9', [H(U(391), T(1), P, [40000, 30000, 20000, 10000]), H(U(392), T(1), P, [10000, 20000, 30000, 40000]), H(U(393), T(1), P, [30000, 40000, 10000, 20000]),
         H(U(394), T(2), M.slice(4, 8), [40000, 30000, 20000, 10000]), seats(T(2), Q)]);
       const C = await device('L9c', 'u2', seedOf('u2', 'l9'));
-      await openL(C.pg, 'l9'); await C.pg.waitForSelector('#rSeisan');
+      await openL(C.pg, 'l9'); await C.pg.waitForSelector('#rAdd');
       ok('L9 L でない人：［次の対局へ］は無い・釦は「4回目の点を入れる」', !(await has(C.pg, '#rNext')) && (await txt(C.pg, '#rAdd')) === '4回目の点を入れる', await txt(C.pg, '#rAdd'));
       ok('L9 同じ4人で3半荘＝表に3行（1回・2回・3回）・頭は4人・▾ も回戦の見出しも無い', JSON.stringify(await nos(C.pg)) === JSON.stringify(['1回', '2回', '3回']) && JSON.stringify(await heads(C.pg)) === JSON.stringify(names(P)) && !(await has(C.pg, '#vRoom select')) && !(await has(C.pg, '.r-kai-h')), [await nos(C.pg), await heads(C.pg)]);
       const kc = await keiCheck(C.pg);
@@ -500,7 +491,7 @@ async function run(br, port) {
       ok('L10 卓が1つの日は［この卓を消す］を出さない', !(await has(O.pg, '#rTkDel')));
       d3Seed('l10');
       const C = await device('L10c', 'u2', seedOf('u2', 'l10'));
-      await openL(C.pg, 'l10'); await C.pg.waitForSelector('#rSeisan');
+      await openL(C.pg, 'l10'); await C.pg.waitForSelector('#rAdd');
       ok('L10 L でない人には［この卓を消す］を出さない', !(await has(C.pg, '#rTkDel')));
       const A = await device('L10', 'u1', seedOf('u1', 'l10'));
       await openL(A.pg, 'l10'); await A.pg.waitForSelector('#rTaku');
@@ -622,6 +613,58 @@ async function run(br, port) {
       ok('L15 見るだけ＝入れる釦も［次の対局へ］も無い（L が開いても）・▾ なし', !(await has(A.pg, '#rAdd')) && !(await has(A.pg, '#rNext')) && !(await has(A.pg, '#vRoom select')));
       await shot(A.pg, 'l15_view');
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
+    // L16 LGFIX v4 F2・F4：点が入ったリーグ＝一覧の行に左［途中経過］右［再開］／［途中経過］は見るだけ（日を作らない・書かない）・‹ は一覧／［再開］＝この端末が最後に開いた卓（卓2）・同じ日・点が打てる
+    if (want('L16')) try { NM = 'L16';
+      mkRoom('l16'); mkLeague('l16', { league_id: LID, rules: LR4 });
+      seed('l16', [day(S1), tb(T(1), S1, '卓1'), tb(T(2), S1, '卓2'), seats(T(1), M.slice(0, 4)), seats(T(2), M.slice(4, 8)),
+        H(U(461), T(1), M.slice(0, 4), [40000, 30000, 20000, 10000]), H(U(462), T(2), M.slice(4, 8), [40000, 30000, 20000, 10000])]);
+      const A = await device('L16', 'u1', seedOf('u1', 'l16'));
+      await openL(A.pg, 'l16'); await A.pg.waitForSelector('#rTaku [data-tk="' + T(2) + '"]');
+      await tapTab(A.pg, T(2)); await waitFor(async () => (await onTab(A.pg)) === T(2), 4000); await sleep(300);
+      const ns = DB.get('l16').st.sessions.length;
+      await A.pg.goto(`http://127.0.0.1:${port}/league.html?room=l16`);
+      await waitFor(() => has(A.pg, '[data-tochu]'), 8000);
+      const row = await A.pg.evaluate(() => { const a = document.querySelector('[data-tochu]'); const p = a && a.parentElement; return p ? [...p.querySelectorAll('a')].map((x) => ({ t: x.textContent, href: x.getAttribute('href'), tochu: x.dataset.tochu || null, play: x.dataset.play || null })) : null; });
+      ok('L16 点が入ったリーグ＝左［途中経過］（view=1&from=list）・右［再開］（今の釦と同じ先）', !!row && row.length === 2 && row[0].t === '途中経過' && row[0].tochu === LID && row[0].href === 'taikyoku.html?room=l16&league=' + LID + '&view=1&from=list' && row[1].t === '再開' && row[1].play === LID && row[1].href === 'taikyoku.html?room=l16&league=' + LID, row);
+      const lt = (await txt(A.pg, '#vList')) || '';
+      ok('L16 一覧に「このリーグで対局を始める」「対局に戻る」の字が無い', !lt.includes('このリーグで対局を始める') && !lt.includes('対局に戻る'), lt.slice(0, 300));
+      await shot(A.pg, 'l16_list');
+      const w0 = writes('L16').length;
+      await A.pg.click('[data-tochu]'); await A.pg.waitForSelector('#tAll'); await sleep(800);
+      ok('L16［途中経過］＝途中経過の頁で開く（入れる釦なし）', (await title(A.pg)) === '途中経過' && !(await has(A.pg, '#rAdd')), await title(A.pg));
+      ok('L16［途中経過］は日を作らない・何も書かない（mj_write 0）', writes('L16').length === w0 && DB.get('l16').st.sessions.length === ns, [writes('L16').length - w0, DB.get('l16').st.sessions.length, ns]);
+      ok('L16 途中経過の ‹ の字＝リーグの名', ((await txt(A.pg, '#barBack')) || '').includes('金曜リーグ'), await txt(A.pg, '#barBack'));
+      await A.pg.click('#barBack');
+      await waitFor(async () => A.pg.url().includes('/league.html?room=l16'), 5000);
+      ok('L16 途中経過の ‹＝リーグ一覧（league.html?room=）', A.pg.url().includes('/league.html?room=l16'), A.pg.url());
+      await waitFor(() => has(A.pg, '[data-play]'), 8000);
+      await A.pg.click('[data-play]'); await A.pg.waitForSelector('#rTaku [data-tk]');
+      await waitFor(async () => (await onTab(A.pg)) === T(2), 4000);
+      ok('L16［再開］＝この端末が最後に開いた卓2・同じ日（session_add なし・日の数は同じ）', (await onTab(A.pg)) === T(2) && opsOf('L16', 'session_add').length === 0 && DB.get('l16').st.sessions.length === ns && !A.pg.url().includes('view=1'), [await onTab(A.pg), ns, DB.get('l16').st.sessions.length]);
+      ok('L16［再開］の後も前の点が残る（卓2 に1回）', JSON.stringify(await nos(A.pg)) === JSON.stringify(['1回']), await nos(A.pg));
+      await A.pg.click('#rAdd'); await fill(A.pg, four);
+      await waitFor(() => opsOf('L16', 'hanchan_start').length > 0, 5000);
+      const hs = opsOf('L16', 'hanchan_start');
+      ok('L16［再開］の卓で点が打てる（hanchan_start は卓2・日は増えない）', hs.length === 1 && hs[0].table_id === T(2) && DB.get('l16').st.sessions.length === ns, hs);
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
+
+    // L17 LGFIX v4 F2：点の無いリーグ（日が無い／取り消した半荘だけ）と読めないリーグ＝今の［このリーグで対局を始める］のまま（［途中経過］なし）
+    if (want('L17')) try { NM = 'L17';
+      const P = M.slice(0, 4), SA = U(2), SB = U(3);
+      mkRoom('l17'); mkLeague('l17', { league_id: LID, name: '空のリーグ', rules: LR4 });
+      mkLeague('l17', { league_id: LID_ALT, name: '取り消しだけ', rules: LR4 }); mkLeague('l17', { league_id: LID_TERM, name: '読めない', rules: LR4 });
+      seed('l17', [{ ...day(SA), league_id: LID_ALT }, tb(T(1), SA, '卓1'), seats(T(1), P), H(U(471), T(1), P, [40000, 30000, 20000, 10000]), { op: 'hanchan_void', hanchan_id: U(471) },
+        { ...day(SB), league_id: LID_TERM }, tb(T(2), SB, '卓1'), seats(T(2), P), H(U(472), T(2), P, [40000, 30000, 20000, 10000])]);
+      ctl('L17').failLg = LID_TERM;
+      const A = await device('L17', 'u1', {});
+      await A.pg.goto(`http://127.0.0.1:${port}/league.html?room=l17`);
+      await waitFor(() => LOG.filter((x) => x.dev === 'L17' && x.fn === 'mj_read' && x.what === 'league').length >= 3, 8000); await sleep(800);
+      const btn = await A.pg.evaluate((ids) => ids.map((id) => { const p = document.querySelector('[data-play="' + id + '"]'); return { t: p ? p.textContent : null, tochu: !!document.querySelector('[data-tochu="' + id + '"]') }; }), [LID, LID_ALT, LID_TERM]);
+      ok('L17 日の無いリーグ＝［このリーグで対局を始める］だけ', btn[0].t === 'このリーグで対局を始める' && !btn[0].tochu, btn[0]);
+      ok('L17 取り消した半荘だけのリーグ＝［このリーグで対局を始める］だけ', btn[1].t === 'このリーグで対局を始める' && !btn[1].tochu, btn[1]);
+      ok('L17 読めないリーグ（点は在る）＝今の［このリーグで対局を始める］のまま', btn[2].t === 'このリーグで対局を始める' && !btn[2].tochu, btn[2]);
+      ok('L17 一覧は何も書かない', writes('L17').length === 0);
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 6).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
   return { pass, fail, bad, hold };
@@ -636,11 +679,6 @@ const MUT = [
   { file: G, from: "if (e.tSeats && lgDay(tOf(e.tid)) && isL()) {", to: 'if (lgDay(tOf(e.tid))) {', name: 'L でない人の［人を替える］でも卓の席を送る（L3）', only: 'L3' },
   { file: G, from: "'<p class=\"r-hint\" id=\"pOnly\">この半荘だけ</p>'", to: "''", name: '「この半荘だけ」を出さない（L3）', only: 'L3' },
   { file: G, from: "(!p.only && nonL(tOf(p.tid)) ?", to: '(!p.only ?', name: 'L にも「この半荘だけ」（L2）', only: 'L2' },
-  { file: G, from: "'>対局を中断</button>') + '<p class=\"r-hint\" id=\"rLgHint\">'", to: "'>対局終了</button>') + '<p class=\"r-hint\" id=\"rLgHint\">'", name: 'リーグの日も［対局終了］（L4）', only: 'L4' },
-  { file: G, from: "const lgNeedAsk = (sid) => lgEndSid(sid) && chainHeads(sid).length > 1;", to: 'const lgNeedAsk = (sid) => false;', name: '卓2つでも確かめずに締める（L5）', only: 'L5' },
-  { file: G, from: "if (q('#rLgNo')) q('#rLgNo').onclick = () => { lgAsk = false; lgOk = false; render(); };", to: "if (q('#rLgNo')) q('#rLgNo').onclick = () => { lgAsk = false; lgOk = true; toEnd(); };", name: '［戻る］で締める（L5）', only: 'L5' },
-  { file: G, from: "const endL = !!(table && !shut() && lgEndSid(sid) && isL() && chainHeads(sid).some(", to: 'const endL = !!(table && !shut() && lgEndSid(sid) && chainHeads(sid).some(', name: 'L でない人にも［リーグを終了］（L6）', only: 'L6' },
-  { file: G, from: "(shut() || (lgEndSid(d.sid) && !isL()) ?", to: '(room.closed ?', name: 'L でない人の精算の頁に締める釦（L6）', only: 'L6' },
   { file: G, from: "['room', 'seisan', 'rules', 'tochu'].includes(page)) render(); }", to: "['room', 'seisan', 'rules'].includes(page)) render(); }", name: '途中経過を読み直しで描き直さない（L7）', only: 'L7' },
   { file: G, from: "for (const x of r.rows) {", to: 'for (const x of r.rows.slice().reverse()) {', name: '全体の順位を逆に並べる（L7）', only: 'L7' },
   { file: G, from: "const r = leagueRank(st, { rank_by: rb, complete: lgDone });", to: 'const r = leagueRank(st, { rank_by: rb, complete: true });', name: '読めなくても数を出す（L8）', only: 'L8' },
@@ -666,6 +704,16 @@ const MUT = [
   { file: G, from: "nextNote = '他の端末が先に次の対局へ進めました。", to: "nextNote = null && '", name: '先を越された字を出さない（L12）', only: 'L12' },
   { file: G, from: "if (rsV.length >= 2) h +=", to: 'if (false) h +=', name: '見るだけで回戦を縦に並べない（L15）', only: 'L15' },
   { file: G, from: "return (p.many ? k + '回戦 ' : '') + m + '回目';", to: "return m + '回目';", name: '次の半荘の名に回戦を付けない（L9）', only: 'L9' },
+  { file: G, from: '    // LGFIX v3 F1：リーグの日に［対局を中断］は出さない（中断は作らない・司さん 12-06）', to: "    if (table && lgEndSid(sid) && isL()) h += '<button class=\"btn btn-main\" id=\"rEnd\">対局を中断</button>';", name: 'F1 リーグの日の L に［対局を中断］を戻す（L4・L5）', only: 'L4,L5' },
+  { file: G, from: "(endN || lgEndSid(sid) ? '' :", to: "(endN ? '' :", name: 'F5 リーグの日に［精算を見る］を出す（L4・L6）', only: 'L4,L6' },
+  { file: G, from: "if (LG && isL() && !shut() && !lgGone()) h += lgEndHtml('r');", to: "if (LG && isL() && !shut() && !lgGone()) h += lgEndHtml('r') + '<button class=\"btn btn-line\" id=\"rZ\">x</button>';", name: 'F1 頁の下に［リーグを終了］の後の釦（L4）', only: 'L4' },
+  { file: 'js/gamen-league.mjs', from: 'if (x.played && x.played.get(l.league_id) === true) h +=', to: 'if (false) h +=', name: 'F2 点が入ったリーグにも［途中経過］［再開］を出さない（L16）', only: 'L16' },
+  { file: 'js/gamen-league.mjs', from: '&amp;view=1&amp;from=list">途中経過</a>', to: '">途中経過</a>', name: 'F2［途中経過］が見るだけでない（日を開く）（L16）', only: 'L16' },
+  { file: 'js/gamen-league.mjs', from: 'if (r && r.ok === true && r.st) m.set(l.league_id, leaguePlayed(r.st));', to: 'm.set(l.league_id, !(r && r.ok === true && r.st) || leaguePlayed(r.st));', name: 'F2 読めないリーグに［途中経過］（L17）', only: 'L17' },
+  { file: 'lib/league-rank.mjs', from: '(st.hanchans || []).some((h) => h && !h.voided && ts.has(h.table_id)', to: '(st.hanchans || []).some((h) => h && ts.has(h.table_id)', name: 'F2 取り消した半荘も点が入ったと見る（L17）', only: 'L17' },
+  { file: G, from: 'else if (FROM_LIST) bar({ back:', to: 'else if (false) bar({ back:', name: 'F2 途中経過の ‹ が一覧でない（L16）', only: 'L16' },
+  { file: 'js/gamen-taikyoku.mjs', from: "fromList = viewQ && q.get('from') === 'list';", to: 'fromList = false;', name: 'F2 from=list を読まない（途中経過で開かない）（L16）', only: 'L16' },
+  { file: G, from: 'try { localStorage.setItem(LASTT, t.table_id); }', to: 'try { }', name: 'F4 最後に開いた卓を覚えない（［再開］が卓1）（L16）', only: 'L16' },
 ];
 (async () => {
   LIB = await import(pathToFileURL(path.join(ROOT, 'lib/room-state.mjs')).href);

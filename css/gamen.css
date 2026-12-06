@@ -204,15 +204,20 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .h-brand { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; max-width: 640px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 12px) 20px 0; }
 .h-n1 { font-size: 30px; font-weight: 800; letter-spacing: .02em; }
 .h-n2 { margin-top: 2px; font-size: 15px; font-weight: 700; color: var(--c-kin); }
-.h-cont { display: flex; flex-direction: column; margin: 0 0 12px; padding: 14px 16px; border-radius: 16px; background: var(--c-kon); color: var(--c-kon-ji); text-decoration: none; }
+.h-cont { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; margin: 0; padding: 10px 0; color: var(--c-ji); text-decoration: none; }
+.h-txt { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 /* A15g：続きの部屋は縦に並ぶ（カードの間 8px）・読めない時の帯の［もう一度］は14px の字→高さ36 */
-.h-conts { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; }
+.h-conts { display: flex; flex-direction: column; margin: 0 0 12px; padding: 4px 16px; border-radius: 16px; border: 1px solid var(--c-sen); background: var(--c-men); }
+.h-conts-t { margin: 8px 0 2px; font-size: 13px; font-weight: 700; color: var(--c-ji-usui); }
+.h-more { position: relative; align-self: center; min-height: 36px; margin: 6px 0; padding: 0 14px; font: inherit; font-size: 14px; font-weight: 700; border: 0; background: transparent; color: var(--c-kon); }
+.h-more::after { content: ""; position: absolute; inset: -4px 0; }
 .h-conts > .h-card { margin: 0; }
 .h-card > .h-cont { margin: 0; }
 /* A28：持ち主のカードの右上の［消す］＝14px の字→高さ36・押す所44（見えない ::after）・名前と重ならないよう右を空ける */
-.h-card { position: relative; }
-.h-own > .h-cont { padding-right: 76px; }
-.h-x { position: absolute; top: 10px; right: 10px; height: 36px; padding: 0 12px; font: inherit; font-size: 14px; font-weight: 600; border: 1px solid var(--c-kon-ji); border-radius: 10px; background: transparent; color: var(--c-kon-ji); }
+.h-card { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-top: 1px solid var(--c-sen); }
+.h-conts-t + .h-card { border-top: 0; }
+.h-card > .h-xq { flex-basis: 100%; margin: 0 0 10px; }
+.h-x { position: relative; order: 2; flex: none; display: inline-flex; align-items: center; height: 36px; padding: 0 14px; font: inherit; font-size: 14px; font-weight: 700; border: 1px solid var(--c-aka); border-radius: 10px; background: var(--c-men); color: var(--c-aka); } /* 12-06 司さん「統一感だせ」＝［再開］と同じ形・リーグ一覧の［削除］と同じ赤い枠 */
 .h-x::after { content: ""; position: absolute; inset: -4px 0; }
 /* A28：そのカードの下の確かめ・字（［消す］［やめる］［もう一度］は16px の字→高さ44） */
 .h-xq { margin-top: 6px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--c-sen); background: var(--c-men); color: var(--c-ji); }
@@ -222,10 +227,10 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .h-band { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .h-band-b { min-height: 36px; }
 .h-l, .h-m { font-size: 13px; opacity: .85; }
-.h-r { margin-top: 2px; font-size: 18px; font-weight: 700; }
-.h-m { margin-top: 4px; }
+.h-r { font-size: 16px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.h-m { margin-top: 2px; color: var(--c-ji-usui); opacity: 1; }
 .h-owari { margin-left: 8px; font-size: 13px; font-weight: 600; opacity: .85; }
-.h-go { align-self: flex-start; display: inline-flex; align-items: center; min-height: 36px; margin-top: 10px; padding: 0 14px; border-radius: 10px; font-size: 14px; font-weight: 700; background: var(--c-men); color: var(--c-kon); }
+.h-go { flex: none; display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: 10px; font-size: 14px; font-weight: 700; background: var(--c-kon); color: var(--c-kon-ji); }
 .h-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
 .h-tile { display: flex; flex-direction: column; gap: 8px; min-height: 120px; padding: 14px; border-radius: 16px; border: 1px solid var(--c-sen); background: var(--c-men); color: var(--c-ji); text-decoration: none; }
 .h-tile > span:last-child { display: flex; flex-direction: column; }
@@ -294,7 +299,7 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .r-tk-add { border-style: dashed; }
 .r-tk-add:disabled { opacity: .5; }
 .lg-play { justify-content: flex-end; }
-.lg-play2 { justify-content: space-between; } /* LGFIX v4 F2：左［途中経過］・右［再開］ */
+.lg-play2 { justify-content: flex-end; gap: 8px; } /* LGFIX v4 F2：［途中経過］［再開］を右に並べる（12-06 司さん「途中経過離れすぎ・青丸とこにしろ」） */
 .lg-play .btn-s { display: inline-flex; align-items: center; text-decoration: none; }
 .lg-del-s { margin-left: 0; color: var(--c-aka); border-color: var(--c-aka); } /* 12-04 夜：行の右端の［削除］（危険色の字と枠・14px 字＝高さ 36・押す所 44 は .btn-s::after） */
 .lg-del-s[aria-pressed="true"] { background: var(--c-aka-usui); } /* 12-04 夜：確かめを開いている間の［削除］＝押された印（同じ場所・同じ大きさ） */

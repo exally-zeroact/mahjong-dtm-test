@@ -66,6 +66,8 @@ const doneNow = new Set(); // この頁で消した部屋＝どの読みが返�
 const inflight = new Set(); // uid:rid＝この頁で返し待ちの消す送り（同じ部屋を2本同時に送らない）
 const KEEP_DEL = new Set(['net', 'offline', 'busy', 'server', 'internal', 'mj_session', 'mj_reauth']); // A32 §2：印を残して黙る返し
 let curUid = null; // 今描いている人
+const H_FIRST = 3;
+let showAll = false; // ［ほか n 部屋］を押した後はこの頁の間は全部
 let repaint = () => {}; // 読み直さずに今の行で描き直す
 function pdelOf(uid, rid) { try { return localStorage.getItem(PDEL(uid, rid)); } catch { return null; } }
 const hideDel = (uid, rid) => !!(uid && pdelOf(uid, rid)); // A32 §1.2：印が在る部屋はカードを出さない（cardsOf の3つの道すべて）
@@ -139,6 +141,7 @@ const QUIET = 400;
 let quietTo = 0, quietSel = '';
 function onBox(ev) {
   if (quietSel && performance.now() < quietTo && ev.target.closest(quietSel)) { ev.preventDefault(); return; } // 3y
+  if (ev.target.closest('button[data-more]')) { ev.preventDefault(); showAll = true; repaint(); return; }
   const b = ev.target.closest('button[data-x]');
   if (!b || b.disabled || !curUid) return;
   ev.preventDefault();
@@ -148,8 +151,8 @@ function onBox(ev) {
   else if (k === 'go') { goDel(curUid, rid); quietTo = performance.now() + QUIET; quietSel = 'a.h-cont, .h-x'; }
 }
 
-const card = (rid, name, m, gate, own) => '<div class="h-card' + (own ? ' h-own' : '') + '" data-rid="' + esc(rid) + '"><a class="h-cont" href="/taikyoku.html?room=' + encodeURIComponent(rid) + '" data-rid="' + esc(rid) + '"><span class="h-l">続きの部屋</span><span class="h-r">' + esc(name) + '</span>' +
-  (m ? '<span class="h-m">' + esc(m) + '</span>' : '') + (gate ? '<span class="h-m h-gate">' + esc(gateText(gate)) + '</span>' : '') + '<span class="h-go">再開</span></a>' + xHtml(rid, name, own) + '</div>';
+const card = (rid, name, m, gate, own) => '<div class="h-card' + (own ? ' h-own' : '') + '" data-rid="' + esc(rid) + '"><a class="h-cont" href="/taikyoku.html?room=' + encodeURIComponent(rid) + '" data-rid="' + esc(rid) + '"><span class="h-txt"><span class="h-r">' + esc(name) + '</span>' +
+  (m ? '<span class="h-m">' + esc(m) + '</span>' : '') + (gate ? '<span class="h-m h-gate">' + esc(gateText(gate)) + '</span>' : '') + '</span><span class="h-go">再開</span></a>' + xHtml(rid, name, own) + '</div>';
 /* 端末の写しから（倉庫の行が無いカード）＝今までの字のまま */
 function localCard(uid, r) {
   const lt = lastTable(uid, r.room_id);
@@ -192,7 +195,10 @@ async function readAll(seq, onPage, deleted) {
 }
 function paint(list, band) {
   const box = $('tsuzuki'), b = $('hBand');
-  box.innerHTML = list.join('');
+  // LGFIX v4 F6（12-06 司さん「どんだけごちゃごちゃにしたいんど」）：続きの部屋は白い1枚の一覧・題は1回・初めは新しい順に3部屋・残りは［ほか n 部屋］で開く
+  const more = list.length - H_FIRST;
+  box.innerHTML = list.length ? '<p class="h-conts-t">続きの部屋</p>' + list.map((h, i) => (i >= H_FIRST && !showAll ? h.replace('<div class="h-card', '<div hidden class="h-card') : h)).join('') +
+    (more > 0 && !showAll ? '<button type="button" class="h-more" data-more="1">ほか ' + more + ' 部屋</button>' : '') : '';
   box.hidden = !list.length;
   b.hidden = !band;
   box.onclick = onBox;
