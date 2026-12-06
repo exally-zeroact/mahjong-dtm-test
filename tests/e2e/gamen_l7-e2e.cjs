@@ -316,8 +316,8 @@ async function run(br, port) {
       const q = (await txt(A.pg, '#rLgEndAsk')) || '';
       ok('E2 確かめ＝題「リーグを終えますか？」・本文・卓ごとの「点がまだの回」の行なし・「ほかの端末」「入っていない物」「日N」なし（SETSUMEI W1・R5・R6）', q.startsWith('リーグを終えますか？終えると点は入れられず、リーグの一覧からも消えます。順位と戦績は戦績の画面に残ります。終えた後は戻せません。') && !q.includes('点がまだの回が') && !q.includes('ほかの端末') && !q.includes('入っていない物') && !/日d・/.test(q) && !q.includes('送れていない点'), q);
       const lines = await A.pg.evaluate(() => [...document.querySelectorAll('#rLgEndAsk .r-lg-m')].map((e) => e.textContent));
-      const box = (await txt(A.pg, '#rLgEndBox')) || '', n = Number((box.match(/^まだ精算できない所があります（(\d+) か所）。このまま終えると、リーグの精算は出ません。$/) || [])[1]);
-      ok('E2 まだ精算できない所＝本文の1行「（n か所）。このまま終えると、リーグの精算は出ません。」・日付・の行 n・［終える］（数なし）・今の日なので［戻って入れる］', n >= 1 && lines.length === n && lines.every((x) => x.startsWith('・' + MDT + '・')) && (await txt(A.pg, '#rLgEndGo')) === '終える' && (await has(A.pg, '#rLgEndBack')) && !(await has(A.pg, '#rLgEndAsk ~ .r-red')), { lines, box });
+      const box = (await txt(A.pg, '#rLgEndBox')) || '', n = box === 'このまま終えると、リーグの精算は出ません。' ? lines.length : 0;
+      ok('E2 まだ精算できない所＝どこの何がまだかの文 n（日付 卓 の…です。）・下に1行「このまま終えると、リーグの精算は出ません。」・か所の数なし・［終える］（数なし）・今の日なので［戻って入れる］（SETSUMEI v3 N1）', n >= 1 && lines.every((x) => x.startsWith(MDT + ' ') && x.endsWith('。') && !x.includes('＝')) && lines.some((x) => x.includes('点がまだです')) && !q.includes('か所') && (await txt(A.pg, '#rLgEndGo')) === '終える' && (await has(A.pg, '#rLgEndBack')) && !(await has(A.pg, '#rLgEndAsk ~ .r-red')), { lines, box });
       await shot(A.pg, 'e2_ask');
       await A.pg.click('#rLgEndNo'); await A.pg.waitForSelector('#rLgEnd'); await sleep(300);
       ok('E2［やめる］＝何も送らない', endW('E2').length === 0 && !(await has(A.pg, '#rLgEndAsk')));
@@ -328,7 +328,7 @@ async function run(br, port) {
       ok('E2 送り＝league_end の組1つだけ・settle_snap なし', endW('E2').length === 1 && endW('E2')[0].ops.length === 1 && opsOf('E2', 'settle_snap').length === 0 && !!lgRow('e2').ended_at);
       await waitFor(isResultBy(A.pg, '#sMiss'), 8000);
       const mi = (await txt(A.pg, '#sMiss')) || '';
-      ok('E2 結果＝額を出さない（誰が誰に・1人ずつ無し）・赤「まだ精算できない所があります（n か所）。精算は出ません」・その場所へ飛ぶ釦は無い', (await isResult(A.pg)) && mi.startsWith('まだ精算できない所があります（' + n + ' か所）。精算は出ません') && !(await has(A.pg, '#vRoom .r-pay')) && !(await has(A.pg, '#vRoom .r-card')) && !(await has(A.pg, '#sGo')) && !(await has(A.pg, '#sCont')) && !(await has(A.pg, '#sClose')), mi);
+      ok('E2 結果＝額を出さない（誰が誰に・1人ずつ無し）・赤「まだ精算できないので、精算は出ません」（SETSUMEI v3）・その場所へ飛ぶ釦は無い', (await isResult(A.pg)) && mi.startsWith('まだ精算できないので、精算は出ません') && !mi.includes('か所') && !(await has(A.pg, '#vRoom .r-pay')) && !(await has(A.pg, '#vRoom .r-card')) && !(await has(A.pg, '#sGo')) && !(await has(A.pg, '#sCont')) && !(await has(A.pg, '#sClose')), mi);
       await shot(A.pg, 'e2_result');
       await A.pg.goto(`http://127.0.0.1:${port}/league.html`);
       await A.pg.waitForSelector('[data-lg="' + LID_ALT + '"]', { timeout: 10000 });
@@ -352,7 +352,7 @@ async function run(br, port) {
       ok('E3a 中断の後に開く＝新しい日を作る（session_add）', opsOf('E3a', 'session_add').length === 1);
       await A.pg.click('#rLgEnd'); await A.pg.waitForSelector('#rLgEndGo');
       const lines = await A.pg.evaluate(() => [...document.querySelectorAll('#rLgEndAsk .r-lg-m')].map((e) => e.textContent));
-      ok('E3a M＝日付の行に「（前の日・ここからは直せません）」・［戻って入れる］なし・［終える］（数なし）', lines.length >= 1 && lines.every((x) => x.startsWith('・' + MD3A + '・') && x.endsWith('（前の日・ここからは直せません）')) && !(await has(A.pg, '#rLgEndBack')) && (await txt(A.pg, '#rLgEndGo')) === '終える', lines);
+      ok('E3a M＝日付の行に「（前の日・ここからは直せません）」・［戻って入れる］なし・［終える］（数なし）', lines.length >= 1 && lines.every((x) => x.startsWith(MD3A + ' ') && x.endsWith('（前の日・ここからは直せません）。')) && !(await has(A.pg, '#rLgEndBack')) && (await txt(A.pg, '#rLgEndGo')) === '終える', lines);
       await A.pg.click('#rLgEndGo');
       await waitFor(() => endW('E3a').length > 0, 8000); await waitFor(isResultBy(A.pg, '#sMiss'), 8000);
       ok('E3a 終えた＝結果（日1 の精算・空の日2 ではない）・赤の n件', (await isResult(A.pg)) && (await has(A.pg, '#sMiss')) && !!lgRow('e3a').ended_at, { t: await title(A.pg), all: await has(A.pg, '#tAll'), home: await has(A.pg, '#sHome'), miss: await has(A.pg, '#sMiss'), end: !!lgRow('e3a').ended_at, v: ((await vtxt(A.pg)) || '').slice(0, 200) });
@@ -727,15 +727,15 @@ const MUT = [
   { file: G, from: "if (LG && isL() && !shut() && !lgGone()) h += lgEndHtml('r');", to: '', name: '部屋の頁に［リーグを終了］を出さない（E1b）', only: 'E1b' },
   { file: G, from: "if (LG && isL() && !shut() && !lgGone()) h += lgEndHtml('r');", to: "if (LG && !shut() && !lgGone()) h += lgEndHtml('r');", name: 'L でない人にも［リーグを終了］（E3）', only: 'E3' },
   { file: G, from: "if (page === 'seisan') { if (result) return renderSeisan(dOf(), 'result');", to: "if (page === 'seisan') { if (false) return renderSeisan(dOf(), 'result');", name: '結果の印を見ない（E1b）', only: 'E1b' },
-  { file: G, from: "if (!M.length) return h + '<button class=\"btn btn-aka\" id=\"' + pre + 'LgEndGo\"'", to: "if (true) return h + '<button class=\"btn btn-aka\" id=\"' + pre + 'LgEndGo\"'", name: '精算できない所があっても［戻って入れる］なしで終える（E2）', only: 'E2' },
+  { file: G, from: "if (!M.length) return h + goNo + msg;", to: "if (true) return h + goNo + msg;", name: '精算できない所があっても［戻って入れる］なしで終える（E2）', only: 'E2' },
   { file: G, from: '(M.some((m) => m.sid === cur) ?', to: '(false ?', name: '今の日でも［戻って入れる］を出さない（E2）', only: 'E2' },
   { file: G, from: '(M.some((m) => m.sid === cur) ?', to: '(true ?', name: '前の日にも［戻って入れる］（E3a）', only: 'E3a' },
   { file: G, from: "<b>リーグを終えますか？</b>", to: "<b>リーグを終えます。</b>", name: 'SETSUMEI W1 題を問いでなくす（E1）', only: 'E1' },
-  { file: G, from: "      '<button class=\"btn btn-aka\" id=\"' + pre + 'LgEndGo\"' + bz + '>終える</button>", to: "      '<button class=\"btn btn-aka\" id=\"' + pre + 'LgEndGo\"' + bz + '>' + M.length + '件のまま終える</button>", name: 'SETSUMEI W1 ［終える］に数を戻す（E2）', only: 'E2' },
+  { file: G, from: "id=\"' + pre + 'LgEndGo\"' + bz + '>終える</button>", to: "id=\"' + pre + 'LgEndGo\"' + bz + '>' + M.length + '件のまま終える</button>", name: 'SETSUMEI W1 ［終える］に数を戻す（E2）', only: 'E2' },
   { file: G, from: "終えた後は戻せません。</span>';", to: "終えた後は戻せません。</span><span>ほかの端末でまだ送られていないデータは、終えると入りません</span>';", name: 'SETSUMEI W1 ほかの端末の行を戻す（E2）', only: 'E2' },
   { file: G, from: "void nOpen;", to: "if (nOpen) h += '<span>' + esc(((t && t.label) || '卓') + ' は点がまだの回が ' + nOpen + ' つあります') + '</span>';", name: 'SETSUMEI W1 卓ごとの点がまだの回の行を戻す（E2）', only: 'E2' },
-  { file: G, from: "pre = x.date ? md(x.date) + '・' : '';", to: "pre = '日' + (i + 1) + '・';", name: 'WORDS §1 入っていない物の行を「日N」に戻す（E2）', only: 'E2' },
-  { file: G, from: "pre + missingText(m, many, sid) + (sid !== cur ? '（前の日・ここからは直せません）' : '')", to: 'pre + missingText(m, many, sid)', name: '前の日の印を付けない（E3a）', only: 'E3a' },
+  { file: G, from: "const preB = x.date ? md(x.date) + ' ' : ''", to: "const preB = '日' + (i + 1) + ' '", name: 'WORDS §1 入っていない物の行を「日N」に戻す（E2）', only: 'E2' },
+  { file: G, from: "tail = (sid !== cur ? '（前の日・ここからは直せません）' : '') + '。';", to: "tail = '。';", name: '前の日の印を付けない（E3a）', only: 'E3a' },
   { file: G, from: "if (!lgDone) return h + '</div><div class=\"r-red\" id=\"' + pre + 'LgEndUnl\">", to: "if (false) return h + '</div><div class=\"r-red\" id=\"' + pre + 'LgEndUnl\">", name: '全部読めていなくても終えられる（E3b）', only: 'E3b' },
   { file: G, from: "if (outbox.length || st.needs_upload) return '<button class=\"btn btn-aka-line\" id=\"' + pre + 'LgEnd\" disabled>", to: "if (false) return '<button class=\"btn btn-aka-line\" id=\"' + pre + 'LgEnd\" disabled>", name: '並びが在っても［リーグを終了］を押せる（E6q）', only: 'E6q' },
   { file: G, from: 'p_op_id: q.op_id, p_ops:', to: 'p_op_id: uuid(), p_ops:', name: '送り直しで op_id を変える（E7）', only: 'E7' },

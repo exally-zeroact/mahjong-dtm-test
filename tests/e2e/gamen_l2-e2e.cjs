@@ -346,7 +346,7 @@ async function run(br, port) {
       }
       await A.pg.click('#rLgEnd'); await A.pg.waitForSelector('#rLgEndAsk');
       const q = (await txt(A.pg, '#rLgEndAsk')) || '';
-      ok('L5［リーグを終了］の確かめ＝「まだ精算できない所があります（1 か所）」と「（日付）・卓2：…点がまだ」の行（SETSUMEI W1：卓ごとの「点がまだの回」の行は無い）・「全部の卓を締め」は無い・「日N」なし', q.includes('まだ精算できない所があります（1 か所）') && q.includes('・' + MDT + '・卓2：') && q.includes('点がまだ') && !q.includes('点がまだの回が') && !/日d・/.test(q) && !q.includes('全部の卓を締め') && !q.includes('中断'), q);
+      ok('L5［リーグを終了］の確かめ＝「（日付） 卓2 の…点がまだです」の文と「このまま終えると、リーグの精算は出ません。」・か所の数なし（SETSUMEI v3 N1：卓ごとの「点がまだの回」の行は無い）・「全部の卓を締め」は無い・「日N」なし', q.includes(MDT + ' 卓2 の') && q.includes('点がまだです') && q.includes('このまま終えると、リーグの精算は出ません。') && !q.includes('か所') && !q.includes('点がまだの回が') && !/日d・/.test(q) && !q.includes('全部の卓を締め') && !q.includes('中断'), q);
       await shot(A.pg, 'l5_ask');
       await A.pg.click('#rLgEndNo'); await A.pg.waitForSelector('#rLgEnd'); await sleep(300);
       ok('L5［やめる］＝何も締めない・終えない', settles('L5').length === 0 && !writes('L5').some((w) => w.ops.some((o) => o.op === 'league_end')) && !atHome(A.pg));

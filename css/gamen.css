@@ -171,6 +171,8 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .btn-aka { background: var(--c-aka); color: var(--c-kon-ji); border: 1px solid var(--c-aka); }
 .r-close { margin-top: 16px; }
 .r-close .setsumei { margin: 4px 0 8px; }
+.r-q-b { display: flex; gap: 8px; margin-top: 8px; } /* SETSUMEI v3 N2：確かめの［終える］［やめる］は横並び（ホームの .h-xq-b と同じ） */
+.r-q-b .btn { flex: 1; margin: 0; }
 /* 行の箱・精算（誰が誰に・1人ずつ） */
 .list { background: var(--c-men); border: 1px solid var(--c-sen); border-radius: 12px; overflow: hidden; }
 .list-gap { margin-top: 12px; }

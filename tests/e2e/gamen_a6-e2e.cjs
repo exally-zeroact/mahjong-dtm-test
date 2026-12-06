@@ -281,7 +281,7 @@ async function run(br, port) {
       const A = await device('A3', 'u1', seedOf('u1', [rowOf('d3', 'u1', 9)], { [OUT('u1', 'd3')]: out }));
       await openR(A.pg, 'd3'); await roomReady(A.pg); await rulesPage(A.pg);
       await A.pg.click('#rDelRoom'); await A.pg.waitForSelector('#rDelQ');
-      ok('D3 2段目に「1件も消えます」', /まだ送られていないデータ 1 件も消えます/.test((await txt(A.pg, '#rDelUnsent')) || ''), await txt(A.pg, '#rDelBox'));
+      ok('D3 2段目に「まだ保存されていない点も消えます」（SETSUMEI v3 N3）', /^この端末で入れて、まだ保存されていない点も消えます。$/.test((await txt(A.pg, '#rDelUnsent')) || ''), await txt(A.pg, '#rDelBox'));
       await A.pg.click('#rDelGo'); await waitHome(A.pg);
       ok('D3 消すと /', atHome(A.pg), A.pg.url());
       await homeDel(A.pg, 'd3');
@@ -599,7 +599,7 @@ async function run(br, port) {
 const GR = 'js/gamen-room.mjs', GH = 'js/gamen-home.mjs', HM = 'js/heya-modosu.mjs', TK = 'taikyoku.html';
 const MUT = [
   // A27 §1-2（置き場）
-  { file: GR, from: "close + delHtml() + leaveHtml(); // F7", to: "close + leaveHtml(); // 壊し", name: 'ルールの頁に箱を出さない', only: 'D1,D8,D14' },
+  { file: GR, from: "close + delHtml() + leaveHtml()); // F7", to: "close + leaveHtml()); // 壊し", name: 'ルールの頁に箱を出さない', only: 'D1,D8,D14' },
   { file: GR, from: "    el.innerHTML = h;\n    fitNums(el, ", to: "    h += delHtml();\n    el.innerHTML = h;\n    fitNums(el, ", name: '部屋の頁にも箱を出す（A6 の形）', only: 'D1,D6' },
   { file: GR, from: "h += '<button class=\"btn btn-main\" id=\"rEnd\"'", to: "h += '<button class=\"btn btn-main\" id=\"rEndX\"'", name: '部屋の頁に［対局終了］を出さない', only: 'D1,E1' },
   { file: GR, from: "const endN = !!(table && !shut() && !lgEndSid(sid) && v.windows.length);", to: "const endN = !!(table && !lgEndSid(sid) && v.windows.length);", also: ["    if (table && !shut()) {", "    if (table) {"], name: '終えた部屋にも［対局終了］を出す', only: 'D14' },
@@ -620,7 +620,7 @@ const MUT = [
   { file: GH, from: "|| KEEP_DEL.has(e)) return;", to: ") return;", name: '網の失敗・ログイン切れで印を捨てる', only: 'D4,D5' },
   { file: GH, from: "  resendAll(u.id); // A32 §3", to: "  // 壊し", name: 'ホームを開いた時に送り直さない', only: 'D4,D6' },
   { file: GH, from: "window.addEventListener('online', () => resendAll(curUid));", to: "// 壊し", name: 'online で送り直さない', only: 'D5' },
-  { file: GR, from: "(n ? '<p class=\"setsumei\" id=\"rDelUnsent\">", to: "(false ? '<p class=\"setsumei\" id=\"rDelUnsent\">", name: '未送信の数を出さない', only: 'D3' },
+  { file: GR, from: "(n || st.needs_upload ? '<p class=\"setsumei\" id=\"rDelUnsent\">", to: "(false ? '<p class=\"setsumei\" id=\"rDelUnsent\">", name: '未送信の数を出さない', only: 'D3' },
   // ホーム（カードと印）
   { file: GH, from: "const delRow = (x) => !!x.deleted_at || x.gone === true;", to: "const delRow = (x) => x.gone === true;", name: 'ホームが deleted_at を見ない', only: 'D3,V2,V8' },
   { file: GH, from: "const delRow = (x) => !!x.deleted_at || x.gone === true;", to: "const delRow = (x) => !!x.deleted_at;", name: 'ホームが gone を見ない', only: 'D7,D12' },

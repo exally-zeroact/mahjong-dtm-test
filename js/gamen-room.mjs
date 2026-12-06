@@ -712,9 +712,10 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     lgDays().forEach((x, i) => {
       const sid = x.session_id, pre = x.date ? md(x.date) + '・' : ''; // WORDS §1：「日N」は使わない（司さん 12-06「日1の清算ってなんど」）＝日付
       const sv = sessionSeisan(st, sid), bd = sessionBreakdown(st, sid);
-      if (!sv.ok || bd.bigNg) { out.push({ sid, text: pre + '精算を計算できません' + (sid !== cur ? '（前の日・ここからは直せません）' : '') }); return; }
+      const preB = x.date ? md(x.date) + ' ' : '', tail = (sid !== cur ? '（前の日・ここからは直せません）' : '') + '。'; // SETSUMEI v3 N1：窓の文（bun）
+      if (!sv.ok || bd.bigNg) { out.push({ sid, text: pre + '精算を計算できません' + (sid !== cur ? '（前の日・ここからは直せません）' : ''), bun: (x.date ? md(x.date) + ' の' : '') + '精算を計算できません' + tail }); return; }
       const many = chainHeads(sid).length > 1;
-      for (const m of sv.missing) out.push({ sid, text: pre + missingText(m, many, sid) + (sid !== cur ? '（前の日・ここからは直せません）' : '') });
+      for (const m of sv.missing) out.push({ sid, text: pre + missingText(m, many, sid) + (sid !== cur ? '（前の日・ここからは直せません）' : ''), bun: preB + missingText(m, many, sid, true) + tail });
     });
     return out;
   }
@@ -724,7 +725,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const msg = q && q.msg ? '<p class="r-check bad" id="' + pre + 'LgEndMsg">' + esc(q.msg) + '</p>' : '';
     if (!q || !q.open) return '<button class="btn btn-aka-line" id="' + pre + 'LgEnd">リーグを終了</button>' + msg;
     let h = '<div class="r-white" id="' + pre + 'LgEndAsk"><b>リーグを終えますか？</b><span>終えると点は入れられず、リーグの一覧からも消えます。順位と戦績は戦績の画面に残ります。終えた後は戻せません。</span>';
-    if (!lgDone) return h + '</div><div class="r-red" id="' + pre + 'LgEndUnl"><b>リーグの記録を全部読めていません。もう一度読み込んでください</b><button class="btn btn-main" id="' + pre + 'LgEndAgain">もう一度</button></div><button class="btn btn-aka" id="' + pre + 'LgEndGo" disabled>終える</button><button class="btn btn-line" id="' + pre + 'LgEndNo">やめる</button>' + msg;
+    if (!lgDone) return h + '</div><div class="r-red" id="' + pre + 'LgEndUnl"><b>リーグの記録を全部読めていません。もう一度読み込んでください</b><button class="btn btn-main" id="' + pre + 'LgEndAgain">もう一度</button></div><div class="r-q-b"><button class="btn btn-aka" id="' + pre + 'LgEndGo" disabled>終える</button><button class="btn btn-line" id="' + pre + 'LgEndNo">やめる</button></div>' + msg;
     const days = lgDays();
     days.forEach((x, i) => {
       const sid = x.session_id;
@@ -736,13 +737,16 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       const ss = st.settles.filter((y) => y.session_id === sid), last = ss[ss.length - 1];
     });
     const M = lgMissing();
-    if (M.length) h += '<span class="r-lg-q" id="' + pre + 'LgEndBox">まだ精算できない所があります（' + M.length + ' か所）。このまま終えると、リーグの精算は出ません。</span>';
-    h += M.map((m) => '<span class="r-lg-m">・' + esc(m.text) + '</span>').join('') + '</div>';
+    // SETSUMEI v3 N1（司さん「的確にどれか言え」）：か所の数の文をやめ、どこの何がまだかを文で・その下に1行
+    h += M.map((m) => '<span class="r-lg-m">' + esc(m.bun) + '</span>').join('');
+    if (M.length) h += '<span class="r-lg-q" id="' + pre + 'LgEndBox">このまま終えると、リーグの精算は出ません。</span>';
+    h += '</div>';
     const bz = busy ? ' disabled aria-busy="true"' : '';
-    if (!M.length) return h + '<button class="btn btn-aka" id="' + pre + 'LgEndGo"' + bz + '>終える</button><button class="btn btn-line" id="' + pre + 'LgEndNo"' + (busy ? ' disabled' : '') + '>やめる</button>' + msg;
+    const goNo = '<div class="r-q-b"><button class="btn btn-aka" id="' + pre + 'LgEndGo"' + bz + '>終える</button><button class="btn btn-line" id="' + pre + 'LgEndNo"' + (busy ? ' disabled' : '') + '>やめる</button></div>'; // SETSUMEI v3 N2：横並び
+    if (!M.length) return h + goNo + msg;
     const cur = table ? table.session_id : null;
     return h + (M.some((m) => m.sid === cur) ? '<button class="btn btn-line" id="' + pre + 'LgEndBack"' + (busy ? ' disabled' : '') + '>戻って入れる</button>' : '') +
-      '<button class="btn btn-aka" id="' + pre + 'LgEndGo"' + bz + '>終える</button><button class="btn btn-line" id="' + pre + 'LgEndNo"' + (busy ? ' disabled' : '') + '>やめる</button>' + msg;
+      goNo + msg;
   }
   function wireLgEnd(pre) {
     const q = (x) => el.querySelector('#' + pre + x);
@@ -979,7 +983,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     ndFocus = !!(typeof document !== 'undefined' && document.activeElement && document.activeElement.id === 'rNdName'); // P-b：描き直しの前に打ちかけの欄に居たか
     let h = '';
     if (loadNote) h += '<div class="r-red" id="rLoading"><b>この日の記録を読み込んでいます</b></div>'; // P5 §4：読めない間（並びは捨てない）
-    if (closedHold()) h += lgEnded() ? lgHoldHtml() : '<div class="r-red" id="rClosed"><b>この部屋は終わりました。この端末で入れた点のうち、まだ送られていないデータが部屋に入っていません。この端末では見られます。</b></div>';
+    if (closedHold()) h += lgEnded() ? lgHoldHtml() : '<div class="r-red" id="rClosed"><b>この部屋は終わりました。この端末で入れた点のうち、保存されなかった分があります。この端末では見られます。</b></div>';
     else if (lost && lost.length && lgEnded()) h += lostHtml();
     if (stopped === 'gone') h += '<div class="r-red" id="rGone"><b>この部屋は消されているか、入れなくなりました。</b>' + (outbox.length && !lgGone() ? lgDropHtml() : '') + '</div>'; // LEAGUE-SHUURYOU §5：消えた部屋に並びが残る＝捨てる道（rLgGone と同時なら向こうだけ＝id を重ねない）
     if (stopped === 'login') h += '<div class="r-red" id="rLogin"><b>' + (loginErr === 'mj_reauth' ? 'ログインし直してから送ります。' : 'ログインが切れました。ログインし直してください。') + '</b>' + (relogin ? '<button class="btn btn-main" id="rRelogin">ログインし直す</button>' : '') + '</div>';
@@ -1737,6 +1741,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   function renderRules() {
     bar({ back: '対局', onBack: toRoom, title: 'ルール' });
     const close = closeHtml(); // ★数える前に flushMerge(true)（1回目＝頁を出す時）★＝札の数も流した後の数
+    const qOpen = (closeUi.open && canClose()) || (delUi.open && canDel()) || (leaveUi.open && canLeave()); // SETSUMEI v3 N2
     shownTag = tagKey();
     const edit = canRule();
     const cur = { ...R, rate: table ? tableView(st, table.table_id).rate : room.rules.rate ?? null };
@@ -1747,7 +1752,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     el.innerHTML = (ruleMsg ? '<div class="r-red" id="rRuleMsg"><b>' + esc(ruleMsg) + '</b></div>' : '') +
       (edit ? '<div class="obi obi-warn" id="rMemo"' + (ruleMemo ? '' : ' hidden') + '>前のルールが読めないので、いつものルールで出しています。</div>' : '') + '<div id="rRules"></div>' +
       (edit ? '<p class="err" id="rRuleErr"></p><button class="btn btn-main" id="rRuleGo"' + (ruleBusy || closingOn() ? ' disabled' : '') + ' aria-busy="' + (ruleBusy ? 'true' : 'false') + '">このルールにする</button>' : '') +
-      (showShare ? '<button class="btn btn-line" id="rShare">部屋名と URL</button>' : '') + (canHist() ? '<button class="btn btn-s btn-sub" id="rHistGo">変更履歴</button>' : '') + close + delHtml() + leaveHtml(); // F7：［この部屋を出る］は［部屋を消す］の下 ／ A27 §2：［部屋を消す］は［部屋を終える］の下 ／ K-2 §1：［変更履歴］は［部屋を消す］の上：［部屋を消す］は［部屋を終える］の下
+      (qOpen ? (closeUi.open && canClose() ? close : delUi.open && canDel() ? delHtml() : leaveHtml()) : // SETSUMEI v3 N2（v3.1 止め1）：描かれた窓が在る間は、その窓1つだけ（旗でなく canX と組で）
+      (showShare ? '<button class="btn btn-line" id="rShare">部屋名と URL</button>' : '') + (canHist() ? '<button class="btn btn-s btn-sub" id="rHistGo">変更履歴</button>' : '') + close + delHtml() + leaveHtml()); // F7：［この部屋を出る］は［部屋を消す］の下 ／ A27 §2：［部屋を消す］は［部屋を終える］の下 ／ K-2 §1：［変更履歴］は［部屋を消す］の上：［部屋を消す］は［部屋を終える］の下
     el.insertAdjacentHTML('beforeend', '<div class="kp-sp" id="rKpSp" hidden></div>'); // KPSP：鍵盤の下の空きは釦（［部屋を消す］まで）より下
     const onBad = () => { ruleMemo = true; const b = el.querySelector('#rMemo'); if (b) b.hidden = false; }; // A14g と同じ帯（黙らない）
     ruleCtl = mountRules(el.querySelector('#rRules'), { rules: draft, readOnly: !edit, lockPlayers: !memOk, midGame: true, memory: lgR ? lgDayMem() : memOk ? ruleMem.memory : undefined, onBad, sp: el.querySelector('#rKpSp') });
@@ -1837,7 +1843,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   function closeGate() {
     flushMerge(true);
     if (st.needs_upload) return 'この端末の点がまだ部屋に上がっていません。上がってから終えられます。';
-    if (outbox.length) return 'この端末にまだ送られていないデータが ' + outbox.length + ' 件あります。' + (heldInfo(outbox) ? '止まっています。' : '') + '送り終えてから終えられます。';
+    if (outbox.length) return (heldInfo(outbox) ? 'この端末で入れた点の保存が止まっています。' : 'この端末で入れた点が、まだ保存されていません。') + '保存されてから終えられます。'; // SETSUMEI v3 N3
     return null;
   }
   function closeHtml() {
@@ -1848,8 +1854,9 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (!closeUi.open) h += '<button class="btn btn-aka-line" id="rCloseRoom"' + (gate ? ' disabled' : '') + '>部屋を終える</button>';
     else {
       h += '<p class="setsumei" id="rCloseQ"><b>部屋を終えますか？</b> 終えると誰も点を入れられません。入っていた人は見られます。</p>' +
-        '<button class="btn btn-aka" id="rCloseGo"' + (gate || closeBusy ? ' disabled' : '') + ' aria-busy="' + (closeBusy ? 'true' : 'false') + '">終える</button>';
-      if (!closingOn()) h += '<button class="btn btn-line" id="rCloseNo">やめる</button>'; // 送った後（印が在る間）はやめられない＝倉庫で通ったか分からない
+        '<div class="r-q-b"><button class="btn btn-aka" id="rCloseGo"' + (gate || closeBusy ? ' disabled' : '') + ' aria-busy="' + (closeBusy ? 'true' : 'false') + '">終える</button>';
+      if (!closingOn()) h += '<button class="btn btn-line" id="rCloseNo">やめる</button>';
+      h += '</div>'; // SETSUMEI v3 N2：横並び（送った後＝印が在る間は［やめる］なし＝倉庫で通ったか分からない）
     }
     if (gate) h += '<p class="err" id="rCloseGate">' + esc(gate) + '</p>';
     return h + msg + '</div>';
@@ -2043,10 +2050,9 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     else {
       const n = unsentN();
       h += '<p class="setsumei" id="rDelQ"><b>' + (room.name ? '「' + esc(room.name) + '」' : 'この部屋') + 'を消しますか？</b> 全員が開けなくなり、戻せません。この部屋の半荘は全員の戦績から消えます。</p>' +
-        (n ? '<p class="setsumei" id="rDelUnsent">まだ送られていないデータ ' + n + ' 件も消えます。</p>' : '') +
-        (st.needs_upload ? '<p class="setsumei" id="rDelLocal">この端末だけにある点も消えます。</p>' : '') +
-        '<button class="btn btn-aka" id="rDelGo">消す</button>' +
-        '<button class="btn btn-line" id="rDelNo">やめる</button>';
+        (n || st.needs_upload ? '<p class="setsumei" id="rDelUnsent">この端末で入れて、まだ保存されていない点も消えます。</p>' : '') + // SETSUMEI v3 N3
+        '<div class="r-q-b"><button class="btn btn-aka" id="rDelGo">消す</button>' +
+        '<button class="btn btn-line" id="rDelNo">やめる</button></div>';
     }
     return h + msg + '</div>';
   }
@@ -2094,8 +2100,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     else {
       h += '<p class="setsumei" id="rLeaveQ">出ると、この部屋はホームから消えます。あなたの戦績は残ります。</p>' +
         (room.owner === true || room.role === 'kan' ? '<p class="setsumei" id="rLeaveOwn">あなたは部屋の持ち主（管）ではなくなります。入り直しても戻りません。</p>' : '') +
-        '<button class="btn btn-aka-line" id="rLeaveGo"' + (leaveBusy ? ' disabled aria-busy="true"' : '') + '>出る</button>' +
-        '<button class="btn btn-line" id="rLeaveNo">やめる</button>';
+        '<div class="r-q-b"><button class="btn btn-aka-line" id="rLeaveGo"' + (leaveBusy ? ' disabled aria-busy="true"' : '') + '>出る</button>' +
+        '<button class="btn btn-line" id="rLeaveNo">やめる</button></div>';
     }
     return h + msg + '</div>';
   }
@@ -2835,7 +2841,13 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   }
   const ratesText = (rates) => (rates.length > 1 ? 'レートは卓ごと' : rateText(rates.length ? rates[0] : null));
   const keiText = (kei) => Object.keys(kei).map(Number).sort((a, b) => a - b).map((r) => fmtPt(kei[r]) + 'pt × ' + r.toLocaleString('ja-JP')).join(' ＋ ');
-  function missingText(m, many, sid) {
+  // SETSUMEI v3 N1：bun＝リーグ終了の窓の文の形（「卓2 の2回目の点がまだです（…）」・末尾の「。」は呼ぶ側）。既定は今の行の形のまま
+  function missingText(m, many, sid, bun) {
+    if (bun) {
+      let t = missingText(m, false, sid, false);
+      if (m.no) { t = t.replace('＝', 'の'); if (m.why === 'cells') t = t.replace('点がまだ', '点がまだです'); else if (m.why === 'sum' || m.why === 'order') t += 'です'; }
+      return (many ? '卓' + m.table + ' の' : '') + t.replace(/。$/, '');
+    }
     const pre = many ? '卓' + m.table + '：' : '';
     if (m.no) {
       // C4 §5a：鎖の卓の回は通し番号で呼ぶ（m.table は開催の卓の順・m.no は卓の中の no）
@@ -2902,8 +2914,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const many = chainHeads(d.sid).length > 1; // C4：区切った卓の鎖は1つの卓と数える
     const nDays = R_ ? lgDays().length : 1;
     const mt = (m) => (R_ && m.sid ? (nDays > 1 ? md((st.sessions.find((x) => x.session_id === m.sid) || {}).date || '') + '・' : '') + missingText(m, chainHeads(m.sid).length > 1, m.sid) : missingText(m, many, d.sid)); // LGFIX v4 F5：通しの時は日付を前に
-    const goBtn = s.missing.length && ended ? '<div class="r-red" id="sMiss"><b>まだ精算できない所があります（' + s.missing.length + ' か所）。精算は出ません</b>' + s.missing.map((m) => '<span>・' + esc(mt(m)) + '</span>').join('') + '</div>' // v7：終えたリーグは #sGo を出さない（行だけ）
-      : s.missing.length ? '<button class="r-red r-red-btn" id="sGo"><b>まだ精算できない所があります（' + s.missing.length + ' か所）</b>' + s.missing.map((m) => '<span>・' + esc(mt(m)) + '</span>').join('') + '<span class="r-link">押すとその場所へ</span></button>' : '';
+    const goBtn = s.missing.length && ended ? '<div class="r-red" id="sMiss"><b>まだ精算できないので、精算は出ません</b>' + s.missing.map((m) => '<span>・' + esc(mt(m)) + '</span>').join('') + '</div>' // v7：終えたリーグは #sGo を出さない（行だけ）
+      : s.missing.length ? '<button class="r-red r-red-btn" id="sGo"><b>まだ精算できません</b>' + s.missing.map((m) => '<span>・' + esc(mt(m)) + '</span>').join('') + '<span class="r-link">押すとその場所へ</span></button>' : '';
     const errLine = closeErr ? '<div class="r-red"><b>' + (closeErr === HELD_GATE ? esc(HELD_GATE) : endW(d.sid, '対局終了を残せませんでした。') + esc(closeErr)) + '</b></div>' : '';
     // ［対局終了］の所＝入っていない物があれば1回目は確かめ（同じ位置に［戻って入れる］・その下に赤の箱と［n件のまま対局終了］）
     // 終えた部屋は［対局終了］を出さない・終える送りの最中は押せない形（B3b-1 §3）
@@ -2922,7 +2934,9 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     }
     if (changed && !viewSnap) {
       if (partial) {
-        h += '<div class="r-red"><b>まだ精算できない所が変わりました（' + lastMissing.length + ' → ' + s.missing.length + ' か所）</b></div>' + goBtn;
+        const ca0 = closeArea('今の中身で対局終了し直す'); // SETSUMEI v3.1 止め2：今0（全部入った）は逆に読めない字
+        h += s.missing.length ? '<div class="r-red"><b>終えた後に、まだ精算できない所が変わりました</b></div>' + goBtn
+          : '<div class="r-white" id="sAllIn"><b>終えた時に精算できなかった所は、全部入りました。</b>' + (ca0.includes('id="sClose"') ? '<span>［今の中身で対局終了し直す］を押すと精算が出ます。</span>' : '') + '</div>';
       } else {
         h += '<div class="r-red"><b>終えた後に変わりました（' + chWho.length + '人）</b><span>' + chWho.map((m) => esc(s.name(m))).join('・') + '</span></div>';
         h += '<p class="sec">終えた時 → 今</p><div class="list">' + tenCh.map((m) => { const a = last.content.ten[m] || 0, b = s.ten[m] || 0; return '<div class="li"><span class="b">' + esc(s.name(m)) + '</span><span class="li-v">' + fmt(a) + ' →</span><span class="' + sign(b) + ' b">' + fmt(b) + '</span></div>'; }).join('') + '</div>';

@@ -252,7 +252,7 @@ async function run(br, port) {
       ok('H2 ［やめる］で元のカード（確かめ無し・［消す］在る）・送らない', !!b1 && !b1.xq && b1.x === true && delW('H2A').length === 0, v1);
       await tap(A.pg, 'h2a', 'ask'); await sleep(150);
       const v2 = await view(A.pg); const a2 = cardOf(v2, 'h2a');
-      ok('H2 並び2組の部屋＝「まだ送られていないデータ 2 件も消えます。」', !!a2 && a2.q === Q('水曜会') && a2.n === 'まだ送られていないデータ 2 件も消えます。', v2);
+      ok('H2 並び2組の部屋＝「この端末で入れて、まだ保存されていない点も消えます。」（SETSUMEI v3 N3・数は出さない）', !!a2 && a2.q === Q('水曜会') && a2.n === 'この端末で入れて、まだ保存されていない点も消えます。', v2);
       ok('H2 他のカードに確かめが出ない', !cardOf(v2, 'h2b').xq, v2);
     });
 
@@ -544,7 +544,7 @@ const MUT = [
   { file: GH, from: "if (e === 'mj_role') patchRoom(uid, rid, { not_owner: true });", to: "if (e === 'mj_role') { /* 壊し */ }", name: 'mj_role で not_owner を書かない', only: 'H6' },
   // 確かめ（§2）
   { file: GH, from: "  const s = ui.get(rid) || {};", to: "  const s = ui.get(rid) || [...ui.values()][0] || {};", name: '確かめが他のカードにも出る', only: 'H2' },
-  { file: GH, from: "(n ? '<p class=\"setsumei h-xq-n\">", to: "(false ? '<p class=\"setsumei h-xq-n\">", name: '未送信の n組を出さない', only: 'H2' },
+  { file: GH, from: "(n || (cp && cp.st && cp.st.needs_upload) ? '<p class=\"setsumei h-xq-n\">", to: "(false ? '<p class=\"setsumei h-xq-n\">", name: '未送信の n組を出さない', only: 'H2' },
   { file: GH, from: "else if (k === 'no') { ui.delete(rid); repaint(); }", to: "else if (k === 'no') { /* 壊し */ }", name: '［やめる］で元に戻らない', only: 'H2' },
   // 通った時（§2）
   { file: GH, from: "localStorage.removeItem(OUTB(uid, rid)); localStorage.removeItem('mj-pending-close:'", to: "localStorage.removeItem('mj-pending-close:'", name: '通っても並びの鍵を残す', only: 'H3' },
@@ -576,7 +576,7 @@ const MUT = [
   { file: GH, from: "quietSel = 'a.h-cont, .h-x'; }", to: "quietSel = 'a.h-cont'; }", name: '消した直後に隣の［消す］を捨てない', only: 'H12' },
   { file: GH, from: "repaint(); quietTo = performance.now() + QUIET; quietSel = 'a.h-cont'; }", to: "repaint(); }", name: '確かめを開いた直後のリンクを捨てない', only: 'H12' },
   // 部屋の頁（A32 §4）
-  { file: GR, from: "close + delHtml() + leaveHtml(); // F7", to: "close + leaveHtml(); // 壊し", name: 'ルールの頁に［部屋を消す］を出さない', only: 'H8' },
+  { file: GR, from: "close + delHtml() + leaveHtml()); // F7", to: "close + leaveHtml()); // 壊し", name: 'ルールの頁に［部屋を消す］を出さない', only: 'H8' },
   { file: GR, from: "if (delOn()) { stopped = 'deleted'; setTimeout(() => { if (!dead) delLeave(); }, 0); }", to: "if (false) { /* 壊し */ }", name: '部屋の頁を開いた時に印が在ってもホームへ移らない', only: 'H11' },
   { file: GR, from: "    clearTimeout(mergeTimer); clearTimeout(retryTimer);\n    leaveChan();\n    location.assign('/');", to: "    outbox = []; clearTimeout(mergeTimer); clearTimeout(retryTimer);\n    leaveChan();\n    location.assign('/');", name: 'ホームへ移る時に並びを空にする（v1.1 止め2）', only: 'R1', engine: 'chromium' }, // WebKit は送り中の返りを切る＝この壊しは WebKit では起こり得ない（返りが並びを書かない）・Chromium だけで赤を測る
   { file: GR, from: "    delLeave();\n  }\n  /* A32 §4：印が在る", to: "  }\n  /* A32 §4：印が在る", name: '［部屋を消す］でホームへ移らない', only: 'T2' },
