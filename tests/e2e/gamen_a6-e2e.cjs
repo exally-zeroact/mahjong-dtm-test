@@ -243,7 +243,7 @@ async function run(br, port) {
       await rulesPage(A.pg);
       ok('D1 ルールの頁に［部屋を消す］も［この部屋を出る］も無い（RULEKESU）', !(await has(A.pg, '#rDelBox')) && !(await has(A.pg, '#rDelRoom')) && !(await has(A.pg, '#rLeave')) && !(await has(A.pg, '#rLeaveBox')));
       await askHome(A.pg, 'd1');
-      ok('D1 ホームのカードの2段目の字（§2 の字のまま）・［やめる］が在る', (await txt(A.pg, '.h-xq-t')) === DELQ && (await has(A.pg, '[data-x="no"][data-rid="d1"]')) && !(await has(A.pg, '.h-xq-n')), await txt(A.pg, '.h-xq-t'));
+      ok('D1 ホームのカードの2段目の字（§2 の字・名前はカードの名前）・［やめる］が在る', (await txt(A.pg, '.h-xq-t')) === DELQ.replace('「対局」', '「' + (await txt(A.pg, '.h-card[data-rid="d1"] .h-r')) + '」') && (await has(A.pg, '[data-x="no"][data-rid="d1"]')) && !(await has(A.pg, '.h-xq-n')), await txt(A.pg, '.h-xq-t'));
       await A.pg.click('[data-x="no"][data-rid="d1"]'); await sleep(100);
       ok('D1 ［やめる］で1段目に戻る', (await has(A.pg, '.h-x[data-x="ask"][data-rid="d1"]')) && !(await has(A.pg, '.h-xq-t')));
       await A.pg.click('.h-x[data-x="ask"][data-rid="d1"]'); await A.pg.waitForSelector('[data-x="go"][data-rid="d1"]'); await A.pg.click('[data-x="go"][data-rid="d1"]'); await waitHome(A.pg);
@@ -380,9 +380,9 @@ async function run(br, port) {
     await step('D9', async () => {
       mkRoom('d9b');
       const A = await device('A9b', 'u1', seedOf('u1', [rowOf('d9b', 'u1', 9)]));
-      await openR(A.pg, 'd9b'); await roomReady(A.pg); await rulesPage(A.pg);
-      DB.get('d9b').deleted_at = NOW(); // 持ち主の別の端末で先に消した
-      await delNow(A.pg); await waitHome(A.pg); await homeDel(A.pg, 'd9b');
+      await openR(A.pg, 'd9b'); await roomReady(A.pg); await askHome(A.pg, 'd9b');
+      DB.get('d9b').deleted_at = NOW(); // カードを開いた後に、持ち主の別の端末で先に消した
+      await A.pg.click('[data-x="go"][data-rid="d9b"]'); await waitHome(A.pg); await homeDel(A.pg, 'd9b');
       ok('D9 消す返しが gone＝もう消えている＝通ったと見て /', atHome(A.pg) && delW('A9b').length === 1, [A.pg.url(), await txt(A.pg, '#rDelBox')]);
       if (atHome(A.pg)) { const r = await rowL(A.pg, 'd9b'); const h = await home(A.pg); ok('D9 gone の後も控えに deleted_at・カード無し', !!(r && r.deleted_at) && !h.cards.includes('d9b'), [r, h]); }
     });
