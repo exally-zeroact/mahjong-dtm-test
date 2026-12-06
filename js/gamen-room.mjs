@@ -1848,11 +1848,10 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   }
   function closeHtml() {
     const msg = closeUi.msg ? '<p class="err" id="rCloseMsg">' + esc(closeUi.msg) + '</p>' + (closeUi.retry ? '<button class="btn btn-line" id="rCloseRetry"' + (closeBusy ? ' disabled' : '') + '>もう一度</button>' : '') : '';
-    if (!canClose()) return msg ? '<div class="r-close" id="rCloseBox">' + msg + '</div>' : '';
+    if (!canClose() || !closeUi.open) return msg ? '<div class="r-close" id="rCloseBox">' + msg + '</div>' : ''; // 12-06 司さん「ルールの頁で終わる釦いらん」＝［部屋を終える］は出さない。送り途中の印（closingOn＝窓が開いたまま）の端末だけ窓を残して送り切らせる
     const gate = closeGate();
     let h = '<div class="r-close" id="rCloseBox">';
-    if (!closeUi.open) h += '<button class="btn btn-aka-line" id="rCloseRoom"' + (gate ? ' disabled' : '') + '>部屋を終える</button>';
-    else {
+    {
       h += '<p class="setsumei" id="rCloseQ"><b>部屋を終えますか？</b> 終えると誰も点を入れられません。入っていた人は見られます。</p>' +
         '<div class="r-q-b"><button class="btn btn-aka" id="rCloseGo"' + (gate || closeBusy ? ' disabled' : '') + ' aria-busy="' + (closeBusy ? 'true' : 'false') + '">終える</button>';
       if (!closingOn()) h += '<button class="btn btn-line" id="rCloseNo">やめる</button>';

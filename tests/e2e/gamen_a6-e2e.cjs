@@ -391,7 +391,7 @@ async function run(br, port) {
       mkRoom('d10a', { kind: 'shared', name: '前の会' }); mkRoom('d10b', { kind: 'shared', name: '後の会' });
       const A = await device('A10', 'u1', seedOf('u1', [rowOf('d10a', 'u1', 9), rowOf('d10b', 'u1', 8)]));
       await openR(A.pg, 'd10a'); await roomReady(A.pg); await rulesPage(A.pg);
-      ok('D10 shared＝［部屋を消す］は［部屋を終える］の下（頁の一番下）', (await A.pg.evaluate(() => { const c = document.getElementById('rCloseBox'); const d = document.getElementById('rDelBox'); return !!c && !!d && !!(c.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING); })) && (await isLast(A.pg, '#rDelBox')));
+      ok('D10 shared＝ルールの頁に［部屋を終える］は無い（12-06 司さん「いらん」）・［部屋を消す］は頁の一番下', !(await has(A.pg, '#rCloseRoom')) && !(await has(A.pg, '#rCloseBox')) && (await has(A.pg, '#rDelBox #rDelRoom')) && (await isLast(A.pg, '#rDelBox')));
       await delNow(A.pg); await waitHome(A.pg); await homeDel(A.pg, 'd10a');
       await sleep(30);
       await openR(A.pg, 'd10b'); await roomReady(A.pg); await delNow(A.pg); await waitHome(A.pg); await homeDel(A.pg, 'd10b');
