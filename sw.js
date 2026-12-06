@@ -8,7 +8,7 @@
  * ★install は続きの置き場を作らない★（swupd_sadame v1.3.1 §1：WebKit は落ちた install だけが触った控えを中身ごと捨て、名前だけ残して以後の put を黙って捨てる＝11-27 測った）。
  * 入れ替え：install で skipWaiting しない。画面の［入れ替える］で SKIP_WAITING が来た時だけ（js/sw-reg.js）。
  */
-const VER = 'e3389e15cdda';
+const VER = '1f9a02f6b093';
 const ASSETS = /*ASSETS-BEGIN*/[
   ['/css/app.css', '82e16f8a0e06722365c084d040b73b9fff7c5785eddc4703fbad62324b3c8bc6'],
   ['/css/gamen.css', '8eb3efb03cddffc33f5e133b1a8ed28380e1e0408c15127ae8822739c4ba346e'],
@@ -25,7 +25,7 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/js/gamen-home.mjs', '2983ddf71ae320f7d628de04511ba043e052c8d85de17a76ed1c42594f6bab9f'],
   ['/js/gamen-league.mjs', 'd29ce617a7612b4ef3a302d4a541f5a7888085afab69f014c1182b685aadcae5'],
   ['/js/gamen-namae.mjs', '8d75484b25374e94fcf74cdd33144952cbfb45f04123ab310beb489d5c6e9e8b'],
-  ['/js/gamen-room.mjs', '304a5909ee98c574102154c44b2bab19f469f81c56119f9809d34a7d0d3d68b5'],
+  ['/js/gamen-room.mjs', '39f81af0df1163e3e04ef8389ffa1c97e3ddaee90f3dda6b105346189d94ffb7'],
   ['/js/gamen-rules.mjs', 'ff53dd105a02dd99521fdef33f823d5355cf22ce97c61d3f44a5e2410bd8061c'],
   ['/js/gamen-senseki.mjs', 'fcfab3fd0d195f8f76c1727f2fb3e32f2aff57eae878e33859f16da8f6806288'],
   ['/js/gamen-taikyoku.mjs', '23fc699c896b2efcbb20cb47a5fe2a4c215af0076f4f59f238a39efaa1e986fc'],

@@ -793,7 +793,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     return { ok: true, h };
   }
   const rankBlock = () => rankOut().h;
-  const resultBtns = () => (closedHold() ? '' : '<button class="btn btn-line" id="sTochu">途中経過</button>') + '<button class="btn btn-line" id="sHome">ホームへ戻る</button>';
+  const resultBtns = () => (closedHold() ? '' : '<button class="btn btn-line" id="sTochu">途中経過</button>') + (VIEW ? '' : '<button class="btn btn-line" id="sHome">ホームへ戻る</button>'); // F5b：見るだけは戦績へ ‹ で戻る
+  const resBar = (title) => VIEW ? { back: '対局', onBack: () => { page = 'room'; result = false; render(); }, title } : { back: 'ホーム', title }; // LGFIX v4 F5b
   function wireResult() {
     const q = (x) => el.querySelector(x);
     if (q('#tAgain')) q('#tAgain').onclick = () => { since = null; sync(); };
@@ -1157,6 +1158,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const endN = !!(table && !shut() && !lgEndSid(sid) && v.windows.length);
     if (v.windows.length) h += renderCheck(v) + (pmErr ? '<p class="r-check bad" id="rPmErr">' + esc(pmErr) + '</p>' : '') + (endN || lgEndSid(sid) ? '' : '<button class="btn btn-line" id="rSeisan">精算を見る（誰が誰に）</button>');
     else if (pmErr) h += '<p class="r-check bad" id="rPmErr">' + esc(pmErr) + '</p>';
+    // LGFIX v4 F5b（本番前 taiketsu S1・12-06）：戦績の［内容］（見るだけ）で終えたリーグ＝通しの精算（結果の画面と同じ体・書かない）を後から見る道。本番の戦績［精算を見る］を残す
+    if (VIEW && lgEnded()) h += '<button class="btn btn-line" id="rLgRes">精算を見る（誰が誰に）</button>';
     // A27 §1（司さん 11-26「ここに出すなら対局終了ボタンやろが」）：頁の一番下は［対局終了］＝精算の頁の［対局終了］と同じ道（出す条件も同じ・押したら精算の頁で押す）
     // L §1 A23：リーグの日は［リーグを終了］＝L だけ（L でない人は ‹ で戻る）・その日のどの卓かに回が在れば出す・下に字
     // 12-04：終えた後も［対局終了］を出す（精算を見る道がここだけになった）。終えた後に押す＝結果の画面へ（変わっていれば「今の中身で対局終了し直す」）
@@ -2869,11 +2872,11 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (ended) viewSnap = false; // v7：終えたリーグは控えを見せない（1か所）
     shownTag = tagKey();
     if (R_) { // LEAGUE-SHUURYOU v7・v7.1：結果の画面＝同じ精算の体＋上に全体の順位・下に［途中経過］［ホームへ戻る］だけ（早い return でも順位とホーム）
-      if (closedHold()) { bar({ back: 'ホーム', title: '結果' }); el.innerHTML = '<div class="r-top"><span></span>' + liveTag() + '</div>' + bandsHtml() + '<button class="btn btn-line" id="sHome">ホームへ戻る</button>'; wireBands(); wireResult(); return; } // v8.1 止め2：帯だけ
-      if (!sid) { bar({ back: 'ホーム', title: '結果' }); el.innerHTML = '<div class="r-top"><span></span>' + liveTag() + '</div>' + bandsHtml() + rankBlock() + (lgDone ? '<p class="setsumei" id="sNoHan">まだ半荘がありません</p>' : '') + resultBtns(); wireBands(); wireResult(); return; }
+      if (closedHold()) { bar(resBar('結果')); el.innerHTML = '<div class="r-top"><span></span>' + liveTag() + '</div>' + bandsHtml() + '<button class="btn btn-line" id="sHome">ホームへ戻る</button>'; wireBands(); wireResult(); return; } // v8.1 止め2：帯だけ
+      if (!sid) { bar(resBar('結果')); el.innerHTML = '<div class="r-top"><span></span>' + liveTag() + '</div>' + bandsHtml() + rankBlock() + (lgDone ? '<p class="setsumei" id="sNoHan">まだ半荘がありません</p>' : '') + resultBtns(); wireBands(); wireResult(); return; }
     }
     const pre = R_ ? rankBlock() : '', post = R_ ? resultBtns() : '';
-    bar(R_ ? { back: 'ホーム', title: '精算' } : { back: '対局', onBack: toRoom, title: '精算' });
+    bar(R_ ? resBar('精算') : { back: '対局', onBack: toRoom, title: '精算' });
     const d = seisanData(sid, mode), s = d.s;
     const dTxt = d.date ? (R_ && d.dateTo && d.dateTo !== d.date ? md(d.date) + '〜' + md(d.dateTo) : md(d.date)) : ''; // LGFIX v4 F5：結果は期間
     const top = '<div class="r-top"><span>' + (dTxt ? esc(dTxt) + '・' : '') + ratesText(d.rates) + '・半荘' + d.count + '回</span>' + liveTag() + '</div>' + bandsHtml() + staleHtml() + pre; // 精算の頁の上（2d §3 読めない時）
@@ -3154,6 +3157,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (q('#rTkDelNo')) q('#rTkDelNo').onclick = () => { takuDel = null; render(); };
     el.querySelectorAll('[data-tkback]').forEach((b) => { b.onclick = () => takuVoid(b.dataset.tkback, false); });
     if (q('#rSeisan')) q('#rSeisan').onclick = () => { page = 'seisan'; viewSnap = false; confirming = false; closeErr = null; render(); };
+    if (q('#rLgRes')) q('#rLgRes').onclick = () => { page = 'seisan'; result = true; viewSnap = false; render(); }; // LGFIX v4 F5b
     const toEnd = () => { page = 'seisan'; viewSnap = false; confirming = false; closeErr = null; endAsk = true; render(); };
     if (q('#rEnd')) q('#rEnd').onclick = () => { if (closingOn() || goHome) return; if (table && lgNeedAsk(table.session_id) && !lgOk) { lgAsk = 'room'; render(); return; } toEnd(); };
     if (q('#rLgGo')) q('#rLgGo').onclick = () => { if (closingOn() || goHome) return; lgAsk = false; lgOk = true; toEnd(); };

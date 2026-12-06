@@ -513,6 +513,15 @@ async function run(br, port) {
       await A.pg.goto(`http://127.0.0.1:${port}/taikyoku.html?room=e24&league=${LID}&view=1`); await A.pg.waitForSelector('#vRoom .r-top');
       const t = await waitFor(() => has(A.pg, '#vRoom .r-hyou'), 5000);
       ok('E24 見るだけ＝表が在る・結果の画面でない（全体の順位・ホームの釦なし）', t >= 0 && !(await has(A.pg, '#tAll')) && !(await has(A.pg, '#sHome')) && (await title(A.pg)) !== D1, await title(A.pg));
+      // F5b（本番前 taiketsu S1）：見るだけでも終えたリーグの通しの精算を後から見られる＝［精算を見る］→ 結果と同じ体（全体の順位・精算）・ホームの釦なし・‹ で見るだけの頁へ戻る
+      ok('E24 見るだけの頁に［精算を見る］', await has(A.pg, '#rLgRes'));
+      await A.pg.click('#rLgRes');
+      const t3 = await waitFor(async () => (await title(A.pg)) === D1 && (await has(A.pg, '#tAll')), 5000);
+      ok('E24［精算を見る］＝通しの精算（題「精算」・全体の順位）・ホームの釦なし・戻りは「対局」', t3 >= 0 && !(await has(A.pg, '#sHome')) && ((await txt(A.pg, '#barBack')) || '').includes('対局'), [await title(A.pg), await txt(A.pg, '#barBack')]);
+      await shot(A.pg, 'e24_seisan');
+      await A.pg.click('#barBack');
+      const t4 = await waitFor(() => has(A.pg, '#vRoom .r-hyou'), 5000);
+      ok('E24 ‹ 対局＝見るだけの頁（表）に戻る', t4 >= 0 && !(await has(A.pg, '#tAll')), await title(A.pg));
     } catch (e) { stop(NM, e); }
 
     // E28 v11 S1・L7(13)(19)(26)(28)(8)：先頭を送ったが返しが落ちた・その間に L が終えた・後ろに1組
@@ -735,11 +744,12 @@ const MUT = [
   { file: G, from: "if (lgEnded() || result) bar({ back: '結果',", to: "if (false) bar({ back: '結果',", name: '途中経過の戻りが「結果」でない（E21）', only: 'E21' },
   { file: G, from: "if (!['seisan', 'tochu'].includes(page) || (closedHold() && page === 'tochu')) { page = 'seisan'; result = true;", to: "if (false) { page = 'seisan'; result = true;", name: '終えた時に結果の画面へ移さない（E22・E32）', only: 'E22,E32' },
   { file: G, from: 'if (!VIEW && lgEnded()) { // LEAGUE-SHUURYOU v11.1 S2', to: 'if (lgEnded()) { // LEAGUE-SHUURYOU v11.1 S2', name: '見るだけも結果の画面へ移す（E24）', only: 'E24' },
+  { file: G, from: "    if (VIEW && lgEnded()) h += '<button class=\"btn btn-line\" id=\"rLgRes\">精算を見る（誰が誰に）</button>';", to: '', name: '見るだけの終えたリーグに［精算を見る］を出さない（E24・F5b）', only: 'E24' },
   { file: G, from: 'const headUnknown = () => lgEnded() && outbox.length > 0 && !!outbox[0].sent_at', to: 'const headUnknown = () => lgEnded() && outbox.length > 0 && false', name: '送った印を見ずに「入りませんでした」（E28）', only: 'E28' },
   { file: G, from: "&& !(outbox[0].held && outbox[0].held.at === 'league');", to: '&& true;', name: '倉庫の bad league の後も「確かめられません」（E31）', only: 'E31' },
   { file: G, from: 'if (closedHold() && !headUnknown()) { homeOff(); return; }', to: 'if (closedHold()) { homeOff(); return; }', name: '終えた後に先頭を送り直して確かめない（E28）', only: 'E28' },
   { file: G, from: 'const closedHold = () => (!!room.closed || lgEnded()) &&', to: 'const closedHold = () => (!!room.closed) &&', name: '終えたリーグで送れていない点が在っても額を出す（E28・E31）', only: 'E28,E31' },
-  { file: G, from: "if (closedHold()) { bar({ back: 'ホーム', title: '結果' });", to: "if (false) { bar({ back: 'ホーム', title: '結果' });", name: '帯の間も結果の画面に順位を出す（E28）', only: 'E28' },
+  { file: G, from: "if (closedHold()) { bar(resBar('結果'));", to: "if (false) { bar(resBar('結果'));", name: '帯の間も結果の画面に順位を出す（E28）', only: 'E28' },
   { file: G, from: 'clearTimeout(retryTimer); outbox = []; keep(OUTR, outbox);', to: 'clearTimeout(retryTimer);', name: '［捨てる］で並びを空にしない（E28）', only: 'E28' },
   { file: G, from: 'if (!we && lgEnded()) render();', to: 'if (false) render();', name: '点の頁に居ると終えても描き直さない（E32）', only: 'E32' },
   { file: G, from: 'const g = grabDrafts(); if (g.length) lost = (lost || []).concat(g);', to: 'const g = grabDrafts();', name: '打ちかけを黙って捨てる（E32）', only: 'E32' },
