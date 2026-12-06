@@ -200,7 +200,7 @@ async function run(br, port) {
   const view = (pg) => pg.evaluate(() => {
     const b = document.getElementById('tsuzuki');
     const t = (c, s) => { const e = c.querySelector(s); return e ? e.textContent : null; };
-    const cards = [...b.querySelectorAll('.h-card')].map((c) => ({ rid: c.dataset.rid, name: t(c, '.h-r'), x: !!c.querySelector('.h-x'), q: t(c, '.h-xq-t'), n: t(c, '.h-xq-n'), p: t(c, '.h-xq-p'), e: t(c, '.h-xq-e'), xq: !!c.querySelector('.h-xq'),
+    const cards = [...b.querySelectorAll('.h-card')].map((c) => ({ rid: c.dataset.rid, name: t(c, '.h-r'), x: !!c.querySelector('.h-x[data-x="ask"]'), lv: !!c.querySelector('[data-x="lask"]'), q: t(c, '.h-xq-t'), n: t(c, '.h-xq-n'), p: t(c, '.h-xq-p'), e: t(c, '.h-xq-e'), xq: !!c.querySelector('.h-xq'),
       go: !!c.querySelector('[data-x="go"]'), no: !!c.querySelector('[data-x="no"]'), again: !!c.querySelector('[data-x="again"]') }));
     return { hidden: b.hidden || !cards.length, cards, ids: cards.map((c) => c.rid), band: !document.getElementById('hBand').hidden,
       homeBand: !!document.querySelector('#hDel, .h-del, .h-dels, [data-undo]') || /消しました|元に戻す/.test(document.body.innerText) };

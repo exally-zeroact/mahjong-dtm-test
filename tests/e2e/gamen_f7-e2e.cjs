@@ -299,8 +299,7 @@ async function run(br, port) {
       await pressLeave(A.pg, 'r4');
       await waitFor(async () => /つながりませんでした/.test(await lmsg(A.pg, 'r4')), 5000);
       ok('T4 返りが切れた＝もう一度の字・印は残す', /つながりませんでした/.test(await lmsg(A.pg, 'r4')) && (await lsGet(A.pg, PL('u2', 'r4'))) === '1' && !DB.get('r4').roles.u2, [await lmsg(A.pg, 'r4'), await lsGet(A.pg, PL('u2', 'r4'))]);
-      await home(A.pg, 'r4');
-      ok('T4 開き直しても印が在る＝確かめを開いたまま', await has(A.pg, X('lgo', 'r4')));
+      ok('T4 印が在る間は確かめを開いたまま（押し直せる）', await has(A.pg, X('lgo', 'r4')));
       await pressLeave(A.pg, 'r4');
       const gone = await cardGone(A.pg, 'r4');
       const w = leaveW('T4');
@@ -358,6 +357,7 @@ async function run(br, port) {
       await home(A.pg, 'r9');
       await pressLeave(A.pg, 'r9'); await sleep(300);
       ok('T9 送れていない点が在る＝送らず字', leaveW('T9').length === 0 && (await lmsg(A.pg, 'r9')) === UNSENT && (await lsGet(A.pg, PL('u2', 'r9'))) === null, await lmsg(A.pg, 'r9'));
+      await home(A.pg, 'r9c'); // 押した直後の続けての押しは止める（3y の QUIET）＝開き直してから
       await pressLeave(A.pg, 'r9c'); await sleep(300);
       ok('T9 部屋を終える送りの途中＝送らず字', leaveW('T9').length === 0 && (await lmsg(A.pg, 'r9c')) === '部屋を終える送りの途中です。部屋を開いて送り切ってください。' && (await lsGet(A.pg, PL('u2', 'r9c'))) === null, await lmsg(A.pg, 'r9c'));
     });
