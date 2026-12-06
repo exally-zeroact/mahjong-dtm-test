@@ -1758,7 +1758,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const onBad = () => { ruleMemo = true; const b = el.querySelector('#rMemo'); if (b) b.hidden = false; }; // A14g と同じ帯（黙らない）
     ruleCtl = mountRules(el.querySelector('#rRules'), { rules: draft, readOnly: !edit, lockPlayers: !memOk, midGame: true, memory: lgR ? lgDayMem() : memOk ? ruleMem.memory : undefined, onBad, sp: el.querySelector('#rKpSp') });
     if (!edit) ruleCtl = null;
-    if (showShare) el.querySelector('#rShare').onclick = showShare;
+    if (showShare && el.querySelector('#rShare')) el.querySelector('#rShare').onclick = showShare; // SETSUMEI v3 N2 の落とし：窓が開いている間は［部屋名と URL］を描かない＝無い釦に付けて落ちると下の［終える］［やめる］が動かない
     if (edit) el.querySelector('#rRuleGo').onclick = () => {
       const rr = { ...ruleCtl.full(), ...ruleCtl.read() }; // A20 §1-7：人数も送る（full＝画面に出ない鍵も人数で替えた値）／12-02 本番の不具合（4人3打ち→3人で「3人打ちでは4人3打ちを選べません」・→4人は黙って4人3打ちのまま）：R を下に敷くと［3人］［4人］が消した yon3 が R から戻る＝敷かない（full は R の写しから始まる）
       const err = (t) => { el.querySelector('#rRuleErr').textContent = t; };
