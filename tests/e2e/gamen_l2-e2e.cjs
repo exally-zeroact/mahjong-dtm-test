@@ -53,6 +53,7 @@ const NOW = () => new Date().toISOString();
 const sleep = (ms) => new Promise((s) => setTimeout(s, ms));
 const pad = (n) => String(n).padStart(2, '0');
 const TODAY = (() => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); })();
+const MDT = Number(TODAY.slice(5, 7)) + '/' + Number(TODAY.slice(8, 10)); // WORDS §1：画面の日付（gamen-room の md と同じ）
 const NAMES = ['山田', '鈴木', '佐藤', '高橋', '加藤', '中村', '渡辺', '松本'];
 const M = NAMES.map((_, i) => 'm' + (i + 1));
 const U = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0'); // 偽の倉庫の id（uuid の形）
@@ -345,7 +346,7 @@ async function run(br, port) {
       }
       await A.pg.click('#rLgEnd'); await A.pg.waitForSelector('#rLgEndAsk');
       const q = (await txt(A.pg, '#rLgEndAsk')) || '';
-      ok('L5［リーグを終了］の確かめ＝「日1・卓2 は点がまだの回が 1 つあります」・「全部の卓を締めます」は無い', q.includes('日1・卓2 は点がまだの回が 1 つあります') && !q.includes('全部の卓を締めます') && !q.includes('中断'), q);
+      ok('L5［リーグを終了］の確かめ＝「（日付）・卓2 は点がまだの回が 1 つあります」・「全部の卓を締めます」は無い・「日N」なし', q.includes(MDT + '・卓2 は点がまだの回が 1 つあります') && !/日d・/.test(q) && !q.includes('全部の卓を締めます') && !q.includes('中断'), q);
       await shot(A.pg, 'l5_ask');
       await A.pg.click('#rLgEndNo'); await A.pg.waitForSelector('#rLgEnd'); await sleep(300);
       ok('L5［やめる］＝何も締めない・終えない', settles('L5').length === 0 && !writes('L5').some((w) => w.ops.some((o) => o.op === 'league_end')) && !atHome(A.pg));

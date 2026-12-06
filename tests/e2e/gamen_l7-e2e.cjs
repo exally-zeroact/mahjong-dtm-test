@@ -51,6 +51,8 @@ const NOW = () => new Date().toISOString();
 const sleep = (ms) => new Promise((s) => setTimeout(s, ms));
 const pad = (n) => String(n).padStart(2, '0');
 const TODAY = (() => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); })();
+const PAST3A = (() => { const d = new Date(Date.now() - 8 * 86400000); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); })(), MD3A = Number(PAST3A.slice(5, 7)) + '/' + Number(PAST3A.slice(8, 10)); // WORDS 任意1：E3a の前の日は今日でない日付（今日の日付を誤って使うと赤）
+const MDT = Number(TODAY.slice(5, 7)) + '/' + Number(TODAY.slice(8, 10)); // WORDS §1：画面の日付（gamen-room の md と同じ）
 const NAMES = ['山田', '鈴木', '佐藤', '高橋', '加藤', '中村', '渡辺', '松本'];
 const M = NAMES.map((_, i) => 'm' + (i + 1));
 const U = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
@@ -312,10 +314,10 @@ async function run(br, port) {
       await openL(A.pg, 'e2'); await A.pg.waitForSelector('#rLgEnd');
       await A.pg.click('#rLgEnd'); await A.pg.waitForSelector('#rLgEndGo');
       const q = (await txt(A.pg, '#rLgEndAsk')) || '';
-      ok('E2 確かめ＝「日1・卓2 は点がまだの回が 1 つあります（終えると入れられません）」・ほかの端末の字', q.includes('日1・卓2 は点がまだの回が 1 つあります（終えると入れられません）') && q.includes('ほかの端末でまだ送れていない点は、終えると入りません'), q);
+      ok('E2 確かめ＝「（日付）・卓2 は点がまだの回が 1 つあります（終えると入れられません）」・ほかの端末の字（WORDS：「日N」「送れていない点」なし）', q.includes(MDT + '・卓2 は点がまだの回が 1 つあります（終えると入れられません）') && q.includes('ほかの端末でまだ送られていないデータは、終えると入りません') && !/日d・/.test(q) && !q.includes('送れていない点'), q);
       const lines = await A.pg.evaluate(() => [...document.querySelectorAll('#rLgEndAsk .r-lg-m')].map((e) => e.textContent));
       const box = (await txt(A.pg, '#rLgEndBox')) || '', n = Number((box.match(/入っていない物 (\d+)件のまま終えます/) || [])[1]);
-      ok('E2 入っていない物＝日1・の行・赤の箱「n件のまま終えます。その日の額は出しません。終えた後は直せません」・［n件のまま終える］・今の日なので［戻って入れる］', n >= 1 && lines.length === n && lines.every((x) => x.startsWith('・日1・')) && box.includes('件のまま終えます。その日の額は出しません。終えた後は直せません') && (await txt(A.pg, '#rLgEndGo')) === n + '件のまま終える' && (await has(A.pg, '#rLgEndBack')), { lines, box });
+      ok('E2 入っていない物＝日付・の行・赤の箱「n件のまま終えます。その日の額は出しません。終えた後は直せません」・［n件のまま終える］・今の日なので［戻って入れる］', n >= 1 && lines.length === n && lines.every((x) => x.startsWith('・' + MDT + '・')) && box.includes('件のまま終えます。その日の額は出しません。終えた後は直せません') && (await txt(A.pg, '#rLgEndGo')) === n + '件のまま終える' && (await has(A.pg, '#rLgEndBack')), { lines, box });
       await shot(A.pg, 'e2_ask');
       await A.pg.click('#rLgEndNo'); await A.pg.waitForSelector('#rLgEnd'); await sleep(300);
       ok('E2［やめる］＝何も送らない', endW('E2').length === 0 && !(await has(A.pg, '#rLgEndAsk')));
@@ -344,13 +346,13 @@ async function run(br, port) {
     // E3a v4.1 L7(3)・stop2：前の日（中断）に合計違い・今の日は空＝M は「日1・…（前の日・ここからは直せません）」・［戻って入れる］なし・［n件のまま終える］で終える
     if (want('E3a')) try { NM = 'E3a';
       mkRoom('e3a'); mkLeague('e3a', { league_id: LID, rules: LR4 });
-      seed('e3a', [day(S1), tb(T(1), S1, '卓1'), seats(T(1), M.slice(0, 4)), H(U(321), T(1), M.slice(0, 4), [40000, 30000, 20000, 5000]), snap(S1)]);
+      seed('e3a', [day(S1, PAST3A), tb(T(1), S1, '卓1'), seats(T(1), M.slice(0, 4)), H(U(321), T(1), M.slice(0, 4), [40000, 30000, 20000, 5000]), snap(S1)]);
       const A = await device('E3a', 'u1', seedOf('u1', 'e3a'));
       await openL(A.pg, 'e3a'); await waitFor(() => opsOf('E3a', 'session_add').length > 0, 8000); await A.pg.waitForSelector('#rLgEnd');
       ok('E3a 中断の後に開く＝新しい日を作る（session_add）', opsOf('E3a', 'session_add').length === 1);
       await A.pg.click('#rLgEnd'); await A.pg.waitForSelector('#rLgEndGo');
       const lines = await A.pg.evaluate(() => [...document.querySelectorAll('#rLgEndAsk .r-lg-m')].map((e) => e.textContent));
-      ok('E3a M＝日1 の行に「（前の日・ここからは直せません）」・［戻って入れる］なし・［n件のまま終える］', lines.length >= 1 && lines.every((x) => x.startsWith('・日1・') && x.endsWith('（前の日・ここからは直せません）')) && !(await has(A.pg, '#rLgEndBack')) && (await txt(A.pg, '#rLgEndGo')) === lines.length + '件のまま終える', lines);
+      ok('E3a M＝日付の行に「（前の日・ここからは直せません）」・［戻って入れる］なし・［n件のまま終える］', lines.length >= 1 && lines.every((x) => x.startsWith('・' + MD3A + '・') && x.endsWith('（前の日・ここからは直せません）')) && !(await has(A.pg, '#rLgEndBack')) && (await txt(A.pg, '#rLgEndGo')) === lines.length + '件のまま終える', lines);
       await A.pg.click('#rLgEndGo');
       await waitFor(() => endW('E3a').length > 0, 8000); await waitFor(isResultBy(A.pg, '#sMiss'), 8000);
       ok('E3a 終えた＝結果（日1 の精算・空の日2 ではない）・赤の n件', (await isResult(A.pg)) && (await has(A.pg, '#sMiss')) && !!lgRow('e3a').ended_at, { t: await title(A.pg), all: await has(A.pg, '#tAll'), home: await has(A.pg, '#sHome'), miss: await has(A.pg, '#sMiss'), end: !!lgRow('e3a').ended_at, v: ((await vtxt(A.pg)) || '').slice(0, 200) });
@@ -542,15 +544,15 @@ async function run(br, port) {
       await waitFor(() => has(B.pg, '#rClosed'), 6000);
       const b1 = (await txt(B.pg, '#rClosed')) || '';
       const hl = await B.pg.evaluate(() => [...document.querySelectorAll('#rClosed .r-held-line')].map((e) => e.textContent));
-      ok('E28 帯＝「この端末の点 2 件のうち、最初の1件は部屋に入ったか確かめられません」・1件目（確かめられません）2件目（入りませんでした）', b1.includes('この端末の点 2 件のうち、最初の1件は部屋に入ったか確かめられません') && hl.length === 2 && hl[0].endsWith('（入ったか確かめられません）') && hl[1].endsWith('（入りませんでした）') && hl[0].includes(NAMES[0]), { b1, hl });
+      ok('E28 帯＝「この端末のデータ 2 件のうち、最初の1件は部屋に入ったか確かめられません」・1件目（確かめられません）2件目（入りませんでした）', b1.includes('この端末のデータ 2 件のうち、最初の1件は部屋に入ったか確かめられません') && hl.length === 2 && hl[0].endsWith('（入ったか確かめられません）') && hl[1].endsWith('（入りませんでした）') && hl[0].includes(NAMES[0]), { b1, hl });
       ok('E28 帯の間は帯だけ（題は「結果」・順位の塊（読めない帯も）・額・途中経過・日の精算の赤なし）・［ホームへ戻る］・［この端末の分を捨てる］', (await title(B.pg)) === '結果' && !(await has(B.pg, '#sClosedNo')) && !(await has(B.pg, '#tAll, #tAgain, #tUnloaded, #tRankBy, #sNoHan')) && !(await has(B.pg, '#vRoom .r-card')) && !(await has(B.pg, '#sTochu')) && (await has(B.pg, '#sHome')) && (await has(B.pg, '#rLgDrop')), { t: await title(B.pg), cn: await has(B.pg, '#sClosedNo'), all: await has(B.pg, '#tAll, #tAgain, #tUnloaded, #tRankBy, #sNoHan') });
       await shot(B.pg, 'e28_unknown');
       ctl('E28').net = false; await B.pg.evaluate(() => window.dispatchEvent(new Event('online')));
-      const t = await waitFor(async () => ((await txt(B.pg, '#rClosed')) || '').includes('このリーグは終わったので、この端末の点 1 件は入りませんでした'), 20000, 200);
+      const t = await waitFor(async () => ((await txt(B.pg, '#rClosed')) || '').includes('このリーグは終わったので、この端末のデータ 1 件は入りませんでした'), 20000, 200);
       const sent = writes('E28').filter((w) => w.ops.some((o) => o.op === 'hanchan_start'));
       ok('E28 同じ op_id の送り直しが ok＝入っていた→先頭を外す・残り「1 件は入りませんでした」・倉庫に2回入らない', t >= 0 && DB.get('e28').st.hanchans.length === 2 && sent.length >= 2 && sent.slice(1).some((w) => w.op_id === sent[0].op_id && w.res && w.res.ok === true), { t, ops: sent.map((w) => [w.op_id.slice(-4), w.res]) });
       await B.pg.click('#rLgDrop'); await B.pg.waitForSelector('#rLgDrop2');
-      ok('E28 捨てる確かめ＝「この端末の点 1 件を捨てます。部屋には入りません」', (await txt(B.pg, '#rLgDropT')) === 'この端末の点 1 件を捨てます。部屋には入りません', await txt(B.pg, '#rLgDropT'));
+      ok('E28 捨てる確かめ＝「この端末のデータ 1 件を捨てます。部屋には入りません」', (await txt(B.pg, '#rLgDropT')) === 'この端末のデータ 1 件を捨てます。部屋には入りません', await txt(B.pg, '#rLgDropT'));
       await B.pg.click('#rLgDrop2');
       const t2 = await waitFor(async () => (await has(B.pg, '#tAll')) && (await has(B.pg, '#vRoom .r-card')), 8000);
       const rn = await rankN(B.pg);
@@ -565,10 +567,10 @@ async function run(br, port) {
       await openL(B.pg, 'e31'); await B.pg.waitForSelector('#rAdd');
       endDb('e31');
       await B.pg.click('#rAdd'); await fill(B.pg, FULL);
-      const t = await waitFor(async () => ((await txt(B.pg, '#rClosed')) || '').includes('このリーグは終わったので、この端末の点 1 件は入りませんでした'), 8000);
+      const t = await waitFor(async () => ((await txt(B.pg, '#rClosed')) || '').includes('このリーグは終わったので、この端末のデータ 1 件は入りませんでした'), 8000);
       const w = writes('E31').find((x) => x.ops.some((o) => o.op === 'hanchan_start'));
       const b1 = (await txt(B.pg, '#rClosed')) || '';
-      ok('E31 bad league の返し→帯「この端末の点 1 件は入りませんでした」・確かめられませんと言わない・点の行（卓1・山田）', t >= 0 && !!w && w.res.err === 'bad' && w.res.at === 'league' && !b1.includes('確かめられません') && b1.includes('卓1') && b1.includes(NAMES[0]), { b1, res: w && w.res });
+      ok('E31 bad league の返し→帯「この端末のデータ 1 件は入りませんでした」・確かめられませんと言わない・点の行（卓1・山田）', t >= 0 && !!w && w.res.err === 'bad' && w.res.at === 'league' && !b1.includes('確かめられません') && b1.includes('卓1') && b1.includes(NAMES[0]), { b1, res: w && w.res });
       ok('E31 倉庫に入っていない', DB.get('e31').st.hanchans.length === 1);
     } catch (e) { stop(NM, e); }
 
@@ -606,7 +608,7 @@ async function run(br, port) {
       const t = await waitFor(() => has(B.pg, '#rGone #rLgDrop'), 8000);
       ok('E34 消えた部屋の帯に［この端末の分を捨てる］・id は1つだけ', t >= 0 && (await B.pg.evaluate(() => document.querySelectorAll('#rLgDrop').length)) === 1, await txt(B.pg, '#rGone'));
       await B.pg.click('#rLgDrop'); await B.pg.waitForSelector('#rLgDrop2');
-      ok('E34 捨てる確かめ＝「この端末の点 1 件を捨てます。部屋には入りません」', (await txt(B.pg, '#rLgDropT')) === 'この端末の点 1 件を捨てます。部屋には入りません', await txt(B.pg, '#rLgDropT'));
+      ok('E34 捨てる確かめ＝「この端末のデータ 1 件を捨てます。部屋には入りません」', (await txt(B.pg, '#rLgDropT')) === 'この端末のデータ 1 件を捨てます。部屋には入りません', await txt(B.pg, '#rLgDropT'));
       await B.pg.click('#rLgDrop2');
       const t2 = await waitFor(async () => JSON.stringify(await ls(B.pg, OUTK('u2'))) === '[]' && !(await has(B.pg, '#rLgDrop')), 6000);
       ok('E34 捨てた後＝並びが空・釦が消える', t2 >= 0);
@@ -728,7 +730,10 @@ const MUT = [
   { file: G, from: "if (!M.length) return h + '<button class=\"btn btn-aka\" id=\"' + pre + 'LgEndGo\"'", to: "if (true) return h + '<button class=\"btn btn-aka\" id=\"' + pre + 'LgEndGo\"'", name: '入っていない物があっても箱なしで終える（E2）', only: 'E2' },
   { file: G, from: '(M.some((m) => m.sid === cur) ?', to: '(false ?', name: '今の日でも［戻って入れる］を出さない（E2）', only: 'E2' },
   { file: G, from: '(M.some((m) => m.sid === cur) ?', to: '(true ?', name: '前の日にも［戻って入れる］（E3a）', only: 'E3a' },
-  { file: G, from: "if (nOpen) h += '<span>' + esc('日'", to: "if (false) h += '<span>' + esc('日'", name: '点がまだの回の行を出さない（E2）', only: 'E2' },
+  { file: G, from: "if (nOpen) h += '<span>' + esc((x.date", to: "if (false) h += '<span>' + esc((x.date", name: '点がまだの回の行を出さない（E2）', only: 'E2' },
+  { file: G, from: "pre = x.date ? md(x.date) + '・' : '';", to: "pre = '日' + (i + 1) + '・';", name: 'WORDS §1 入っていない物の行を「日N」に戻す（E2）', only: 'E2' },
+  { file: G, from: "esc((x.date ? md(x.date) + '・' : '') + ((t && t.label)", to: "esc('日' + (i + 1) + '・' + ((t && t.label)", name: 'WORDS §1 点がまだの回の行を「日N」に戻す（E2）', only: 'E2' },
+  { file: G, from: "ほかの端末でまだ送られていないデータは", to: "ほかの端末でまだ送れていない点は", name: 'WORDS §3 確かめの字を「送れていない点」に戻す（E2）', only: 'E2' },
   { file: G, from: "pre + missingText(m, many, sid) + (sid !== cur ? '（前の日・ここからは直せません）' : '')", to: 'pre + missingText(m, many, sid)', name: '前の日の印を付けない（E3a）', only: 'E3a' },
   { file: G, from: "if (!lgDone) return h + '</div><div class=\"r-red\" id=\"' + pre + 'LgEndUnl\">", to: "if (false) return h + '</div><div class=\"r-red\" id=\"' + pre + 'LgEndUnl\">", name: '全部読めていなくても終えられる（E3b）', only: 'E3b' },
   { file: G, from: "if (outbox.length || st.needs_upload) return '<button class=\"btn btn-aka-line\" id=\"' + pre + 'LgEnd\" disabled>", to: "if (false) return '<button class=\"btn btn-aka-line\" id=\"' + pre + 'LgEnd\" disabled>", name: '並びが在っても［リーグを終了］を押せる（E6q）', only: 'E6q' },

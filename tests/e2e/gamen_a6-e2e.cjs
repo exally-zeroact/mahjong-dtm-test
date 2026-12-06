@@ -281,7 +281,7 @@ async function run(br, port) {
       const A = await device('A3', 'u1', seedOf('u1', [rowOf('d3', 'u1', 9)], { [OUT('u1', 'd3')]: out }));
       await openR(A.pg, 'd3'); await roomReady(A.pg); await rulesPage(A.pg);
       await A.pg.click('#rDelRoom'); await A.pg.waitForSelector('#rDelQ');
-      ok('D3 2段目に「1組も消えます」', /まだ送れていない点 1組も消えます/.test((await txt(A.pg, '#rDelUnsent')) || ''), await txt(A.pg, '#rDelBox'));
+      ok('D3 2段目に「1件も消えます」', /まだ送られていないデータ 1 件も消えます/.test((await txt(A.pg, '#rDelUnsent')) || ''), await txt(A.pg, '#rDelBox'));
       await A.pg.click('#rDelGo'); await waitHome(A.pg);
       ok('D3 消すと /', atHome(A.pg), A.pg.url());
       await homeDel(A.pg, 'd3');
