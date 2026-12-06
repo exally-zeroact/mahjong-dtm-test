@@ -319,7 +319,6 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   const PLEAVE = 'mj-pending-leave:' + uid + ':' + rid;
   const leaveOn = () => { try { return !!localStorage.getItem(PLEAVE); } catch { return false; } };
   const dropLeave = () => { try { localStorage.removeItem(PLEAVE); } catch { /* 残っても後の gone をホームへ倒すだけ */ } };
-  let delUi = { open: false, msg: null };
   // A32 §4：開いた時に消す印が在る＝この頁では何も送らず積まずホームへ（送りはホーム）。stopped を先に立てて送り・積みを止める
   if (delOn()) { stopped = 'deleted'; setTimeout(() => { if (!dead) delLeave(); }, 0); }
   const staleRead = () => WRITE_READY && !stopped && !st.needs_upload && !closedHold() && Date.now() - lastIn > STALE_MS;
@@ -384,7 +383,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   }
   // 置き換えた後に描くのは room・seisan・rules の頁だけ（edit・pick は入れ物・focus・打ちかけを壊さない＝出る時に描く・v2 止め2）
   function rerender() { if (!dead && page === 'seisan' && fixing && el.querySelector('#sFixV')) return; /* A11-v2-1：［直す］の欄を打っている間は描き直さない（出る時・［入れる］で描く） */ if (!dead && page === 'hist') { render(); return; } if (!dead && ['room', 'seisan', 'rules', 'tochu'].includes(page)) render(); } // D3：途中経過も合図の読み直しごとに引き直す
-  function tagKey() { return [liveTag(), staleRead(), stopped, gateNote, startMsg, outbox.length, heldInfo(outbox) && heldInfo(outbox).why, ndAt(), !!room.closed, closingOn(), closeBusy, canDel(), lgEnded(), headUnknown()].join('|'); } // LEAGUE-SHUURYOU v11 S1(a)：確かめの字が変われば描き直す
+  function tagKey() { return [liveTag(), staleRead(), stopped, gateNote, startMsg, outbox.length, heldInfo(outbox) && heldInfo(outbox).why, ndAt(), !!room.closed, closingOn(), closeBusy, leaveOn(), lgEnded(), headUnknown()].join('|'); } // LEAGUE-SHUURYOU v11 S1(a)：確かめの字が変われば描き直す
   function refreshTag() { if (!dead && tagKey() !== shownTag) rerender(); }
 
   /* 送り（約束⑤＝rpcRaw（sb().rpc と同じ {data,error,status}）を outboxStep へ） */
@@ -1741,7 +1740,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   function renderRules() {
     bar({ back: '対局', onBack: toRoom, title: 'ルール' });
     const close = closeHtml(); // ★数える前に flushMerge(true)（1回目＝頁を出す時）★＝札の数も流した後の数
-    const qOpen = (closeUi.open && canClose()) || (delUi.open && canDel()) || (leaveUi.open && canLeave()); // SETSUMEI v3 N2
+    const qOpen = (closeUi.open && canClose()) || (leaveUi.open && canLeave()); // SETSUMEI v3 N2 ／ RULEKESU §1：出るの窓は印 PLEAVE が在る時（か押し直しの字）だけ
     shownTag = tagKey();
     const edit = canRule();
     const cur = { ...R, rate: table ? tableView(st, table.table_id).rate : room.rules.rate ?? null };
@@ -1752,8 +1751,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     el.innerHTML = (ruleMsg ? '<div class="r-red" id="rRuleMsg"><b>' + esc(ruleMsg) + '</b></div>' : '') +
       (edit ? '<div class="obi obi-warn" id="rMemo"' + (ruleMemo ? '' : ' hidden') + '>前のルールが読めないので、いつものルールで出しています。</div>' : '') + '<div id="rRules"></div>' +
       (edit ? '<p class="err" id="rRuleErr"></p><button class="btn btn-main" id="rRuleGo"' + (ruleBusy || closingOn() ? ' disabled' : '') + ' aria-busy="' + (ruleBusy ? 'true' : 'false') + '">このルールにする</button>' : '') +
-      (qOpen ? (closeUi.open && canClose() ? close : delUi.open && canDel() ? delHtml() : leaveHtml()) : // SETSUMEI v3 N2（v3.1 止め1）：描かれた窓が在る間は、その窓1つだけ（旗でなく canX と組で）
-      (showShare ? '<button class="btn btn-line" id="rShare">部屋名と URL</button>' : '') + (canHist() ? '<button class="btn btn-s btn-sub" id="rHistGo">変更履歴</button>' : '') + close + delHtml() + leaveHtml()); // F7：［この部屋を出る］は［部屋を消す］の下 ／ A27 §2：［部屋を消す］は［部屋を終える］の下 ／ K-2 §1：［変更履歴］は［部屋を消す］の上：［部屋を消す］は［部屋を終える］の下
+      (qOpen ? (closeUi.open && canClose() ? close : leaveHtml()) : // SETSUMEI v3 N2（v3.1 止め1）：描かれた窓が在る間は、その窓1つだけ（旗でなく canX と組で）
+      (showShare ? '<button class="btn btn-line" id="rShare">部屋名と URL</button>' : '') + (canHist() ? '<button class="btn btn-s btn-sub" id="rHistGo">変更履歴</button>' : '') + close); // RULEKESU（12-06 司さん「ルールにいちいち消すも出るもいらんやろが」）：［部屋を消す］［この部屋を出る］はルールの頁に出さない＝消すはホームのカード・出るはホームのカード（持ち主でない人）
     el.insertAdjacentHTML('beforeend', '<div class="kp-sp" id="rKpSp" hidden></div>'); // KPSP：鍵盤の下の空きは釦（［部屋を消す］まで）より下
     const onBad = () => { ruleMemo = true; const b = el.querySelector('#rMemo'); if (b) b.hidden = false; }; // A14g と同じ帯（黙らない）
     ruleCtl = mountRules(el.querySelector('#rRules'), { rules: draft, readOnly: !edit, lockPlayers: !memOk, midGame: true, memory: lgR ? lgDayMem() : memOk ? ruleMem.memory : undefined, onBad, sp: el.querySelector('#rKpSp') });
@@ -1769,7 +1768,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       sendRules(chk.rules);
     };
     if (el.querySelector('#rHistGo')) el.querySelector('#rHistGo').onclick = () => { ruleCtl = null; hist = { groups: [], more: false, next: null, loading: false, err: null }; histMsg = null; histWait = null; page = 'hist'; render(); histLoad(false); };
-    wireClose(); wireDel(); wireLeave();
+    wireClose(); wireLeave();
   }
   // A20 §1-7：覚え（mj_my_rules）を読む＝gamen-taikyoku と同じ（5秒で切る・読めない／崩れは 'bad'＝押した時に既定＋帯）
   async function loadRuleMem() {
@@ -2037,37 +2036,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     render();
   }
 
-  // ── A6 ［部屋を消す］（a6_sadame v1.3 §1）──
-  // 出すのは持ち主（room.owner＝作った時か mj_read）・mj_role を受けた端末には出さない・リーグの対局は外す・印の無い gone（もう消えている）も出さない
-  function canDel() { return !LG && room.owner === true && !room.not_owner && stopped !== 'deleted' && (stopped !== 'gone' || delOn()); }
-  const unsentN = () => outbox.length;
-  function delHtml() {
-    const msg = delUi.msg ? '<p class="err" id="rDelMsg">' + esc(delUi.msg) + '</p>' : '';
-    if (!canDel()) return msg ? '<div class="r-close" id="rDelBox">' + msg + '</div>' : '';
-    let h = '<div class="r-close" id="rDelBox">';
-    if (!delUi.open) h += '<button class="btn btn-aka-line" id="rDelRoom">部屋を消す</button>';
-    else {
-      const n = unsentN();
-      h += '<p class="setsumei" id="rDelQ"><b>' + (room.name ? '「' + esc(room.name) + '」' : 'この部屋') + 'を消しますか？</b> 全員が開けなくなり、戻せません。この部屋の半荘は全員の戦績から消えます。</p>' +
-        (n || st.needs_upload ? '<p class="setsumei" id="rDelUnsent">この端末で入れて、まだ保存されていない点も消えます。</p>' : '') + // SETSUMEI v3 N3
-        '<div class="r-q-b"><button class="btn btn-aka" id="rDelGo">消す</button>' +
-        '<button class="btn btn-line" id="rDelNo">やめる</button></div>';
-    }
-    return h + msg + '</div>';
-  }
-  function wireDel() {
-    const q = (s) => el.querySelector(s);
-    if (q('#rDelRoom')) q('#rDelRoom').onclick = () => { delUi = { open: true, msg: null }; rerender(); };
-    if (q('#rDelGo')) q('#rDelGo').onclick = () => goDel();
-    if (q('#rDelNo')) q('#rDelNo').onclick = () => { delUi = { open: false, msg: null }; rerender(); };
-  }
-  /* A32 §4：確かめの［部屋を消す］＝印を書いてすぐホームへ（送りはホームが同じ op_id で・js/gamen-home.mjs sendDel）。印を書けない＝送らず字 */
-  function goDel() {
-    if (dead || !canDel()) return;
-    if (!delOn()) { try { localStorage.setItem(PDEL, uuid()); } catch { /* 下で読めなければ書けていない */ } }
-    if (!delOn()) { delUi = { open: false, msg: 'この端末に書けないため消せません' }; rerender(); return; }
-    delLeave();
-  }
+  // ── A6 消す：ルールの頁の［部屋を消す］は RULEKESU で外した（消すはホームの［消す］＝js/gamen-home.mjs）。ここに残すのは印 PDEL が在る時の道だけ ──
   /* A32 §4：印が在る＝この頁では何も送らずホームへ。★並び（outbox）は空にしない★（送り中の返りが空の並びを OUTR に書くと、倉庫が断った時に点が消える＝v1.1 止め2）。
    * 並び・終える印・写しは、ホームが ok／gone を受けた時に消す。積むのは writeBlocked（stopped='deleted'）が止める */
   function delLeave() {
@@ -2088,7 +2057,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   }
 
   // ── F7（f7_sadame v4）［この部屋を出る］＝op room_leave を直に1つだけ。押すたびに新しい op_id（出た後の送りは倉庫が必ず gone＝schema mj_write の門が op_id の引きより前）──
-  let leaveUi = { open: false, msg: null }, leaveBusy = false;
+  let leaveUi = { open: leaveOn(), msg: null }, leaveBusy = false; // RULEKESU §1：出たかもの印が在る端末だけ窓を開いたまま（押し直せる）
   const canLeave = () => shared && !LG && stopped !== 'deleted' && (stopped !== 'gone' || leaveOn());
   const LEAVE_ALONE = 'ほかに入っている人がいないので出られません。［部屋を消す］を使ってください。';
   function leaveHtml() {
@@ -2108,7 +2077,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const q = (s) => el.querySelector(s);
     if (q('#rLeave')) q('#rLeave').onclick = () => { leaveUi = { open: true, msg: null }; rerender(); };
     if (q('#rLeaveGo')) q('#rLeaveGo').onclick = () => goLeave();
-    if (q('#rLeaveNo')) q('#rLeaveNo').onclick = () => { if (leaveBusy) return; leaveUi = { open: false, msg: null }; rerender(); };
+    if (q('#rLeaveNo')) q('#rLeaveNo').onclick = () => { if (leaveBusy) return; dropLeave(); leaveUi = { open: false, msg: null }; rerender(); }; // RULEKESU：やめる＝出たかもの印も外す（窓を閉じる）
   }
   async function goLeave() {
     if (leaveBusy || dead || !canLeave()) return;

@@ -11,11 +11,11 @@
 //     H5 網の失敗→黙る・印は残る→'online'＝同じ op_id で送り直し→通る
 //     H6 mj_role→カードが戻り［消す］が消え・控えに not_owner・カードに字・印が無い
 //     H7 開いた時に印が在る→カードを出さない（倉庫が読めても・読めず控えでも）・印の op_id で自動で送る→通る
-//     H8 部屋なし（solo・置き名 do the math）＝カードの名と確かめの名が do the math・ルールの頁に［部屋を消す］#rDelRoom
+//     H8 部屋なし（solo・置き名 do the math）＝カードの名と確かめの名が do the math・ルールの頁に［部屋を消す］は無い（RULEKESU）
 //     H9 開いた時に印が在り返しが gone（前の返りが切れた）＝通ったと見る
 //     H10 本当に断られた（bad）→カードが戻り短い字・印が無い・並びは残る・倉庫は消えていない
 //     H11 部屋の頁を開いた時に印が在る→部屋の頁は送らずホームへ・ホームが印の op_id で送る
-//     R1 v1.1 止め2：部屋の頁で点の組を送っている最中に［部屋を消す］→送りの返りが来ても並びの残りを空にしない→ホームで断られても並びに点が残る
+//     R1 v1.1 止め2（RULEKESU で形替え）：消すの印が在る部屋の頁を開く→点を送らずホームへ・並びを空にしない→ホームで断られても並びに点が残る
 //     T1 §2.1：消した後の読み（p_open・p_deleted）を遅らせて古い一覧を返す・後の描き直しも古い一覧→カードは戻らない・控えの deleted_at は残る
 //     T2 §2.1：ホームの読みの最中に同じ端末の別の頁で消す（印は読みより新しい）→遅れて返った古い一覧でカードを戻さない・印も外さない
 //     S1 §2.2：印を書けない（localStorage.setItem が投げる）→「この端末に書けないため消せません」・mj_write を送らない
@@ -361,7 +361,7 @@ async function run(br, port) {
       const v = await view(A.pg); const c = cardOf(v, 'h8');
       ok('H8 部屋なし＝カードの名と確かめの名が do the math・［消す］', !!c && c.name === 'do the math' && c.q === Q('do the math'), v);
       await A.pg.goto(`http://127.0.0.1:${port}/taikyoku.html?room=h8`); await roomReady(A.pg); await rulesPage(A.pg);
-      ok('H8 部屋なしの対局のルールの頁に［部屋を消す］#rDelRoom', (await has(A.pg, '#rDelRoom')) && /部屋を消す/.test((await A.pg.textContent('#rDelRoom')) || ''));
+      ok('H8 部屋なしの対局のルールの頁に［部屋を消す］は無い（RULEKESU＝消すはホームのカードだけ）', !(await has(A.pg, '#rRules #rDelRoom')) && !(await has(A.pg, '#rDelRoom')) && (await has(A.pg, '#rRules')));
     });
 
     await step('H9', async () => {
@@ -404,31 +404,18 @@ async function run(br, port) {
     });
 
     await step('R1', async () => { NAVHOLD = null;
+      // RULEKESU：ルールの頁の［部屋を消す］は外した＝部屋の頁が消すの印を見るのは開いた時だけ（A32 §4 delLeave）。その道で並びを空にしない
       mkRoom('r1');
       const g = (id, m) => ({ op_id: id, ops: [{ op: 'extra_add', table_id: 't1', member_id: m, kind: 'chip', add: 1, follow: true }] });
-      const A = await device('R1A', 'u1', seedOf('u1', [rowOf('r1', 'u1', 9)], { [OUT('u1', 'r1')]: [g('r1g1', 'm1'), g('r1g2', 'm2')] }));
-      const [ph, prel] = holdP(); ctl('R1A').ptHold = ph;
-      let cut = false; A.pg.on('requestfailed', (r) => { if ((r.postData() || '').includes('"r1g1"')) cut = true; }); // WebKit は移り始めた頁の送り中の fetch を切る
-      const [nh, nrel] = holdP();
-      const P2 = await A.ctx.newPage(); await P2.goto(`http://127.0.0.1:${port}/__ls`); // 並びは同じ端末の別の頁から読む（移る途中の頁は触らない）
-      await A.pg.goto(`http://127.0.0.1:${port}/taikyoku.html?room=r1`); await roomReady(A.pg);
-      const s = await waitFor(async () => LOG.some((x) => x.dev === 'R1A' && x.fn === 'mj_write' && x.op_id === 'r1g1'), 4000);
-      ok('R1 前提：部屋の頁が1組目を送っている（返し待ち）', s >= 0, LOG.filter((x) => x.dev === 'R1A').map((x) => x.fn + ':' + (x.op_id || '')));
-      await rulesPage(A.pg);
-      await A.pg.click('#rDelRoom'); await A.pg.waitForSelector('#rDelGo'); NAVHOLD = nh; await A.pg.evaluate(() => { setTimeout(() => document.getElementById('rDelGo').click(), 0); }); await sleep(400); // ホームの返しを止めている＝click の待ちに入れない
-      ok('R1 ［部屋を消す］＝印を書く・部屋の頁は消すを送らない', !!(await lsRaw(P2, PDEL('u1', 'r1'))) && delW('R1A').length === 0);
-      prel(); // 1組目の返りが、ホームへ移る前に来る（倉庫は返す。WebKit は移り始めた頁の fetch を切る＝返りを受けない）
-      await waitFor(async () => LOG.some((x) => x.dev === 'R1A' && x.fn === 'mj_write' && x.op_id === 'r1g1' && x.res !== undefined), 4000); await sleep(400);
-      // 並びの残り＝頁が返りを受けた（Chromium）なら [r1g2] ちょうど・切られた（WebKit）なら [r1g1(送った印つき＝開いた時に同じ op_id で送り直す), r1g2]。どちらも空にしない・2組目は必ず残る
-      const keep = (o) => Array.isArray(o) && (cut ? (o.length === 2 && o[0].op_id === 'r1g1' && !!o[0].sent_at && o[1].op_id === 'r1g2') : (o.length === 1 && o[0].op_id === 'r1g2'));
-      const o1 = await ls(P2, OUT('u1', 'r1'));
-      ok('R1 消すを押した後に来た1組目の返り＝並びの残り（2組目）を空にしない', keep(o1), { cut, o1 });
+      const A = await device('R1A', 'u1', seedOf('u1', [rowOf('r1', 'u1', 9)], { [OUT('u1', 'r1')]: [g('r1g1', 'm1'), g('r1g2', 'm2')], [PDEL('u1', 'r1')]: 'op-r1' }));
       ctl('R1A').force = [{ ok: false, err: 'bad', at: 'x' }];
-      NAVHOLD = null; nrel();
+      await A.pg.goto(`http://127.0.0.1:${port}/taikyoku.html?room=r1`);
+      await A.pg.waitForURL((u) => ['/', '/index.html'].includes(u.pathname), { timeout: 10000 }).catch(() => {});
       await waitFor(async () => delW('R1A').length >= 1 && delW('R1A')[0].res !== undefined, 5000);
       await A.pg.waitForSelector('#btnOut'); await sleep(600);
+      ok('R1 印が在る部屋の頁＝点も消すも送らずホームへ（送りはホーム）', LOG.filter((x) => x.dev === 'R1A' && x.fn === 'mj_write' && !x.ops.includes('room_delete')).length === 0 && delW('R1A').length === 1 && delW('R1A')[0].op_id === 'op-r1', LOG.filter((x) => x.dev === 'R1A').map((x) => x.fn + ':' + (x.op_id || '')));
       const o2 = await ls(A.pg, OUT('u1', 'r1')); const c = cardOf(await view(A.pg), 'r1');
-      ok('R1 ホームで断られた＝カードが戻り字・並びに2組目が残る・倉庫は消えていない', !!c && !!c.e && keep(o2) && o2.length === o1.length && !DB.get('r1').deleted_at && (await lsRaw(A.pg, PDEL('u1', 'r1'))) === null, [o2, c]);
+      ok('R1 ホームで断られた＝カードが戻り字・並びに2組とも残る・倉庫は消えていない', !!c && !!c.e && Array.isArray(o2) && o2.length === 2 && o2[0].op_id === 'r1g1' && o2[1].op_id === 'r1g2' && !DB.get('r1').deleted_at && (await lsRaw(A.pg, PDEL('u1', 'r1'))) === null, [o2, c]);
     });
 
     await step('T1', async () => {
@@ -486,8 +473,8 @@ async function run(br, port) {
       // 同じ端末（同じ localStorage）の別の頁で部屋の頁から消す＝印はホームの読みより新しい（A32：部屋の頁はホームへ移り、そのホームが送る）
       const R = await A.ctx.newPage(); R.setDefaultTimeout(SELF ? 6000 : 15000);
       await R.addInitScript(() => { window.__dev = 'T2R'; });
-      await R.goto(`http://127.0.0.1:${port}/taikyoku.html?room=t2`); await roomReady(R); await rulesPage(R);
-      await R.click('#rDelRoom'); await R.waitForSelector('#rDelGo'); await R.click('#rDelGo');
+      await R.goto(`http://127.0.0.1:${port}/index.html`); await R.waitForSelector('#tsuzuki .h-card[data-rid="t2"] .h-x'); await sleep(450); // RULEKESU：消すは別の頁のホームのカードから（印は読みより新しい）
+      await R.click('#tsuzuki .h-card[data-rid="t2"] .h-x'); await R.waitForSelector('[data-x="go"][data-rid="t2"]'); await R.click('[data-x="go"][data-rid="t2"]');
       await waitFor(async () => !!DB.get('t2').deleted_at && typeof ((await rowL(A.pg, 't2')) || {}).deleted_at === 'string', 5000);
       const r0 = await rowL(A.pg, 't2');
       go(); await sleep(900);
@@ -538,9 +525,9 @@ async function run(br, port) {
 const GH = 'js/gamen-home.mjs', HM = 'js/heya-modosu.mjs', GR = 'js/gamen-room.mjs';
 const MUT = [
   // 持ち主だけ（§2）
-  { file: GH, from: "null, r.owner === true && !(lx && lx.not_owner)); // A28", to: "null, true); // A28", name: '倉庫の行の owner を見ない（誰のカードにも［消す］）', only: 'H1' },
-  { file: GH, from: "lt && lt.gate, r.owner === true && !r.not_owner);", to: "lt && lt.gate, true);", name: '控えのカードの owner を見ない', only: 'H1' },
-  { file: GH, from: "null, r.owner === true && !(lx && lx.not_owner)); // A28", to: "null, r.owner === true); // A28", name: 'not_owner を見ない（mj_role の後も［消す］）', only: 'H6' },
+  { file: GH, from: "null, r.owner === true && !(lx && lx.not_owner), lv); // A28", to: "null, true); // A28", name: '倉庫の行の owner を見ない（誰のカードにも［消す］）', only: 'H1' },
+  { file: GH, from: "lt && lt.gate, r.owner === true && !r.not_owner, lv);", to: "lt && lt.gate, true);", name: '控えのカードの owner を見ない', only: 'H1' },
+  { file: GH, from: "null, r.owner === true && !(lx && lx.not_owner), lv); // A28", to: "null, r.owner === true); // A28", name: 'not_owner を見ない（mj_role の後も［消す］）', only: 'H6' },
   { file: GH, from: "if (e === 'mj_role') patchRoom(uid, rid, { not_owner: true });", to: "if (e === 'mj_role') { /* 壊し */ }", name: 'mj_role で not_owner を書かない', only: 'H6' },
   // 確かめ（§2）
   { file: GH, from: "  const s = ui.get(rid) || {};", to: "  const s = ui.get(rid) || [...ui.values()][0] || {};", name: '確かめが他のカードにも出る', only: 'H2' },
@@ -573,13 +560,12 @@ const MUT = [
   { file: GH, from: "if (!pdelOf(uid, rid)) { ui.set(rid, { open: false, msg: 'この端末に書けないため消せません' }); repaint(); return; }", to: "if (false) { /* 壊し */ }", name: '印を書けない時に字を出さない', only: 'S1' },
   // 3y：消した・開いた直後の2度目の押し
   { file: GH, from: "  if (quietSel && performance.now() < quietTo && ev.target.closest(quietSel)) { ev.preventDefault(); return; } // 3y\n", to: '', name: '2度目の押しを捨てない（隣のリンクで部屋へ行く）', only: 'H12' },
-  { file: GH, from: "quietSel = 'a.h-cont, .h-x'; }", to: "quietSel = 'a.h-cont'; }", name: '消した直後に隣の［消す］を捨てない', only: 'H12' },
-  { file: GH, from: "repaint(); quietTo = performance.now() + QUIET; quietSel = 'a.h-cont'; }", to: "repaint(); }", name: '確かめを開いた直後のリンクを捨てない', only: 'H12' },
+  { file: GH, from: "{ goDel(curUid, rid); quietTo = performance.now() + QUIET; quietSel = 'a.h-cont, .h-x'; }", to: "quietSel = 'a.h-cont'; }", name: '消した直後に隣の［消す］を捨てない', only: 'H12' },
+  { file: GH, from: "ui.set(rid, { open: true }); repaint(); quietTo = performance.now() + QUIET; quietSel = 'a.h-cont'; }", to: "repaint(); }", name: '確かめを開いた直後のリンクを捨てない', only: 'H12' },
   // 部屋の頁（A32 §4）
-  { file: GR, from: "close + delHtml() + leaveHtml()); // F7", to: "close + leaveHtml()); // 壊し", name: 'ルールの頁に［部屋を消す］を出さない', only: 'H8' },
+  { file: GR, from: ">変更履歴</button>' : '') + close); // RULEKESU", to: ">変更履歴</button>' : '') + close + '<div class=\"r-close\" id=\"rDelBox\"><button class=\"btn btn-aka-line\" id=\"rDelRoom\">部屋を消す</button></div>'); // 壊し RULEKESU", name: 'ルールの頁に［部屋を消す］を出す（RULEKESU の前の形）', only: 'H8' },
   { file: GR, from: "if (delOn()) { stopped = 'deleted'; setTimeout(() => { if (!dead) delLeave(); }, 0); }", to: "if (false) { /* 壊し */ }", name: '部屋の頁を開いた時に印が在ってもホームへ移らない', only: 'H11' },
   { file: GR, from: "    clearTimeout(mergeTimer); clearTimeout(retryTimer);\n    leaveChan();\n    location.assign('/');", to: "    outbox = []; clearTimeout(mergeTimer); clearTimeout(retryTimer);\n    leaveChan();\n    location.assign('/');", name: 'ホームへ移る時に並びを空にする（v1.1 止め2）', only: 'R1', engine: 'chromium' }, // WebKit は送り中の返りを切る＝この壊しは WebKit では起こり得ない（返りが並びを書かない）・Chromium だけで赤を測る
-  { file: GR, from: "    delLeave();\n  }\n  /* A32 §4：印が在る", to: "  }\n  /* A32 §4：印が在る", name: '［部屋を消す］でホームへ移らない', only: 'T2' },
 ];
 // --dry：画面を開かず、壊しの字（from と also）が配る中身（改行は LF に揃えた物）にちょうど1つずつ在るかだけ数える
 function dryCheck() {

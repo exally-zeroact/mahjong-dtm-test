@@ -206,7 +206,6 @@ async function run(br, port) {
   const rulesPage = async (pg) => { await pg.waitForFunction(() => { const r = document.getElementById('barR'); return r && !r.hidden && r.textContent === 'ルール'; }); await pg.click('#barR'); await pg.waitForSelector('#rRules'); await sleep(200); };
   const goHomePage = async (pg) => { await pg.goto(`http://127.0.0.1:${port}/index.html`); return home(pg); };
   const roomReady = async (pg) => { await pg.waitForSelector('#vRoom .r-top'); await sleep(400); };
-  const delNow = async (pg) => { if (!(await has(pg, '#rRules'))) await rulesPage(pg); await pg.click('#rDelRoom'); await pg.waitForSelector('#rDelGo'); await pg.click('#rDelGo'); };
   const PM = (m, a = 1) => '#vRoom .r-pm[data-m="' + m + '"][data-k="chip"][data-a="' + a + '"]';
   const only = process.env.ONLY || '';
   const want = (k) => !only || only.split(',').includes(k);
@@ -238,7 +237,7 @@ async function run(br, port) {
     await step('K1', async () => {
       // 60組（名前の直し・今の名前と違う＝取り消せない）→1頁目50・［もっと見る］で60・それ以上は無い
       const A = await open('k1r', 'K1', { pre: (R) => { for (let i = 0; i < 60; i++) grp(R, [{ op: 'member_rename', tbl: 'members', row_key: { id: M2 }, col: 'name', before_value: 'a' + i, after_value: 'b' + i }]); } });
-      ok('K1 ルールの頁に［変更履歴］（［部屋を消す］の上）', await A.pg.evaluate(() => true) && (await (async () => { await rulesPage(A.pg); return A.pg.evaluate(() => { const h = document.getElementById('rHistGo'), d = document.getElementById('rDelRoom'); return !!h && (!d || !!(h.compareDocumentPosition(d) & 4)); }); })()));
+      ok('K1 ルールの頁に［変更履歴］・［部屋を消す］は無い（RULEKESU）', await A.pg.evaluate(() => true) && (await (async () => { await rulesPage(A.pg); return A.pg.evaluate(() => { const h = document.getElementById('rHistGo'), d = document.getElementById('rDelRoom'); return !!h && !d && !document.getElementById('rLeave'); }); })()));
       const hb = await A.pg.evaluate(() => { const b = document.getElementById('rHistGo'); const cs = getComputedStyle(b); return { h: b.getBoundingClientRect().height, f: cs.fontSize }; });
       ok('K1 釦の高さは字に合わせる（14px→36）', hb.f === '14px' && Math.round(hb.h) === 36, hb);
       await A.pg.click('#rHistGo'); await A.pg.waitForSelector('#rHist .r-hist-row'); await sleep(300);

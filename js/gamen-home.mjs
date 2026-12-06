@@ -13,7 +13,7 @@
  *   §2.1：読みごとに始めの時刻 t0 を持ち、t0 より新しい消した印の部屋は、その読みが返しても出さず印も外さない（遅れて返った古い一覧で戻さない）。この頁で消した部屋（doneNow）も同じ。
  * A32（a32_sadame v1.1・司さん 11-29「消す押したらすぐ消せやぼけ」）：確かめの［消す］でその場でカードを出さない・送りは裏・電波やログイン切れは黙って印を残し開いた時と online で送り直す（途中の字・［もう一度］・ログインは出さない）。
  */
-import { currentUser, showLogin, logout, myRooms, patchRoom, rpc, errText, uuid, esc, $, sb, roomLabel, afterLogin } from './gamen-core.mjs';
+import { currentUser, showLogin, logout, myRooms, patchRoom, forgetRoom, rpc, errText, uuid, esc, $, sb, roomLabel, afterLogin } from './gamen-core.mjs';
 import { applyDel } from './heya-modosu.mjs';
 import * as LgOut from '../lib/league-out.mjs'; // LEAGUE-SHUURYOU §5：この端末に残ったリーグの送れていない点の帯（league.html と同じ部品） // 消した一覧の印合わせ（帯は出さない）
 import { cardCounts, migrateState, gateText, roomEnded } from '../lib/room-state.mjs';
@@ -74,13 +74,21 @@ const hideDel = (uid, rid) => !!(uid && pdelOf(uid, rid)); // A32 §1.2：印が
 function unsentN(uid, rid) {
   try { const a = JSON.parse(localStorage.getItem(OUTB(uid, rid)) || '[]'); return Array.isArray(a) ? a.length : 0; } catch { return 0; }
 }
-/* カードの下の確かめ・字。own＝持ち主（［消す］を出す） */
-function xHtml(rid, name, own) {
+/* カードの下の確かめ・字。own＝持ち主（［消す］を出す）。lv＝持ち主でないと分かる shared の部屋（［出る］を出す・RULEKESU §2）＝{ kan } か null */
+function xHtml(rid, name, own, lv) {
   const uid = curUid;
   const s = ui.get(rid) || {};
   const ar = ' data-rid="' + esc(rid) + '"';
-  const top = own && !s.open ? '<button class="h-x" type="button" data-x="ask"' + ar + '>消す</button>' : '';
+  const lOpen = !!lv && !own && (s.lopen || !!pleaveOf(uid, rid)); // 出たかもの印が在る＝確かめを開いたまま（押し直せる）
+  const top = own && !s.open ? '<button class="h-x" type="button" data-x="ask"' + ar + '>消す</button>' :
+    lv && !own && !lOpen ? '<button class="h-x" type="button" data-x="lask"' + ar + '>出る</button>' : '';
   let h = '';
+  if (lOpen) {
+    h += '<p class="setsumei h-xq-t">出ると、この部屋はホームから消えます。あなたの戦績は残ります。</p>' +
+      (lv.kan ? '<p class="setsumei h-xq-k">あなたは部屋の持ち主（管）ではなくなります。入り直しても戻りません。</p>' : '') +
+      '<div class="h-xq-b"><button class="btn btn-aka-line" type="button" data-x="lgo"' + ar + (s.busy ? ' disabled aria-busy="true"' : '') + '>出る</button>' +
+      '<button class="btn btn-line" type="button" data-x="lno"' + ar + (s.busy ? ' disabled' : '') + '>やめる</button></div>';
+  }
   if (s.open && own) {
     const n = unsentN(uid, rid), cp = copyOf(uid, rid);
     h += '<p class="setsumei h-xq-t"><b>「' + esc(name) + '」を消しますか？</b> 全員が開けなくなり、戻せません。この部屋の半荘は全員の戦績から消えます。</p>' +
@@ -134,6 +142,54 @@ function resendAll(uid) {
   for (const rid of rids) sendDel(uid, rid);
 }
 window.addEventListener('online', () => resendAll(curUid));
+
+// ── RULEKESU §2（12-06 司さん「ルールにいちいち消すも出るもいらんやろが」）：持ち主でない人の［出る］＝ルールの頁の F7 の出るをホームのカードへ ──
+// 印 mj-pending-leave＝「出たかも（答えが分からない）」だけ（op_id には使わない＝押すたびに新しい op_id・F7 v4 M1）。部屋の頁と同じ鍵
+const PLEAVE = (uid, rid) => 'mj-pending-leave:' + uid + ':' + rid;
+function pleaveOf(uid, rid) { try { return localStorage.getItem(PLEAVE(uid, rid)); } catch { return null; } }
+const dropPleave = (uid, rid) => { try { localStorage.removeItem(PLEAVE(uid, rid)); } catch { /* 残っても確かめが開いたままなだけ */ } };
+const KEEP_LEAVE = new Set(['net', 'offline', 'busy', 'server', 'internal']); // 答えが分からない＝印を残す
+const inflightL = new Set();
+/* 門（押した時に引く）：この端末にしか無い点が在る部屋は出さない（出ると端末の写しと並びを消す＝点が消える） */
+function leaveGate(uid, rid) {
+  let raw = null, synced = null;
+  try { raw = localStorage.getItem('mj-room:' + uid + ':' + rid); synced = localStorage.getItem('mj-synced:' + uid + ':' + rid); } catch { return 'この端末に書けないため出られません。'; }
+  let pc = null; try { pc = localStorage.getItem('mj-pending-close:' + uid + ':' + rid); } catch { pc = 'x'; }
+  if (pc) return '部屋を終える送りの途中です。部屋を開いて送り切ってください。';
+  const m = raw ? copyOf(uid, rid) : null;
+  const UNSENT = 'この端末の点がまだ送れていません。部屋を開いて送れてから出てください。';
+  if (raw && (!m || m.gate.mode !== 'ok')) return UNSENT; // 写しが在るのに読めない＝在ると見る
+  if (unsent(uid, rid, m)) return UNSENT;
+  if (raw && !synced && m && ((m.st.members || []).length || (m.st.sessions || []).length)) return UNSENT; // gamen-room.mjs の 2d の判じと同じ（倉庫から読んだ印が無い写し＝端末だけの物）
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return '電波がつながってから出られます。';
+  return null;
+}
+async function goLeave(uid, rid) {
+  const key = uid + ':' + rid;
+  if (!uid || inflightL.has(key)) return;
+  const say = (msg) => { if (curUid === uid) { ui.set(rid, { lopen: true, msg }); repaint(); } };
+  const g = leaveGate(uid, rid);
+  if (g) return say(g);
+  try { localStorage.setItem(PLEAVE(uid, rid), '1'); } catch { /* 下で読めなければ書けていない */ }
+  if (!pleaveOf(uid, rid)) return say('この端末に書けないため出られません。');
+  inflightL.add(key);
+  ui.set(rid, { lopen: true, busy: true }); repaint();
+  let r0 = null;
+  try { r0 = await rpc('mj_write', { p_room_id: rid, p_op_id: uuid(), p_ops: [{ op: 'room_leave' }] }); } catch { r0 = null; } finally { inflightL.delete(key); }
+  const res = r0 && typeof r0 === 'object' ? r0 : {};
+  const e = res.err, mine = curUid === uid;
+  if (mine) ui.set(rid, { lopen: true });
+  if (res.ok === true || e === 'gone') { // 出た（gone＝もう出ている・前の返りが切れた）＝この部屋の端末の鍵を消す（部屋の頁の leaveDone と同じ）
+    for (const k of ['mj-room:', 'mj-outbox:', 'mj-pending-close:', 'mj-pending-delete:', 'mj-synced:', 'mj-seats:', 'mj-pending-leave:']) { try { localStorage.removeItem(k + uid + ':' + rid); } catch { /* 控えが無ければホームに出ない */ } }
+    try { forgetRoom(uid, rid); } catch { /* 倉庫の mj_my_rooms にはもう居ない */ }
+    if (mine) { ui.delete(rid); doneNow.add(rid); repaint(); }
+    return;
+  }
+  if (res.ok !== false || !e || KEEP_LEAVE.has(e)) return say(e === 'busy' ? '混んでいます。少し待ってもう一度押してください。' : 'つながりませんでした。電波を確かめてもう一度押してください。'); // 印は残す（出たかも）
+  dropPleave(uid, rid); // 答えが決まった（出ていない）
+  if (e === 'mj_session' || e === 'mj_reauth') { if (mine) { ui.delete(rid); repaint(); showLogin(() => draw()); } return; }
+  say(errText(res, 'room') || '出られませんでした。');
+}
 /* 3y（12-02 触り P3）：［消す］の確かめを開いた・カードを消した直後は並びが動く＝続けて押した2度目が隣の［対局に戻る］や［消す］に当たる。
    その間（QUIET ms）だけ、カードのリンクと上の［消す］の押しを捨てる。確かめの［消す］［やめる］は捨てない（開いてすぐ押してよい） */
 const QUIET = 400;
@@ -146,22 +202,27 @@ function onBox(ev) {
   ev.preventDefault();
   const rid = b.dataset.rid, k = b.dataset.x;
   if (k === 'ask') { ui.set(rid, { open: true }); repaint(); quietTo = performance.now() + QUIET; quietSel = 'a.h-cont'; }
+  else if (k === 'lask') { ui.set(rid, { lopen: true }); repaint(); quietSel = 'a.h-cont'; quietTo = performance.now() + QUIET; }
+  else if (k === 'lno') { if ((ui.get(rid) || {}).busy) return; dropPleave(curUid, rid); ui.delete(rid); repaint(); }
+  else if (k === 'lgo') { goLeave(curUid, rid); quietSel = 'a.h-cont, .h-x'; quietTo = performance.now() + QUIET; }
   else if (k === 'no') { ui.delete(rid); repaint(); }
   else if (k === 'go') { goDel(curUid, rid); quietTo = performance.now() + QUIET; quietSel = 'a.h-cont, .h-x'; }
 }
 
-const card = (rid, name, m, gate, own) => '<div class="h-card' + (own ? ' h-own' : '') + '" data-rid="' + esc(rid) + '"><a class="h-cont" href="/taikyoku.html?room=' + encodeURIComponent(rid) + '" data-rid="' + esc(rid) + '"><span class="h-txt"><span class="h-r">' + esc(name) + '</span>' +
-  (m ? '<span class="h-m">' + esc(m) + '</span>' : '') + (gate ? '<span class="h-m h-gate">' + esc(gateText(gate)) + '</span>' : '') + '</span><span class="h-go">再開</span></a>' + xHtml(rid, name, own) + '</div>';
+const card = (rid, name, m, gate, own, lv) => '<div class="h-card' + (own ? ' h-own' : '') + '" data-rid="' + esc(rid) + '"><a class="h-cont" href="/taikyoku.html?room=' + encodeURIComponent(rid) + '" data-rid="' + esc(rid) + '"><span class="h-txt"><span class="h-r">' + esc(name) + '</span>' +
+  (m ? '<span class="h-m">' + esc(m) + '</span>' : '') + (gate ? '<span class="h-m h-gate">' + esc(gateText(gate)) + '</span>' : '') + '</span><span class="h-go">再開</span></a>' + xHtml(rid, name, own, lv) + '</div>';
 /* 端末の写しから（倉庫の行が無いカード）＝今までの字のまま */
 function localCard(uid, r) {
   const lt = lastTable(uid, r.room_id);
   const v = lt && !lt.gate ? lt : null;
-  return card(r.room_id, nameOf(r), v ? countsText(v) : '', lt && lt.gate, r.owner === true && !r.not_owner);
+  const lv = r.kind !== 'solo' && r.not_owner === true ? { kan: r.role === 'kan' } : null; // RULEKESU §2 止め2：控えは not_owner が在る時だけ「持ち主でない」と分かる
+  return card(r.room_id, nameOf(r), v ? countsText(v) : '', lt && lt.gate, r.owner === true && !r.not_owner, lv);
 }
 /* 倉庫の行から（a15_sadame §1.3 の last_date・hanchan_n・member_n） */
 const countsText = (r) => [md(typeof r.last_date === 'string' ? r.last_date : ''), r.hanchan_n > 0 ? '半荘' + r.hanchan_n + '回目まで' : '', r.member_n > 0 ? r.member_n + '人' : ''].filter(Boolean).join(' ・ ');
 function dbCard(r, lx) {
-  return card(r.room_id, nameOf(r), countsText(r), null, r.owner === true && !(lx && lx.not_owner)); // A28：倉庫の owner（mj_my_rooms）
+  const lv = r.kind !== 'solo' && r.owner === false ? { kan: r.role === 'kan' } : null; // RULEKESU §2：倉庫の行が持ち主でないと言う時だけ［出る］（倉庫の owner を控えの古い not_owner より先に見る＝持ち主に［出る］を出さない）
+  return card(r.room_id, nameOf(r), countsText(r), null, r.owner === true && !(lx && lx.not_owner), lv); // A28：倉庫の owner（mj_my_rooms）
 }
 /* 並べるカードの html の列。rows＝倉庫の行（null＝読めない＝控えで出す）。t0＝その読みを始めた時刻（§2.1） */
 function cardsOf(uid, rows, t0) {

@@ -1,5 +1,6 @@
 // F7（f7_sadame v4）［この部屋を出る］＋部屋の頁の名前の帯（L3）の e2e・WebKit。
-// node gamen_f7-e2e.cjs <作業木> [--self] [--chromium]（既定 WebKit）・ONLY=T1,T2・MUTONLY=<壊しの名の一部>
+// RULEKESU（12-06）：［出る］はホームのカード（持ち主でない人だけ）へ移した＝T1〜T7 はホームの道・T9 門・T10 2台。
+// node gamen_f7-e2e.cjs <作業木> [--self] [--chromium] [--dry]（既定 WebKit・--dry＝壊しの字が1つずつ在るかだけ）・ONLY=T1,T2・MUTONLY=<壊しの名の一部>
 // 台は gamen_c20-e2e.cjs の写し（本物の taikyoku.html に、ログインと sb()／rpc() だけ差し替えた gamen-core）。
 // 偽の倉庫の room_leave＝倉庫と同じ順（入っていなければ gone → op_id の送り直し → 持ち主で他に人が居なければ bad alone → 外す・持ち主は継ぐ）。
 // CTL.cutLeave＝出るを当てた後に返りを切る（503）・CTL.failRead＝読みを n 回落とす。
@@ -8,6 +9,7 @@ const pw = require('playwright');
 const ROOT = path.resolve(process.argv[2]);
 const SELF = process.argv.includes('--self');
 const CHROMIUM = process.argv.includes('--chromium');
+const DRY = process.argv.includes('--dry');
 const MT = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const STUB = `export * from '/js/__core_real.mjs';
 export async function needLogin(cb) { cb({ id: window.__uid }); }
@@ -152,9 +154,14 @@ const srv = http.createServer(async (q, r) => {
       while (c.holdWrite) await sleep(50);
       if (c.delayWrite) await sleep(c.delayWrite);
       if (c.forceWrite.length && args.p_ops.some((o) => /^member_/.test(o.op))) { e.res = c.forceWrite.shift(); send(e.res); return; }
+      if (c.forceLeave && args.p_ops.some((o) => o.op === 'room_leave')) { e.res = c.forceLeave; c.forceLeave = null; send(e.res); return; }
       e.res = await mjWrite(dev, uid, args); if (c.cutLeave && args.p_ops.some((o) => o.op === 'room_leave')) { c.cutLeave--; e.cut = true; send({ __http: 503 }); return; } send(e.res); return;
     }
-    if (fn === 'mj_my_rooms') { send({ ok: true, rooms: [] }); return; }
+    if (fn === 'mj_my_rooms') { // RULEKESU：ホームのカード＝倉庫の行（owner＝持ち主か・role）
+      if (args.p_deleted === true) { send({ ok: true, rooms: [] }); return; }
+      const rooms = [...DB.entries()].filter(([, R]) => roleOf(R, uid)).map(([rid, R], i) => ({ room_id: rid, kind: R.kind, name: R.name, role: R.roles[uid] || 'kan', owner: R.owner === uid, created_at: new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString(), last_write_at: new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString() })).reverse(); // 倉庫と同じ新しい順（ホームは初めに3部屋だけ出す）
+      send({ ok: true, rooms }); return;
+    }
     send({ ok: false, err: 'stub' }); return;
   }
   if (u === '/js/gamen-core.mjs') { r.writeHead(200, { 'content-type': MT['.mjs'] }); r.end(STUB); return; }
@@ -217,87 +224,102 @@ async function run(br, port) {
   const openRoom = async (pg, rid) => { await pg.goto(`http://127.0.0.1:${port}/taikyoku.html?room=${rid}`); await roomReady(pg); };
   const rulesPage = async (pg) => { await pg.waitForFunction(() => { const r = document.getElementById('barR'); return r && !r.hidden && r.textContent === 'ルール'; }); await pg.click('#barR'); await pg.waitForSelector('#rRules'); await sleep(200); };
   const leaveW = (dev) => LOG.filter((x) => x.dev === dev && x.fn === 'mj_write' && x.ops.some((o) => o.op === 'room_leave'));
-  const atHome = (pg) => waitFor(async () => { try { const p = await pg.evaluate(() => location.pathname); return p === '/' || p === '/index.html'; } catch { return false; } }, 6000);
-  const lmsg = async (pg) => (await txt(pg, '#rLeaveMsg')) || '';
-  const pressLeave = async (pg) => { if (!(await has(pg, '#rLeaveGo'))) { await pg.click('#rLeave'); await pg.waitForSelector('#rLeaveGo'); } await pg.click('#rLeaveGo'); };
+  // RULEKESU §2（12-06）：［出る］は持ち主でない人のホームのカード（ルールの頁・部屋の頁には無い）
+  const C = (rid) => '.h-card[data-rid="' + rid + '"]';
+  const X = (k, rid) => '[data-x="' + k + '"][data-rid="' + rid + '"]';
+  const home = async (pg, rid) => { await pg.goto(`http://127.0.0.1:${port}/index.html`); await pg.waitForSelector(C(rid)); await sleep(450); };
+  const cardGone = (pg, rid) => waitFor(async () => !(await has(pg, C(rid))), 6000);
+  const lmsg = async (pg, rid) => (await txt(pg, C(rid) + ' .h-xq-e')) || '';
+  const pressLeave = async (pg, rid) => { if (!(await has(pg, X('lgo', rid)))) { await pg.click(X('lask', rid)); await pg.waitForSelector(X('lgo', rid)); } await pg.click(X('lgo', rid)); };
   const LQ = '出ると、この部屋はホームから消えます。あなたの戦績は残ります。';
   const LOWN = 'あなたは部屋の持ち主（管）ではなくなります。入り直しても戻りません。';
+  const UNSENT = 'この端末の点がまだ送れていません。部屋を開いて送れてから出てください。';
   try {
     await step('T1', async () => {
       mkRoomT('r1');
       const A = await device('T1', 'u1', seedOf('r1'));
-      await openRoom(A.pg, 'r1');
-      ok('T1 部屋の頁には［この部屋を出る］が無い', !(await has(A.pg, '#rLeave')));
-      await rulesPage(A.pg);
-      ok('T1 ルールの頁に［この部屋を出る］', (await txt(A.pg, '#rLeave')) === 'この部屋を出る');
-      await A.pg.click('#rLeave'); await A.pg.waitForSelector('#rLeaveQ');
-      ok('T1 1回目＝確かめの字と［出る］［やめる］（ダイアログなし）', (await txt(A.pg, '#rLeaveQ')) === LQ && (await txt(A.pg, '#rLeaveGo')) === '出る' && (await txt(A.pg, '#rLeaveNo')) === 'やめる', await txt(A.pg, '#rLeaveBox'));
-      ok('T1 持ち主＝持ち主でなくなる字', (await txt(A.pg, '#rLeaveOwn')) === LOWN, await txt(A.pg, '#rLeaveBox'));
-      ok('T1 1回目では送らない', leaveW('T1').length === 0);
-      await A.pg.click('#rLeaveNo'); await sleep(150);
-      ok('T1 ［やめる］で戻る', (await has(A.pg, '#rLeave')) && !(await has(A.pg, '#rLeaveQ')));
+      await home(A.pg, 'r1');
+      ok('T1 持ち主のカード＝［消す］だけ・［出る］は無い', (await has(A.pg, X('ask', 'r1'))) && !(await has(A.pg, X('lask', 'r1'))));
       mkRoomT('r1n');
       const B = await device('T1n', 'u2', seedU('u2', [memo('r1n')]));
-      await openRoom(B.pg, 'r1n'); await rulesPage(B.pg);
-      await B.pg.click('#rLeave'); await B.pg.waitForSelector('#rLeaveQ');
-      ok('T1 入（持ち主でない）＝持ち主の字は出さない', !(await has(B.pg, '#rLeaveOwn')));
+      await openRoom(B.pg, 'r1n');
+      ok('T1 部屋の頁には［この部屋を出る］が無い', !(await has(B.pg, '#rLeave')));
+      await rulesPage(B.pg);
+      ok('T1 ルールの頁にも［この部屋を出る］［部屋を消す］が無い', !(await has(B.pg, '#rLeave')) && !(await has(B.pg, '#rDel')) && !/この部屋を出る|部屋を消す/.test(await body(B.pg)));
+      await home(B.pg, 'r1n');
+      ok('T1 持ち主でないカード＝［出る］・［消す］は無い', (await txt(B.pg, X('lask', 'r1n'))) === '出る' && !(await has(B.pg, X('ask', 'r1n'))));
+      await B.pg.click(X('lask', 'r1n')); await B.pg.waitForSelector(X('lgo', 'r1n'));
+      ok('T1 1回目＝確かめの字と［出る］［やめる］（ダイアログなし）', (await txt(B.pg, C('r1n') + ' .h-xq-t')) === LQ && (await txt(B.pg, X('lgo', 'r1n'))) === '出る' && (await txt(B.pg, X('lno', 'r1n'))) === 'やめる', await txt(B.pg, C('r1n')));
+      ok('T1 入（管でない）＝持ち主の字は出さない', !(await has(B.pg, C('r1n') + ' .h-xq-k')));
+      ok('T1 1回目では送らない', leaveW('T1n').length === 0);
+      await B.pg.click(X('lno', 'r1n')); await sleep(150);
+      ok('T1 ［やめる］で戻る', (await has(B.pg, X('lask', 'r1n'))) && !(await has(B.pg, C('r1n') + ' .h-xq-t')));
     });
     await step('T2', async () => {
-      mkRoomT('r2');
+      mkRoomT('r2'); mkRoomT('rX');
       const A = await device('T2', 'u2', seedU('u2', [memo('r2'), memo('rX')]));
-      await openRoom(A.pg, 'r2'); await rulesPage(A.pg);
+      await openRoom(A.pg, 'r2');
+      await home(A.pg, 'r2');
       const had = await lsGet(A.pg, 'mj-room:u2:r2');
-      await pressLeave(A.pg);
-      const home = await atHome(A.pg);
+      await pressLeave(A.pg, 'r2');
+      const gone = await cardGone(A.pg, 'r2');
       const w = leaveW('T2');
       ok('T2 送りは1回・op は room_leave 1つだけ', w.length === 1 && JSON.stringify(w[0].ops) === JSON.stringify([{ op: 'room_leave' }]), w.map((x) => x.ops));
       ok('T2 倉庫で出た', !DB.get('r2').roles.u2);
-      ok('T2 ok＝ホームへ', home >= 0);
+      ok('T2 ok＝カードが消える（他の部屋は残す）', gone >= 0 && (await has(A.pg, C('rX'))));
       await sleep(300);
       ok('T2 写しの鍵（mj-room）を消した', had !== null && (await lsGet(A.pg, 'mj-room:u2:r2')) === null, had === null ? 'had null' : '');
       ok('T2 出るの印を消した', (await lsGet(A.pg, PL('u2', 'r2'))) === null);
       const rs = await roomsOf(A.pg, 'u2');
       ok('T2 端末の部屋の覚えから消した（他の部屋は残す）', !rs.includes('r2') && rs.includes('rX'), rs);
+      await home(A.pg, 'rX');
+      ok('T2 ホームを開き直しても戻らない', !(await has(A.pg, C('r2'))));
     });
     await step('T3', async () => {
-      mkRoomT('r3'); DB.get('r3').roles = { u1: 'kan' };
-      const A = await device('T3', 'u1', seedOf('r3'));
-      await openRoom(A.pg, 'r3'); await rulesPage(A.pg);
-      await pressLeave(A.pg);
-      await waitFor(async () => /ほかに入っている人がいない/.test(await lmsg(A.pg)), 5000);
-      ok('T3 1人だけの持ち主＝［部屋を消す］へ案内', (await lmsg(A.pg)) === 'ほかに入っている人がいないので出られません。［部屋を消す］を使ってください。', await lmsg(A.pg));
-      ok('T3 出られない答え＝出るの印を消す', (await lsGet(A.pg, PL('u1', 'r3'))) === null);
-      ok('T3 部屋に居る', (await A.pg.evaluate(() => location.pathname)) === '/taikyoku.html' && DB.get('r3').roles.u1 === 'kan');
+      // 倉庫が持ち主と言う行＋控えに古い not_owner＝［出る］を出さない（RULEKESU §2）
+      mkRoomT('r3');
+      const A = await device('T3', 'u1', seedU('u1', [memo('r3', { role: 'kan', owner: true, not_owner: true })]));
+      await home(A.pg, 'r3');
+      ok('T3 倉庫が持ち主＝控えが古い not_owner でも［出る］は無い', !(await has(A.pg, X('lask', 'r3'))) && !(await has(A.pg, X('lgo', 'r3'))));
+      // 本当に断られた＝印を消して短い字・部屋は残る
+      mkRoomT('r3b');
+      const B = await device('T3b', 'u2', seedU('u2', [memo('r3b')]));
+      await home(B.pg, 'r3b');
+      ctl('T3b').forceLeave = { ok: false, err: 'bad', i: 0, at: 'op' };
+      await pressLeave(B.pg, 'r3b');
+      await waitFor(async () => !!(await lmsg(B.pg, 'r3b')), 5000);
+      ok('T3 断られた＝字を出す・カードは残る', !!(await lmsg(B.pg, 'r3b')) && (await has(B.pg, C('r3b'))) && DB.get('r3b').roles.u2 === 'nyu', await lmsg(B.pg, 'r3b'));
+      ok('T3 出られない答え＝出るの印を消す', (await lsGet(B.pg, PL('u2', 'r3b'))) === null);
     });
     await step('T4', async () => {
       mkRoomT('r4');
       const A = await device('T4', 'u2', seedU('u2', [memo('r4')]));
-      await openRoom(A.pg, 'r4'); await rulesPage(A.pg);
+      await openRoom(A.pg, 'r4'); await home(A.pg, 'r4');
       ctl('T4').cutLeave = 1;
-      await pressLeave(A.pg);
-      await waitFor(async () => /つながりませんでした/.test(await lmsg(A.pg)), 5000);
-      ok('T4 返りが切れた＝もう一度の字・印は残す', /つながりませんでした/.test(await lmsg(A.pg)) && (await lsGet(A.pg, PL('u2', 'r4'))) === '1' && !DB.get('r4').roles.u2, [await lmsg(A.pg), await lsGet(A.pg, PL('u2', 'r4'))]);
-      await pressLeave(A.pg);
-      const home = await atHome(A.pg);
+      await pressLeave(A.pg, 'r4');
+      await waitFor(async () => /つながりませんでした/.test(await lmsg(A.pg, 'r4')), 5000);
+      ok('T4 返りが切れた＝もう一度の字・印は残す', /つながりませんでした/.test(await lmsg(A.pg, 'r4')) && (await lsGet(A.pg, PL('u2', 'r4'))) === '1' && !DB.get('r4').roles.u2, [await lmsg(A.pg, 'r4'), await lsGet(A.pg, PL('u2', 'r4'))]);
+      await home(A.pg, 'r4');
+      ok('T4 開き直しても印が在る＝確かめを開いたまま', await has(A.pg, X('lgo', 'r4')));
+      await pressLeave(A.pg, 'r4');
+      const gone = await cardGone(A.pg, 'r4');
       const w = leaveW('T4');
-      ok('T4 2回目は gone＝出られた＝ホームへ', home >= 0 && w.length === 2 && w[1].res && w[1].res.err === 'gone', w.map((x) => x.res));
+      ok('T4 2回目は gone＝出られた＝カードが消える', gone >= 0 && w.length === 2 && w[1].res && w[1].res.err === 'gone', w.map((x) => x.res));
       await sleep(300);
       ok('T4 鍵と覚えを消した', (await lsGet(A.pg, 'mj-room:u2:r4')) === null && (await lsGet(A.pg, PL('u2', 'r4'))) === null && !(await roomsOf(A.pg, 'u2')).includes('r4'));
     });
     await step('T5', async () => {
       mkRoomT('r5');
       const A = await device('T5', 'u2', seedU('u2', [memo('r5')]));
-      await openRoom(A.pg, 'r5'); await rulesPage(A.pg);
+      await home(A.pg, 'r5');
       ctl('T5').cutLeave = 1;
-      await pressLeave(A.pg);
-      await waitFor(async () => /つながりませんでした/.test(await lmsg(A.pg)), 5000);
-      // 押し直さずに入り直した（倉庫）＋開いた最初の読みが落ちる
+      await pressLeave(A.pg, 'r5');
+      await waitFor(async () => /つながりませんでした/.test(await lmsg(A.pg, 'r5')), 5000);
+      // 押し直さずに入り直した（倉庫）
       DB.get('r5').roles.u2 = 'nyu';
-      ctl('T5').failRead = 1;
-      await A.pg.goto(`http://127.0.0.1:${port}/taikyoku.html?room=r5`); await roomReady(A.pg); await sleep(300);
-      await rulesPage(A.pg);
-      await pressLeave(A.pg);
-      await atHome(A.pg);
+      await home(A.pg, 'r5');
+      await pressLeave(A.pg, 'r5');
+      await cardGone(A.pg, 'r5');
       const w = leaveW('T5');
       ok('T5 入り直した後の出る＝新しい op_id', w.length === 2 && w[0].op_id !== w[1].op_id, w.map((x) => x.op_id));
       ok('T5 倉庫で本当に出た', !DB.get('r5').roles.u2, DB.get('r5').roles);
@@ -305,21 +327,22 @@ async function run(br, port) {
     await step('T6', async () => {
       mkRoomT('r6');
       const A = await device('T6', 'u2', seedU('u2', [memo('r6')]));
-      await openRoom(A.pg, 'r6'); await rulesPage(A.pg);
+      await home(A.pg, 'r6');
       await A.ctx.setOffline(true);
-      await pressLeave(A.pg); await sleep(300);
-      ok('T6 電波なし＝送らず字', leaveW('T6').length === 0 && (await lmsg(A.pg)) === '電波がつながってから出られます。', await lmsg(A.pg));
+      await pressLeave(A.pg, 'r6'); await sleep(300);
+      ok('T6 電波なし＝送らず字', leaveW('T6').length === 0 && (await lmsg(A.pg, 'r6')) === '電波がつながってから出られます。', await lmsg(A.pg, 'r6'));
       ok('T6 電波なし＝印を置かない', (await lsGet(A.pg, PL('u2', 'r6'))) === null);
       await A.ctx.setOffline(false);
     });
     await step('T7', async () => {
       mkRoomT('r7'); DB.get('r7').roles.u2 = 'kan';
       const A = await device('T7', 'u2', seedU('u2', [memo('r7', { role: 'nyu' })]));
-      await openRoom(A.pg, 'r7'); await sleep(300); await rulesPage(A.pg);
-      await A.pg.click('#rLeave'); await A.pg.waitForSelector('#rLeaveQ');
-      ok('T7 後から管になった（控え nyu・読み kan）＝持ち主の字', (await txt(A.pg, '#rLeaveOwn')) === LOWN, await txt(A.pg, '#rLeaveBox'));
+      await openRoom(A.pg, 'r7'); await sleep(300);
       const rows = JSON.parse((await lsGet(A.pg, 'mj-rooms:u2')) || '[]');
       ok('T7 控えの役を書き換えた', (rows.find((x) => x.room_id === 'r7') || {}).role === 'kan', rows);
+      await home(A.pg, 'r7');
+      await A.pg.click(X('lask', 'r7')); await A.pg.waitForSelector(X('lgo', 'r7'));
+      ok('T7 後から管になった（倉庫の行 kan・持ち主でない）＝持ち主の字', (await txt(A.pg, C('r7') + ' .h-xq-k')) === LOWN, await txt(A.pg, C('r7')));
     });
     await step('T8', async () => {
       mkRoomT('r8', { links: { m1: 'u1', m2: 'u1x', m3: 'u3', m4: 'u4', m5: 'u5' } });
@@ -328,24 +351,60 @@ async function run(br, port) {
       // v7.1 §3（12-02）：名前の帯は外した＝自分の名前が無い部屋でも帯も［あなたの名前を選ぶ］も出さない
       ok('T8 自分の名前が無い部屋でも部屋の頁に帯は出さない', !(await has(A.pg, '#vRoom #pMeBand')) && !(await has(A.pg, '#vRoom #pMeGo')) && !/あなたの名前を選ぶ/.test(await body(A.pg)), (await body(A.pg)).slice(0, 200));
     });
-  } finally { for (const c of ctxs) await c.close().catch(() => {}); }
+    await step('T9', async () => {
+      // 門：この端末にしか無い点・部屋を終える送りの途中は出さない（送らない・印を置かない）
+      mkRoomT('r9'); mkRoomT('r9c');
+      const A = await device('T9', 'u2', { ...seedU('u2', [memo('r9'), memo('r9c')]), 'mj-outbox:u2:r9': [{ op_id: 'x', ops: [] }], 'mj-pending-close:u2:r9c': '1' });
+      await home(A.pg, 'r9');
+      await pressLeave(A.pg, 'r9'); await sleep(300);
+      ok('T9 送れていない点が在る＝送らず字', leaveW('T9').length === 0 && (await lmsg(A.pg, 'r9')) === UNSENT && (await lsGet(A.pg, PL('u2', 'r9'))) === null, await lmsg(A.pg, 'r9'));
+      await pressLeave(A.pg, 'r9c'); await sleep(300);
+      ok('T9 部屋を終える送りの途中＝送らず字', leaveW('T9').length === 0 && (await lmsg(A.pg, 'r9c')) === '部屋を終える送りの途中です。部屋を開いて送り切ってください。' && (await lsGet(A.pg, PL('u2', 'r9c'))) === null, await lmsg(A.pg, 'r9c'));
+    });
+    await step('T10', async () => {
+      // 2台：A で出た後、前から開いていた B で［出る］＝gone＝出られたと見てカードを消す
+      mkRoomT('r10');
+      const A = await device('T10a', 'u2', seedU('u2', [memo('r10')]));
+      const B = await device('T10b', 'u2', seedU('u2', [memo('r10')]));
+      await home(A.pg, 'r10'); await home(B.pg, 'r10');
+      await pressLeave(A.pg, 'r10'); await cardGone(A.pg, 'r10');
+      await pressLeave(B.pg, 'r10');
+      const gone = await cardGone(B.pg, 'r10');
+      const w = leaveW('T10b');
+      ok('T10 2台目＝gone でカードが消える・字は出さない', gone >= 0 && w.length === 1 && w[0].res && w[0].res.err === 'gone', w.map((x) => x.res));
+      ok('T10 2台目の鍵と覚えも消した', (await lsGet(B.pg, PL('u2', 'r10'))) === null && !(await roomsOf(B.pg, 'u2')).includes('r10'));
+    });  } finally { for (const c of ctxs) await c.close().catch(() => {}); }
   return { pass, fail, bad };
 }
-const GR = 'js/gamen-room.mjs';
+const GR = 'js/gamen-room.mjs', GH = 'js/gamen-home.mjs';
 const MUT = [
-  { file: GR, from: "(room.owner === true || room.role === 'kan' ? '<p", to: "(false ? '<p", name: '持ち主の字を出さない', only: 'T1' },
+  { file: GH, from: "(lv.kan ? '<p", to: "(false ? '<p", name: '持ち主の字を出さない', only: 'T7' },
   { file: GR, from: "if (typeof r.role === 'string' && r.role && r.role !== room.role) patch.role = r.role;", to: '', name: '読みで役を書き換えない', only: 'T7' },
-  { file: GR, from: "p_op_id: uuid(), p_ops: [{ op: 'room_leave' }]", to: "p_op_id: '00000000-0000-4000-8000-00000000f7f7', p_ops: [{ op: 'room_leave' }]", name: '出るの op_id を使い回す', only: 'T5' },
-  { file: GR, from: 'if (leaveOn()) { leaveDone(); return; }', to: '', name: '印の在る gone を出られたと見ない', only: 'T4' },
-  { file: GR, from: 'try { forgetRoom(uid, rid); }', to: 'try { void 0; }', name: '端末の部屋の覚えを消さない', only: 'T2' },
-  { file: GR, from: 'for (const k of [KEY(uid, rid), OUT(uid, rid),', to: 'for (const k of [OUT(uid, rid),', name: '写しの鍵を消さない', only: 'T2' },
-  { file: GR, from: "if (s.err === 'bad' && d && d.reason === 'alone') return say(LEAVE_ALONE);", to: '', name: '1人の持ち主の字を出さない', only: 'T3' },
-  { file: GR, from: 'dropLeave(); // 答えが決まった', to: '// 答えが決まった', name: '出られない答えで印を残す', only: 'T3' },
-  { file: GR, from: "if (offline()) return say('電波がつながってから出られます。');", to: '', name: '出るの電波の門を抜く', only: 'T6' },
-  { file: GR, from: "if (s.kind === 'retry') return say(s.err === 'busy' ? '混んでいます。1分待ってもう一度押してください。' : 'つながりませんでした。電波を確かめてもう一度押してください。'); // 印は残す", to: "if (s.kind === 'retry') { dropLeave(); return say('つながりませんでした。電波を確かめてもう一度押してください。'); } // 印は残す", name: '返りが切れた時に印を消す', only: 'T4' },
+  { file: GH, from: "p_op_id: uuid(), p_ops: [{ op: 'room_leave' }]", to: "p_op_id: '00000000-0000-4000-8000-00000000f7f7', p_ops: [{ op: 'room_leave' }]", name: '出るの op_id を使い回す', only: 'T5' },
+  { file: GH, from: "if (res.ok === true || e === 'gone') { // 出た（gone", to: 'if (res.ok === true) { // 出た（gone', name: 'gone を出られたと見ない', only: 'T4,T10' },
+  { file: GH, from: 'try { forgetRoom(uid, rid); } catch { /* 倉庫の mj_my_rooms にはもう居ない */ }', to: '', name: '端末の部屋の覚えを消さない', only: 'T2' },
+  { file: GH, from: "for (const k of ['mj-room:', 'mj-outbox:',", to: "for (const k of ['mj-outbox:',", name: '写しの鍵を消さない', only: 'T2' },
+  { file: GH, from: 'if (mine) { ui.delete(rid); doneNow.add(rid); repaint(); }', to: 'if (mine) { ui.delete(rid); repaint(); }', name: '出た部屋を読み直しで戻す（doneNow を入れない）', only: 'T2' },
+  { file: GH, from: 'dropPleave(uid, rid); // 答えが決まった', to: '// 答えが決まった', name: '出られない答えで印を残す', only: 'T3' },
+  { file: GH, from: "if (typeof navigator !== 'undefined' && navigator.onLine === false) return '電波がつながってから出られます。';", to: '', name: '出るの電波の門を抜く', only: 'T6' },
+  { file: GH, from: 'if (res.ok !== false || !e || KEEP_LEAVE.has(e)) return say(', to: 'if (res.ok !== false || !e || KEEP_LEAVE.has(e)) dropPleave(uid, rid); if (res.ok !== false || !e || KEEP_LEAVE.has(e)) return say(', name: '返りが切れた時に印を消す', only: 'T4' },
+  { file: GH, from: 'if (unsent(uid, rid, m)) return UNSENT;', to: '', name: '送れていない点の門を抜く', only: 'T9' },
+  { file: GH, from: "if (pc) return '部屋を終える送りの途中です。", to: "if (false) return '部屋を終える送りの途中です。", name: '部屋を終える途中の門を抜く', only: 'T9' },
+  { file: GH, from: "r.owner === false ? { kan: r.role === 'kan' } : null; // RULEKESU §2：倉庫", to: "(r.owner === false || (lx && lx.not_owner)) ? { kan: r.role === 'kan' } : null; // RULEKESU §2：倉庫", name: '控えの古い not_owner で持ち主に［出る］', only: 'T3' },
 ];
-
+// --dry：画面を開かず、壊しの字が配る中身（改行は LF に揃えた物）にちょうど1つずつ在るかだけ数える
+function dryCheck() {
+  const cache = {}; let bad = 0;
+  for (const m of MUT) {
+    if (!(m.file in cache)) cache[m.file] = fs.readFileSync(path.join(ROOT, m.file), 'utf8').replace(/\r\n/g, '\n');
+    const c = cache[m.file].split(m.from).length - 1;
+    if (c !== 1) { bad++; console.log('✗ ' + m.file + ' に ' + c + ' 個（1つでない）: ' + m.name + '  ' + JSON.stringify(m.from).slice(0, 120)); }
+  }
+  console.log('dry: 壊し ' + MUT.length + '・1つでない ' + bad);
+  return bad;
+}
 (async () => {
+  if (DRY) process.exit(dryCheck() ? 1 : 0);
   LIB = await import(pathToFileURL(path.join(ROOT, 'lib/room-state.mjs')).href);
   RL = await import(pathToFileURL(path.join(ROOT, 'lib/rules.mjs')).href);
   RULES = RL.rulesOk({ ...RL.defaultRules(4), rate: 100, chip_pt10: 20 }).rules;
