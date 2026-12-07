@@ -653,5 +653,8 @@ async function selfRun(br, engine) {
   srv.close();
   const broke = [...new Set(ERRS.filter((e) => / 作れない | 作り直せない /.test(e)))].length;
   if (broke) console.log('✗ 作れなかった状態 ' + broke + '（測れていない＝赤）');
+  // CI の中身の読み（tools/ci-3tsu.mjs）が読める約束の行＝見切れの出た画面を failed・作れなかった状態を未測定に数える（12-07 kensan「読めない 2」）
+  const redScr = new Set(ROWS.map((r) => [r.engine, r.page, r.state, r.width].join('|'))).size;
+  console.log('KEKKA ' + JSON.stringify({ passed: Math.max(0, made - redScr), failed: redScr + (okExt ? 0 : 1), mimiso: broke + (made > 0 ? 0 : 1) }));
   process.exit(ROWS.length === 0 && okExt && made > 0 && !broke ? 0 : 1);
 })().catch((e) => { console.log('✗ 例外 ' + (e && e.stack || e)); process.exit(1); });
