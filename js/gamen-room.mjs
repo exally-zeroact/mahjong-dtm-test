@@ -2523,7 +2523,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const act = st.members.filter((m) => m.active);
     const hist = histNames();
     let h = (p.offB && p.offB.length ? '<div class="r-red" id="pOffB"><b>' + esc(p.offB.join('・')) + 'さんを消したので、打つ人を選び直してください（打った点は残っています）</b></div>' : '') + (p.reN ? '<i id="pReN" hidden data-k="' + (p.reK ? (p.reK === 'kae' ? 'kae' : 'new') : 'n') + '" data-lab="' + esc(p.reK ? p.lab : n + '人打ち') + '"></i>' : '') /* 12-02 司さん「全部いらん」＝帯の字は出さない・選び直しの印だけ */ + '<div id="pBase">';
-    if (act.length) h += '<p class="sec">この部屋の人（名簿）・この半荘の' + n + '人を押す　<b class="kon">' + p.seats.length + '／' + n + '</b></p><div class="chips">' + act.map((m) => '<button data-pick="' + esc(m.member_id) + '" aria-pressed="' + p.seats.includes(m.member_id) + '">' + esc(m.name) + '</button>').join('') + '</div>';
+    if (act.length) h += '<p class="sec">この部屋の人（名簿）・この半荘の' + n + '人を押す<b class="kon r-sec-n">' + p.seats.length + '／' + n + '</b></p><div class="chips">' + act.map((m) => '<button data-pick="' + esc(m.member_id) + '" aria-pressed="' + p.seats.includes(m.member_id) + '">' + esc(m.name) + '</button>').join('') + '</div>';
     if (hist.length) h += '<p class="sec">この端末で前に使った名前（ほかの部屋）</p><div class="chips">' + hist.map((nm) => '<button data-hist="' + esc(nm) + '">' + esc(nm) + '</button>').join('') + '</div>';
     h += '</div><p class="sec">新しい人</p><label class="r-in"><span>名前</span><input id="pNew" maxlength="20" autocomplete="off" placeholder="（打つ）"></label><button class="btn btn-main" id="pAdd">登録</button>'; // 12-05 司さん「候補も除けて登録で統一」
     h += '<div id="pCand"></div><p class="err" id="pErr"></p>';

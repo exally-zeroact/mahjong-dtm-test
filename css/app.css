@@ -53,14 +53,14 @@ body {
   background: var(--c-haikei); color: var(--c-ji);
 }
 /* 絵（dougu_v153・home_v154）の見出し＝地と同じ明るさ・左に‹戻る（紺）・題は真ん中 */
-.appbar h1 { position: absolute; left: 50%; transform: translateX(-50%); margin: 0; font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* 4j：幅は js/appbar.mjs fitBar が決める */
+.appbar h1 { position: absolute; left: 50%; transform: translateX(-50%); margin: 0; font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden; overflow-wrap: anywhere; text-align: center; } /* 4j：幅は js/appbar.mjs fitBar が決める */
 .back {
   position: relative;
   display: inline-flex; align-items: center;
   min-height: 36px; font-size: 14px;
   color: var(--c-kon); text-decoration: none;
 }
-.back-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* 4j：戻るの字は題の左まで */
+.back-t { min-width: 0; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; word-break: break-all; } /* 4j：戻るの字は題の左まで */
 .back::after { content: ""; position: absolute; inset: -4px -8px; }
 main { padding: 16px; max-width: 640px; margin: 0 auto; }
 .home { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
