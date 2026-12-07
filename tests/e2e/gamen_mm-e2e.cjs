@@ -220,7 +220,7 @@ async function run(br, port) {
       await toPerson(pg, 'A');
       await pg.click('details[data-acc="vs"] summary');
       const vs = await pg.evaluate(() => [...document.querySelectorAll('.s-vs tr')].slice(1).map((tr) => tr.children[0].textContent + ':' + tr.children[1].textContent).sort());
-      ok('M1 相手ごとも組の写し＝A の相手のつかさ（r1）と森川（r2）が「つかさ」1行 2（組に入れていない B は部屋ごとの2行のまま）', canon(vs) === canon(['B:1', 'B:1', 'C:1', 'D:1', 'つかさ:2']), vs);
+      ok('M1 相手ごとも組の写し＝A の相手のつかさ（r1）と森川（r2）が「つかさ」1行 2（組に入れていない B も VSKEY で同じ鍵＝部屋をまたいで1行 2）', canon(vs) === canon(['B:2', 'C:1', 'D:1', 'つかさ:2']), vs);
       await noBand(pg, 'M1');
     });
     // M2 名前を変える（組）→ 題と一覧が変わる・1名の組（名前を変えただけ）に［元の名前に分ける］は出ない
