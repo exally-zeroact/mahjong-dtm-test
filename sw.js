@@ -8,7 +8,7 @@
  * ★install は続きの置き場を作らない★（swupd_sadame v1.3.1 §1：WebKit は落ちた install だけが触った控えを中身ごと捨て、名前だけ残して以後の put を黙って捨てる＝11-27 測った）。
  * 入れ替え：install で skipWaiting しない。画面の［入れ替える］で SKIP_WAITING が来た時だけ（js/sw-reg.js）。
  */
-const VER = 'c8ae2e7f41d5';
+const VER = '9b6e9a97881e';
 const ASSETS = /*ASSETS-BEGIN*/[
   ['/css/app.css', '392551a623f3bc10793bf4ef384342e2af98c669ffdedc09fffc7284aaaf05d4'],
   ['/css/gamen.css', '10418277458bdf9bde3a230d4ca26e1a608b01fafd4e6b1d9997be97d0c40390'],
@@ -19,7 +19,7 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/index.html', '9695e2148f945371dc31f364c4bce017c1850423db366fec417f384bf0162b69'],
   ['/js/appbar.mjs', '195c793b7ce5aa08c3826412ae77010a5e88766f6e1975bb76d05504dd95ab9f'],
   ['/js/env-badge.js', '30640dd937852a701454d15305038370525bb5d836156d910e7691118fc736df'],
-  ['/js/exally-login.js', '9aa48ed99bfee05807e56c0d3f50acfdf3ab9eced1c8dff2df89cd145e6ba6fa'],
+  ['/js/exally-login.js', '5e48fa7307ea341b111a0d528de2fc3c375b416501892fd3692900df0058b160'],
   ['/js/fit-num.mjs', '88f70792cae3b8220667ac610300a743014202febc28f63e7cf2225a5a4d17b1'],
   ['/js/gamen-core.mjs', '3997ea448ec43549775453b46686f8ee5fa5f44dcee8420088be4d1543401323'],
   ['/js/gamen-home.mjs', 'b49731151f768a346d08eaa70fa2b8e983c5390a6bd72e40dc79904e641dd666'],
@@ -83,7 +83,6 @@ const FB = 'mj-tmp-' + VER + '-x';              // mj-part も mj-conf も無い
 const DONE = O + '/__mj_done';
 const CACHE_RE = /^mj-[0-9a-f]{12}$/;
 const V_RE = /^\/v\/([0-9a-f]{12})(\/.*)$/;
-const TOKEN_RE = /^\/r\/([0-9a-f]{32})\/?$/; // js/gamen-core.mjs の tokenFromPath と同じ字（試験で見る）
 const PATHS = new Map(ASSETS);
 const WAIT = self.MJ_WAIT_MS || 3000;          // 画面と supa-config のネット待ち
 const RETRY = self.MJ_RETRY_MS || 30000;       // 取り直しが落ちた後に、次に走れるまで
@@ -291,7 +290,7 @@ async function fromCache(ver, p) {
 async function onNavigate(e, url) {
   let p = url.pathname;
   if (p === '/') p = '/index.html';
-  else if (TOKEN_RE.test(p) || p === '/r/' || p === '/r') p = '/taikyoku.html'; // ID-TSUNAGU §3：名前ごとの招待＝/r/#i=<token>（ハッシュは道に来ない）
+  else if (p === '/r' || p.startsWith('/r/')) p = '/taikyoku.html'; // ID-TSUNAGU §3 の /r/#i=・URLBROKEN：切れた /r/… も対局の頁で知らせる（/robots.txt 等は巻き込まない）
   const done = await isDone(C);
   if (!done) { startRefill(e); return fetch(e.request); }          // 控えが使えない＝この画面は全部ネット（素の html）
   if (PATHS.has(p) && p.endsWith('.html')) {
