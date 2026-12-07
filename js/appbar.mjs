@@ -22,9 +22,10 @@ export function fitBar() {
   h.style.maxWidth = Math.max(48, Math.floor(inner - 2 * (side + GAP))) + 'px';
   h.title = h.textContent;
   // MIKIRE 12-07（コンサルの決め：…で隠さない）＝題が入らない時は字を1px ずつ 12px まで縮め、それでも入らなければ2段に折る
-  h.style.fontSize = ''; h.style.whiteSpace = ''; h.style.lineHeight = '';
+  h.style.fontSize = ''; h.style.whiteSpace = ''; h.style.lineHeight = ''; h.style.overflow = '';
   for (let fs = 16; fs >= 12 && h.scrollWidth > h.clientWidth + 0.5; fs--) h.style.fontSize = fs + 'px';
-  if (h.scrollWidth > h.clientWidth + 0.5) { h.style.whiteSpace = 'normal'; h.style.lineHeight = '1.15'; }
+  // 2段の時は箱で切らない＝Linux の日本語の字（Noto CJK）は字の背丈が行の高さ 1.15 より高く、hidden の箱で上下が切れていた（CI の 280 幅・12-07）
+  if (h.scrollWidth > h.clientWidth + 0.5) { h.style.whiteSpace = 'normal'; h.style.lineHeight = '1.2'; h.style.overflow = 'visible'; }
   b.style.maxWidth = Math.max(BACK_MIN, Math.floor(inner / 2 - h.offsetWidth / 2 - GAP)) + 'px';
 }
 if (typeof window !== 'undefined') window.addEventListener('resize', () => fitBar());

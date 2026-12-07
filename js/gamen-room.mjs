@@ -1151,7 +1151,6 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (shut() && !table) { shownTag = tagKey(); el.innerHTML = bandsHtml() + noteHtml + '<p class="setsumei" id="rEmpty">' + (room.closed ? 'この部屋は終わりました。中身はありません。' : 'このリーグの対局はまだありません') + '</p>'; wireBands(); return; } // A27：［部屋を消す］はルールの頁
     const v = table ? chainView(st, table.table_id) : { date: today(), rate: baseRules().rate ?? null, rows: [], nextNo: 1, windows: [], seatPeople: [], parts: [] }; // C4 §5a：鎖で1つ
     shownTag = tagKey();
-    const tkLeft = el.querySelector('#rTaku') ? el.querySelector('#rTaku').scrollLeft : 0; // 描き直しても横の位置を残す
     // SHARE v2.1 §2-1：bar の下の右寄せに［共有］（部屋なしは持ち主で端末だけの写しが無い時・shared は開いた部屋）。VIEW・終えた部屋は出さない
     const shareOk = !!onShare && !shut() && !(room.kind === 'solo' && (room.owner !== true || st.needs_upload));
     const topB = (LG && table ? '<button type="button" class="btn-s" id="rTochu">途中経過</button>' : '') + (shareOk ? '<button type="button" class="btn-s" id="rShareTop"' + (shareWait ? ' disabled' : '') + '>共有</button>' : '');
@@ -1192,7 +1191,6 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     fitNums(el, '.r-w-big, .r-hyou td b'); // 4g
     const wrap = el.querySelector('.r-hyou-wrap');
     if (wrap) wrap.scrollTop = wrap.scrollHeight;
-    takuScroll(tkLeft);
     wireRoom(); wireBands(); wireLgEnd('r');
   }
   /* ── L §1 A25（l_sadame v1.3）：卓を消す・戻す＝L だけ・その日が締まっていない時（締めた日は頁の下を出さない＝釦も出ない）。
@@ -1396,16 +1394,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     h += takuAskHtml(sid, on);
     return h;
   }
-  // 今の卓が見える所へ（前の横の位置から・はみ出す時だけ真ん中へ寄せる）
-  function takuScroll(left) {
-    const tk = el.querySelector('#rTaku');
-    if (!tk) return;
-    tk.scrollLeft = left;
-    const b = tk.querySelector('[aria-pressed="true"]');
-    if (!b) return;
-    const x = b.getBoundingClientRect().left - tk.getBoundingClientRect().left + tk.scrollLeft; // 並びの中での左の位置
-    if (x < tk.scrollLeft || x + b.offsetWidth > tk.scrollLeft + tk.clientWidth) tk.scrollLeft = Math.max(0, x - (tk.clientWidth - b.offsetWidth) / 2);
-  }
+  // MIKIRE 12-07：卓の釦は折り返して全部見える（.r-taku の flex-wrap）＝今の卓を横へ送る takuScroll は要らなくなったので外した
   function pickTaku(tid) {
     const t = st.tables.find((x) => x.table_id === tid);
     if (!t) return;
