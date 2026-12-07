@@ -388,6 +388,7 @@ const MUT = [
   { file: GH, from: 'dropPleave(uid, rid); // 答えが決まった', to: '// 答えが決まった', name: '出られない答えで印を残す', only: 'T3' },
   { file: GH, from: "if (typeof navigator !== 'undefined' && navigator.onLine === false) return '電波がつながってから出られます。';", to: '', name: '出るの電波の門を抜く', only: 'T6' },
   { file: GH, from: 'if (res.ok !== false || !e || KEEP_LEAVE.has(e)) return say(', to: 'if (res.ok !== false || !e || KEEP_LEAVE.has(e)) dropPleave(uid, rid); if (res.ok !== false || !e || KEEP_LEAVE.has(e)) return say(', name: '返りが切れた時に印を消す', only: 'T4' },
+  { file: GH, from: "ev.target.closest('a, button') && !ev.target.closest(KEEP_X)", to: "ev.target.closest('a, button')", name: '確かめの押し直しも頁全体の捨てで捨てる（HOMEDBL）', only: 'T4' },
   { file: GH, from: 'if (unsent(uid, rid, m)) return UNSENT;', to: '', name: '送れていない点の門を抜く', only: 'T9' },
   { file: GH, from: "if (pc) return '部屋を終える送りの途中です。", to: "if (false) return '部屋を終える送りの途中です。", name: '部屋を終える途中の門を抜く', only: 'T9' },
   { file: GH, from: "r.owner === false ? { kan: r.role === 'kan' } : null; // RULEKESU §2：倉庫", to: "(r.owner === false || (lx && lx.not_owner)) ? { kan: r.role === 'kan' } : null; // RULEKESU §2：倉庫", name: '控えの古い not_owner で持ち主に［出る］', only: 'T3' },
