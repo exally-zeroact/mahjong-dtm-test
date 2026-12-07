@@ -223,6 +223,15 @@ async function run(br, port) {
       ok('S3 URL＝/r/<送った token>・QR が初めから出る・［URL を送る］だけ（［QR を見せる］なし・v2.2）', URLOK(await txt(A.pg, '#mUrl'), op.url_token) && (await shown(A.pg, '#mQr svg')) && (await shown(A.pg, '#btnCopy')) && !(await A.pg.$('#btnQr')), await txt(A.pg, '#mUrl'));
       const mid = await A.pg.evaluate(() => { const k = document.querySelector('.h-kyk'), b = document.querySelector('#btnCopy'); if (!k || !b) return null; const a = k.getBoundingClientRect(), c = b.getBoundingClientRect(); return { l: c.left - a.left, r: a.right - c.right }; });
       ok('S3 ［URL を送る］は真ん中（左右の余白が同じ・v2.2）', !!mid && Math.abs(mid.l - mid.r) <= 1 && mid.l > 8, mid);
+      // G1 COPYDBL：［URL を送る］を2度押し＝共有は1回だけ（共有の窓が開いている間の2回目は捨てる）・閉じたら押せる
+      await A.pg.evaluate(() => { window.__sh = 0; window.__shDone = null; Object.defineProperty(navigator, 'share', { configurable: true, writable: true, value: () => { window.__sh++; return new Promise((ok) => { window.__shDone = ok; }); } }); });
+      await A.pg.click('#btnCopy'); await A.pg.click('#btnCopy', { force: true }).catch(() => {});
+      ok('S3 2度押しで共有は1回（COPYDBL）', (await A.pg.evaluate(() => window.__sh)) === 1, await A.pg.evaluate(() => window.__sh));
+      await A.pg.evaluate(() => window.__shDone && window.__shDone());
+      await waitFor(async () => !(await A.pg.evaluate(() => document.querySelector('#btnCopy').disabled)), 4000);
+      await A.pg.click('#btnCopy');
+      ok('S3 共有を閉じた後はまた押せる（COPYDBL）', (await A.pg.evaluate(() => window.__sh)) === 2, await A.pg.evaluate(() => window.__sh));
+      await A.pg.evaluate(() => window.__shDone && window.__shDone());
       ok('S3 パスの行を出さない（［共有］で作った部屋）', !(await shown(A.pg, '#mPass')));
       ok('S3 戻りの釦＝［対局に戻る］', (await txt(A.pg, '#btnToRoom')) === '対局に戻る');
       const row = await lsRow(A.pg, 'u1', 'c1');
@@ -364,6 +373,8 @@ const MUT = [
   { file: GR, from: "(room.owner !== true || st.needs_upload)", to: "(room.owner !== true)", name: '端末だけの写しにも［共有］', only: 'S1' },
   { file: 'css/gamen.css', from: '.r-tochu-top { display: flex; justify-content: flex-end; gap: 8px;', to: '.r-tochu-top { display: flex; gap: 8px;', name: '［共有］を右に寄せない', only: 'S1' },
   { file: GR, from: '      if (shareWait) return;\n', to: '', also: [{ from: "(shareWait ? ' disabled' : '')", to: "''" }], name: '押している間も送る（2度押しで2回）', only: 'S2' },
+  { file: GT, from: '    if (sharing) return;\n', to: '', also: [{ from: "sharing = true; busy($('btnCopy'), true);", to: 'sharing = true;' }], name: '［URL を送る］の2度押しで共有が2回（COPYDBL）', only: 'S3' },
+  { file: GT, from: "} finally { sharing = false; busy($('btnCopy'), false); }", to: '} finally { }', name: '共有を閉じても押せない（COPYDBL）', only: 'S3' },
   { file: GT, from: "export const shareName = (d) => '対局 ' + d.getFullYear() + '/'", to: "export const shareName = (d) => '対局 ' + d.getFullYear() + '-'", name: '名の形を変える', only: 'S2' },
   { file: GT, from: "url_token: p.token, url_token_hash:", to: "url_token_hash:", name: 'url_token を送らない', only: 'S2,S3' },
   { file: GT, from: "showMade(patchRoom(me.id, rid, patch) || room, null, '共有');", to: "showMade(patchRoom(me.id, rid, patch) || room, null);", name: '共有の画面の題を変えない', only: 'S3' },
