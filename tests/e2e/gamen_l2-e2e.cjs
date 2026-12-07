@@ -617,6 +617,20 @@ async function run(br, port) {
       ok('L15 見るだけ＝入れる釦も［次の対局へ］も無い（L が開いても）・▾ なし', !(await has(A.pg, '#rAdd')) && !(await has(A.pg, '#rNext')) && !(await has(A.pg, '#vRoom select')));
       await shot(A.pg, 'l15_view');
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
+    // L15p TBLPPL 定め v1：見るだけ・1回戦 M0-3・2回戦 M0-3 で1半荘の後に席を M0-2＋M4 に替えた（M4 は半荘まだ）＝1回戦の表は4列「—」なし／2回戦（今の回戦）の表は M4 を足して5列「—」1
+    if (want('L15p')) try { NM = 'L15p';
+      const P1 = M.slice(0, 4), P2 = [M[0], M[1], M[2], M[4]]; // 2回戦は P1 で1半荘の後に席を P2 へ
+      mkRoom('l15p'); mkLeague('l15p', { league_id: LID, rules: LR4 });
+      seed('l15p', [day(S1), tb(T(1), S1, '卓1'), seats(T(1), P1)]); kaiOn('l15p');
+      seed('l15p', [H(U(371), T(1), P1, [40000, 30000, 20000, 10000]), NX(T(1), 2), H(U(372), T(1), P1, [10000, 20000, 30000, 40000]), seats(T(1), P2)]);
+      const A = await device('L15p', 'u1', seedOf('u1', 'l15p'));
+      await A.pg.goto(`http://127.0.0.1:${port}/taikyoku.html?room=l15p&league=${LID}&view=1`); await A.pg.waitForSelector('#vRoom .r-top');
+      await waitFor(async () => (await A.pg.$('#vRoom .r-hyou')).length === 2, 5000);
+      const heads = await A.pg.evaluate(() => [...document.querySelectorAll('#vRoom .r-hyou')].map((t) => ({ th: t.querySelectorAll('thead th').length, dash: [...t.querySelectorAll('tfoot td')].filter((d) => d.textContent.trim() === '—').length })));
+      ok('L15p 見るだけ 1回戦＝列4人・「—」なし（今の席の M4 を足さない）', heads.length === 2 && heads[0].th === 5 && heads[0].dash === 0, heads);
+      ok('L15p 見るだけ 2回戦（今の回戦）＝M4 を足して列5人・計に「—」1', heads.length === 2 && heads[1].th === 6 && heads[1].dash === 1, heads);
+      await shot(A.pg, 'l15p_view');
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
     // L16 LGFIX v4 F2・F4：点が入ったリーグ＝一覧の行に左［途中経過］右［再開］／［途中経過］は見るだけ（日を作らない・書かない）・‹ は一覧／［再開］＝この端末が最後に開いた卓（卓2）・同じ日・点が打てる
     if (want('L16')) try { NM = 'L16';
       mkRoom('l16'); mkLeague('l16', { league_id: LID, rules: LR4 });
@@ -784,6 +798,8 @@ const MUT = [
   { file: G, from: "kai0 = Number.isInteger(picking.kai0) ? picking.kai0 : curKai(st, t.table_id);", to: 'kai0 = curKai(st, t.table_id);', name: '［人を替える］の後に開いた時の回戦を落とす（L13）', only: 'L13' },
   { file: G, from: "if (s.kind === 'conflict') { since = null; sync(); H.lost = true; return false; }", to: "if (s.kind === 'conflict') { H.lost = true; return false; }", name: 'conflict の後に読み直さない（L12）', only: 'L12' },
   { file: G, from: "nextNote = '他の端末が先に次の対局へ進めました。", to: "nextNote = null && '", name: '先を越された字を出さない（L12）', only: 'L12' },
+  { file: G, from: 'seatPeople: r.no === rs[rs.length - 1].no ? v.seatPeople : [] };', to: 'seatPeople: v.seatPeople };', name: 'TBLPPL 見るだけの過去の回戦にも今の席の人を足す（L15p）', only: 'L15p' },
+  { file: G, from: 'seatPeople: r.no === rs[rs.length - 1].no ? v.seatPeople : [] };', to: 'seatPeople: r === rs[rs.length - 1] ? v.seatPeople : [] };', name: 'TBLPPL 今の回戦の判定を === に戻す（見るだけで足さない・L15p）', only: 'L15p' },
   { file: G, from: "if (rsV.length >= 2) h +=", to: 'if (false) h +=', name: '見るだけで回戦を縦に並べない（L15）', only: 'L15' },
   { file: G, from: "return (p.many ? k + '回戦 ' : '') + m + '回目';", to: "return m + '回目';", name: '次の半荘の名に回戦を付けない（L9）', only: 'L9' },
   { file: G, from: '    // LGFIX v3 F1：リーグの日に［対局を中断］は出さない（中断は作らない・司さん 12-06）', to: "    if (table && lgEndSid(sid) && isL()) h += '<button class=\"btn btn-main\" id=\"rEnd\">対局を中断</button>';", name: 'F1 リーグの日の L に［対局を中断］を戻す（L4・L5）', only: 'L4,L5' },
