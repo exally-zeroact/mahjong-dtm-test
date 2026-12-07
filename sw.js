@@ -8,7 +8,7 @@
  * ★install は続きの置き場を作らない★（swupd_sadame v1.3.1 §1：WebKit は落ちた install だけが触った控えを中身ごと捨て、名前だけ残して以後の put を黙って捨てる＝11-27 測った）。
  * 入れ替え：install で skipWaiting しない。画面の［入れ替える］で SKIP_WAITING が来た時だけ（js/sw-reg.js）。
  */
-const VER = 'e4b65789175b';
+const VER = '777c68e230f7';
 const ASSETS = /*ASSETS-BEGIN*/[
   ['/css/app.css', 'a7b13a02740d957cceb4248dfcbbe9ff84da1059291a0bc6af5f440fe97b6f45'],
   ['/css/gamen.css', '486319e697e4b5880957c73802151a8d790bdb684c3f7e765b82287abb8c8ca6'],
@@ -83,7 +83,6 @@ const FB = 'mj-tmp-' + VER + '-x';              // mj-part も mj-conf も無い
 const DONE = O + '/__mj_done';
 const CACHE_RE = /^mj-[0-9a-f]{12}$/;
 const V_RE = /^\/v\/([0-9a-f]{12})(\/.*)$/;
-const TOKEN_RE = /^\/r\/([0-9a-f]{32})\/?$/; // js/gamen-core.mjs の tokenFromPath と同じ字（試験で見る）
 const PATHS = new Map(ASSETS);
 const WAIT = self.MJ_WAIT_MS || 3000;          // 画面と supa-config のネット待ち
 const RETRY = self.MJ_RETRY_MS || 30000;       // 取り直しが落ちた後に、次に走れるまで
@@ -291,7 +290,7 @@ async function fromCache(ver, p) {
 async function onNavigate(e, url) {
   let p = url.pathname;
   if (p === '/') p = '/index.html';
-  else if (TOKEN_RE.test(p) || p === '/r/' || p === '/r') p = '/taikyoku.html'; // ID-TSUNAGU §3：名前ごとの招待＝/r/#i=<token>（ハッシュは道に来ない）
+  else if (p === '/r' || p.startsWith('/r/')) p = '/taikyoku.html'; // ID-TSUNAGU §3 の /r/#i=・URLBROKEN：切れた /r/… も対局の頁で知らせる（/robots.txt 等は巻き込まない）
   const done = await isDone(C);
   if (!done) { startRefill(e); return fetch(e.request); }          // 控えが使えない＝この画面は全部ネット（素の html）
   if (PATHS.has(p) && p.endsWith('.html')) {
