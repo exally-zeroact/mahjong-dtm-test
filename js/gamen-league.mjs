@@ -254,7 +254,7 @@ function renderList() {
   // 押された［削除］をもう一度押す＝［やめる］と同じ（送っている間は何もしない・op_id を作り直さない）
   for (const b of $('vList').querySelectorAll('[data-ldel]')) b.onclick = () => { if (b.getAttribute('aria-pressed') === 'true') { if (ldel && ldel.busy) return; ldel = null; delRender(); return; } openDel(b.dataset.r, b.dataset.ldel); };
   wireDel($('vList'));
-  for (const b of $('vList').querySelectorAll('[data-roster]')) b.onclick = () => { const x = rooms.get(b.dataset.roster); x.roster = !x.roster; x.mm = null; x.redit = null; if (x.roster) rosterLoad(b.dataset.roster); renderList(); };
+  for (const b of $('vList').querySelectorAll('[data-roster]')) b.onclick = () => { const x = rooms.get(b.dataset.roster); if (performance.now() < (x.rosterTo || 0)) return; x.rosterTo = performance.now() + 400; x.roster = !x.roster; /* ROSTDBL（G3 12-07）：2度押しで開いてすぐ閉じない＝400ms は次の押しを捨てる */ x.mm = null; x.redit = null; if (x.roster) rosterLoad(b.dataset.roster); renderList(); };
   wireRoster();
   for (const b of $('vList').querySelectorAll('[data-reread]')) b.onclick = async () => { const k = await readOne(b.dataset.reread); if (k === 'mj_session') relogin(() => loadAll()); renderList(); if (k === 'ok') playLoad(b.dataset.reread); };
 }
