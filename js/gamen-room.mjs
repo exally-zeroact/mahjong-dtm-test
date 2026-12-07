@@ -476,7 +476,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     prefill = null;
     const typed = (m) => { const j = p.seats.indexOf(m); return j >= 0 && Number.isInteger(p.cells[j]) ? p.cells[j] : null; };
     const xr = chainView(st, x.table_id).rows.find((y) => y.hanchan_id === x.hanchan_id);
-    const noT = hanText(x.table_id, x.hanchan_id, xr ? xr.no : x.no); // 5w §5
+    const noT = hanText(x.table_id, x.hanchan_id, xr ? (xr.no ?? xr.vno) : x.no); // 5w §5
     const missT = (seats) => { const ms = p.seats.filter((m) => typed(m) !== null && !seats.includes(m)); return ms.length ? '（' + ms.map((m) => nameOf(m) + ' ' + boxNum(typed(m)) + '点').join('・') + ' は、この回に居ないので入れていません）' : ''; }; // 4n 止め2
     if (!x.voided && x.cells.some((v) => v === null)) {
       startEntry(x.hanchan_id);
@@ -646,7 +646,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     for (const hd of chainHeads(sid)) {
       const t = st.tables.find((x) => x.table_id === hd), v = chainView(st, hd), ch = tableChain(st, hd);
       const lb = (t && t.label) || '卓';
-      parts.push(lb + ' ' + (v ? v.rows.length : 0) + '回');
+      parts.push(lb + ' ' + (v ? v.rows.filter((r) => !r.voided).length : 0) + '回'); // DUPVOID §2：取り消した回は数えない
       const nOpen = st.hanchans.filter((h) => ch.includes(h.table_id) && !h.voided && Array.isArray(h.cells) && h.cells.some((c) => c === null || c === undefined)).length;
       if (nOpen) open.push(lb + ' は点がまだの回が ' + nOpen + ' つあります');
     }
@@ -1162,7 +1162,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     //   今の回戦がまだ空（［次の対局へ］の後）＝表の頭だけ（選んだ人）
     const rsV = VIEW ? kaiList() : [];
     if (rsV.length >= 2) h += rsV.map((r) => '<p class="sec r-kai-h" data-kai="' + r.no + '">' + r.no + '回戦</p>' + (renderTable(kaiView(v, r)) || '<p class="r-hint">半荘なし</p>')).join('');
-    else h += (v.rows.length || mochiAny(v) || chipAny(v) ? renderTable(kaiView(v)) : '') || renderHead(preSeats());
+    else h += (v.rows.some((r) => !r.voided) || mochiAny(v) || chipAny(v) ? renderTable(kaiView(v)) : '') || renderHead(preSeats());
     // 終えた部屋は［n回目の点を入れる］を出さない・終える送りの最中（closing）は押せない形
     if (!shut() && !(LG && !table && !isL())) h += '<button class="btn btn-main r-add" id="rAdd"' + (closingOn() ? ' disabled' : '') + '>' + addText(v) + '</button>'; // L でない入は日が開くまで出さない
     h += nextBtnHtml(v);
@@ -1268,12 +1268,13 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (lgOn(tid)) { const p = hanPos(st, tid, hid); if (p) return (p.many ? p.kai + '回戦 ' : '') + p.m + '回目'; }
     if (Number.isInteger(no)) return no + '回目';
     const cv = tid ? chainView(st, tid) : null, r = cv ? cv.rows.find((y) => y.hanchan_id === hid) : null;
-    return r ? r.no + '回目' : null;
+    const k = r ? (r.no ?? r.vno) : null; // DUPVOID §2：取り消した回は vno
+    return Number.isInteger(k) ? k + '回目' : null;
   }
   function newText(tid, kai0) {
     if (!lgOn(tid)) { const cv = tid ? chainView(st, tid) : null; return (cv ? cv.nextNo : 1) + '回目'; }
     const p = newPos(st, tid), rs = rounds(st, tid);
-    const k = Number.isInteger(kai0) && kai0 >= 1 && kai0 < p.kai ? kai0 : p.kai, m = k === p.kai ? p.m : rs[k - 1].hanchanIds.length + 1;
+    const k = Number.isInteger(kai0) && kai0 >= 1 && kai0 < p.kai ? kai0 : p.kai, m = k === p.kai ? p.m : rs[k - 1].liveIds.length + 1;
     return (p.many ? k + '回戦 ' : '') + m + '回目';
   }
   function rowText(tid, hid, no) {
@@ -1654,7 +1655,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   }
   function renderTable(v) {
     const mo = mochiAny(v) || chipAny(v) ? mochiBy(v) : null; // mochi §4①：0 でない対局前の得点が在る時だけ一番上の行（4k：チップだけでも）
-    if (!v.rows.length && !mo) return '';
+    const liveN = v.rows.filter((r) => !r.voided).length; // DUPVOID §2：取り消した回だけの卓は「半荘なし」
+    if (!liveN && !mo) return '';
     const moP = mo ? Object.fromEntries((v.windows || []).map((w) => [w.member_id, (mo[w.member_id] || 0) - chipIn10(v, w)])) : null; // 紙の pt だけ
     const moC = chipAny(v) ? Object.fromEntries((v.windows || []).map((w) => [w.member_id, w.mochiChip || 0])) : null;
     const ppl = tablePpl(v);
@@ -1662,6 +1664,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (mo && Object.values(moP).some((x) => x !== 0)) h += '<tr class="r-mochi" id="rMochiRow"><th><small>対局前の得点</small></th>' + ppl.map((p) => { const x = moP[p.member_id] || 0; return '<td><b class="' + sign(x) + '">' + fmtPt(x) + '</b><small>それまで</small></td>'; }).join('') + '</tr>';
     if (moC) h += '<tr class="r-mochi" id="rMochiChipRow"><th><small>対局前のチップ</small></th>' + ppl.map((p) => { const x = moC[p.member_id] || 0; return '<td><b class="' + sign(x) + '">' + fmtCnt(x) + '</b><small>枚</small></td>'; }).join('') + '</tr>'; // 4k §1-7
     for (const r of v.rows) {
+      if (r.voided) continue; // DUPVOID §2：取り消した回は表に出さない（戻すのは変更履歴の［取り消す］）
       h += '<tr class="' + (r.voided ? 'r-void' : '') + '"><th><button class="r-no" data-h="' + esc(r.hanchan_id) + '"' + (shut() ? ' disabled aria-label="' + esc(hanText(table.table_id, r.hanchan_id, r.no)) + '"' : ' aria-label="' + esc(hanText(table.table_id, r.hanchan_id, r.no)) + 'を直す"') + '>' + rowText(table.table_id, r.hanchan_id, r.no) + '</button></th>'; // 終えた部屋は直す頁へ入らない
       for (const p of ppl) {
         const c = r.by[p.member_id];
@@ -1677,7 +1680,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     // mochi §6-2 ②：計＝半荘の計＋対局前の得点（どちらも pt・画面だけで足す・lib の total10 には足さない）
     const kei = (m) => { const t = v.total10[m]; return mo && Number.isSafeInteger(t) ? t + (mo[m] || 0) : t; };
     h += '</tbody><tfoot><tr><th>計</th>' + ppl.map((p) => '<td><b class="' + sign(kei(p.member_id)) + '">' + fmtPt(kei(p.member_id)) + '</b></td>').join('') + '</tr></tfoot></table></div>';
-    if (v.rows.length > 10) h += '<p class="r-hint">↑ 上へなぞると 1回・2回 が出る（計は動かない）</p>';
+    if (liveN > 10) h += '<p class="r-hint">↑ 上へなぞると 1回・2回 が出る（計は動かない）</p>';
     return h;
   }
   // E2 §2：点がまだの席の名前（seats＝席の番号）
@@ -1953,7 +1956,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const ht = st.tables.find((t) => t.table_id === h.table_id); // 3l F5 再触り：開いている日（session）と違う日の半荘も「ほかの対局の半荘」（リーグの2日目に1日目の半荘が「1回目」と出た）
     if (table && ht && ht.session_id !== table.session_id) return null;
     const cv = chainView(st, h.table_id), r = cv ? cv.rows.find((y) => y.hanchan_id === H) : null;
-    return r ? r.no : (Number.isInteger(h.no) ? h.no : null);
+    return r ? (r.no ?? r.vno) : (Number.isInteger(h.no) ? h.no : null);
   }
   // 3l F5：履歴は部屋の全部（リーグの日・古い日）＝この画面の写しに無い半荘は「?回目」でなく「ほかの対局の半荘」
   // 3m F8：点の行は席の番号でなくその席の人の名前（写しに無い半荘・席が無い＝席n）
@@ -2638,7 +2641,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       // C4 §5a：番号は鎖の通し番号・数えはその回の卓のルール（直す書きはその回の卓のまま＝運ばない）
       const xr = chainView(st, table.table_id).rows.find((y) => y.hanchan_id === hid);
       const xt = st.tables.find((y) => y.table_id === x.table_id);
-      entry = { hanchan_id: hid, tid: x.table_id, K: comboOf(xt ? xt.rules : R), no: xr ? xr.no : x.no, R: xt ? xt.rules : R, seats: x.seats.slice(), cells: x.cells.map((v) => (v === null ? '' : boxNum(Number(v)))), lost: String(x.lost || 0), marks: x.cells.includes(null) ? [] : orderCovered(xt ? xt.rules : R, x.cells, x.ton_order, Object.prototype.hasOwnProperty.call(x, 'order_cells') ? x.order_cells : null) ? marksFromOrder(xt ? xt.rules : R, x.cells, orderIdx(x)) : [], voided: x.voided, tobiR: tobiROf(x.tobi_to), yakiR: yakiR(x).slice(), // A13：前の並びから同じ点の人の［上家］の印を戻す（§6＝覆っていない新しい同点なら印は空＝押し直し・行ごと）
+      entry = { hanchan_id: hid, tid: x.table_id, K: comboOf(xt ? xt.rules : R), no: xr ? (xr.no ?? xr.vno) : x.no, R: xt ? xt.rules : R, seats: x.seats.slice(), cells: x.cells.map((v) => (v === null ? '' : boxNum(Number(v)))), lost: String(x.lost || 0), marks: x.cells.includes(null) ? [] : orderCovered(xt ? xt.rules : R, x.cells, x.ton_order, Object.prototype.hasOwnProperty.call(x, 'order_cells') ? x.order_cells : null) ? marksFromOrder(xt ? xt.rules : R, x.cells, orderIdx(x)) : [], voided: x.voided, tobiR: tobiROf(x.tobi_to), yakiR: yakiR(x).slice(), // A13：前の並びから同じ点の人の［上家］の印を戻す（§6＝覆っていない新しい同点なら印は空＝押し直し・行ごと）
         // 開いた時の値と版（2d §3「edit の entry の版は今のまま」＝読み直しで写しが替わっても、ぶつかれば conflict で止める）
         orig: { cells: x.cells.slice(), cell_ver: x.cell_ver.slice(), lost: x.lost, version: x.version, ton_order: x.ton_order, order_version: x.order_version, order_cells: Object.prototype.hasOwnProperty.call(x, 'order_cells') ? x.order_cells : null, tobiR: tobiROf(x.tobi_to), tobi_version: x.tobi_version, yakiR: yakiR(x).slice(), yaki_version: yakiV(x) } };
     } else {
@@ -3021,7 +3024,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       const v = chainView(st, head);
       if (v.parts.length < 2) continue;
       v.parts.forEach((p, i) => {
-        const from = i === 0 ? 1 : v.splits[i - 1].upto + 1, upto = i < v.splits.length ? v.splits[i].upto : v.rows.length;
+        const from = i === 0 ? 1 : v.splits[i - 1].upto + 1, upto = i < v.splits.length ? v.splits[i].upto : v.nextNo - 1; // DUPVOID §2：生きた回の数
         const range = lgOn(head) ? lgRange(head, v, i, from, upto) : i === v.parts.length - 1 ? hanText(null, null, from) + 'から' : from === upto ? hanText(null, null, from) : upto < from ? partName(i, from, upto) + '（半荘なし）' : from + '〜' + hanText(null, null, upto); // 3n
         const fix = i < v.splits.length && !v.splits[i].same && st.extras.some((e) => e.table_id === p.table_id);
         h += '<p class="sec" data-part="' + i + '">' + esc(range) + '</p><div class="list" data-part-t="' + esc(p.table_id) + '">';

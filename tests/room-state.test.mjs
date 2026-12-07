@@ -1256,6 +1256,14 @@ console.log('■ A20 途中で人数も替える・押した時のルールで�
   ok('A20 (f) k が1増える（splits.upto 2）', cv && cv.splits.length === 1 && cv.splits[0].upto === 2, cv && J(cv.splits));
   ok('A20 (f) late は区切りの後に作った前の卓の回だけ（h1 false・h2 true）', cv && J(cv.rows.map((r) => [r.hanchan_id, r.late])) === J([['h1', false], ['h2', true]]), cv && J(cv.rows.map((r) => [r.hanchan_id, r.late])));
   ok('A20 (f) created_at が無い写しは late を出さない（黙って true にしない）', f2.ok && chainView(f2.state, 't1').rows.every((r) => r.late === false));
+  // DUPVOID §2：取り消した回は見せる番号を取らない（倉庫の no＝tno は今のまま・お金の式は変わらない）
+  const v1 = f2.ok ? applyOps(f2.state, [{ op: 'hanchan_void', hanchan_id: 'h1' }]) : null;
+  const vc = v1 && v1.ok ? chainView(v1.state, 't1') : null;
+  ok('DUPVOID §2 取り消した h1＝no null・vno 1／h2＝no 1', vc && J(vc.rows.map((r) => [r.hanchan_id, r.no, r.vno])) === J([['h1', null, 1], ['h2', 1, 1]]), vc && J(vc.rows.map((r) => [r.hanchan_id, r.no, r.vno])) + (v1 ? J(v1.res) : ''));
+  ok('DUPVOID §2 nextNo 2・splits.upto 1（生きた回で数える）', vc && vc.nextNo === 2 && vc.splits[0].upto === 1, vc && J({ n: vc.nextNo, s: vc.splits }));
+  ok('DUPVOID §2 倉庫の番号 tno は 1・2 のまま', vc && J(vc.rows.map((r) => r.tno)) === J([1, 2]), vc && J(vc.rows.map((r) => r.tno)));
+  const u1 = v1 && v1.ok ? applyOps(v1.state, [{ op: 'hanchan_unvoid', hanchan_id: 'h1' }]) : null, uc = u1 && u1.ok ? chainView(u1.state, 't1') : null;
+  ok('DUPVOID §2 戻すと入った順で振り直し（1・2）・nextNo 3', uc && J(uc.rows.map((r) => r.no)) === J([1, 2]) && uc.nextNo === 3, uc && J(uc.rows.map((r) => r.no)));
   ok('A20 (f) 区切っていない卓へ follow:false は今まで通りそのまま入る', applyOps(f0, [{ ...late, hanchan_id: 'h3' }]).ok);
   // (i) 持ち点だけ替えた（25000→30000・返し 30000）後に前の持ち点の合計の回を新しい卓へ＝入る・合計違いで ng・精算に入らない
   const i1 = run(f0, [tr({ ...u30, start_pts: 30000 })], K);
