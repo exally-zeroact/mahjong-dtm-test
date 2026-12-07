@@ -1013,8 +1013,9 @@ console.log("■ 2c-2d1 リーグの op 3つ・③' は who_league が same か 
   const L1 = '7d444840-9dc0-41b0-8a2d-1d6a6f3c2b11';
   ok('KEYS（頼みの並び）：session_add・league_create・league_save・league_owner_set',
     J(KEYS_OF('session_add')) === J(['session_id', 'date', 'rate', 'place', 'league_id']) &&
-    J(KEYS_OF('league_create')) === J(['league_id', 'name', 'date_from', 'date_to', 'rank_by', 'min_games', 'players_main', 'rules', 'rules_alt']) &&
-    J(KEYS_OF('league_save')) === J(['league_id', 'base_version', 'name', 'date_from', 'date_to', 'rank_by', 'min_games', 'rules', 'rules_alt']) &&
+    J(KEYS_OF('league_create')) === J(['league_id', 'name', 'date_from', 'date_to', 'rank_by', 'min_games', 'players_main', 'rules', 'rules_alt', 'rules_alt2']) &&
+    J(KEYS_OF('league_save')) === J(['league_id', 'base_version', 'name', 'date_from', 'date_to', 'rank_by', 'min_games', 'rules', 'rules_alt', 'rules_alt2']) &&
+    J(KEYS_OF('table_add')) === J(['table_id', 'session_id', 'label', 'alt', 'alt2']) &&
     J(KEYS_OF('league_owner_set')) === J(['league_id']));
   ok('リーグの op は PERSON_OPS（direct）・WHO＝kan/none/owner/none/none・RE＝no×5（A31・5x league_delete・LEAGUE-SHUURYOU league_end）', LEAGUE_OPS.every((n) => PERSON_OPS.includes(n)) && J(LEAGUE_OPS.map((n) => WHO[n])) === J(['kan', 'none', 'owner', 'none', 'none']) && J(LEAGUE_OPS.map((n) => RE[n])) === J(['no', 'no', 'no', 'no', 'no']));
   const SKIP = OP_NAMES.filter((n) => !ROLE_AT_GATE(n)).sort();
@@ -1308,6 +1309,19 @@ console.log('■ D2 リーグの頁の写し scope（d2_sadame v1.1 §2）');
   ok('D2 alt が bool でない → bad@alt・scope でない写しの alt true → bad@alt・alt false は ok', ER(applyOps(a.state, [{ op: 'table_add', table_id: 'u5', session_id: 'd1', label: '卓5', alt: 1 }], { scope: { ...sc, days: a.days } })) === 'bad@alt'
     && ER(applyOps(base(), [{ op: 'table_add', table_id: 't2', session_id: 's1', label: '卓2', alt: true }])) === 'bad@alt'
     && ER(applyOps(base(), [{ op: 'table_add', table_id: 't2', session_id: 's1', label: '卓2', alt: false }])) === 'ok');
+  // LGMIX：alt2 の卓（4人3打ち）＝その日の rules_alt2・alt と両方 true／rules_alt2 の無い日／bool でない／scope でない写し → bad@alt2
+  const R4y = { ...main, yon3: true, uma: [30, 10, -10, -30] };
+  const scX = { ...sc, rules_alt2: R4y };
+  const x = applyOps(m4, [sa(), { op: 'table_add', table_id: 'v1', session_id: 'd1', label: '卓1', alt2: true }, { op: 'table_add', table_id: 'v2', session_id: 'd1', label: '卓2', alt: true }, { op: 'table_add', table_id: 'v3', session_id: 'd1', label: '卓3' }], { scope: scX });
+  ok('LGMIX days に rules_alt2 を写す・alt2 の卓は 4人3打ち（yon3・その日のウマ）・alt は3人・主は4人', x.ok && x.days[0].rules_alt2 === R4y && T(x.state, 'v1').rules.yon3 === true && J(T(x.state, 'v1').rules.uma) === J(R4y.uma)
+    && T(x.state, 'v2').rules.players === 3 && T(x.state, 'v3').rules.players === 4 && !T(x.state, 'v3').rules.yon3, ER(x));
+  ok('LGMIX scope に rules_alt2 が無い時の days は rules_alt2 null', a.ok && a.days[0].rules_alt2 === null);
+  ok('LGMIX alt と alt2 の両方 true → bad@alt2', ER(applyOps(x.state, [{ op: 'table_add', table_id: 'v4', session_id: 'd1', label: '卓4', alt: true, alt2: true }], { scope: { ...scX, days: x.days } })) === 'bad@alt2');
+  ok('LGMIX rules_alt2 の無い日の alt2 → bad@alt2', ER(applyOps(a.state, [{ op: 'table_add', table_id: 'v5', session_id: 'd1', label: '卓5', alt2: true }], { scope: { ...sc, days: a.days } })) === 'bad@alt2');
+  ok('LGMIX alt2 が bool でない → bad@alt2・scope でない写しの alt2 true → bad@alt2・alt2 false／null は ok', ER(applyOps(x.state, [{ op: 'table_add', table_id: 'v6', session_id: 'd1', label: '卓6', alt2: 'y' }], { scope: { ...scX, days: x.days } })) === 'bad@alt2'
+    && ER(applyOps(base(), [{ op: 'table_add', table_id: 't2', session_id: 's1', label: '卓2', alt2: true }])) === 'bad@alt2'
+    && ER(applyOps(base(), [{ op: 'table_add', table_id: 't2', session_id: 's1', label: '卓2', alt2: false }])) === 'ok'
+    && ER(applyOps(base(), [{ op: 'table_add', table_id: 't2', session_id: 's1', label: '卓2', alt2: null }])) === 'ok');
   ok('D2 scope の days に無い日の table_add → bad@session_id', ER(applyOps(base(), [{ op: 'table_add', table_id: 't2', session_id: 's1', label: '卓2' }], { scope: sc })) === 'bad@session_id');
   const bad = applyOps(m4, [sa(), { op: 'table_add', table_id: 'u1', session_id: 'd1', label: '' }], { scope: sc });
   ok('D2 組が弾かれたら days も写しも増えない', !bad.ok && bad.days === undefined && bad.state === m4 && sc.days.length === 0);
