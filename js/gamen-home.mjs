@@ -196,24 +196,26 @@ const QUIET = 400;
 let quietTo = 0, quietSel = '';
 /* HOMEDBL（SIM-ZEN G1）：［消す］［出る］を決めた直後（カードが消える）・［ほか n 部屋］の直後（カードが指の下へ出る）＝2度目が一覧の外のタイル（戦績・対局）や出てきたカードのリンクに当たって頁が移り、消す送りも切れた。
    その間（QUIET ms）だけ、頁の中のリンク・釦の押しを捨てる（一覧の中の 3y の捨てと別に・頁全体で先に見る）。
-   確かめの［消す］［出る］［やめる］（data-x go/lgo/no/lno）は捨てない＝3y と同じ。返りが切れて確かめが開いたままの時、すぐの押し直しを捨てない（同じ釦の2度押しは inflightL・印で止まる） */
-let quietOut = 0;
+   確かめの［消す］［出る］［やめる］（data-x go/lgo/no/lno）は捨てない＝3y と同じ。返りが切れて確かめが開いたままの時、すぐの押し直しを捨てない（同じ釦の2度押しは inflightL・印で止まる）。
+   ただし捨てないのは今決めた部屋（quietRid）の確かめだけ＝確かめが2つ開いている時、A の［消す］の2度目が指の下へ来た B の［消す］に当たって B まで消さない（HOMEDBL 本番前 止め1） */
+let quietOut = 0, quietRid = '';
 const KEEP_X = 'button[data-x="go"], button[data-x="lgo"], button[data-x="no"], button[data-x="lno"]';
-document.addEventListener('click', (ev) => { if (performance.now() < quietOut && ev.target instanceof Element && ev.target.closest('a, button') && !ev.target.closest(KEEP_X)) { ev.preventDefault(); ev.stopPropagation(); } }, true);
+document.addEventListener('click', (ev) => { if (performance.now() < quietOut && ev.target instanceof Element && ev.target.closest('a, button') && (ev.target.closest(KEEP_X) || {}).dataset?.rid !== quietRid) { ev.preventDefault(); ev.stopPropagation(); } }, true);
 function onBox(ev) {
   if (quietSel && performance.now() < quietTo && ev.target.closest(quietSel)) { ev.preventDefault(); return; } // 3y
-  if (ev.target.closest('button[data-more]')) { ev.preventDefault(); showAll = true; repaint(); quietOut = performance.now() + QUIET; return; }
+  if (ev.target.closest('button[data-more]')) { ev.preventDefault(); showAll = true; repaint(); quietOut = performance.now() + QUIET; quietRid = ''; return; }
   const b = ev.target.closest('button[data-x]');
   if (!b || b.disabled || !curUid) return;
   ev.preventDefault();
   const rid = b.dataset.rid, k = b.dataset.x;
+  if (performance.now() < quietOut && rid !== quietRid) return; // HOMEDBL 止め1：決めた直後は他の部屋の釦を動かさない
   if (k === 'ask') { ui.set(rid, { open: true }); repaint(); quietTo = performance.now() + QUIET; quietSel = 'a.h-cont'; }
   else if (k === 'lask') { ui.set(rid, { lopen: true }); repaint(); quietSel = 'a.h-cont'; quietTo = performance.now() + QUIET; }
   else if (k === 'lno') { if ((ui.get(rid) || {}).busy) return; dropPleave(curUid, rid); ui.delete(rid); repaint(); }
   else if (k === 'lgo') { goLeave(curUid, rid); quietSel = 'a.h-cont, .h-x'; quietTo = performance.now() + QUIET; }
   else if (k === 'no') { ui.delete(rid); repaint(); }
   else if (k === 'go') { goDel(curUid, rid); quietTo = performance.now() + QUIET; quietSel = 'a.h-cont, .h-x'; }
-  if (k === 'go' || k === 'lgo') quietOut = performance.now() + QUIET; // HOMEDBL
+  if (k === 'go' || k === 'lgo') { quietOut = performance.now() + QUIET; quietRid = rid; } // HOMEDBL
 }
 
 const card = (rid, name, m, gate, own, lv) => '<div class="h-card' + (own ? ' h-own' : '') + '" data-rid="' + esc(rid) + '"><a class="h-cont" href="/taikyoku.html?room=' + encodeURIComponent(rid) + '" data-rid="' + esc(rid) + '"><span class="h-txt"><span class="h-r">' + esc(name) + '</span>' +

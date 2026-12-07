@@ -541,6 +541,21 @@ async function run(br, port) {
       const n = await A.pg.evaluate(() => document.querySelectorAll('#tsuzuki .h-card:not([hidden])').length);
       ok('H14 ［ほか n 部屋］の直後の2度目（出てきたカード）で部屋へ行かない・4部屋が出る', (await here()) === '/index.html' && n === 4, [await here(), n]);
     });
+    // HOMEDBL 本番前 止め1：確かめが2つ開いている時、A の［消す］の2度目（指の下へ来た B の［消す］）で B を消さない。間が空けば B も消せる
+    await step('H15', async () => {
+      mkRoom('h15a', { name: '甲の会' }); mkRoom('h15b', { name: '乙の会' });
+      const A = await device('H15A', 'u1', seedOf('u1', [rowOf('h15a', 'u1', 9), rowOf('h15b', 'u1', 8)]));
+      await goHome(A.pg);
+      await tap(A.pg, 'h15a', 'ask'); await sleep(500); await tap(A.pg, 'h15b', 'ask'); await sleep(500);
+      const v0 = await view(A.pg);
+      ok('H15 確かめが2つ開く', !!cardOf(v0, 'h15a') && !!cardOf(v0, 'h15a').go && !!cardOf(v0, 'h15b') && !!cardOf(v0, 'h15b').go, v0);
+      await tap(A.pg, 'h15a', 'go');
+      await tap(A.pg, 'h15b', 'go'); await sleep(300);
+      const v1 = await view(A.pg); const b1 = cardOf(v1, 'h15b');
+      ok('H15 A を消した直後の2度目（B の［消す］）で B は消えない・確かめは開いたまま・消す送りは A の1本だけ', !cardOf(v1, 'h15a') && !!b1 && !!b1.go && delW('H15A').length === 1 && !DB.get('h15b').deleted_at, [v1, delW('H15A').length]);
+      await sleep(300); await tap(A.pg, 'h15b', 'go');
+      ok('H15 間が空けば B の［消す］で B も消える（送りは2本）', (await gone(A.pg, 'h15b')) && (await waitFor(async () => delW('H15A').length === 2, 4000)) >= 0, delW('H15A').length);
+    });
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 4).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
   return { pass, fail, bad };
@@ -548,8 +563,9 @@ async function run(br, port) {
 
 const GH = 'js/gamen-home.mjs', HM = 'js/heya-modosu.mjs', GR = 'js/gamen-room.mjs';
 const MUT = [
-  { file: GH, from: "  if (k === 'go' || k === 'lgo') quietOut = performance.now() + QUIET; // HOMEDBL\n", to: '', name: '消した直後の2度目で一覧の外へ移る（HOMEDBL）', only: 'H13' },
-  { file: GH, from: 'showAll = true; repaint(); quietOut = performance.now() + QUIET; return; }', to: 'showAll = true; repaint(); return; }', name: '［ほか n 部屋］の2度目で部屋へ行く（HOMEDBL）', only: 'H14' },
+  { file: GH, from: "  if (k === 'go' || k === 'lgo') { quietOut = performance.now() + QUIET; quietRid = rid; } // HOMEDBL\n", to: '', name: '消した直後の2度目で一覧の外へ移る（HOMEDBL）', only: 'H13' },
+  { file: GH, from: "showAll = true; repaint(); quietOut = performance.now() + QUIET; quietRid = ''; return; }", to: 'showAll = true; repaint(); return; }', name: '［ほか n 部屋］の2度目で部屋へ行く（HOMEDBL）', only: 'H14' },
+  { file: GH, from: '(ev.target.closest(KEEP_X) || {}).dataset?.rid !== quietRid)', to: '!ev.target.closest(KEEP_X))', also: ["  if (performance.now() < quietOut && rid !== quietRid) return; // HOMEDBL 止め1：決めた直後は他の部屋の釦を動かさない\n", ''], name: '確かめが2つ開いている時 A の［消す］の2度目が B の［消す］に当たって B も消す（HOMEDBL 止め1）', only: 'H15' },
   // 持ち主だけ（§2）
   { file: GH, from: "null, r.owner === true && !(lx && lx.not_owner), lv); // A28", to: "null, true); // A28", name: '倉庫の行の owner を見ない（誰のカードにも［消す］）', only: 'H1' },
   { file: GH, from: "lt && lt.gate, r.owner === true && !r.not_owner, lv);", to: "lt && lt.gate, true);", name: '控えのカードの owner を見ない', only: 'H1' },
