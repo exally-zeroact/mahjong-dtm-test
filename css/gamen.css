@@ -403,13 +403,28 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .s-rk td { height: 44px; padding: 6px 3px; font-size: 15px; }
 .s-rk td:first-child { width: 36px; color: var(--c-ji-usui); }
 /* 5t：どの表も列の位置を同じに（全レート・レートごと・月・リーグで 合計／平均順位／半荘 がずれない）＝幅を決めて名前の列が残りを取る */
-.s-rk { table-layout: fixed; }
+.s-rk { table-layout: fixed; --s-num: 200px; }
 .s-rk th:nth-child(1) { width: 36px; }
 .s-rk th:nth-child(3) { width: 84px; }
 .s-rk th:nth-child(4) { width: 72px; }
 .s-rk th:nth-child(5) { width: 44px; }
 .s-ci { white-space: nowrap; }
 .s-rk th:nth-child(2), .s-rk td.s-nmc { text-align: left; font-weight: 700; }
+/* MIKIRE-ALL（12-07 司さん「どんなサイズのスマホでも」）：長い名前（20字・英字の続き）は名前の列の中で折る＝数の列へ重ねない。〜374 幅は下の2段（320 で名前の列が 1〜2字幅に潰れていた） */
+.s-rk td.s-nmc { overflow-wrap: anywhere; word-break: normal; }
+/* 〜374 幅：1つの行（tr の数は変えない）を2段に＝上の段に順位と名前（全幅）・下の段に 合計／平均順位／半荘。名前の下の数の行は名前の箱の中だけ（はみ出しの作り 5u を使わない） */
+@media (max-width: 374px) {
+  .s-rk, .s-rk thead, .s-rk tbody { display: block; width: 100%; }
+  .s-rk tr { display: grid; grid-template-columns: 28px 1fr 76px 64px 40px; border-bottom: 1px solid #EEF0F2; }
+  .s-rk thead tr { border-bottom: 1px solid var(--c-sen); }
+  .s-rk tbody tr:last-child { border-bottom: 0; }
+  .s-rk th, .s-rk td { width: auto !important; border-bottom: 0; }
+  .s-rk th:nth-child(2), .s-rk td.s-nmc { grid-column: 2 / -1; }
+  .s-rk th:nth-child(3), .s-rk td:nth-child(3) { grid-column: 3; }
+  .s-rk td { height: auto; min-height: 36px; }
+  .s-rk td:nth-child(n+3) { padding-top: 0; }
+  .s-rk.s-rkc td.s-nmc .s-cnt { width: auto; }
+}
 .s-rate2 { margin: 8px 4px 0; font-size: 14px; color: var(--c-ji-usui); }
 .s-rate2 b { color: var(--c-ji); font-variant-numeric: tabular-nums; }
 .s-acc { padding: 0 12px; }
@@ -420,12 +435,13 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .s-acc[open] { padding-bottom: 12px; }
 /* 5u（コンサル 12-04）：名の下の数は名前の列から表の右端まで1行で（名前の列が狭く1項目1行＝15人で頁が長い）＝行は分けない（tbody tr の数を変えない）・数の行だけ右の3列（84+72+44＝200px）の下まではみ出す・数の列は上にそろえて数の行と重ねない */
 .s-rkc td { vertical-align: top; }
-.s-rkc td.s-nmc .s-cnt { width: calc(100% + 200px); }
+.s-rkc td.s-nmc .s-cnt { width: calc(100% + var(--s-num)); }
 /* MEIBO-merge §4（meibo_merge_sadame_v1.md v2.3）：一覧の［名前を統一］・人の頁の［名前を変える］［元の名前に分ける］（14px の字＝.btn-s 36・押す所44は ::after）・窓の［まとめる］等は 16px の字＝.btn 44 */
 .s-act { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
 .s-pnl { display: flex; flex-direction: column; gap: 4px; }
 .s-ck { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 16px; color: var(--c-ji); cursor: pointer; }
 .s-ck input { flex: none; width: 20px; height: 20px; margin: 0; }
+.s-ck > span { min-width: 0; overflow-wrap: anywhere; } /* MIKIRE-ALL：まとめる窓の長い名前を窓の中で折る */
 .s-in { min-height: 44px; margin-top: 4px; padding: 0 12px; font: inherit; font-size: 16px; border: 1px solid var(--c-sen); border-radius: 10px; background: var(--c-men); color: var(--c-ji); }
 .s-pbtn { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 .s-blk { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; font-size: 14px; color: var(--c-aka); }
