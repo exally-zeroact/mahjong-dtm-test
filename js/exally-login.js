@@ -115,6 +115,8 @@
         c.line +
         ";}",
       ".login-btn:disabled{opacity:.55;}",
+      /* MIKIRE-PH（12-08）：幅280のスマホでパスワード欄の薄い字「パスワード（6文字以上）」が右で切れていた（欄の中 172px に字 185px）＝狭い画面だけ外と札の余白を詰める（字は16pxのまま＝iPhone が拡大しない） */
+      "@media (max-width:340px){.login-ov{padding-left:10px;padding-right:10px;}.login-card{padding-left:14px;padding-right:14px;}}",
     ].join("");
   }
 
