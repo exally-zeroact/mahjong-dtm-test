@@ -6,13 +6,12 @@
  *       mj_room_join(p_way 'name'|'url', p_room_no null, p_key, p_pass, p_name)（番号の道 'pass' は画面から呼ばない）
  * ★送り直しは同じ op_id と同じ token で★（返事が切れても部屋を2つ作らない・token が変わると mismatch）。
  */
-import { needLogin, showLogin, rpc, errText, rememberRoom, patchRoom, myRooms, roomUrl, tokenFromPath, $, esc, uuid } from './gamen-core.mjs';
+import { needLogin, showLogin, rpc, errText, rememberRoom, patchRoom, myRooms, roomUrl, $, esc, uuid } from './gamen-core.mjs';
 import { rulesOk, defaultRules } from '../lib/rules.mjs';
 import { setBack, fitBar } from './appbar.mjs'; // 4j：‹戻る と題を重ねない
 import { mountRules, ruleKeyErr } from './gamen-rules.mjs';
 import { pickStart } from './rules-memory.mjs';
-import { newToken, tokenHash } from '../lib/url-token.mjs';
-import { inviteFromHash } from '../lib/tsunagi.mjs'; // ID-TSUNAGU §3：名前ごとの招待（/r/#i=<token>）
+import { newToken, tokenHash, urlEntry } from '../lib/url-token.mjs'; // urlEntry：/r/#i=（招待・ID-TSUNAGU §3）｜/r/<token>｜切れた /r/…（URLBROKEN）
 import { mountRoom, readRoom, readLeague, saveLeagueInfo, hasLeagueInfo, markSynced, leaveRoom } from './gamen-room.mjs'; // 静的 import（sw が先に持てる形・麻雀-計算 の相談 11-20）
 
 const VIEWS = ['vLogin', 'vChoose', 'vRules', 'vMade', 'vUrlJoin', 'vRoom'];
@@ -249,6 +248,14 @@ async function inviteJoin(token) {
   joined(res, null);
 }
 
+/* ── URLBROKEN（12-07）：/r で始まるのに token も招待も読めない URL＝知らせるだけ（［もう一度］は出さない・‹ ホームは今まで通り） ── */
+function urlBroken() {
+  show('vUrlJoin');
+  $('btnUrlRetry').hidden = true;
+  $('uMsg').textContent = '入れませんでした。';
+  $('uErr').textContent = 'この URL は途中で切れています。もう一度開くか、部屋名とパスで入ってください。';
+}
+
 /* ── URL で入る（/r/<token>） ── */
 async function urlJoin(token) {
   show('vUrlJoin');
@@ -384,10 +391,10 @@ function relogin(next) {
 function start(user) {
   me = user;
   obi('');
-  const inv = inviteFromHash(location.hash);
-  if (inv) { inviteJoin(inv); return; } // ID-TSUNAGU §3：/r/#i=（入った後は openRoom が URL を ?room= に替える＝ハッシュは残らない）
-  const token = tokenFromPath(location.pathname);
-  if (token) { urlJoin(token); return; }
+  const ent = urlEntry(location.pathname, location.hash, location.search);
+  if (ent.kind === 'invite') { inviteJoin(ent.token); return; } // ID-TSUNAGU §3：/r/#i=（入った後は openRoom が URL を ?room= に替える＝ハッシュは残らない）
+  if (ent.kind === 'token') { urlJoin(ent.token); return; }
+  if (ent.kind === 'broken') { urlBroken(); return; } // URLBROKEN：切れた URL を作る／入るの画面へ黙って落とさない
   const q = new URLSearchParams(location.search);
   viewQ = !!q.get('league') && q.get('view') === '1';
   fromList = viewQ && q.get('from') === 'list';
