@@ -210,6 +210,8 @@ jobs:
         run: node tests/name-hist.test.mjs --self-test
       - name: 2b ログイン済みならログインの画面を出さない（gamen-core の authCheck・rpcRaw・currentUser・needLogin・部屋の読み書き・ホームの描き直しの形）
         run: node tests/login2b.test.mjs
+      - name: OFFMSG ログインの電波の字（js/exally-login.js friendly）＝期待値（包まれた失敗・Load failed・Failed to fetch・網なし→電波の字／パス違い・5xx は化けない）
+        run: node tests/offmsg.test.mjs
       - name: P-e (b) 画面の合図の形（どの管も private:true・画面から送らない・setAuth の後に subscribe・管は部屋とリーグの2か所）
         run: node tests/pe-client.test.mjs
       - name: 自分の戦績（lib/my-stats.mjs・C2-2）＝期待値（pt／込み／点・4人と3人・出た部屋・出た後の印・全部読めた印）
@@ -411,6 +413,11 @@ jobs:
         run: |
           node tests/login2b.test.mjs --self-test | tee login2b-self.out
           sh scripts/ci-yuka.sh login2b-self.out 17
+      - name: OFFMSG の見張りの自己確認（friendly を6か所壊して全部赤になるか）
+        shell: bash
+        run: |
+          node tests/offmsg.test.mjs --self-test | tee offmsg-self.out
+          sh scripts/ci-yuka.sh offmsg-self.out 6
       - name: 帯の取りこぼしの見張りの自己確認（sw-reg.js を9か所壊して全部赤になるか）
         shell: bash
         run: |

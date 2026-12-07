@@ -148,8 +148,14 @@
     if (/Password should be at least/i.test(m)) return "パスワードは6文字以上にしてください";
     if (/Email not confirmed/i.test(m))
       return "メールの確認がまだです。届いたメールを開いてください";
-    if (/Failed to fetch|NetworkError|fetch failed/i.test(m))
+    // OFFMSG 電波（サーバーの答えの4つより後）：supabase は fetch の失敗を AuthRetryableFetchError status 0 に包む・WebKit は Load failed・網が無い端末
+    if (e && e.name === "AuthRetryableFetchError" && e.status === 0)
       return "つながりませんでした。電波を確かめてください";
+    if (/Failed to fetch|NetworkError|fetch failed|Load failed|network connection was lost/i.test(m))
+      return "つながりませんでした。電波を確かめてください";
+    if (typeof navigator !== "undefined" && navigator.onLine === false)
+      return "つながりませんでした。電波を確かめてください";
+    // OFFMSG ここまで
     try { console.warn("[login]", m); } catch (_) {}
     return "うまくいきませんでした。少し待ってもう一度押してください"; // 4o：生の英語を出さない
   }
