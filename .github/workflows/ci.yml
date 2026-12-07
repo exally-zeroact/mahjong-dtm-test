@@ -402,6 +402,7 @@ jobs:
           - { name: a29, script: tests/e2e/gamen_a29-e2e.cjs, yuka: 23 }  # A29 点の行の［焼鳥］釦（a29_yaki_sadame v1.1）
           - { name: tobi, script: tests/e2e/gamen_tobi-e2e.cjs, yuka: 10 }
           - { name: b1, script: tests/e2e/gamen_b1-e2e.cjs, yuka: 10 }
+          - { name: tblppl, script: tests/e2e/gamen_tblppl-e2e.cjs, yuka: 3 }  # TBLPPL 3人→4人3打ちで足した人の列（表）と計の「—」
           - { name: kenban, script: tests/e2e/gamen_kenban-e2e.cjs, yuka: 8 }
           - { name: c4, script: tests/e2e/gamen_c4-e2e.cjs, yuka: 22 }  # 3l F1 +1 / 3v +1
           - { name: d2, script: tests/e2e/gamen_d2-e2e.cjs, yuka: 31 }  # 3p T12 +4・3r T13 +2
