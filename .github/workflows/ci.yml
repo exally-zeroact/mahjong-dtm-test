@@ -112,6 +112,12 @@ jobs:
         run: node tests/league-rank.test.mjs
       - name: リーグの途中経過の自己確認（lib をわざと壊して赤になるか）
         run: node tests/league-rank.test.mjs --self-test
+      - name: リーグのほかの打ち方（lib/league-alt.mjs・LGMIX §3 §5）＝期待値（欄 rules_alt／rules_alt2・送る鍵・主の写し・4人＋3人＋4人3打ちの卓が1つの表）
+        run: node tests/league-alt.test.mjs
+      - name: リーグのほかの打ち方の自己確認（lib をわざと壊して赤になるか）
+        run: |
+          node tests/league-alt.test.mjs --self-test | tee league-alt-self.out
+          sh scripts/ci-yuka.sh league-alt-self.out 8
       - name: リーグの次の対局と次の半荘の人（lib/league-round.mjs・A23）＝期待値（卓の席が正しくない時は前の半荘に戻らない・他の卓との重なり・ふつうの部屋は前の半荘・全部の卓で重なり・足りない卓・打ち途中の回）
         run: node tests/league-round.test.mjs
       - name: リーグの次の対局の自己確認（lib をわざと壊して赤になるか）

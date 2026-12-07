@@ -163,9 +163,10 @@ export function errText(res, way) {
       if (at === 'league' || at === 'league_id') return 'このリーグは見つかりません。読み直しました。';
       if (at === 'name') return 'リーグの名前は1〜40字で入れてください。';
       if (at === 'date_from' || at === 'date_to') return '期間は始め≦終わりで入れてください。';
-      if (at === 'rules' || at === 'rules_alt') return 'ルールの人数が合いません。';
+      if (at === 'rules' || at === 'rules_alt' || at === 'rules_alt2') return 'ルールの人数が合いません。'; // LGMIX：rules_alt2 も同じ字
       if (at === 'date') return '今日はこのリーグの期間の外です'; // D2：session_add の期間の門
       if (at === 'alt') return 'この日はもう一方の卓を作れません';  // D2：table_add の alt
+      if (at === 'alt2') return 'この日はもう一方の卓を作れません'; // LGMIX：table_add の alt2 も同じ字
       if (at === 'rate') return '倉庫で止まりました。もう一度押しても同じです。'; // D2：リーグの日の rate
     }
   }
