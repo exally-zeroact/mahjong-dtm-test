@@ -363,7 +363,7 @@ async function rulesMemo() {
   await c.p.click('#btnCreate'); await c.p.waitForTimeout(300);
   ok('覚え⑦b 作った後 ‹ で戻って押す→部屋の画面・作りは1回・止まらない', !(await c.p.isHidden('#vMade')) && (await c.p.evaluate(() => window.__calls.filter((x) => x[0] === 'mj_room_create').length)) === 1 && c.errs.length === 0);
   // ⑦ もう一度作る時は読み直す
-  await c.p.click('#barBack'); await c.p.waitForSelector('#vRules:not([hidden])'); await c.p.click('#barBack'); await c.p.waitForSelector('#vChoose:not([hidden])');
+  await c.p.click('#barBack'); await c.p.waitForSelector('#vRules:not([hidden])'); await c.p.waitForTimeout(450); await c.p.click('#barBack'); await c.p.waitForSelector('#vChoose:not([hidden])'); // DBLBACK：400ms 以内の2度目の ‹戻る は捨てる＝別々の押しとして間を空ける
   await c.p.evaluate(() => { window.__S.mj_my_rules = { ok: true, rules: { 3: null, 4: { ...window.__S.mj_my_rules.rules[4], rate: 1000 } }, last: 4 }; });
   await toRules(c.p);
   ok('覚え⑦ 作った後もう一度→読み直す（2回・レート 1000）', (await rpcN(c.p)) === 2 && (await c.p.inputValue('#rRate')) === '1000');

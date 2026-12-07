@@ -33,6 +33,9 @@ if (typeof window !== 'undefined') window.addEventListener('resize', () => fitBa
    （history.back は2つ戻っていた）＝頁の中で戻った後 BACK_QUIET ms は ‹戻る の押しを捨てる。1度目は遅らせない。fn 無し＝今まで通り href へ。 */
 export const BACK_QUIET = 400;
 let backQuietTo = 0;
+// DBLBACK 直し（CI 47932220673 a20・mm・keisan 赤）：‹戻る の後に別の所を押して頁を進めたら、次の ‹戻る は2度押しではない＝捨てる時間を解く
+if (typeof document !== 'undefined') document.addEventListener('pointerdown', (ev) => { const t = ev.target; if (!(t && t.closest && t.closest('.appbar .back'))) backQuietTo = 0; }, true);
+if (typeof document !== 'undefined') document.addEventListener('click', (ev) => { const t = ev.target; if (!(t && t.closest && t.closest('.appbar .back'))) backQuietTo = 0; }, true);
 export function backTap(b, fn) {
   if (!b) return;
   if (!b.dataset.bq) {
