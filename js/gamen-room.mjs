@@ -1287,7 +1287,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const inR = new Set(rows.flatMap((x) => Object.keys(x.by || {})));
     const people = inR.size ? v.people.filter((p) => inR.has(p.member_id)).concat([...inR].filter((m) => !v.people.some((p) => p.member_id === m)).map((m) => ({ member_id: m, name: nameOf(m) }))) : r.members.map((m) => v.people.find((p) => p.member_id === m) || { member_id: m, name: nameOf(m) });
     const total10 = Object.fromEntries(people.map((p) => p.member_id).map((m) => [m, rows.reduce((a, x) => (x.ok && !x.voided && x.by[m] && x.by[m].pt10 !== null ? a + x.by[m].pt10 : a), 0)]));
-    return { ...v, rows, people, total10 };
+    // TBLPPL（定め v1 §2・§3）：席の人（seatPeople＝今の卓の席）を列に足すのは今の回戦（番号が最後の回戦と同じ）だけ＝見るだけの過去の回戦はその回戦に出た人だけ
+    return { ...v, rows, people, total10, seatPeople: r.no === rs[rs.length - 1].no ? v.seatPeople : [] }; // ★=== で比べない（rounds() は呼ぶたびに作り直す・見るだけの r0 は render の rsV の要素）★
   }
   /* §5（v2.3 §1）半荘の名は次の3つだけで作る（「回目」「回」を番号に付ける所はここだけ＝試験の字の門）
    *   hanText(tid, hid, no)＝半荘の名。リーグの日＝(回戦が2つ以上なら「N回戦 」)＋回戦の中の M＋「回目」。でない日・hanPos が無い＝no（無ければ鎖の通し番号）＋「回目」・どれも無い＝null
