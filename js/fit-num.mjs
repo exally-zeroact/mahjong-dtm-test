@@ -17,8 +17,9 @@ export function fitNums(root, sel, opts) {
   if (!root || typeof root.querySelectorAll !== "function") return;
   const min = opts && opts.min > 0 ? opts.min : FIT_MIN;
   const space = !!(opts && opts.space);
-  for (const e of root.querySelectorAll(sel)) {
-    e.style.fontSize = ""; e.style.whiteSpace = ""; e.style.overflowWrap = ""; e.style.wordBreak = "";
+  const els = [...root.querySelectorAll(sel)];
+  for (const e of els) { e.style.fontSize = ""; e.style.whiteSpace = ""; e.style.overflowWrap = ""; e.style.wordBreak = ""; } // 先に全部戻してから測る（1つずつ戻して測ると升ごとに描き直しが走る）
+  for (const e of els) {
     shrink(e, min);
     if (e.scrollWidth <= e.clientWidth) continue;
     if (space) {

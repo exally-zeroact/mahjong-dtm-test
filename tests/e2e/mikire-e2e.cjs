@@ -483,6 +483,7 @@ const STATS = [];         // 状態ごとの数
 const ERRS = [];
 // 字を縮める部品（js/fit-num.mjs fitNums）は描いた時だけ走る＝幅を替えたら同じ所へもう一度かける（js の fitNums(…, '<所>') を読んで集めた所）
 const FITSEL = (() => { const a = []; for (const f of fs.readdirSync(path.join(ROOT, 'js'))) { if (!/\.m?js$/.test(f) || f === 'fit-num.mjs') continue; for (const m of fs.readFileSync(path.join(ROOT, 'js', f), 'utf8').matchAll(/fitNums\([^,]+,\s*'([^']+)'(?:,\s*(\{[^}]*\}))?\)/g)) a.push([m[1], m[2] ? Function('return (' + m[2] + ')')() : null]); } if (!a.length) throw new Error('FITSEL: js に fitNums の呼びが見つからない'); return a; })(); // [所, opts]（MIKIRE S2：opts 付きの呼びも同じ opts でかけ直す）
+const FITSTR = FITSEL.map((x) => x[0]).join(', '); // MEASURE が見る所（字の大きさを js が決めた所）＝所の字だけを並べた1本の選び
 async function refit(pg) { await pg.evaluate(async (list) => { const m = await import('/js/fit-num.mjs'); for (const [sel, o] of list) m.fitNums(document, sel, o || undefined); }, FITSEL).catch(() => {}); }
 async function measureAll(br, engine, st, name, pathClicks, base) {
   const res = new Map(); // tag → rows
@@ -493,7 +494,7 @@ async function measureAll(br, engine, st, name, pathClicks, base) {
       await pg.evaluate(() => window.dispatchEvent(new Event('resize'))).catch(() => {});
       await refit(pg);
       await settle(pg);
-      res.set(sz.tag, await pg.evaluate(MEASURE, FITSEL));
+      res.set(sz.tag, await pg.evaluate(MEASURE, FITSTR));
     }
     for (const e of errs) ERRS.push(name + ' ' + e);
     const worst = SIZES.reduce((m, sz) => (res.get(sz.tag).length > res.get(m.tag).length ? sz : m), SIZES[0]);
@@ -505,7 +506,7 @@ async function measureAll(br, engine, st, name, pathClicks, base) {
     let p2 = null;
     try {
       p2 = await prep(br, st, sz, pathClicks);
-      const again = await p2.pg.evaluate(MEASURE, FITSEL);
+      const again = await p2.pg.evaluate(MEASURE, FITSTR);
       res.set(sz.tag, again);
       if (again.length) await shotIf(p2.pg, st.page, engine, again.length, name + ' @' + sz.tag);
     } catch (e) { ERRS.push(name + ' @' + sz.tag + ' 作り直せない ' + String(e.message).split('\n')[0]); }
@@ -521,7 +522,7 @@ async function shotIf(pg, page, engine, n, label) {
   if ((WORST.get(k) || { n: 0 }).n >= n) return;
   WORST.set(k, { n, label });
   fs.mkdirSync(path.join(OUT, 'shots'), { recursive: true });
-  await pg.evaluate((M) => { const rs = (0, eval)('(' + M[0] + ')')(M[1]); for (const r of rs) { if (r.sel === 'html') continue; try { for (const e of document.querySelectorAll(r.sel)) e.style.outline = '3px solid #ff00ff'; } catch (_) { /* 印の付かない形 */ } } }, [MEASURE.toString(), FITSEL]).catch(() => {});
+  await pg.evaluate((M) => { const rs = (0, eval)('(' + M[0] + ')')(M[1]); for (const r of rs) { if (r.sel === 'html') continue; try { for (const e of document.querySelectorAll(r.sel)) e.style.outline = '3px solid #ff00ff'; } catch (_) { /* 印の付かない形 */ } } }, [MEASURE.toString(), FITSTR]).catch(() => {});
   await pg.screenshot({ path: path.join(OUT, 'shots', page + '_' + engine + '.png'), fullPage: true }).catch(() => {});
   fs.writeFileSync(path.join(OUT, 'shots', page + '_' + engine + '.txt'), label + '  ' + n + '件\n');
 }
@@ -602,12 +603,12 @@ async function selfRun(br, engine) {
   const sz = { w: 375, h: 788 };
   let red = 0;
   const base = await prep(br, st, sz, []);
-  const b0 = await base.pg.evaluate(MEASURE, FITSEL); await base.ctx.close();
+  const b0 = await base.pg.evaluate(MEASURE, FITSTR); await base.ctx.close();
   console.log((b0.length ? '✗ 壊さない元で ' + b0.length + ' 件（' + b0.map((r) => r.kind + ' ' + r.sel).join('・').slice(0, 300) + '）' : '✓ 壊さない元（hayami 375）は 0 件'));
   for (const [nm, kinds, js] of BREAKS) {
     const p = await prep(br, st, sz, [], (pg) => pg.evaluate(js));
     await settle(p.pg);
-    const rs = await p.pg.evaluate(MEASURE, FITSEL); await p.ctx.close();
+    const rs = await p.pg.evaluate(MEASURE, FITSTR); await p.ctx.close();
     const got = kinds.every((k) => rs.some((r) => r.kind === k));
     console.log((got ? '✓ 赤 ' : '✗ 緑のまま ') + nm + '（' + rs.map((r) => r.kind).join(',') + '）');
     if (got) red++;
