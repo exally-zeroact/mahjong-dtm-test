@@ -202,7 +202,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   let tgAsk = false; // TBLGONE v2 §3：［卓を戻して送る］の確かめを出している
   let takuDel = null; // L §1 A25：［卓を消す］の確かめを出している卓（鎖の頭）
   let tKai = null; // 5w §4（v2.3 §3）：途中経過で卓ごとに選んだ回戦＝Map(鎖の頭→no)・null／無い・範囲の外＝その卓の一番新しい
-  const nextH = { busy: false, p: null, msg: null }; // 5w §3：［次の対局へ］の直送の押し中・字（人を選ぶ頁）
+  const nextH = { busy: false, p: null, msg: null, words: { closed: 'この部屋は終わりました（終えています）。次の対局へは進めません。', upload: 'この端末の点をまだ部屋に入れていません。入れてから、もう一度押してください。', offline: '電波がつながってから、もう一度［始める］を押してください。' } }; // 5w §3：［次の対局へ］の直送の押し中・字（人を選ぶ頁）・NEXTOFF：門の字は［次の対局へ］の言い方（words 無し＝名簿の［戻す］の字）
   let nextNote = null; // 5w §3：［次の対局へ］が他の端末に先を越された字（卓の頁の釦の下）
   let lgAsk = false, lgOk = false; // L §1 A23（l_sadame v1.3 止め2）：［リーグを終了］の卓2つ以上の確かめ＝lgAsk は出している頁（'room'|'seisan'）・lgOk は［締めてホームへ］を押した印
   let pmErr = null;       // チップ等の［−］［＋］が弾かれた時の字（黙らない・v1.1）
@@ -2633,11 +2633,13 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (H.busy || dead) return false;
     const say = (m) => { H.msg = m; redraw(); return false; };
     if (stopped) return say('今は書き込めません（上の帯を見てください）。');
-    if (writeBlocked()) return say('この部屋は終わりました（終えています）。名簿は直せません。');
+    if (writeBlocked()) return say((H.words && H.words.closed) || 'この部屋は終わりました（終えています）。名簿は直せません。');
     if (heldInfo(outbox)) return say('止まっている書き込みがあります。先にそちらを片付けてください。');
     flushMerge(true, true);
+    if (outbox.length && offline() && H.words && H.words.offline) return say(H.words.offline); // NEXTOFF 止め1：電波なしで並びが残る時は「送っています」ではなく電波の字（kick は電波なしでは送らない）
     if (outbox.length) { kick(); return say('前に入れた点を送っています。送れたら、もう一度押してください。'); }
-    if (st.needs_upload) return say('この端末の点をまだ部屋に入れていません。入れてから戻してください。');
+    if (st.needs_upload) return say((H.words && H.words.upload) || 'この端末の点をまだ部屋に入れていません。入れてから戻してください。');
+    if (offline() && H.words && H.words.offline) return say(H.words.offline); // NEXTOFF
     if (offline()) return say('電波がつながってから戻せます。');
     if (lane) { H.busy = true; say(LANE_WAIT); const ok = await laneFree(); H.busy = false; if (dead) return false; if (!ok) return say('読み込み中です。少し待ってもう一度押してください。'); H.msg = null; return sendDirect(H, ops, redraw); }
     const k = JSON.stringify(ops);

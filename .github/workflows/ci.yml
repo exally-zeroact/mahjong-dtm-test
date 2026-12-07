@@ -501,7 +501,7 @@ jobs:
           - { name: a20, script: tests/e2e/gamen_a20-e2e.cjs, yuka: 27 }  # NINZUU-KAE +7・全部いらん +2・本番前止め +2・総当たり2 P1 +2・本番前止め2 +1・SIM R3 +1
           - { name: 3x, script: tests/e2e/gamen_3x-e2e.cjs, yuka: 6 }  # 3x 消した人と同じ名＝同じ人か訊く（3x_sadame v2 S1-S11）
           - { name: w2a, script: tests/e2e/gamen_w2a-e2e.cjs, yuka: 4 }
-          - { name: l2, script: tests/e2e/gamen_l2-e2e.cjs, yuka: 39 }  # 5w：L7・L9 を書き直し・L12〜L15 を足して 37・TBLPPL L15p の壊し2本で 39
+          - { name: l2, script: tests/e2e/gamen_l2-e2e.cjs, yuka: 41 }  # 5w：L7・L9 を書き直し・L12〜L15 を足して 37・TBLPPL L15p の壊し2本で 39・NEXTOFF L12o の壊し2本で 41
           - { name: l7, script: tests/e2e/gamen_l7-e2e.cjs, yuka: 44 }  # LEAGUE-SHUURYOU（定め v11.1 §8 L7 の画面の段）リーグを終える・結果の画面・終えた後の帯
           - { name: a25r, script: tests/e2e/gamen_a25r-e2e.cjs, yuka: 15 }  # A33 前に使った名前（a33_sadame v1.1）で +4
           - { name: 2b, script: tests/e2e/gamen_2b-e2e.cjs, yuka: 11 }
