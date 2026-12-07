@@ -732,28 +732,20 @@ async function run(br, port) {
       d3Seed('l19');
       const A = await device('L19', 'u1', seedOf('u1', 'l19'));
       await openL(A.pg, 'l19'); await A.pg.waitForSelector('#rAdd');
-      const ctr = (s) => A.pg.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.left, r.top, r.width, r.height]; }, s);
-      const toEntry = async () => { await A.pg.click('#rAdd'); await A.pg.waitForSelector('[data-c="0"]'); for (let i = 0; i < 4; i++) await put(A.pg, i, four[i]); await kpk(A.pg, 'ok'); };
-      // 1) 同じ所の2度押し：［入れる］の真ん中を本物のタップで2回。2回目の前に［n回目の点を入れる］をその所へ寄せる（端末により同じ所に来る・SIM1＝画面の置き場に頼らない）
-      await toEntry();
-      const [ex, ey] = await ctr('#eOk');
-      await A.pg.mouse.click(ex, ey); await A.pg.waitForSelector('#vRoom .r-top');
-      const under = await A.pg.evaluate(([x, y]) => { const b = document.querySelector('#rAdd'); if (!b) return false; let r = b.getBoundingClientRect(); window.scrollBy(r.left + r.width / 2 - x, r.top + r.height / 2 - y); r = b.getBoundingClientRect(); return Math.abs(r.left + r.width / 2 - x) < 24 && Math.abs(r.top + r.height / 2 - y) < 24 || (document.elementFromPoint(x, y) || {}).closest?.('#rAdd') === b; }, [ex, ey]);
-      if (under) {
-        await A.pg.mouse.click(ex, ey);
-        await waitFor(() => opsOf('L19', 'hanchan_start').length > 0, 5000); await sleep(300);
-        ok('L19 2度押し＝次の入力を開かない・半荘は1つ', !(await has(A.pg, '#eOk')) && (await has(A.pg, '#rAdd')) && opsOf('L19', 'hanchan_start').length === 1, [await has(A.pg, '#eOk'), opsOf('L19', 'hanchan_start').length]);
-      } else { hold.push('L19 ［n回目の点を入れる］を［入れる］の所へ寄せられない台＝2度押しの確かめを見送り'); }
+      const toEntry = async () => { for (let i = 0; i < 4; i++) await put(A.pg, i, four[i]); await kpk(A.pg, 'ok'); };
+      // 押した所つきの押しを直に送る（画面の置き場・台のずれに頼らない＝見送りの道を作らない）。［入れる］は (x,y) で押し、描き直しの直後に［n回目の点を入れる］を (rx,ry) で押す
+      const tap2 = (rx, ry) => A.pg.evaluate(([rx, ry]) => { const ev = (x, y) => new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y }); document.querySelector('#eOk').dispatchEvent(ev(120, 300)); const b = document.querySelector('#rAdd'); if (b) b.dispatchEvent(ev(rx, ry)); return !!b; }, [rx, ry]);
+      // 1) 同じ所の2度押し（±24px の内）＝次の入力を開かない
+      await A.pg.click('#rAdd'); await A.pg.waitForSelector('[data-c="0"]'); await toEntry();
+      const dt = await tap2(130, 310);
+      await waitFor(() => opsOf('L19', 'hanchan_start').length > 0, 5000); await sleep(300);
+      ok('L19 ［入れる］の直後に［n回目の点を入れる］が在る（台の確かめ）', dt);
+      ok('L19 2度押し＝次の入力を開かない・半荘は1つ', !(await has(A.pg, '#eOk')) && (await has(A.pg, '#rAdd')) && opsOf('L19', 'hanchan_start').length === 1, [await has(A.pg, '#eOk'), opsOf('L19', 'hanchan_start').length]);
       await sleep(800); await A.pg.click('#rAdd');
       ok('L19 少し後に押せば開く', !!(await A.pg.waitForSelector('#eOk', { timeout: 4000 }).catch(() => null)));
-      // 2) 0.7秒の内でも離れた所の押しは開く（人が狙って押した物・試験の速い押し）
-      for (let i = 0; i < 4; i++) await put(A.pg, i, four[i]); await kpk(A.pg, 'ok');
-      const [fx, fy] = await ctr('#eOk');
-      await A.pg.mouse.click(fx, fy); await A.pg.waitForSelector('#vRoom .r-top');
-      const far = await A.pg.evaluate(([x, y]) => { const b = document.querySelector('#rAdd'); const r = b.getBoundingClientRect(); window.scrollBy(r.left + r.width / 2 - x, r.top + r.height / 2 - y); const q = b.getBoundingClientRect(); const px = q.left + 30 < q.right - 2 ? q.left + q.width / 2 + 30 : q.left + q.width / 2; const py = q.top + q.height / 2 + 30 < q.bottom - 2 ? q.top + q.height / 2 + 30 : q.top + q.height / 2; return [px, py]; }, [fx, fy]);
-      const farOk = Math.abs(far[0] - fx) >= 24 || Math.abs(far[1] - fy) >= 24;
-      if (farOk) { await A.pg.mouse.click(far[0], far[1]); ok('L19 0.7秒の内でも離れた所の押しは開く', !!(await A.pg.waitForSelector('#eOk', { timeout: 4000 }).catch(() => null))); }
-      else hold.push('L19 ［n回目の点を入れる］が狭く離れた所を押せない台＝離れた押しの確かめを見送り');
+      // 2) 0.7秒の内でも離れた所（24px より外）の押しは開く（人が狙って押した物・試験の速い押し）
+      await toEntry(); await tap2(180, 300);
+      ok('L19 0.7秒の内でも離れた所の押しは開く', !!(await A.pg.waitForSelector('#eOk', { timeout: 4000 }).catch(() => null)));
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 6).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
