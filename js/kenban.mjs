@@ -20,6 +20,7 @@ export function kpPress(text, key, spec = {}, fresh = false) {
   let [ip, fp] = body.includes('.') ? [body.slice(0, body.indexOf('.')), body.slice(body.indexOf('.') + 1).replace(/\./g, '')] : [body, null];
   if (!spec.dec) fp = null;
   if (/^[0-9]+$/.test(key) || key === 'dot') {
+    if (key === 'dot' && !spec.dec) return show(neg, ip, fp); // 効かない「.」は箱に入ってすぐでも中身を消さない（机の鍵盤の「.」でレート等が空になっていた・SIM-ZEN 12-07）
     if (fresh) { neg = fresh === 'neg'; ip = ''; fp = null; }
     if (key === 'dot') { if (!spec.dec || fp !== null) return show(neg, ip, fp); if (ip === '') ip = '0'; fp = ''; }
     else if (fp !== null) { if (fp.length >= 1) return show(neg, ip, fp); fp += key; }
