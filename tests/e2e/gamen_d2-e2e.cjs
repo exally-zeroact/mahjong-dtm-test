@@ -43,7 +43,7 @@ export function showLogin(cb) { window.__login = (window.__login || 0) + 1; wind
 `;
 
 let mutate = null;
-let LIB = null, RL = null, RULES = null, LR4 = null, LR3 = null;
+let LIB = null, RL = null, RULES = null, LR4 = null, LR3 = null, LR4Y = null;
 const DB = new Map();   // rid → { kind, name, rules, closed, read_ver, channel_key, st, results, roles, owner, leagues: [], days: [] }
 const LOG = [];
 const CTL = {};         // dev → { forceWrite: [返し…], holdFirstLeagueAdd: ms }
@@ -70,7 +70,7 @@ function fakeApply(R, ops, uid) {
   const days = clone(R.days);
   for (const op0 of ops) {
     const op = clone(op0);
-    let lg = null, alt = false;
+    let lg = null, alt = false, alt2 = false;
     if (op.op === 'session_add' && op.league_id) {
       lg = R.leagues.find((l) => l.league_id === op.league_id);
       if (!lg || lg.voided) return { ok: false, err: 'bad', what: 'league_id' };
@@ -92,6 +92,12 @@ function fakeApply(R, ops, uid) {
         if (alt && !(lg && d && d.rules_alt)) return { ok: false, err: 'bad', what: 'alt' };
         delete op.alt;
       }
+      if (op.op === 'table_add' && op.alt2 !== undefined) { // LGMIX：alt2＝その日の rules_alt2 の卓（倉庫と同じ門）
+        alt2 = op.alt2 === true;
+        const d = days.find((x) => x.session_id === op.session_id);
+        if (alt2 && (alt || !(lg && d && d.rules_alt2))) return { ok: false, err: 'bad', what: 'alt2' };
+        delete op.alt2;
+      }
     }
     const r = LIB.applyOps(st, [op], { roomRules: R.rules, now: NOW(), direct: op.op === 'table_rules', role: roleOf(R, uid) || 'nyu' });
     if (!r.ok) return r.res;
@@ -99,12 +105,12 @@ function fakeApply(R, ops, uid) {
     if (op0.op === 'session_add' && op0.league_id) {
       const s = st.sessions.find((x) => x.session_id === op.session_id);
       s.league_id = lg.league_id;
-      days.push({ session_id: s.session_id, rules: clone(lg.rules), rules_alt: lg.rules_alt ? clone(lg.rules_alt) : null });
+      days.push({ session_id: s.session_id, rules: clone(lg.rules), rules_alt: lg.rules_alt ? clone(lg.rules_alt) : null, rules_alt2: lg.rules_alt2 ? clone(lg.rules_alt2) : null });
     }
     if (op.op === 'table_add') {
       const t = st.tables.find((x) => x.table_id === op.table_id);
       const d = days.find((x) => x.session_id === op.session_id);
-      if (d) t.rules = clone(alt ? d.rules_alt : d.rules); // 卓のルールは開催日の版（主か alt）
+      if (d) t.rules = clone(alt2 ? d.rules_alt2 : alt ? d.rules_alt : d.rules); // 卓のルールは開催日の版（主か alt か alt2）
     }
   }
   return { ok: true, st, days };
@@ -117,7 +123,7 @@ function mkRoom(rid, { roles = {}, closed = false } = {}) {
 }
 function mkLeague(rid, o) {
   const R = DB.get(rid);
-  const lg = { league_id: o.league_id, name: o.name || '金曜リーグ', date_from: o.date_from || null, date_to: o.date_to || null, rank_by: 'pt', min_games: 0, players_main: o.rules.players, rules: o.rules, rules_alt: o.rules_alt || null, version: 1, l_uid: o.l_uid || 'u1', voided: false };
+  const lg = { league_id: o.league_id, name: o.name || '金曜リーグ', date_from: o.date_from || null, date_to: o.date_to || null, rank_by: 'pt', min_games: 0, players_main: o.rules.players, rules: o.rules, rules_alt: o.rules_alt || null, rules_alt2: o.rules_alt2 || null, version: 1, l_uid: o.l_uid || 'u1', voided: false };
   R.leagues.push(lg); return lg;
 }
 /* 台の種＝L（u1）が書いた形で当てる（門を通す） */
@@ -132,7 +138,7 @@ function stPart(st, keep) { // keep(session)＝出す開催
   o.hanchans = o.hanchans.filter((h) => tids.has(h.table_id)); o.extras = o.extras.filter((x) => tids.has(x.table_id)); o.settles = (o.settles || []).filter((x) => sids.has(x.session_id));
   return o;
 }
-const lgOut = (R, l, uid) => ({ league_id: l.league_id, name: l.name, date_from: l.date_from, date_to: l.date_to, rank_by: l.rank_by, min_games: l.min_games, players_main: l.players_main, rules: l.rules, rules_alt: l.rules_alt, version: l.version, voided: l.voided, l: l.l_uid === uid });
+const lgOut = (R, l, uid) => ({ league_id: l.league_id, name: l.name, date_from: l.date_from, date_to: l.date_to, rank_by: l.rank_by, min_games: l.min_games, players_main: l.players_main, rules: l.rules, rules_alt: l.rules_alt, rules_alt2: l.rules_alt2, version: l.version, voided: l.voided, l: l.l_uid === uid });
 function mjRead(uid, a) {
   const R = DB.get(a.p_room_id);
   if (!R || !roleOf(R, uid)) return { ok: false, err: 'gone' };
@@ -190,7 +196,7 @@ const srv = http.createServer(async (q, r) => {
 
 /* 台の種の形 */
 const day = (sid, date = TODAY) => ({ op: 'session_add', session_id: sid, date, rate: LR4.rate, league_id: LID });
-const tb = (tid, sid, label, alt) => ({ op: 'table_add', table_id: tid, session_id: sid, label, ...(alt ? { alt: true } : {}) });
+const tb = (tid, sid, label, alt) => ({ op: 'table_add', table_id: tid, session_id: sid, label, ...(alt === 'alt2' ? { alt2: true } : alt ? { alt: true } : {}) });
 const seats = (tid, s) => ({ op: 'table_seats', table_id: tid, seats: s });
 const H = (hid, tid, s, cells) => ({ op: 'hanchan_start', hanchan_id: hid, table_id: tid, seats: s, cells });
 
@@ -377,9 +383,9 @@ async function run(br, port) {
       ok('T6 L には［＋卓］がある', await has(A.pg, '#rTakuAdd'));
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
-    // T7 もう一方の卓の帯・卓の名に（3人）・L1alt（12-04 司さん）［＋卓］は rules_alt の在る日でも選ばせず主の卓を足す（今在る alt の卓はそのまま）
+    // T7 もう一方の卓の帯・卓の名に（3人）・LGMIX §4（12-08）rules_alt／rules_alt2 の在る日の［＋卓］は［4人の卓］［3人の卓］［4人3打ちの卓］から選ぶ・途中の人数替えも rules_alt2 から
     if (want('T7')) try { NM = 'T7';
-      mkRoom('r7'); mkLeague('r7', { league_id: LID, rules: LR4, rules_alt: LR3 });
+      mkRoom('r7'); mkLeague('r7', { league_id: LID, rules: LR4, rules_alt: LR3, rules_alt2: LR4Y });
       seed('r7', [day(S1), tb(T(1), S1, '卓1'), tb(T(2), S1, '卓2'), tb(T(3), S1, '卓3', true)]);
       const A = await device('A7', 'u1', seedOf('u1', 'r7'));
       await openL(A.pg, 'r7'); await A.pg.waitForSelector('#rTaku [data-tk]');
@@ -390,13 +396,40 @@ async function run(br, port) {
       ok('T7 もう一方の卓の帯「3人の卓（リーグのもう一方のルール）」', (await txt(A.pg, '#rAltObi')) === '3人の卓（リーグのもう一方のルール）', await txt(A.pg, '#rAltObi'));
       ok('T7 卓3 の名前の列は3つ', (await A.pg.$$('#vRoom .r-hyou thead [data-seats]')).length === 3);
       await shot(A.pg, 'alt');
-      await A.pg.click('#rTakuAdd');
+      const chips = () => A.pg.evaluate(() => [...document.querySelectorAll('#rTakuPick button')].map((b) => b.id + ':' + b.textContent));
+      await A.pg.click('#rTakuAdd'); await A.pg.waitForSelector('#rTakuPick');
+      await sleep(300);
+      ok('LGMIX T7［＋卓］で選び［4人の卓］［3人の卓］［4人3打ちの卓］が出る・まだ足さない', JSON.stringify(await chips()) === JSON.stringify(['rTakuMain:4人の卓', 'rTakuAlt:3人の卓', 'rTakuAlt2:4人3打ちの卓']) && opsOf('A7', 'table_add').length === 0, [await chips(), opsOf('A7', 'table_add')]);
+      ok('LGMIX T7［＋卓］は開いている印 aria-expanded=true', (await A.pg.getAttribute('#rTakuAdd', 'aria-expanded')) === 'true');
+      await shot(A.pg, 'lgmix-pick');
+      await A.pg.click('#rTakuAlt2');
       await waitFor(() => opsOf('A7', 'table_add').length >= 1, 8000);
-      ok('L1alt T7 rules_alt の在る日でも［＋卓］で選び（4人の卓／3人の卓）を出さない', !(await has(A.pg, '#rTakuPick')) && !(await has(A.pg, '#rTakuMain')) && !(await has(A.pg, '#rTakuAlt')));
-      const ta = opsOf('A7', 'table_add');
-      ok('L1alt T7［＋卓］1回で主の卓（alt 無し・卓4）が1つ足される', ta.length === 1 && ta[0].alt === undefined && ta[0].label === '卓4', ta);
+      let ta = opsOf('A7', 'table_add');
+      ok('LGMIX T7［4人3打ちの卓］で table_add alt2:true（alt 無し・卓4）が1つ', ta.length === 1 && ta[0].alt2 === true && ta[0].alt === undefined && ta[0].label === '卓4', ta);
       await waitFor(() => DB.get('r7').st.tables.length === 4, 5000);
-      ok('L1alt T7 倉庫の卓4は主の人数（4人）・卓3（3人）は残る', (DB.get('r7').st.tables.find((t) => t.table_id === ta[0].table_id) || { rules: {} }).rules.players === 4 && DB.get('r7').st.tables.length === 4);
+      const r4 = (DB.get('r7').st.tables.find((t) => t.table_id === ta[0].table_id) || { rules: {} }).rules;
+      ok('LGMIX T7 倉庫の卓4は 4人3打ち（players 4・yon3・持ち点 35000）', r4.players === 4 && r4.yon3 === true && r4.start_pts === 35000, r4);
+      ok('LGMIX T7 足した後は選びが閉じる', !(await has(A.pg, '#rTakuPick')));
+      await waitFor(async () => (await tabs(A.pg)).length === 4, 5000);
+      const t4 = (await tabs(A.pg))[3];
+      ok('LGMIX T7 卓4 は「卓4（4人3打ち）」で開く（主と同じ4人でも組で見分ける）', t4 && t4.t === '卓4（4人3打ち）' && t4.on, await tabs(A.pg));
+      ok('LGMIX T7 卓4 の帯「4人3打ちの卓（リーグのもう一方のルール）」', (await txt(A.pg, '#rAltObi')) === '4人3打ちの卓（リーグのもう一方のルール）', await txt(A.pg, '#rAltObi'));
+      await A.pg.click('#rTakuAdd'); await A.pg.waitForSelector('#rTakuMain'); await A.pg.click('#rTakuMain');
+      await waitFor(() => opsOf('A7', 'table_add').length >= 2, 8000);
+      await A.pg.click('#rTakuAdd'); await A.pg.waitForSelector('#rTakuAlt'); await A.pg.click('#rTakuAlt');
+      await waitFor(() => opsOf('A7', 'table_add').length >= 3, 8000);
+      ta = opsOf('A7', 'table_add');
+      ok('LGMIX T7［4人の卓］は alt も alt2 も無し（卓5）・［3人の卓］は alt:true（卓6）', ta[1].alt === undefined && ta[1].alt2 === undefined && ta[1].label === '卓5' && ta[2].alt === true && ta[2].alt2 === undefined && ta[2].label === '卓6', ta);
+      await waitFor(() => DB.get('r7').st.tables.length === 6, 5000);
+      const rr = (i) => (DB.get('r7').st.tables.find((t) => t.table_id === ta[i].table_id) || { rules: {} }).rules;
+      ok('LGMIX T7 倉庫の卓5は 4人（yon3 無し）・卓6は 3人', rr(1).players === 4 && !rr(1).yon3 && rr(2).players === 3, [rr(1), rr(2)]);
+      // 途中の人数替え（A35 §3-2）：主の卓1で［4人3打ち］を押すと始まりは rules_alt2（持ち点 35000）
+      await tapTab(A.pg, T(1));
+      await A.pg.click('#barR'); await A.pg.waitForSelector('#rRules');
+      await A.pg.click('#rRules [data-players=\'"4y"\']');
+      await A.pg.click('#rRules [data-open="ps"]'); await A.pg.waitForSelector('#rStart');
+      const sp = await A.pg.evaluate(() => (document.getElementById('rStart') || {}).value || '');
+      ok('LGMIX T7 リーグの日に途中で4人3打ちへ替えると持ち点はその日の rules_alt2（35,000）', sp.replace(/[^0-9]/g, '') === '35000', sp);
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
     // T8 選んだ卓が取り消された／消えた時だけ1つ目へ・帯（止め2）
@@ -631,7 +664,12 @@ const MUT = [
   { file: G, from: "(lgGone() ? 'gone' : lgEnded() ? 'ended' : isL() ? null : 'wait')", to: "(lgGone() ? 'gone' : lgEnded() ? 'ended' : true ? null : 'wait')", name: 'L でない入も日を作る（T6）', only: 'T6' },
   { file: G, from: "    if (isAlt(table)) h +=", to: '    if (false) h +=', name: 'もう一方の卓の帯を出さない（T7）', only: 'T7' },
   { file: G, from: "(alt ? '<small>（' + esc(playersLabel(chainLast(t).rules)) + '）</small>' : '')", to: "''", name: '卓の名に（3人）を付けない（T7）', only: 'T7' },
-  { file: G, from: "if (q('#rTakuAdd')) q('#rTakuAdd').onclick = () => { if (writeBlocked()) return; addTaku(false); };", to: "if (q('#rTakuAdd')) q('#rTakuAdd').onclick = () => { if (writeBlocked()) return; const d = dayOf(table.session_id); if (d && d.rules_alt) { const v = document.getElementById('rTaku'); if (!document.getElementById('rTakuPick')) v.insertAdjacentHTML('beforeend', '<div class=\"chips r-tk-pick\" id=\"rTakuPick\"><button type=\"button\" id=\"rTakuMain\">4人の卓</button></div>'); document.getElementById('rTakuMain').onclick = () => addTaku(false); return; } addTaku(false); };", name: 'L1alt takuPick を戻す（rules_alt の日は選びを出して足さない）（T7）', only: 'T7' },
+  { file: G, from: "if (d && d.rules_alt2 && typeof d.rules_alt2 === 'object'", to: "if (false && d.rules_alt2 && typeof d.rules_alt2 === 'object'", name: 'LGMIX［4人3打ちの卓］を出さない（T7）', only: 'T7' },
+  { file: G, from: "else if (k === 'alt2') op.alt2 = true;", to: "else if (k === 'alt2') op.alt = true;", name: 'LGMIX alt2 の選びで alt を送る（T7）', only: 'T7' },
+  { file: G, from: "comboOf(t.rules) !== comboOf(m)", to: 't.rules.players !== m.players', name: 'LGMIX もう一方の卓を人数で判じる（4人3打ちに印が付かない・T7）', only: 'T7' },
+  { file: G, from: "d && d.rules_alt2, lg && lg.rules, lg && lg.rules_alt, lg && lg.rules_alt2]", to: 'lg && lg.rules, lg && lg.rules_alt]', name: 'LGMIX 途中の人数替えで rules_alt2 を見ない（T7）', only: 'T7' },
+  { file: G, from: "    takuPick = false;\n    const r = commit([op]);", to: '    const r = commit([op]);', name: 'LGMIX 足した後も選びを開いたまま（T7）', only: 'T7' },
+  { file: G, from: "if (altsOf(table.session_id).length) { takuPick", to: 'if (true) { takuPick', name: 'LGMIX もう一方の無い日も選びを開く（すぐ足さない・T1）', only: 'T1' },
   { file: G, from: "label: nextTakuLabel(sid) };", to: "label: '卓' };", name: '［＋卓］の名を卓n にしない（T1）', only: 'T1' },
   { file: G, from: "label: nextTakuLabel(sid) };", to: "label: '卓' + (st.tables.filter((t) => t.session_id === sid).length + 1) };", name: '［＋卓］の名を行の数+1 にする（ルール変更の続き・取り消しで番号が飛ぶ＝T13）', only: 'T13' },
   { file: G, from: "t.session_id === sid && !st.tables.some((x) => x.next_table_id === t.table_id)).map((t) => t.label));", to: "t.session_id === sid && !t.voided && !st.tables.some((x) => x.next_table_id === t.table_id)).map((t) => t.label));", name: '取り消した頭の名を使い直す（［戻す］で同じ名が2つ＝T13）', only: 'T13' },
@@ -661,6 +699,8 @@ const MUT = [
   RULES = RL.rulesOk({ ...RL.defaultRules(4), rate: 100, chip_pt10: 20 }).rules;      // 部屋のルール
   LR4 = RL.rulesOk({ ...RL.defaultRules(4), rate: 50, chip_pt10: 20 }).rules;         // リーグの主（rate は部屋と違う 50）
   LR3 = RL.rulesOk({ ...RL.defaultRules(3), rate: 50, chip_pt10: 20 }).rules;         // リーグのもう一方（3人）
+  LR4Y = RL.rulesOk({ ...RL.defaultRules(4), yon3: true, start_pts: 35000, return_pts: 40000, rate: 50, chip_pt10: 20 }).rules; // LGMIX：2つ目のもう一方（4人3打ち・持ち点 35000 で見分ける）
+  if (!LR4Y) throw new Error('LR4Y が rulesOk を通らない');
   if (SHOT) fs.mkdirSync(SHOT, { recursive: true });
   await new Promise((s) => srv.listen(0, '127.0.0.1', s));
   const port = srv.address().port;
