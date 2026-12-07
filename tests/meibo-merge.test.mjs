@@ -120,6 +120,11 @@ async function run(L, LG, quiet) {
   if (!quiet) console.log('■ 画面の下ごしらえ（name-group）');
   ok('出す名前＝前後の空白（全角も）を落として 1〜20字', LG.shownName('　つかさ ') === 'つかさ' && LG.shownName(' 　') === null && LG.shownName('あ'.repeat(20)) === 'あ'.repeat(20) && LG.shownName('あ'.repeat(21)) === null && LG.shownName(3) === null);
   ok('key の形＝そろえた字だけ（ヤノ✗・やの✓）', LG.keyOk('やの') && !LG.keyOk('ヤノ') && !LG.keyOk('') && !LG.keyOk('a b'));
+  // KEYOK（12-07 本番）：アカウントの行（ACC_KEY＋16桁）・自分の行（ME_KEY）をまとめた組を読みで弾き、戦績の頁ごと「全部読めていません」になっていた
+  ok('key の形＝自分の鍵 m・アカウントの鍵 a＋16桁も通す（桁違い・大文字・前後の字は✗）', LG.keyOk('m ') && LG.keyOk('a 0123456789abcdec')
+    && !LG.keyOk('a 0123456789abcde') && !LG.keyOk('a 0123456789ABCDEF') && !LG.keyOk('a 0123456789abcdecd') && !LG.keyOk(' a 0123456789abcdec') && !LG.keyOk('m  ') && LG.keyOk('m'));
+  ok('読みの形：アカウントの鍵と名前の鍵の組（本番 12-07 の形）を読める', J(LG.namesRes({ ok: true, rev: 1, groups: [{ keys: ['a 0123456789abcdec', 'たかお'], group_id: '00000000-0000-4000-8000-0000000000a1', shown_name: 'たかお' }] })?.groups.map((g) => g.keys)) === J([['a 0123456789abcdec', 'たかお']])
+    && LG.namesRes({ ok: true, rev: 1, groups: [{ keys: ['m ', 'つかさ'], group_id: 'g1', shown_name: 'つかさ' }] }) !== null);
   const nr = LG.namesRes({ ok: true, rev: 3, groups: [G1] });
   ok('読みの形：rev と組を返す・形が違えば null', nr && nr.rev === 3 && J(nr.groups) === J([G1]) && LG.namesRes({ ok: true, rev: -1, groups: [] }) === null
     && LG.namesRes({ ok: true, rev: 1, groups: [{ ...G1, keys: ['ヤノ'] }] }) === null && LG.namesRes({ ok: false, err: 'busy' }) === null && LG.namesRes({ ok: true, rev: 1, groups: [G1, { ...G2, keys: [KT] }] }) === null);
