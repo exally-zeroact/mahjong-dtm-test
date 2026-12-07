@@ -419,6 +419,19 @@ async function run(br, port) {
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
     // L5 A25 外す（確かめ：点の回数・今 卓n の席）→ 外した人［戻す］
+    // L5r ROSTDBL（G3 12-07）：［名簿を見る］を2度押し（間 50ms）＝開いたまま（開いてすぐ閉じない）
+    if (want('L5r')) try { NM = 'L5r';
+      DB.clear(); mkRoom('ra'); mkLeague('ra', { league_id: LID, name: '金曜リーグ', rules: LR4 });
+      const A = await device('A5r', 'u1');
+      await openList(A.pg);
+      const bb = await A.pg.locator('[data-roster="ra"]').boundingBox();
+      const x = bb.x + bb.width / 2, y = bb.y + bb.height / 2;
+      await A.pg.mouse.click(x, y); await sleep(50); await A.pg.mouse.click(x, y); await sleep(600);
+      ok('L5r 2度押しでも名簿は開いたまま', (await A.pg.getAttribute('[data-roster="ra"]', 'aria-expanded')) === 'true', await A.pg.getAttribute('[data-roster="ra"]', 'aria-expanded'));
+      await A.pg.click('[data-roster="ra"]'); await sleep(300);
+      ok('L5r 間を空けた次の押しで閉じる', (await A.pg.getAttribute('[data-roster="ra"]', 'aria-expanded')) === 'false', await A.pg.getAttribute('[data-roster="ra"]', 'aria-expanded'));
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
+
     if (want('L5')) try { NM = 'L5';
       DB.clear(); mkRoom('ra'); mkLeague('ra', { league_id: LID, name: '金曜リーグ', rules: LR4 });
       const S1 = U(1), T1 = U(101);
@@ -588,6 +601,7 @@ async function run(br, port) {
 
 const G = 'js/gamen-league.mjs';
 const MUT = [
+  { file: G, from: 'if (performance.now() < (x.rosterTo || 0)) return;', to: '', name: '［名簿を見る］の2度押しを捨てない（L5r）', only: 'L5r' },
   { file: 'js/appbar.mjs', from: 'if (performance.now() < backQuietTo) {', to: 'if (false) {', name: '‹戻る の2度押しを捨てない（L1b）', only: 'L1b' },
   { file: G, from: "    const live = x.read.leagues.filter((l) => !l.voided && !l.ended_at); // LEAGUE-SHUURYOU §5：終えたリーグは一覧から消す（戦績には残る）\n    liveAll", to: "    const live = x.read.leagues;\n    liveAll", name: '5x 消したリーグも一覧に出す（L6）', only: 'L6' },
   { file: G, from: "const subH = [playersText(l), made]", to: "const subH = [(l.date_from || '') + '〜' + (l.date_to || ''), playersText(l), made]", name: '5x 一覧に期間を出す（L6）', only: 'L6' },
