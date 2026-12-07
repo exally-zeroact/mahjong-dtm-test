@@ -99,7 +99,7 @@
       /* ログインと新規登録の間の案内。近い方（新規登録）に付いて見えるよう上を空けて下は詰める */
       ".login-mid{font-size:11.5px;color:" +
         c.muted +
-        ";line-height:1.9;margin:16px 0 7px;word-break:keep-all;}",
+        ";line-height:1.9;margin:16px 0 7px;word-break:keep-all;overflow-wrap:anywhere;}", // MIKIRE ログイン（12-07）：狭い幅（280）で keep-all の句が折れず箱の外へ 27px＝入らない時だけ字の間で折る
       ".login-note{font-size:11px;color:" + c.muted + ";line-height:1.7;margin-top:14px;}",
       ".login-forgot{display:inline-block;margin-top:12px;font-size:11.5px;color:" + c.link + ";",
       "background:none;border:none;padding:4px 6px;text-decoration:underline;cursor:pointer;",
