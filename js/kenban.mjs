@@ -54,7 +54,21 @@ function keysHtml(spec) {
 }
 
 // P-c（11-28）＝.box は 72px（6字）。10桁（2,000,000,000＝13字）が切れない様に、字が7字以上の時だけ字の数に合わせて広げる（6字以下は今のまま）
+// MIKIRE 12-07：点の欄（.r-er-v）は列の幅が決まっている＝広げず、字が欄を越える時だけ字を縮める（数は切らない・最小 11px）
+export function fitInput(x) {
+  if (!x || !x.style || typeof getComputedStyle !== 'function') return;
+  x.style.fontSize = '';
+  for (let i = 0; i < 3; i++) {
+    const w = x.clientWidth, sw = x.scrollWidth;
+    if (!w || sw <= w) break;
+    const fs = parseFloat(getComputedStyle(x).fontSize), pad = parseFloat(getComputedStyle(x).paddingLeft) + parseFloat(getComputedStyle(x).paddingRight);
+    const nf = Math.max(11, Math.floor(fs * (w - pad) / (sw - pad) * 10) / 10);
+    if (nf >= fs) break;
+    x.style.fontSize = nf + 'px';
+  }
+}
 export function fitBox(x) {
+  if (x && x.classList && x.classList.contains('r-er-v')) { fitInput(x); return; }
   if (!x || !x.classList || !x.classList.contains('box')) return;
   const n = String(x.value || '').length;
   x.style.width = n > 6 ? 'calc(' + n + 'ch + 18px)' : '';

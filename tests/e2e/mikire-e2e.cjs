@@ -1,0 +1,657 @@
+// 見切れの測り（司さん 12-07「画面の見切れはどんなサイズのスマホでも対応させろ」）＝全部の頁・状態・幅・エンジンで、横へはみ出す・切れる字・切れる釦を数える。
+// node tests/e2e/mikire-e2e.cjs <作業木> [--chromium|--webkit|--both] [--self] [ONLY=page,...] [W=320,375]
+//   既定は WebKit（CI の gamen の脚と同じ）。ONLY＝頁（index,taikyoku,room,league,senseki,login,invite,namae,tensu,hayami,machi）か 頁/状態。W＝測る幅（縦の幅か 568x320 の形）。
+//   出し＝C:/Users/zeroa/reports/mikire/result.tsv（page,state,width,engine,kind,selector,detail）・shots/ に頁ごとの一番悪い絵（CI では MIKIRE_OUT か ./mikire-out）。
+//   ★0 の時だけ exit 0★。--self＝わざと壊した物（600px の箱・切れる字・押し出した釦 ほか）が全部赤になるかを数え「mikire-e2e self: n/n 赤」。
+// 台は gamen_2b／l2／c23／k2 の写し：本物の html・css・js を自分の http で配り、gamen-core だけ偽の倉庫（/__rpc）へ向けた包みに差し替える。
+// ★外へ出る呼びは全部止めて数える（0 でなければ赤）★＝本物の倉庫には1本も届かない（supa-config も 127.0.0.1 に向ける）。
+// 測り方：状態は 390x844 で作り、幅を替えて測る。見切れが出た（状態,幅）だけ、その幅で頁を作り直して測り直す（字を縮める部品 fit-num は描いた時の幅で決まる＝作り直した方を正にする）。
+// 状態は手で並べた物（長い名前・多い半荘・3人と4人・鍵盤・窓）に加え、各状態の見えている釦を1つずつ押して新しく出た画面も測る（深さ SWEEP_DEPTH・既定 2）。
+'use strict';
+const http = require('http'), fs = require('fs'), path = require('path'), { pathToFileURL } = require('url');
+const pw = require(require.resolve('playwright', { paths: [process.cwd(), path.resolve(process.argv[2] || '.'), 'C:/Users/zeroa/Exally-test'] }));
+const ROOT = path.resolve(process.argv[2] || '.');
+const ARGV = process.argv.slice(3);
+const SELF = ARGV.includes('--self');
+const ENGINES = ARGV.includes('--both') ? ['webkit', 'chromium'] : ARGV.includes('--chromium') ? ['chromium'] : ['webkit'];
+const argOf = (k) => { const a = ARGV.find((x) => x.startsWith(k + '=')); return a ? a.slice(k.length + 1) : process.env[k] || ''; };
+const ONLY = argOf('ONLY').split(',').filter(Boolean);
+const OUT = process.env.MIKIRE_OUT || (process.platform === 'win32' ? 'C:/Users/zeroa/reports/mikire' : path.join(process.cwd(), 'mikire-out'));
+const DEPTH = Number(process.env.SWEEP_DEPTH || 2);
+const MT = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const clone = (x) => JSON.parse(JSON.stringify(x));
+
+/* ── 幅（縦は幅の約2.1倍・横は端末の実寸） ── */
+const PORTRAIT = [280, 320, 360, 375, 390, 393, 412, 414, 430, 440].map((w) => ({ w, h: Math.round(w * 2.1), tag: String(w) }));
+const LANDSCAPE = [[568, 320], [667, 375], [844, 390], [932, 430]].map(([w, h]) => ({ w, h, tag: w + 'x' + h }));
+let SIZES = [...PORTRAIT, ...LANDSCAPE];
+if (argOf('W')) {
+  SIZES = argOf('W').split(',').filter(Boolean).map((t) => { const m = /^(\d+)(?:x(\d+))?$/.exec(t.trim()); if (!m) { console.log('✗ W の形が違う ' + t); process.exit(2); } const w = +m[1], h = m[2] ? +m[2] : Math.round(w * 2.1); return { w, h, tag: m[2] ? w + 'x' + h : String(w) }; });
+}
+
+/* ── 偽の gamen-core（l2 の写し＋ログインの窓は本物の部品を偽の sb で出す） ── */
+const STUB = `export * from '/js/__core_real.mjs';
+import { afterLogin as __afterLogin } from '/js/__core_real.mjs';
+window.__pend = 0;
+export async function currentUser() { return window.__out ? null : { id: window.__uid, email: 'mikire-long-address-for-width@example.invalid' }; }
+export async function needLogin(cb, onOut) { const u = await currentUser(); if (u) { await __afterLogin(u); cb(u); return; } if (onOut) onOut(); showLogin(cb); }
+async function call(fn, args) {
+  window.__pend++;
+  try {
+    const r = await fetch('/__rpc', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fn, args, dev: window.__dev, uid: window.__uid }) });
+    return await r.json();
+  } catch (e) { return { data: null, error: { message: String((e && e.message) || e) } }; }
+  finally { window.__pend--; }
+}
+window.__chans = {};
+export async function rpcRaw(fn, args) { return await sb().rpc(fn, args); }
+const fakeAuth = { onAuthStateChange() { return { data: { subscription: { unsubscribe() {} } } }; }, getSession: async () => ({ data: { session: null } }), signOut: async () => ({}),
+  signInWithPassword: async () => ({ error: { message: 'Invalid login credentials' } }), signUp: async () => ({ error: { message: 'User already registered' } }),
+  resetPasswordForEmail: async () => ({}), updateUser: async () => ({ error: { message: 'New password should be different from the old password.' } }) };
+export function sb() { return { auth: fakeAuth, rpc: call,
+  channel(key) { const c = { on(t, ev, cb) { (window.__chans[key] = window.__chans[key] || []).push(cb); return c; }, subscribe(cb) { if (cb) cb('SUBSCRIBED'); return c; }, send() { return Promise.resolve('ok'); } }; return c; },
+  removeChannel() { return Promise.resolve(); } }; }
+export async function rpc(fn, args) {
+  if (navigator.onLine === false) return { ok: false, err: 'offline' };
+  const r = await call(fn, args);
+  if (r.error) { const st = r.status || 0; if (st === 401 || st === 403) return { ok: false, err: 'mj_session' }; if (!st) return { ok: false, err: 'net' }; return { ok: false, err: 'server', detail: r.error.message, status: st }; }
+  const d = r.data;
+  if (!d || typeof d !== 'object') return { ok: false, err: 'server', detail: '返しが object でない' };
+  return d;
+}
+let ui = null;
+export function showLogin(cb) {
+  if (!ui) {
+    const cs = getComputedStyle(document.documentElement), v = (n) => cs.getPropertyValue(n).trim();
+    ui = globalThis.ExallyLogin.mount({ app: '麻雀の点数・精算', brand: '🀄 麻雀〜do the math〜', brandSub: '',
+      theme: { bg: v('--c-haikei'), card: v('--c-men'), line: v('--c-sen'), accent: v('--c-kon'), accentDark: v('--c-kon'), title: v('--c-ji'), muted: v('--c-ji-usui'), ink: v('--c-ji'), link: v('--c-kon'), danger: v('--c-aka'), shadow: 'rgba(0,0,0,.08)' },
+      note: '一度ログインすれば、次からは自動で入れます。戦績はアカウントごとに残ります。', sb: { auth: fakeAuth }, onLogin() {} });
+  }
+  ui.show();
+}
+`;
+
+/* ── 偽の倉庫（l2 の写し：lib の applyOps を当てる・リーグも持つ） ── */
+let LIB = null, RL = null, R4 = null, R3 = null, FX = null;
+const DB = new Map();
+let CFG = {};   // 状態ごと：noName（名前の門）・roomsFail（ホームの読み失敗）
+const pad = (n) => String(n).padStart(2, '0');
+const TODAY = (() => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); })();
+const NOW = () => new Date().toISOString();
+const U = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
+const ME = 'u1';
+// 長い名前（名前は20字まで＝20字ちょうど・全角と幅の広い英字）
+const LONG = ['寿限無寿限無五劫の擦り切れ海砂利水魚の', 'WWWWWWWWWWWWWWWWWWWW', 'ながいなまえのひとですよこれはほんとう', '山田太郎左衛門之助丸', 'ＭＭＭＭＭＭＭＭＭＭＭＭＭＭＭＭＭＭＭＭ', '佐藤', '鈴木一郎', 'あいうえおかきくけこさしすせそたちつてと', '高橋', '中村'];
+const SHORT = ['山田', '鈴木', '佐藤', '高橋', '加藤', '中村', '渡辺', '松本', '伊藤', '小林'];
+const LONGROOM = '金曜の夜の長い長い名前の麻雀部屋ですよ本当に長いのです四十字まであと少しだけ'; // 40字（部屋名の上限）
+const roleOf = (R, uid) => (uid === R.owner ? 'owner' : R.roles[uid] || null);
+function fakeApply(R, ops, uid) {
+  let st = clone(R.st); st.rules = R.rules;
+  const days = clone(R.days);
+  for (const op0 of ops) {
+    const op = clone(op0);
+    let lg = null;
+    if (op.op === 'session_add' && op.league_id) {
+      lg = R.leagues.find((l) => l.league_id === op.league_id);
+      if (!lg || lg.voided) return { ok: false, err: 'bad', what: 'league_id' };
+      delete op.league_id;
+    }
+    if (op.op === 'table_add') delete op.alt;
+    const r = LIB.applyOps(st, [op], { roomRules: R.rules, now: NOW(), direct: op.op === 'table_rules', role: roleOf(R, uid) || 'nyu' });
+    if (!r.ok) return r.res;
+    st = r.state; st.rules = R.rules;
+    if (op0.op === 'session_add' && op0.league_id) {
+      const s = st.sessions.find((x) => x.session_id === op.session_id);
+      s.league_id = lg.league_id;
+      days.push({ session_id: s.session_id, rules: clone(lg.rules), rules_alt: null });
+    }
+    if (op.op === 'table_add') {
+      const t = st.tables.find((x) => x.table_id === op.table_id);
+      const d = days.find((x) => x.session_id === op.session_id);
+      if (d) t.rules = clone(d.rules);
+    }
+  }
+  return { ok: true, st, days };
+}
+function mkRoom(rid, { names = SHORT.slice(0, 4), rules = R4, name = '会' + rid, closed = false, kind = 'shared' } = {}) {
+  let st = LIB.emptyState(); st.rules = rules;
+  const r = names.length ? LIB.applyOps(st, names.map((n, i) => ({ op: 'member_add', member_id: 'm' + (i + 1), name: n })), { roomRules: rules, now: NOW(), role: 'kan' }) : { ok: true, state: st };
+  if (!r.ok) throw new Error('mkRoom ' + JSON.stringify(r.res));
+  DB.set(rid, { kind, name, rules, closed, read_ver: 1, channel_key: 'ch-' + rid, st: r.state, results: new Map(), roles: { u2: 'nyu' }, owner: ME, leagues: [], days: [], hist: [] });
+  return DB.get(rid);
+}
+function mkLeague(rid, o) {
+  const R = DB.get(rid);
+  const lg = { league_id: o.league_id, name: o.name || '金曜リーグ', date_from: null, date_to: null, rank_by: 'pt', min_games: 0, players_main: o.rules.players, rules: o.rules, rules_alt: null, version: 1, l_uid: ME, voided: false };
+  R.leagues.push(lg); return lg;
+}
+function seed(rid, ops) { const R = DB.get(rid); const a = fakeApply(R, ops, ME); if (!a.ok) throw new Error('台の種が弾かれた ' + JSON.stringify(a)); R.st = a.st; R.days = a.days; R.read_ver++; }
+const stOut = (st) => { const o = clone(st); delete o.rules; delete o.needs_upload; delete o.loaded; delete o.absent; return o; };
+function stPart(st, keep) {
+  const o = stOut(st);
+  const sids = new Set(o.sessions.filter(keep).map((s) => s.session_id));
+  const tids = new Set(o.tables.filter((t) => sids.has(t.session_id)).map((t) => t.table_id));
+  o.sessions = o.sessions.filter((s) => sids.has(s.session_id)); o.tables = o.tables.filter((t) => tids.has(t.table_id));
+  o.hanchans = o.hanchans.filter((h) => tids.has(h.table_id)); o.extras = o.extras.filter((x) => tids.has(x.table_id)); o.settles = (o.settles || []).filter((x) => sids.has(x.session_id));
+  return o;
+}
+const lgOut = (l, uid) => ({ league_id: l.league_id, name: l.name, date_from: l.date_from, date_to: l.date_to, rank_by: l.rank_by, min_games: l.min_games, players_main: l.players_main, rules: l.rules, rules_alt: l.rules_alt, version: l.version, voided: l.voided, l: l.l_uid === uid });
+function mjRead(uid, a) {
+  const R = DB.get(a.p_room_id);
+  if (!R || !roleOf(R, uid)) return { ok: false, err: 'gone' };
+  const args = a.p_args || {};
+  const room = { kind: R.kind, name: R.kind === 'shared' ? R.name : undefined, role: roleOf(R, uid), owner: roleOf(R, uid) === 'owner', closed: R.closed, rules: R.rules, channel_key: R.channel_key };
+  if (a.p_what === 'history') return { ok: true, groups: clone(R.hist).sort((x, y) => y.max_id - x.max_id), more: false, next_before: null };
+  if (a.p_what === 'league') {
+    const l = R.leagues.find((x) => x.league_id === args.league_id);
+    if (!l) return { ok: false, err: 'bad', what: 'league_id' };
+    if (args.since === R.read_ver) return { ok: true, same: true, read_ver: R.read_ver };
+    const days = R.days.filter((d) => (R.st.sessions.find((s) => s.session_id === d.session_id) || {}).league_id === l.league_id);
+    const p = stPart(R.st, (s) => s.league_id === l.league_id); p.sessions = p.sessions.map((s) => { const c = { ...s }; delete c.league_id; return c; });
+    return { ok: true, read_ver: R.read_ver, room, league: lgOut(l, uid), days: clone(days), st: p };
+  }
+  if (args.since === R.read_ver) return { ok: true, same: true, read_ver: R.read_ver };
+  const o = stPart(R.st, (s) => !s.league_id);
+  const st = { ...o, v: 3, members: o.members.map((m) => ({ ...m, n: 0, last: null })), loaded: o.sessions.map((s) => s.session_id), absent: [] };
+  return { ok: true, read_ver: R.read_ver, room, st, leagues: R.leagues.map((l) => lgOut(l, uid)) };
+}
+function mjWrite(uid, a) {
+  const R = DB.get(a.p_room_id);
+  if (!R || !roleOf(R, uid)) return { ok: false, err: 'gone' };
+  if (R.results.has(a.p_op_id)) return R.results.get(a.p_op_id);
+  if (R.closed) return { ok: false, err: 'bad', at: 'closed' };
+  const r = fakeApply(R, a.p_ops, uid);
+  if (!r.ok) { R.results.set(a.p_op_id, r); return r; }
+  R.st = r.st; R.days = r.days; R.read_ver++;
+  const res = { ok: true, read_ver: R.read_ver }; R.results.set(a.p_op_id, res); return res;
+}
+function myRooms(uid) {
+  if (CFG.roomsFail) return { ok: false, err: 'server' };
+  return { ok: true, rooms: [...DB.entries()].filter(([, R]) => roleOf(R, uid)).map(([rid, R], i) => ({ room_id: rid, kind: R.kind, name: R.name, role: roleOf(R, uid), owner: roleOf(R, uid) === 'owner', closed: R.closed, created_at: new Date(Date.UTC(2026, 0, 1) + i * 1000).toISOString(), last_write_at: new Date(Date.UTC(2026, 11, 1) - i * 60000).toISOString() })) };
+}
+function rpcFake(fn, args, uid) {
+  if (fn === 'mj_read') return mjRead(uid, args);
+  if (fn === 'mj_write') return mjWrite(uid, args);
+  if (fn === 'mj_my_rooms') { if (args.p_deleted) return { ok: true, rooms: [] }; return myRooms(uid); }
+  if (fn === 'mj_my_name') return args.p_name == null ? { ok: true, name: CFG.noName ? null : SHORT[0] } : { ok: true, name: args.p_name, linked: [] };
+  if (fn === 'mj_my_rules') return { ok: true, rules: {} };
+  if (fn === 'mj_room_create') { const rid = 'new' + (DB.size + 1); mkRoom(rid, { names: [], name: args.p_name || '対局', kind: args.p_name ? 'shared' : 'solo' }); return { ok: true, room_id: rid, kind: args.p_name ? 'shared' : 'solo', channel_key: 'ch-' + rid }; }
+  if (fn === 'mj_room_join') return { ok: false, err: 'mismatch' };
+  if (fn === 'mj_account') return args.p_what === 'my_stats' ? clone(FX) : { ok: false, err: 'bad' };
+  if (fn === 'mj_my_names') return { ok: true, rev: 0, groups: [] };
+  return { ok: true };
+}
+
+/* ── 配る（作業木の中身・gamen-core だけ包みへ）。--self は selfCss を頁に足す ── */
+let PORT = 0, EXT = [];
+const srv = http.createServer(async (q, r) => {
+  let u = decodeURIComponent(q.url.split('?')[0]);
+  if (u === '/__rpc') {
+    let body = ''; try { for await (const c of q) body += c; } catch (_) { return; }
+    let o = {}; try { o = JSON.parse(body); } catch (_) { /* 空 */ }
+    let d; try { d = rpcFake(o.fn, o.args || {}, o.uid); } catch (e) { d = { ok: false, err: 'server', detail: String(e.message) }; }
+    r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify({ data: d, error: null, status: 200 })); return;
+  }
+  if (u.startsWith('/auth/v1/') || u.startsWith('/rest/v1/')) { r.writeHead(404, { 'content-type': 'application/json' }); r.end('{}'); return; } // 偽の倉庫の外の道＝何も返さない
+  if (u === '/js/gamen-core.mjs') { r.writeHead(200, { 'content-type': MT['.mjs'] }); r.end(STUB); return; }
+  if (u === '/js/__core_real.mjs') u = '/js/gamen-core.mjs';
+  if (u === '/js/supa-config.js') { r.writeHead(200, { 'content-type': MT['.js'] }); r.end(`window.SUPA = { url: 'http://127.0.0.1:${PORT}', key: 'fake-anon-key-mikire', env: 'test' };`); return; }
+  if (u === '/js/sw-reg.js') { r.writeHead(200, { 'content-type': MT['.js'] }); r.end('/* 試験では端末の控えを使わない */'); return; }
+  if (u === '/') u = '/index.html';
+  if (/^\/r(\/[^/]*)?$/.test(u)) u = '/taikyoku.html'; // vercel.json の rewrites と同じ（招待・URL で入る）
+  const f = path.join(ROOT, u.replace(/^\/+/, ''));
+  if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); r.end(); return; }
+  const ext = path.extname(f);
+  r.writeHead(200, { 'content-type': MT[ext] || 'application/octet-stream' }); r.end(fs.readFileSync(f));
+});
+
+/* ── 測る（頁の中で走る）。返し＝[{ kind, sel, detail }] ── */
+function MEASURE(fitSel) {
+  const vw = document.documentElement.clientWidth, vh = window.innerHeight;
+  const out = [], hit = new Set();
+  const CS = new Map(); const S = (e) => { let s = CS.get(e); if (!s) { s = getComputedStyle(e); CS.set(e, s); } return s; };
+  const r1 = (n) => Math.round(n);
+  const selOf = (e) => {
+    const part = (x) => { let s = x.tagName.toLowerCase(); if (x.id) return '#' + x.id; const c = [...x.classList].filter((k) => !/^(on|open|is-)/.test(k)).slice(0, 2); if (c.length) s += '.' + c.join('.'); const d = [...x.attributes].find((a) => a.name.startsWith('data-') && a.name !== 'data-ready' && !a.name.startsWith('data-envbar')); if (d) s += '[' + d.name + ']'; return s; };
+    if (e.id) return '#' + e.id;
+    const chain = [part(e)]; let p = e.parentElement, n = 0;
+    while (p && p !== document.body && n < 3) { const s = part(p); chain.unshift(s); if (p.id) break; p = p.parentElement; n++; }
+    return chain.join(' > ');
+  };
+  const txt = (e) => (e.innerText || e.value || e.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 24);
+  const visible = (e) => {
+    if (e.checkVisibility && !e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
+    const s = S(e); if (s.display === 'none' || s.visibility === 'hidden') return false;
+    const b = e.getBoundingClientRect(); return b.width > 0.5 && b.height > 0.5;
+  };
+  // dyn＝描いた時の幅で js が字の大きさ等を決めた所（style に font-size／white-space）＝幅を替えただけでは描き直さない＝その幅で作り直して測り直す
+  const push = (kind, e, detail) => { const k = kind + '|' + selOf(e); if (hit.has(k)) return; hit.add(k); out.push({ kind, sel: selOf(e), detail: detail + (txt(e) ? ' 「' + txt(e) + '」' : ''), dyn: !(fitSel && (e.closest(fitSel) || e.querySelector(fitSel))) && !!(e.closest('[style*="font-size"], [style*="white-space"]') || e.querySelector('[style*="font-size"], [style*="white-space"]')) }); };
+  const de = document.documentElement, body = document.body;
+  const sw = Math.max(de.scrollWidth, body.scrollWidth);
+  if (sw > vw + 1) out.push({ kind: 'hscroll', sel: 'html', detail: 'scrollWidth ' + sw + ' > ' + vw });
+  // 先祖の切り（overflow が visible でない箱）で見える横の範囲を出す。fixed は先祖の切りを抜ける
+  const clipX = new Map(), hardX = new Map(); // 要素 → [左,右]（全部の切り／hidden・clip だけ＝流して出せない切り）
+  const rangeOf = (e) => {
+    if (clipX.has(e)) return [clipX.get(e), hardX.get(e)];
+    let all = [0, vw], hard = [0, vw];
+    const p = e.parentElement;
+    if (p && p !== de && S(e).position !== 'fixed') {
+      const [pa, ph] = rangeOf(p);
+      all = pa.slice(); hard = ph.slice();
+      const ps = S(p);
+      if (ps.overflowX !== 'visible') {
+        const b = p.getBoundingClientRect(), l = b.left + p.clientLeft, rr = l + p.clientWidth;
+        all = [Math.max(all[0], l), Math.min(all[1], rr)];
+        if (ps.overflowX === 'hidden' || ps.overflowX === 'clip') hard = [Math.max(hard[0], l), Math.min(hard[1], rr)];
+      }
+    }
+    clipX.set(e, all); hardX.set(e, hard); return [all, hard];
+  };
+  const els = [...body.querySelectorAll('*')].filter((e) => !['SCRIPT', 'STYLE', 'BR', 'OPTION', 'svg', 'path', 'g', 'rect', 'circle', 'line', 'polyline', 'text'].includes(e.tagName) && !(e.closest('svg') && e.tagName !== 'svg'));
+  const vis = new Set(els.filter(visible));
+  const isUi = (e) => e.matches('button, a[href], .btn, .btn-s, [role="button"], input:not([type="hidden"]), select, textarea, summary');
+  // 中身（字と子）の横の幅が箱の内側（padding の箱）を越える px。::after 等の見えない押す所は数えない（scrollWidth は数えてしまう）
+  const over = (e) => {
+    if (!e.clientWidth || !e.firstChild) return 0;
+    const rg = document.createRange(); rg.selectNodeContents(e);
+    const rs = [...rg.getClientRects()].filter((x) => x.width > 0.5 && x.height > 0.5); if (!rs.length) return 0;
+    const b = e.getBoundingClientRect(), l = b.left + e.clientLeft, rr = l + e.clientWidth;
+    return Math.max(Math.max(...rs.map((x) => x.right)) - rr, l - Math.min(...rs.map((x) => x.left)));
+  };
+  const overY = (e) => {
+    if (!e.clientHeight || !e.firstChild) return 0;
+    const rg = document.createRange(); rg.selectNodeContents(e);
+    const rs = [...rg.getClientRects()].filter((x) => x.width > 0.5 && x.height > 0.5); if (!rs.length) return 0;
+    const b = e.getBoundingClientRect(), t = b.top + e.clientTop, bt = t + e.clientHeight;
+    return Math.max(Math.max(...rs.map((x) => x.bottom)) - bt, t - Math.min(...rs.map((x) => x.top)));
+  };
+  const ownText = (e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+  const outBy = new Set();
+  for (const e of els) {
+    if (!vis.has(e)) continue;
+    const b = e.getBoundingClientRect(), s = S(e);
+    const [all, hard] = rangeOf(e);
+    // 1 out：見える部分が画面の左右を越える（一番外の物だけ）
+    const L = Math.max(b.left, all[0] === 0 ? -1e9 : all[0]), R = Math.min(b.right, all[1] === vw ? 1e9 : all[1]);
+    if (R - L > 0.5 && (L < -1 || R > vw + 1)) {
+      let p = e.parentElement, inherited = false;
+      while (p && p !== body) { if (outBy.has(p)) { inherited = true; break; } p = p.parentElement; }
+      outBy.add(e);
+      if (!inherited) push('out', e, 'L' + r1(L) + ' R' + r1(R) + ' > ' + vw);
+    }
+    // 2 text：hidden／clip／ellipsis の箱で字が切れる（横・縦）
+    const clipBox = (s.overflowX === 'hidden' || s.overflowX === 'clip' || s.textOverflow === 'ellipsis');
+    const ov = over(e);
+    if (clipBox && (e.innerText || '').trim() && ov > 1) push('text', e, '字の幅が箱を ' + r1(ov) + 'px 越える');
+    const ovy = (s.overflowY === 'hidden' || s.overflowY === 'clip') && s.display !== 'inline' ? overY(e) : 0;
+    if (ovy > 1 && (e.innerText || '').trim()) push('text', e, '字の高さが箱を ' + r1(ovy) + 'px 越える');
+    // 3 spill：字を持つ箱（visible）の中身が箱の外へはみ出す
+    if (!clipBox && ownText(e) && /^(block|inline-block|flex|inline-flex|grid|list-item|table-cell)$/.test(s.display) && ov > 1 && !isUi(e)) {
+      // 12-07 麻雀席の頼み：はみ出した字が行（tr・無ければ親の箱）の中に全部収まり、行の中の他の字と重ならない時は見えている＝数えない（戦績 .s-cnt の作り）
+      const box = e.closest('tr'); // 表の行の中だけ（親の箱まで広げると、壊し「字が箱からはみ出す」が緑になる＝自己確認で測った）
+      const mine = []; for (const n of e.childNodes) if (n.nodeType === 3 && n.textContent.trim()) { const rg = document.createRange(); rg.selectNodeContents(n); mine.push(...[...rg.getClientRects()].filter((x) => x.width > 0.5)); }
+      const bb = box ? box.getBoundingClientRect() : null;
+      const inRow = !!bb && mine.every((x) => x.left >= bb.left - 1 && x.right <= bb.right + 1 && x.top >= bb.top - 1 && x.bottom <= bb.bottom + 1);
+      let clash = false;
+      if (inRow) { const tw = document.createTreeWalker(box, NodeFilter.SHOW_TEXT); for (let n = tw.nextNode(); n && !clash; n = tw.nextNode()) { if (!n.textContent.trim() || e.contains(n)) continue; const rg = document.createRange(); rg.selectNodeContents(n); for (const o of rg.getClientRects()) { if (o.width < 0.5) continue; if (mine.some((x) => x.left < o.right - 1 && x.right > o.left + 1 && x.top < o.bottom - 1 && x.bottom > o.top + 1)) { clash = true; break; } } } }
+      if (!inRow || clash) push('spill', e, '字が箱の外へ ' + r1(ov) + 'px' + (!inRow ? ' 行の外' : ' 重なる'));
+    }
+    // 4 btn：押す物が切れる（hidden／clip の箱か画面）・字が釦からはみ出す・欄の字が切れる
+    if (isUi(e)) {
+      if (b.left < hard[0] - 1 || b.right > hard[1] + 1) push('btn', e, 'L' + r1(b.left) + ' R' + r1(b.right) + ' 見える ' + r1(hard[0]) + '〜' + r1(hard[1]));
+      else if (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA') { if (e.readOnly && (e.value || '') && e.scrollWidth > e.clientWidth + 1) push('btn-text', e, '見せる欄の字 ' + e.scrollWidth + ' > ' + e.clientWidth); } // 打つ欄は長い字を流して見せる＝数えない・見せるだけの欄（点）は切れたら赤
+      else if (e.tagName !== 'SELECT' && ov > 1) push('btn-text', e, '字が釦の外へ ' + r1(ov) + 'px');
+    }
+    // 5 fixed-v：fixed の窓の中の物が画面の上下を越え、流して出せない
+    if ((b.bottom > vh + 1 || b.top < -1) && b.height > 0) {
+      let p = e, fixedRoot = null, scrollOk = false;
+      while (p && p !== body) {
+        const ps = S(p);
+        if ((ps.overflowY === 'auto' || ps.overflowY === 'scroll') && p.scrollHeight > p.clientHeight + 1) { const pb = p.getBoundingClientRect(); if (pb.bottom <= vh + 1 && pb.top >= -1) scrollOk = true; }
+        if (ps.position === 'fixed') { fixedRoot = p; break; }
+        p = p.parentElement;
+      }
+      if (fixedRoot && !scrollOk) {
+        let q = e.parentElement, inh = false;
+        while (q && q !== fixedRoot.parentElement) { if (hit.has('fixed-v|' + selOf(q))) { inh = true; break; } q = q.parentElement; }
+        if (!inh) push('fixed-v', e, 'top ' + r1(b.top) + ' bottom ' + r1(b.bottom) + ' 画面 ' + vh);
+      }
+    }
+  }
+  return out;
+}
+// 見えている押せる物の印（押して新しい画面を探す）
+function CLICKABLES() {
+  const vis = (e) => { if (e.checkVisibility && !e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false; const b = e.getBoundingClientRect(); return b.width > 1 && b.height > 1; };
+  const sig = (e) => { if (e.id) return '#' + e.id; let s = e.tagName.toLowerCase(); const c = [...e.classList].slice(0, 3); if (c.length) s += '.' + c.join('.'); const d = [...e.attributes].filter((a) => a.name.startsWith('data-')).map((a) => '[' + a.name + ']').join(''); return s + d; };
+  const seen = new Map(), out = [];
+  for (const e of document.querySelectorAll('button, [role="button"], summary, a[href^="#"], a:not([href]), input[readonly], input[data-c], .r-nm, select')) {
+    if (!vis(e) || e.disabled || e.closest('.kp') || e.closest('#loginOv')) continue;
+    const s = sig(e); const i = seen.get(s) || 0; seen.set(s, i + 1);
+    if (i === 0) out.push({ sig: s, idx: 0, text: (e.innerText || e.getAttribute('aria-label') || '').trim().slice(0, 16) });
+  }
+  return out;
+}
+// 画面の形の印（見えている id と class の組）＝押した後に新しい画面が出たか
+function SHAPE() {
+  const set = new Set();
+  for (const e of document.body.querySelectorAll('*')) {
+    if (e.checkVisibility && !e.checkVisibility()) continue;
+    if (e.closest('svg')) continue;
+    if (e.id) set.add('#' + e.id); else if (e.classList.length) set.add('.' + [...e.classList].sort().join('.'));
+  }
+  return [...set].sort().join(' ') + ' @' + location.pathname + location.search;
+}
+
+/* ── 状態の並び（page／state）。db＝偽の倉庫と CFG・ls＝端末の控え・url・ready＝出たかの印・act＝作った後に押す物 ── */
+const LGID = U(900), LGID2 = U(901), LGID3 = U(902);
+const cellsOf = (n, i) => (n === 4 ? [[123400, -45600, 30000, -7800], [40000, 30000, 20000, 10000], [-99900, 150000, 25000, 24900], [52300, 31200, 11800, 4700]][i % 4] : [[150000, -30000, -15000], [50000, 35000, 20000], [-80000, 120000, 65000]][i % 3]);
+function roomOps(n, names, { tables = 1, hanchans = 12, league = null } = {}) {
+  const ops = [], S1 = U(1);
+  ops.push({ op: 'session_add', session_id: S1, date: TODAY, rate: league ? league.rules.rate : 1000, ...(league ? { league_id: league.league_id } : {}) });
+  let hid = 300;
+  for (let t = 0; t < tables; t++) {
+    const tid = U(100 + t);
+    ops.push({ op: 'table_add', table_id: tid, session_id: S1, label: '卓' + (t + 1) });
+    const seats = Array.from({ length: n }, (_, k) => 'm' + (((t * n + k) % names.length) + 1));
+    for (let h = 0; h < (t === 0 ? hanchans : 3); h++) ops.push({ op: 'hanchan_start', hanchan_id: U(hid++), table_id: tid, seats, cells: cellsOf(n, h) });
+  }
+  return ops;
+}
+const ctlRoom = (rid) => { const R = DB.get(rid); return { room_id: rid, kind: R.kind, name: R.name, role: 'kan', owner: true, rules: R.rules, channel_key: 'ch-' + rid, at: 1 }; };
+const lsRooms = (...rids) => ({ ['mj-rooms:' + ME]: rids.map(ctlRoom), ['mj-named:' + ME]: '1' });
+const named = { ['mj-named:' + ME]: '1' };
+const R4big = () => RL.rulesOk({ ...RL.defaultRules(4), rate: 1000, chip_pt10: 20, tobi_pt: 30 }).rules;
+const R3big = () => RL.rulesOk({ ...RL.defaultRules(3), rate: 1000, chip_pt10: 20 }).rules;
+function room4(rid, names, o) { mkRoom(rid, { names, rules: R4big(), name: o && o.roomName || LONGROOM }); seed(rid, roomOps(4, names, o)); }
+function room3(rid, names, o) { mkRoom(rid, { names, rules: R3big(), name: o && o.roomName || LONGROOM }); seed(rid, roomOps(3, names, o)); }
+function leagueRoom(rid, n) {
+  const rules = n === 4 ? R4big() : R3big();
+  mkRoom(rid, { names: LONG, rules, name: LONGROOM });
+  const lg = mkLeague(rid, { league_id: LGID, name: '金曜の夜の長い長い名前のリーグですよ本当にとても長い四十字まであと', rules });
+  mkLeague(rid, { league_id: LGID2, name: '月曜リーグ', rules });
+  mkLeague(rid, { league_id: LGID3, name: 'WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW', rules });
+  seed(rid, roomOps(n, LONG, { tables: 3, hanchans: 8, league: lg }));
+}
+const histOf = (R) => { let id = 0; for (let i = 0; i < 6; i++) { const a = ++id; R.hist.push({ group_id: 'g' + a, min_id: a, max_id: a, at: '2026-12-01T03:04:00Z', actor_role: 'kan', actor_name: LONG[0], rows: [{ id: a, col: 'name', op: 'member_rename', tbl: 'members', row_key: { id: 'm2' }, before_value: LONG[2], after_value: LONG[1] }], touched: {}, hidden: 0 }); } };
+const roomReady = '#vRoom .r-top, #vRoom .r-hyou, #rEmpty';
+const T = (u) => 'taikyoku.html' + u;
+const STATES = [
+  // ホーム
+  { page: 'index', state: 'empty', db: () => {}, ls: named, url: 'index.html', ready: '.h-grid' },
+  { page: 'index', state: 'many-cards-long', db: () => { for (let i = 0; i < 12; i++) room4('h' + i, i % 2 ? LONG : SHORT.slice(0, 4), { roomName: i % 3 ? LONGROOM : 'WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW', hanchans: 3 }); }, ls: () => lsRooms(...Array.from({ length: 12 }, (_, i) => 'h' + i)), url: 'index.html', ready: '.h-card', act: async (pg) => { await clickIf(pg, '[data-more]'); } },
+  { page: 'index', state: 'card-confirm', db: () => { room4('hx0', SHORT.slice(0, 4), { roomName: 'SIM倉庫ABCD', hanchans: 1 }); room4('hx1', LONG, { roomName: 'WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW', hanchans: 1 }); }, ls: () => lsRooms('hx0', 'hx1'), url: 'index.html', ready: '.h-card', act: async (pg) => { const n = await pg.evaluate(() => { const bs = [...document.querySelectorAll('[data-x="ask"], [data-x="lask"]')]; bs.forEach((b) => b.click()); return bs.length; }); if (!n) throw new Error('card-confirm: [消す]/[出る] が無い'); await sleep(200); } }, // 12-07 コンサル（SIM-ZEN G5）：カードの確かめの窓を開いた状態（.h-r が280で…になっていた）
+  { page: 'index', state: 'read-fail-band', db: () => { CFG.roomsFail = true; room4('h0', LONG, { hanchans: 2 }); }, ls: () => lsRooms('h0'), url: 'index.html', ready: '#hBand:not([hidden])' },
+  { page: 'login', state: 'card', db: () => {}, ls: {}, out: true, url: 'index.html', ready: '#btnIn', act: async (pg) => { await pg.click('#btnIn'); await pg.waitForSelector('#loginOv .login-card'); } },
+  { page: 'login', state: 'card-error', db: () => {}, ls: {}, out: true, url: 'index.html', ready: '#btnIn', act: async (pg) => { await pg.click('#btnIn'); await pg.fill('#loginEmail', 'mikire-very-long-address-for-width-check@example.invalid'); await pg.fill('#loginPass', 'xxxxxx'); await pg.click('#btnLogin'); await sleep(400); } },
+  { page: 'login', state: 'reset-sent', db: () => {}, ls: {}, out: true, url: 'index.html', ready: '#btnIn', act: async (pg) => { await pg.click('#btnIn'); await pg.fill('#loginEmail', 'mikire-very-long-address-for-width-check@example.invalid'); await pg.click('#btnForgot'); await pg.waitForSelector('#loginResetSent'); } },
+  { page: 'login', state: 'reset-form', db: () => {}, ls: {}, out: true, url: 'index.html?pwreset=1', ready: '#btnIn', act: async (pg) => { await pg.evaluate(() => document.getElementById('btnIn').click()); await pg.waitForSelector('#loginReset'); await pg.fill('#loginNew', 'abc'); await pg.click('#btnSetPass'); await sleep(300); } },
+  { page: 'login', state: 'signup-error', db: () => {}, ls: {}, out: true, url: 'index.html', ready: '#btnIn', act: async (pg) => { await pg.click('#btnIn'); await pg.fill('#loginEmail', 'mikire-very-long-address-for-width-check@example.invalid'); await pg.fill('#loginPass', 'abc'); await pg.click('#btnSignup'); await sleep(400); } },
+  { page: 'login', state: 'taikyoku-out', db: () => {}, ls: {}, out: true, url: T(''), ready: '#vLogin:not([hidden])' },
+  { page: 'login', state: 'league-out', db: () => {}, ls: {}, out: true, url: 'league.html', ready: '#vLogin:not([hidden])' },
+  { page: 'login', state: 'senseki-out', db: () => {}, ls: {}, out: true, url: 'senseki.html', ready: '#vLogin:not([hidden]), #loginOv .login-card' },
+  { page: 'invite', state: 'url-join-error', db: () => {}, ls: named, url: 'r/0123456789abcdef0123456789abcdef', ready: '#vUrlJoin:not([hidden])', act: async (pg) => { await pg.waitForFunction(() => document.getElementById('uErr').textContent.trim() !== ''); } },
+  { page: 'invite', state: 'invite-join-error', db: () => {}, ls: named, url: 'r/#i=mikireInviteToken_0123456789abcdefABCDEF-xy', ready: '#vUrlJoin:not([hidden])', act: async (pg) => { await pg.waitForFunction(() => document.getElementById('uErr').textContent.trim() !== ''); } },
+  { page: 'namae', state: 'gate', db: () => { CFG.noName = true; }, ls: {}, url: 'index.html', ready: '#nmGate' },
+  { page: 'namae', state: 'gate-error', db: () => { CFG.noName = true; }, ls: {}, url: 'index.html', ready: '#nmGate', act: async (pg) => { await pg.click('#nmGo'); await sleep(200); } },
+  // 対局（部屋の外）
+  { page: 'taikyoku', state: 'choose-make', db: () => {}, ls: named, url: T(''), ready: '#vChoose:not([hidden])', act: async (pg) => { await pg.fill('#cName', LONGROOM); } },
+  { page: 'taikyoku', state: 'choose-join-error', db: () => {}, ls: named, url: T(''), ready: '#vChoose:not([hidden])', act: async (pg) => { await pg.click('#chSeg [data-p="pJoin"]'); await pg.fill('#jName', LONGROOM); await pg.fill('#jPass', '1234'); await pg.click('#btnJoin'); await sleep(500); } },
+  { page: 'taikyoku', state: 'rules', db: () => {}, ls: named, url: T(''), ready: '#vChoose:not([hidden])', act: async (pg) => { await pg.fill('#cName', LONGROOM); await pg.fill('#cPass', '1234'); await pg.click('#goRules'); await pg.waitForSelector('#cRules .li, #cRules input, #cRules button'); await sleep(300); }, sweep: true },
+  { page: 'taikyoku', state: 'made-qr', db: () => {}, ls: named, url: T(''), ready: '#vChoose:not([hidden])', act: async (pg) => { await pg.fill('#cName', LONGROOM); await pg.fill('#cPass', '1234'); await pg.click('#goRules'); await pg.waitForSelector('#btnCreate'); await sleep(300); await pg.click('#btnCreate'); await pg.waitForSelector('#vMade:not([hidden])'); await sleep(300); } },
+  // 部屋の中
+  { page: 'room', state: '4p-long-many', db: () => { room4('r4', LONG, { tables: 3, hanchans: 14 }); histOf(DB.get('r4')); }, ls: () => lsRooms('r4'), url: T('?room=r4'), ready: roomReady, sweep: true },
+  { page: 'room', state: '3p-long-many', db: () => { room3('r3', LONG, { tables: 2, hanchans: 12 }); }, ls: () => lsRooms('r3'), url: T('?room=r3'), ready: roomReady, sweep: true },
+  { page: 'room', state: '4p-keypad', db: () => { room4('r4k', LONG, { hanchans: 3 }); }, ls: () => lsRooms('r4k'), url: T('?room=r4k'), ready: roomReady, act: async (pg) => { await pg.click('#rAdd'); await pg.waitForSelector('[data-c="0"]'); await pg.click('[data-c="0"]'); await pg.waitForSelector('#eKp:not([hidden])'); for (const k of ['neg', '1', '2', '3', '4', '5', '6', '7', '8', '9']) await clickIf(pg, '#eKp [data-kp="' + k + '"]'); } , sweep: true },
+  { page: 'room', state: '3p-keypad', db: () => { room3('r3k', LONG, { hanchans: 3 }); }, ls: () => lsRooms('r3k'), url: T('?room=r3k'), ready: roomReady, act: async (pg) => { await pg.click('#rAdd'); await pg.waitForSelector('[data-c="0"]'); await pg.click('[data-c="0"]'); await pg.waitForSelector('#eKp:not([hidden])'); } },
+  { page: 'room', state: 'league-4p', db: () => leagueRoom('lg4', 4), ls: () => lsRooms('lg4'), url: T('?room=lg4&league=' + LGID), ready: roomReady, sweep: true },
+  { page: 'room', state: 'empty-short', db: () => { mkRoom('re', { names: SHORT.slice(0, 4), rules: R4big(), name: '卓' }); }, ls: () => lsRooms('re'), url: T('?room=re'), ready: roomReady },
+  // リーグ
+  { page: 'league', state: 'list', db: () => { leagueRoom('lg4', 4); leagueRoom('lg3', 3); }, ls: () => lsRooms('lg4', 'lg3'), url: 'league.html', ready: '#vList:not([hidden]) [data-lg], #vList:not([hidden]) .lg-row', sweep: true },
+  { page: 'league', state: 'room-only', db: () => { leagueRoom('lg4', 4); }, ls: () => lsRooms('lg4'), url: 'league.html?room=lg4', ready: '#vList:not([hidden]) [data-lg], #vList:not([hidden]) .lg-row' },
+  // 戦績
+  { page: 'senseki', state: 'main', db: () => {}, ls: named, url: 'senseki.html', ready: '#sRank, #sEmpty', sweep: true },
+  // 道具（他の席の物も測る）
+  { page: 'tensu', state: 'default', db: () => {}, ls: {}, url: 'tensu.html', ready: 'main', sweep: true },
+  { page: 'hayami', state: 'default', db: () => {}, ls: {}, url: 'hayami.html', ready: 'main', sweep: true },
+  { page: 'machi', state: 'default', db: () => {}, ls: {}, url: 'machi.html', ready: 'main', sweep: true },
+];
+async function clickIf(pg, sel) { const e = await pg.$(sel); if (e) { await e.click({ timeout: 2000 }).catch(() => e.evaluate((x) => x.click())); await sleep(150); } }
+
+/* ── 1つの状態を作る ── */
+async function settle(pg) {
+  for (let i = 0; i < 40; i++) { const p = await pg.evaluate(() => window.__pend || 0).catch(() => 0); if (!p) break; await sleep(100); }
+  await pg.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))).catch(() => {});
+  await sleep(120);
+}
+async function prep(br, st, size, pathClicks, extra) {
+  DB.clear(); CFG = {};
+  st.db();
+  const ls = typeof st.ls === 'function' ? st.ls() : st.ls || {};
+  const ctx = await br.newContext({ viewport: { width: size.w, height: size.h }, serviceWorkers: 'block' });
+  await ctx.route('**/*', (rt) => { const h = new URL(rt.request().url()).hostname; if (h === '127.0.0.1') return rt.continue(); EXT.push(rt.request().url()); return rt.abort(); });
+  await ctx.addInitScript(([uid, s, out]) => {
+    window.__dev = 'mk'; window.__uid = uid; window.__out = out;
+    if (!sessionStorage.getItem('__seeded')) { localStorage.clear(); for (const [k, v] of Object.entries(s)) localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v)); sessionStorage.setItem('__seeded', '1'); }
+  }, [ME, ls, !!st.out]);
+  const pg = await ctx.newPage(); pg.setDefaultTimeout(15000);
+  const errs = [];
+  pg.on('pageerror', (e) => errs.push(String(e.message || e).slice(0, 160)));
+  await pg.goto(`http://127.0.0.1:${PORT}/${st.url}`);
+  await pg.waitForSelector(st.ready, { timeout: 15000 });
+  await settle(pg);
+  if (st.act) { try { await st.act(pg); } catch (e) { const t = await pg.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(-240)).catch(() => ''); await ctx.close(); throw new Error(String(e.message).split('\n')[0] + ' 画面「' + t + '」' + errs.join(' ')); } await settle(pg); }
+  for (const c of pathClicks || []) { await clickSig(pg, c); await settle(pg); }
+  if (extra) await extra(pg);
+  return { ctx, pg, errs };
+}
+async function clickSig(pg, c) {
+  const ok = await pg.evaluate(([sig, idx]) => {
+    const all = [...document.querySelectorAll('button, [role="button"], summary, a[href^="#"], a:not([href]), input[readonly], input[data-c], .r-nm, select')].filter((e) => {
+      if (e.checkVisibility && !e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
+      const s = e.id ? '#' + e.id : (() => { let s = e.tagName.toLowerCase(); const c = [...e.classList].slice(0, 3); if (c.length) s += '.' + c.join('.'); return s + [...e.attributes].filter((a) => a.name.startsWith('data-')).map((a) => '[' + a.name + ']').join(''); })();
+      return s === sig;
+    });
+    const e = all[idx]; if (!e) return false;
+    e.scrollIntoView({ block: 'center' });
+    if (e.tagName === 'SELECT') { if (e.options.length > 1) { e.selectedIndex = e.options.length - 1; e.dispatchEvent(new Event('change', { bubbles: true })); } return true; }
+    e.focus && e.focus();
+    e.click();
+    return true;
+  }, [c.sig, c.idx]).catch(() => false);
+  await pg.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
+  return ok;
+}
+
+/* ── 走らせる ── */
+const ROWS = [];          // { page, state, width, engine, kind, sel, detail }
+const WORST = new Map();  // page|engine → n
+const STATS = [];         // 状態ごとの数
+const ERRS = [];
+// 字を縮める部品（js/fit-num.mjs fitNums）は描いた時だけ走る＝幅を替えたら同じ所へもう一度かける（js の fitNums(…, '<所>') を読んで集めた所）
+const FITSEL = (() => { const a = []; for (const f of fs.readdirSync(path.join(ROOT, 'js'))) { if (!/\.m?js$/.test(f) || f === 'fit-num.mjs') continue; for (const m of fs.readFileSync(path.join(ROOT, 'js', f), 'utf8').matchAll(/fitNums\([^,]+,\s*'([^']+)'\)/g)) a.push(m[1]); } return a.join(', '); })();
+async function refit(pg) { if (FITSEL) await pg.evaluate(async (sel) => { const m = await import('/js/fit-num.mjs'); m.fitNums(document, sel); }, FITSEL).catch(() => {}); }
+async function measureAll(br, engine, st, name, pathClicks, base) {
+  const res = new Map(); // tag → rows
+  const { ctx, pg, errs } = base || (await prep(br, st, { w: 390, h: 844 }, pathClicks));
+  try {
+    for (const sz of SIZES) {
+      await pg.setViewportSize({ width: sz.w, height: sz.h });
+      await pg.evaluate(() => window.dispatchEvent(new Event('resize'))).catch(() => {});
+      await refit(pg);
+      await settle(pg);
+      res.set(sz.tag, await pg.evaluate(MEASURE, FITSEL));
+    }
+    for (const e of errs) ERRS.push(name + ' ' + e);
+    const worst = SIZES.reduce((m, sz) => (res.get(sz.tag).length > res.get(m.tag).length ? sz : m), SIZES[0]);
+    if (res.get(worst.tag).length && !res.get(worst.tag).some((r) => r.dyn)) { await pg.setViewportSize({ width: worst.w, height: worst.h }); await refit(pg); await settle(pg); await shotIf(pg, st.page, engine, res.get(worst.tag).length, name + ' @' + worst.tag); }
+  } finally { await ctx.close(); }
+  // 出た幅だけ、その幅で作り直して測り直す（描いた時の幅で決まる物を正に）
+  for (const sz of SIZES) {
+    if (!res.get(sz.tag).some((r) => r.dyn)) continue; // js が幅で決めた所が無い＝幅を替えて測った数が正
+    let p2 = null;
+    try {
+      p2 = await prep(br, st, sz, pathClicks);
+      const again = await p2.pg.evaluate(MEASURE, FITSEL);
+      res.set(sz.tag, again);
+      if (again.length) await shotIf(p2.pg, st.page, engine, again.length, name + ' @' + sz.tag);
+    } catch (e) { ERRS.push(name + ' @' + sz.tag + ' 作り直せない ' + String(e.message).split('\n')[0]); }
+    finally { if (p2) await p2.ctx.close(); }
+  }
+  let n = 0;
+  for (const sz of SIZES) for (const r of res.get(sz.tag)) { delete r.dyn; ROWS.push({ page: st.page, state: name, width: sz.tag, engine, ...r }); n++; }
+  STATS.push({ page: st.page, state: name, engine, n });
+  return n;
+}
+async function shotIf(pg, page, engine, n, label) {
+  const k = page + '|' + engine;
+  if ((WORST.get(k) || { n: 0 }).n >= n) return;
+  WORST.set(k, { n, label });
+  fs.mkdirSync(path.join(OUT, 'shots'), { recursive: true });
+  await pg.evaluate((M) => { const rs = (0, eval)('(' + M[0] + ')')(M[1]); for (const r of rs) { if (r.sel === 'html') continue; try { for (const e of document.querySelectorAll(r.sel)) e.style.outline = '3px solid #ff00ff'; } catch (_) { /* 印の付かない形 */ } } }, [MEASURE.toString(), FITSEL]).catch(() => {});
+  await pg.screenshot({ path: path.join(OUT, 'shots', page + '_' + engine + '.png'), fullPage: true }).catch(() => {});
+  fs.writeFileSync(path.join(OUT, 'shots', page + '_' + engine + '.txt'), label + '  ' + n + '件\n');
+}
+const want = (st) => !ONLY.length || ONLY.some((o) => o === st.page || o === st.page + '/' + st.state);
+async function runState(br, engine, st) {
+  const t0 = Date.now();
+  let n = 0;
+  try { n += await measureAll(br, engine, st, st.state); } catch (e) { ERRS.push(st.page + '/' + st.state + ' 作れない ' + String(e.message).split('\n')[0]); return; }
+  let subs = 0;
+  if (st.sweep && DEPTH > 0) {
+    // 押して出る画面を探す（同じ形は1回だけ測る）
+    const shapes = new Set();
+    const q = [[]];
+    const b0 = await prep(br, st, { w: 390, h: 844 }, []); shapes.add(await b0.pg.evaluate(SHAPE)); await b0.ctx.close();
+    while (q.length) {
+      const pathNow = q.shift();
+      if (pathNow.length >= DEPTH) continue;
+      let cur = await prep(br, st, { w: 390, h: 844 }, pathNow);
+      const shape0 = await cur.pg.evaluate(SHAPE);
+      const list = await cur.pg.evaluate(CLICKABLES);
+      for (const c of list) {
+        if (/ホーム|ログアウト/.test(c.text) || c.sig === '#barBack') continue;
+        let okc = false, shp = null;
+        try { okc = await clickSig(cur.pg, c); await settle(cur.pg); shp = await cur.pg.evaluate(SHAPE); } catch (_) { shp = null; }
+        if (!okc && shp === shape0) continue;
+        const sameUrl = shp && shp.split(' @').pop().split('?')[0] === shape0.split(' @').pop().split('?')[0];
+        if (shp && sameUrl && !shapes.has(shp)) {
+          shapes.add(shp);
+          const p2 = [...pathNow, c];
+          const name = st.state + '>' + p2.map((x) => x.sig + (x.text ? '(' + x.text + ')' : '')).join('>');
+          subs++;
+          try { n += await measureAll(br, engine, st, name, p2, cur); } catch (e) { ERRS.push(name + ' ' + String(e.message).split('\n')[0]); }
+          q.push(p2);
+          cur = await prep(br, st, { w: 390, h: 844 }, pathNow);
+        } else if (shp !== shape0) { // 頁を移った・見たことのある形へ変わった＝元へ作り直す
+          await cur.ctx.close().catch(() => {}); cur = await prep(br, st, { w: 390, h: 844 }, pathNow);
+        }
+      }
+      await cur.ctx.close().catch(() => {});
+    }
+  }
+  console.log((n ? '✗ ' : '✓ ') + engine + ' ' + st.page + '/' + st.state + '  ' + n + ' 件' + (subs ? '（押して出た画面 ' + subs + '）' : '') + '  ' + Math.round((Date.now() - t0) / 1000) + 's');
+}
+
+/* ── 出典（selector の class が書いてある所） ── */
+function whereCss(sel) {
+  const last = sel.split(' > ').pop();
+  const keys = [...last.matchAll(/\.([A-Za-z0-9_-]+)/g)].map((m) => '.' + m[1]);
+  const id = /^#([A-Za-z0-9_-]+)/.exec(last);
+  const files = ['css/gamen.css', 'css/app.css', 'js/exally-login.js', 'js/env-badge.js'];
+  for (const k of [...keys, ...(id ? ['#' + id[1]] : [])]) {
+    for (const f of files) {
+      const p = path.join(ROOT, f); if (!fs.existsSync(p)) continue;
+      const lines = fs.readFileSync(p, 'utf8').split('\n');
+      const i = lines.findIndex((l) => new RegExp('\\' + k.replace(/-/g, '\\-') + '(?![A-Za-z0-9_-])').test(l));
+      if (i >= 0) return f + ':' + (i + 1);
+    }
+  }
+  return '';
+}
+
+/* ── 自分の確かめ（わざと壊す） ── */
+const BREAKS = [
+  ['600px の箱（横へ流れる・画面を越える）', ['hscroll', 'out'], `const d = document.createElement('div'); d.style.cssText = 'width:600px;height:20px;background:red'; d.textContent = 'x'; document.querySelector('main').appendChild(d);`],
+  ['切れる字（hidden の箱に nowrap の長い字）', ['text'], `const d = document.createElement('div'); d.style.cssText = 'width:120px;overflow:hidden;white-space:nowrap'; d.textContent = '寿限無寿限無五劫の擦り切れ海砂利水魚の水行末雲来末風来末'; document.querySelector('main').appendChild(d);`],
+  ['… で切れる字（ellipsis）', ['text'], `const d = document.createElement('p'); d.style.cssText = 'width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'; d.textContent = 'WWWWWWWWWWWWWWWWWWWW'; document.querySelector('main').appendChild(d);`],
+  ['右へ押し出した釦（hidden の箱で切れる）', ['btn'], `const w = document.createElement('div'); w.style.cssText = 'overflow:hidden;width:100%'; const b = document.createElement('button'); b.textContent = '押す'; b.style.cssText = 'position:relative;left:calc(100% - 20px);width:80px'; w.appendChild(b); document.querySelector('main').appendChild(w);`],
+  ['画面の外へ出た釦', ['out'], `const b = document.createElement('button'); b.textContent = '外'; b.style.cssText = 'position:absolute;top:60px;left:calc(100vw - 30px);width:80px'; document.body.appendChild(b);`],
+  ['字が釦からはみ出す', ['btn-text'], `const b = document.createElement('button'); b.textContent = 'とても長い釦の字とても長い釦の字'; b.style.cssText = 'width:60px;white-space:nowrap'; document.querySelector('main').appendChild(b);`],
+  ['見せるだけの欄の字が切れる', ['btn-text'], `const i = document.createElement('input'); i.readOnly = true; i.value = '12345678901234567890123456789'; i.style.cssText = 'width:60px;font-size:16px'; document.querySelector('main').appendChild(i);`],
+  ['字が箱からはみ出す（visible）', ['spill'], `const d = document.createElement('div'); d.style.cssText = 'width:80px;white-space:nowrap'; d.textContent = 'はみ出す字はみ出す字はみ出す字'; document.querySelector('main').appendChild(d);`],
+  ['画面より高い fixed の窓（流せない）', ['fixed-v'], `const o = document.createElement('div'); o.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.3)'; const c = document.createElement('div'); c.style.cssText = 'height:2000px;background:#fff'; const b = document.createElement('button'); b.textContent = '決める'; c.appendChild(b); const b2 = document.createElement('button'); b2.textContent = '下の釦'; b2.style.cssText = 'position:absolute;top:1900px'; c.style.position = 'relative'; c.appendChild(b2); o.appendChild(c); document.body.appendChild(o);`],
+];
+async function selfRun(br, engine) {
+  // 壊さない元（hayami）＝0 が正。壊しは1つずつ足して、その形の赤が出るか
+  const st = STATES.find((s) => s.page === 'hayami');
+  const sz = { w: 375, h: 788 };
+  let red = 0;
+  const base = await prep(br, st, sz, []);
+  const b0 = await base.pg.evaluate(MEASURE, FITSEL); await base.ctx.close();
+  console.log((b0.length ? '✗ 壊さない元で ' + b0.length + ' 件（' + b0.map((r) => r.kind + ' ' + r.sel).join('・').slice(0, 300) + '）' : '✓ 壊さない元（hayami 375）は 0 件'));
+  for (const [nm, kinds, js] of BREAKS) {
+    const p = await prep(br, st, sz, [], (pg) => pg.evaluate(js));
+    await settle(p.pg);
+    const rs = await p.pg.evaluate(MEASURE, FITSEL); await p.ctx.close();
+    const got = kinds.every((k) => rs.some((r) => r.kind === k));
+    console.log((got ? '✓ 赤 ' : '✗ 緑のまま ') + nm + '（' + rs.map((r) => r.kind).join(',') + '）');
+    if (got) red++;
+  }
+  return { red, n: BREAKS.length, clean: b0.length === 0 };
+}
+
+(async () => {
+  LIB = await import(pathToFileURL(path.join(ROOT, 'lib/room-state.mjs')).href);
+  RL = await import(pathToFileURL(path.join(ROOT, 'lib/rules.mjs')).href);
+  R4 = RL.defaultRules(4); R3 = RL.defaultRules(3);
+  { // 戦績の台＝c23 と同じ fixture（v2 の形）・名前は長い物に替える
+    const FX0 = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/my-stats-live.json'), 'utf8'));
+    const d = clone(FX0.ra); d.v = 2; delete d.unlinked; d.rows = d.rows.filter((r) => r.side === 'in').map((r) => { delete r.me; delete r.al; return r; });
+    let k = 0; const ren = new Map();
+    for (const row of d.rows) for (const m of row.st.members || []) { if (!ren.has(m.name)) ren.set(m.name, LONG[k++ % LONG.length]); m.name = ren.get(m.name); }
+    FX = d;
+  }
+  await new Promise((s) => srv.listen(0, '127.0.0.1', s));
+  PORT = srv.address().port;
+  if (SELF) {
+    let allRed = 0, allN = 0, clean = true;
+    for (const eng of ENGINES) { const br = await pw[eng].launch(); try { const r = await selfRun(br, eng); allRed += r.red; allN += r.n; clean = clean && r.clean; } finally { await br.close(); } }
+    const okExt = EXT.length === 0;
+    if (!okExt) console.log('✗ 外へ出た呼び ' + EXT.length + '  ' + EXT.slice(0, 3).join(' '));
+    // 壊さない元が 0 でない・外へ出た＝自分の確かめは赤（数を床に届かせない）
+    const red = clean && okExt ? allRed / ENGINES.length : 0;
+    console.log(`mikire-e2e self: ${red}/${BREAKS.length} 赤`);
+    srv.close(); process.exit(red === BREAKS.length ? 0 : 1);
+  }
+  const t0 = Date.now();
+  for (const eng of ENGINES) {
+    const br = await pw[eng].launch();
+    try { for (const st of STATES) if (want(st)) await runState(br, eng, st); }
+    finally { await br.close(); }
+  }
+  // 出し
+  fs.mkdirSync(OUT, { recursive: true });
+  const esc = (s) => String(s).replace(/[\t\n\r]/g, ' ');
+  fs.writeFileSync(path.join(OUT, 'result.tsv'), 'page\tstate\twidth\tengine\tkind\tselector\tdetail\n' + ROWS.map((r) => [r.page, r.state, r.width, r.engine, r.kind, r.sel, r.detail].map(esc).join('\t')).join('\n') + '\n');
+  const byPE = new Map();
+  for (const r of ROWS) { const k = r.page + '\t' + r.engine; byPE.set(k, (byPE.get(k) || 0) + 1); }
+  const byW = new Map(); for (const r of ROWS) byW.set(r.width, (byW.get(r.width) || 0) + 1);
+  const bySel = new Map(); for (const r of ROWS) { const k = r.kind + '\t' + r.sel; const o = bySel.get(k) || { n: 0, widths: new Set(), pages: new Set() }; o.n++; o.widths.add(r.width); o.pages.add(r.page); bySel.set(k, o); }
+  console.log('\n── 頁×エンジン ──');
+  for (const st of [...new Set(STATES.filter(want).map((s) => s.page))]) for (const eng of ENGINES) console.log(st + '\t' + eng + '\t' + (byPE.get(st + '\t' + eng) || 0));
+  console.log('── 幅ごと ──');
+  console.log(SIZES.map((s) => s.tag + '=' + (byW.get(s.tag) || 0)).join('  '));
+  console.log('── 多い所（上位25） ──');
+  for (const [k, o] of [...bySel.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 25)) { const [kind, sel] = k.split('\t'); console.log(o.n + '\t' + kind + '\t' + sel + '\t' + whereCss(sel) + '\t幅 ' + [...o.widths].join(',') + '\t' + [...o.pages].join(',')); }
+  if (ERRS.length) { console.log('── 頁の例外・作れない（数には入れない・' + ERRS.length + '） ──'); for (const e of [...new Set(ERRS)].slice(0, 20)) console.log('  ' + e); }
+  const okExt = EXT.length === 0;
+  console.log((okExt ? '✓' : '✗') + ' 外へ出た呼び ' + EXT.length + (okExt ? '' : '  ' + EXT.slice(0, 3).join(' ')));
+  const made = STATS.length;
+  console.log(`mikire-e2e ${ENGINES.join('+')}: 見切れ ${ROWS.length} 件（測った画面 ${made}・幅 ${SIZES.length}）  ${Math.round((Date.now() - t0) / 1000)}s  出し ${path.join(OUT, 'result.tsv')}`);
+  srv.close();
+  const broke = [...new Set(ERRS.filter((e) => / 作れない | 作り直せない /.test(e)))].length;
+  if (broke) console.log('✗ 作れなかった状態 ' + broke + '（測れていない＝赤）');
+  process.exit(ROWS.length === 0 && okExt && made > 0 && !broke ? 0 : 1);
+})().catch((e) => { console.log('✗ 例外 ' + (e && e.stack || e)); process.exit(1); });
