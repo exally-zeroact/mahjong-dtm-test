@@ -726,6 +726,22 @@ async function run(br, port) {
       const w0 = writes('L18c').length; await A.pg.click('#rDrop'); await waitFor(async () => !(await has(A.pg, '#rHeld')), 5000);
       ok('L18c［捨てる］＝帯が消え・何も送らない・卓2 は消えたまま', !(await has(A.pg, '#rHeld')) && writes('L18c').length === w0 && DB.get('l18c').st.tables.find((t) => t.table_id === T(2)).voided === true);
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
+
+    // L19 DBLTAP：［入れる］を2度押し＝2回目が同じ所の［n回目の点を入れる］に当たっても次の入力を開かない（0.7秒の後は開く）
+    if (want('L19')) try { NM = 'L19';
+      d3Seed('l19');
+      const A = await device('L19', 'u1', seedOf('u1', 'l19'));
+      await openL(A.pg, 'l19'); await A.pg.waitForSelector('#rAdd');
+      await A.pg.click('#rAdd'); await A.pg.waitForSelector('[data-c="0"]');
+      for (let i = 0; i < 4; i++) await put(A.pg, i, four[i]); await kpk(A.pg, 'ok');
+      // 2回目のタップ＝［入れる］の直後に［n回目の点を入れる］（端末により同じ所に来る・SIM1）。画面の置き場に頼らず、描き直しの直後に押す
+      await A.pg.evaluate(() => { document.querySelector('#eOk').click(); const b = document.querySelector('#rAdd'); window.__dt = !!b; if (b) b.click(); });
+      await waitFor(() => opsOf('L19', 'hanchan_start').length > 0, 5000); await sleep(300);
+      ok('L19 ［入れる］の直後に［n回目の点を入れる］が在る（台の確かめ）', await A.pg.evaluate(() => window.__dt));
+      ok('L19 2度押し＝次の入力を開かない・半荘は1つ', !(await has(A.pg, '#eOk')) && (await has(A.pg, '#rAdd')) && opsOf('L19', 'hanchan_start').length === 1, [await has(A.pg, '#eOk'), opsOf('L19', 'hanchan_start').length]);
+      await sleep(800); await A.pg.click('#rAdd');
+      ok('L19 少し後に押せば開く', !!(await A.pg.waitForSelector('#eOk', { timeout: 4000 }).catch(() => null)));
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 6).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
   return { pass, fail, bad, hold };
@@ -783,6 +799,8 @@ const MUT = [
   { file: G, from: '{ ...it, op_id: uuid() }', to: '{ ...it }', name: 'TBLGONE 止まっていた組を同じ op_id で送る（L18）', only: 'L18' },
   { file: G, from: "if (s.err === 'bad' && s.at === 'table_id') sync();", to: '', name: 'TBLGONE S3 bad at table_id で読み直さない（L18）', only: 'L18' },
   { file: G, from: "if (q('#rTgNo')) q('#rTgNo').onclick = () => { tgAsk = false; rerender(); };", to: "if (q('#rTgNo')) q('#rTgNo').onclick = () => { if (q('#rTgGo')) q('#rTgGo').click(); };", name: 'TBLGONE［やめる］で送る（L18）', only: 'L18' },
+  { file: G, from: 'if (Date.now() - eOkAt < 700) return; ', to: '', name: 'DBLTAP［入れる］の直後の［n回目の点を入れる］を捨てない（L19）', only: 'L19' },
+  { file: G, from: '{ eOkAt = Date.now(); entryNext(); }', to: '{ entryNext(); }', name: 'DBLTAP［入れる］の時刻を残さない（L19）', only: 'L19' },
 ];
 (async () => {
   LIB = await import(pathToFileURL(path.join(ROOT, 'lib/room-state.mjs')).href);
