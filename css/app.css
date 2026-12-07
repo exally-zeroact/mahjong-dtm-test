@@ -92,6 +92,8 @@ main { padding: 16px; max-width: 640px; margin: 0 auto; }
 .hy .two { display: inline-block; line-height: 1.25; padding: 4px 0; }
 .hy td.man { background: var(--c-man); font-weight: 700; }
 .hy .sub { font-size: 12px; color: var(--c-ji-usui); font-weight: 400; margin-left: 4px; }
+@media (max-width: 359px) { .hy .sub { display: block; margin-left: 0; } .hy th, .hy td { padding: 0 4px; } } /* 320幅（iPhone SE の拡大表示）で 4翻の列が切れていた（SIM-ZEN 12-07）＝符の行の注を下の行へ */
+@media (max-width: 299px) { .hy { font-size: 13px; } .hy th { font-size: 12px; } .hy th, .hy td { padding: 0 3px; } } /* 280幅（MIKIRE-ALL 12-07）でも 4翻の列が切れない＝字を1段小さく */
 .note { font-size: 13px; color: var(--c-ji-usui); margin: 8px 0 0; }
 .opts { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; align-items: center; font-size: 16px; }
 .opts select { font: inherit; font-size: 16px; min-height: 44px; padding: 0 8px; border: 1px solid var(--c-sen); border-radius: 8px; background: var(--c-men); color: var(--c-ji); }
