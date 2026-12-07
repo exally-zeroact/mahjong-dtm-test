@@ -460,7 +460,16 @@ function renderFormMsg() {
   $('fGo').disabled = form.busy || form.stale;
   $('fGo').setAttribute('aria-busy', form.busy ? 'true' : 'false');
 }
-function formErr(text) { form.msg = { text }; renderFormMsg(); }
+function formErr(text) { form.msg = { text, local: true }; renderFormMsg(); } // local＝欄の誤り（押した時に画面で見つけた物）
+/* FMSG（SIM G5）：欄の誤りの字は、欄を変えたら消す（直した後も次に押すまで残っていた）。倉庫の答え（もう一度・読み直す）は消さない */
+function clearLocalMsg(e) {
+  if (!form || !form.msg || !form.msg.local) return;
+  if (e.type === 'click') { const b = e.target.closest('button'); if (!b || b.id === 'fGo') return; }
+  form.msg = null; renderFormMsg();
+}
+$('vForm').addEventListener('input', clearLocalMsg, true);
+$('vForm').addEventListener('click', clearLocalMsg, true);
+$('vForm').addEventListener('keydown', (e) => { if (e.target.id !== 'fGo' && e.target.tagName === 'INPUT') clearLocalMsg(e); }, true); // パソコンの鍵盤で箱へ打つ道（kenban は input を出さない）
 /* 欄を読んで送る中身を作る（倉庫の門の先回り）。返し＝{ err } か { val } */
 function readForm(lg) {
   const name = $('fName').value.trim();
