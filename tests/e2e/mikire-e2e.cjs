@@ -318,6 +318,17 @@ function MEASURE(fitSel) {
         if (!inh) push('fixed-v', e, 'top ' + r1(b.top) + ' bottom ' + r1(b.bottom) + ' 画面 ' + vh);
       }
     }
+    // 6 numsplit：表の升（td・th）の中の数（−99,900 等・2字以上）が途中で次の行へ折れる（MIKIRE 止め S2：280 幅で「1位 −9 / 9,900」）
+    if (ownText(e) && e.closest('td, th')) {
+      for (const n of e.childNodes) {
+        if (n.nodeType !== 3) continue;
+        for (const m of n.textContent.matchAll(/[−\-+]?\d[\d,.]*\d/g)) {
+          const rg = document.createRange(); rg.setStart(n, m.index); rg.setEnd(n, m.index + m[0].length);
+          const tops = new Set([...rg.getClientRects()].filter((x) => x.width > 0.5).map((x) => Math.round(x.top)));
+          if (tops.size > 1) { push('numsplit', e, '数「' + m[0] + '」が ' + tops.size + ' 行に折れる'); break; }
+        }
+      }
+    }
   }
   return out;
 }
@@ -347,7 +358,7 @@ function SHAPE() {
 /* ── 状態の並び（page／state）。db＝偽の倉庫と CFG・ls＝端末の控え・url・ready＝出たかの印・act＝作った後に押す物 ── */
 const LGID = U(900), LGID2 = U(901), LGID3 = U(902);
 const cellsOf = (n, i) => (n === 4 ? [[123400, -45600, 30000, -7800], [40000, 30000, 20000, 10000], [-99900, 150000, 25000, 24900], [52300, 31200, 11800, 4700]][i % 4] : [[150000, -30000, -15000], [50000, 35000, 20000], [-80000, 120000, 65000]][i % 3]);
-function roomOps(n, names, { tables = 1, hanchans = 12, league = null } = {}) {
+function roomOps(n, names, { tables = 1, hanchans = 12, league = null, pool = 0 } = {}) { // pool＝1卓目の半荘ごとに座る人を pool 人の中で回す（列＝その卓に出た全員）
   const ops = [], S1 = U(1);
   ops.push({ op: 'session_add', session_id: S1, date: TODAY, rate: league ? league.rules.rate : 1000, ...(league ? { league_id: league.league_id } : {}) });
   let hid = 300;
@@ -355,7 +366,7 @@ function roomOps(n, names, { tables = 1, hanchans = 12, league = null } = {}) {
     const tid = U(100 + t);
     ops.push({ op: 'table_add', table_id: tid, session_id: S1, label: '卓' + (t + 1) });
     const seats = Array.from({ length: n }, (_, k) => 'm' + (((t * n + k) % names.length) + 1));
-    for (let h = 0; h < (t === 0 ? hanchans : 3); h++) ops.push({ op: 'hanchan_start', hanchan_id: U(hid++), table_id: tid, seats, cells: cellsOf(n, h) });
+    for (let h = 0; h < (t === 0 ? hanchans : 3); h++) ops.push({ op: 'hanchan_start', hanchan_id: U(hid++), table_id: tid, seats: t === 0 && pool ? Array.from({ length: n }, (_, k) => 'm' + (((h + k) % pool) + 1)) : seats, cells: cellsOf(n, h) });
   }
   return ops;
 }
@@ -402,6 +413,7 @@ const STATES = [
   { page: 'taikyoku', state: 'made-qr', db: () => {}, ls: named, url: T(''), ready: '#vChoose:not([hidden])', act: async (pg) => { await pg.fill('#cName', LONGROOM); await pg.fill('#cPass', '1234'); await pg.click('#goRules'); await pg.waitForSelector('#btnCreate'); await sleep(300); await pg.click('#btnCreate'); await pg.waitForSelector('#vMade:not([hidden])'); await sleep(300); } },
   // 部屋の中
   { page: 'room', state: '4p-long-many', db: () => { room4('r4', LONG, { tables: 3, hanchans: 14 }); histOf(DB.get('r4')); }, ls: () => lsRooms('r4'), url: T('?room=r4'), ready: roomReady, sweep: true },
+  { page: 'room', state: '4p-6ppl', db: () => { room4('r46', LONG, { hanchans: 8, pool: 6 }); }, ls: () => lsRooms('r46'), url: T('?room=r46'), ready: roomReady, sweep: true }, // MIKIRE 止め S2：1卓に6人が出た＝表が6列（280 で順位と点の字）
   { page: 'room', state: '3p-long-many', db: () => { room3('r3', LONG, { tables: 2, hanchans: 12 }); }, ls: () => lsRooms('r3'), url: T('?room=r3'), ready: roomReady, sweep: true },
   { page: 'room', state: '4p-keypad', db: () => { room4('r4k', LONG, { hanchans: 3 }); }, ls: () => lsRooms('r4k'), url: T('?room=r4k'), ready: roomReady, act: async (pg) => { await pg.click('#rAdd'); await pg.waitForSelector('[data-c="0"]'); await pg.click('[data-c="0"]'); await pg.waitForSelector('#eKp:not([hidden])'); for (const k of ['neg', '1', '2', '3', '4', '5', '6', '7', '8', '9']) await clickIf(pg, '#eKp [data-kp="' + k + '"]'); } , sweep: true },
   { page: 'room', state: '3p-keypad', db: () => { room3('r3k', LONG, { hanchans: 3 }); }, ls: () => lsRooms('r3k'), url: T('?room=r3k'), ready: roomReady, act: async (pg) => { await pg.click('#rAdd'); await pg.waitForSelector('[data-c="0"]'); await pg.click('[data-c="0"]'); await pg.waitForSelector('#eKp:not([hidden])'); } },
@@ -470,8 +482,8 @@ const WORST = new Map();  // page|engine → n
 const STATS = [];         // 状態ごとの数
 const ERRS = [];
 // 字を縮める部品（js/fit-num.mjs fitNums）は描いた時だけ走る＝幅を替えたら同じ所へもう一度かける（js の fitNums(…, '<所>') を読んで集めた所）
-const FITSEL = (() => { const a = []; for (const f of fs.readdirSync(path.join(ROOT, 'js'))) { if (!/\.m?js$/.test(f) || f === 'fit-num.mjs') continue; for (const m of fs.readFileSync(path.join(ROOT, 'js', f), 'utf8').matchAll(/fitNums\([^,]+,\s*'([^']+)'\)/g)) a.push(m[1]); } return a.join(', '); })();
-async function refit(pg) { if (FITSEL) await pg.evaluate(async (sel) => { const m = await import('/js/fit-num.mjs'); m.fitNums(document, sel); }, FITSEL).catch(() => {}); }
+const FITSEL = (() => { const a = []; for (const f of fs.readdirSync(path.join(ROOT, 'js'))) { if (!/\.m?js$/.test(f) || f === 'fit-num.mjs') continue; for (const m of fs.readFileSync(path.join(ROOT, 'js', f), 'utf8').matchAll(/fitNums\([^,]+,\s*'([^']+)'(?:,\s*(\{[^}]*\}))?\)/g)) a.push([m[1], m[2] ? Function('return (' + m[2] + ')')() : null]); } if (!a.length) throw new Error('FITSEL: js に fitNums の呼びが見つからない'); return a; })(); // [所, opts]（MIKIRE S2：opts 付きの呼びも同じ opts でかけ直す）
+async function refit(pg) { await pg.evaluate(async (list) => { const m = await import('/js/fit-num.mjs'); for (const [sel, o] of list) m.fitNums(document, sel, o || undefined); }, FITSEL).catch(() => {}); }
 async function measureAll(br, engine, st, name, pathClicks, base) {
   const res = new Map(); // tag → rows
   const { ctx, pg, errs } = base || (await prep(br, st, { w: 390, h: 844 }, pathClicks));
@@ -581,6 +593,7 @@ const BREAKS = [
   ['字が釦からはみ出す', ['btn-text'], `const b = document.createElement('button'); b.textContent = 'とても長い釦の字とても長い釦の字'; b.style.cssText = 'width:60px;white-space:nowrap'; document.querySelector('main').appendChild(b);`],
   ['見せるだけの欄の字が切れる', ['btn-text'], `const i = document.createElement('input'); i.readOnly = true; i.value = '12345678901234567890123456789'; i.style.cssText = 'width:60px;font-size:16px'; document.querySelector('main').appendChild(i);`],
   ['字が箱からはみ出す（visible）', ['spill'], `const d = document.createElement('div'); d.style.cssText = 'width:80px;white-space:nowrap'; d.textContent = 'はみ出す字はみ出す字はみ出す字'; document.querySelector('main').appendChild(d);`],
+  ['表の升の数が途中で折れる（break-all）', ['numsplit'], `const t = document.createElement('table'); t.innerHTML = '<tr><td style="width:40px;max-width:40px"><small style="display:block;font-size:11px;word-break:break-all">1位 −99,900</small></td></tr>'; document.querySelector('main').appendChild(t);`],
   ['画面より高い fixed の窓（流せない）', ['fixed-v'], `const o = document.createElement('div'); o.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.3)'; const c = document.createElement('div'); c.style.cssText = 'height:2000px;background:#fff'; const b = document.createElement('button'); b.textContent = '決める'; c.appendChild(b); const b2 = document.createElement('button'); b2.textContent = '下の釦'; b2.style.cssText = 'position:absolute;top:1900px'; c.style.position = 'relative'; c.appendChild(b2); o.appendChild(c); document.body.appendChild(o);`],
 ];
 async function selfRun(br, engine) {
