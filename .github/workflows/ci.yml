@@ -404,12 +404,12 @@ jobs:
           - { name: b1, script: tests/e2e/gamen_b1-e2e.cjs, yuka: 10 }
           - { name: tblppl, script: tests/e2e/gamen_tblppl-e2e.cjs, yuka: 3 }  # TBLPPL 3人→4人3打ちで足した人の列（表）と計の「—」
           - { name: kenban, script: tests/e2e/gamen_kenban-e2e.cjs, yuka: 8 }
-          - { name: c4, script: tests/e2e/gamen_c4-e2e.cjs, yuka: 22 }  # 3l F1 +1 / 3v +1
+          - { name: c4, script: tests/e2e/gamen_c4-e2e.cjs, yuka: 28 }  # 3l F1 +1 / 3v +1・LOSTUPD C9-C11 +6
           - { name: d2, script: tests/e2e/gamen_d2-e2e.cjs, yuka: 31 }  # 3p T12 +4・3r T13 +2
           - { name: e2, script: tests/e2e/gamen_e2-e2e.cjs, yuka: 17 }  # 3m F6 +1・4o T10L +1
           - { name: f7, script: tests/e2e/gamen_f7-e2e.cjs, yuka: 11 }  # F7 この部屋を出る（f7_sadame v4）・v7.1 §3 で名前の帯の壊しを外して 11→10・HOMEDBL の確かめの押し直しで 10→11
           - { name: c23, script: tests/e2e/gamen_c23-e2e.cjs, yuka: 25 }  # 見せ方 v1（12-02）：順位表・人の頁・絞りの欄の壊し 25（名前の段の壊しは外した）・3s T12 +2・v7.1 §3 名前ごと：出た部屋／名前を選ぶの壊し4つを外し名前の段の壊し3つ（19→18）
-          - { name: l, script: tests/e2e/gamen_l-e2e.cjs, yuka: 26 }
+          - { name: l, script: tests/e2e/gamen_l-e2e.cjs, yuka: 27 }  # LOSTUPD L7 +1
           - { name: p1g, script: tests/e2e/gamen_p1g-e2e.cjs, yuka: 5 }
           - { name: a20, script: tests/e2e/gamen_a20-e2e.cjs, yuka: 27 }  # NINZUU-KAE +7・全部いらん +2・本番前止め +2・総当たり2 P1 +2・本番前止め2 +1・SIM R3 +1
           - { name: 3x, script: tests/e2e/gamen_3x-e2e.cjs, yuka: 6 }  # 3x 消した人と同じ名＝同じ人か訊く（3x_sadame v2 S1-S11）

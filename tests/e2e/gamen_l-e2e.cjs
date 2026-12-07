@@ -512,6 +512,29 @@ async function run(br, port) {
       await A.pg.click('#lDelGo'); await waitFor(async () => !(await A.pg.$('[data-lg="' + LID_TERM + '"]')), 5000);
       ok('L6 終えた部屋でも消える（行が無くなる・人のリーグは残る）', DB.get('rc').leagues.find((l) => l.league_id === LID_TERM).voided === true && !(await has(A.pg, '[data-lg="' + LID_TERM + '"]')) && (await has(A.pg, '[data-lg="' + U(903) + '"]')));
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
+    // L7 LOSTUPD §2（SIM-ZEN G3 行7）：同じ人の2台で同じリーグの設定を開く→B が名前を変えて保存→A は合図で部屋を読み直した後に保存＝開いた時の版で送る→conflict の字・開き直した欄は B の名・倉庫の名は B のまま（A が黙って上書きしない）
+    if (want('L7')) try { NM = 'L7';
+      DB.clear(); mkRoom('ra'); mkLeague('ra', { league_id: LID, name: '金曜リーグ', rules: LR4 });
+      const A = await device('A7', 'u1'), B = await device('B7', 'u1');
+      for (const X of [A, B]) { await openList(X.pg); await X.pg.click('[data-edit="' + LID + '"]'); await X.pg.waitForSelector('#vForm:not([hidden]) #fGo'); }
+      await B.pg.fill('#fName', '金曜リーグB');
+      await B.pg.click('#fGo');
+      ok('L7 B の保存が倉庫に入る', (await waitFor(() => DB.get('ra').leagues[0].name === '金曜リーグB', 5000)) >= 0, DB.get('ra').leagues[0].name);
+      const rd = () => LOG.filter((x) => x.dev === 'A7' && x.fn === 'mj_read' && x.what === 'room').length;
+      const n0 = rd();
+      await A.pg.evaluate(() => window.__aizu('ch-ra'));
+      ok('L7 A は合図で部屋を読み直した（開いた後の版を知っている）', (await waitFor(() => rd() > n0, 5000)) >= 0, rd());
+      await sleep(300);
+      await A.pg.fill('#fName', '金曜リーグA');
+      await A.pg.click('#fGo'); await waitFor(() => opsOf('A7', 'league_save').length >= 1, 5000);
+      const sa = opsOf('A7', 'league_save')[0];
+      ok('L7 A は開いた時の版 1 で送る（読み直した版 2 を使わない）', !!sa && sa.base_version === 1, sa && sa.base_version);
+      await waitFor(async () => ((await txt(A.pg, '#fMsg')) || '').includes('他の人が先に変えました'), 5000);
+      ok('L7 A に「他の人が先に変えました」の字', ((await txt(A.pg, '#fMsg')) || '').includes('他の人が先に変えました'), await txt(A.pg, '#fMsg'));
+      ok('L7 開き直した欄は B の名', (await A.pg.inputValue('#fName')) === '金曜リーグB', await A.pg.inputValue('#fName'));
+      ok('L7 倉庫の名は B のまま（上書きしない）', DB.get('ra').leagues[0].name === '金曜リーグB' && DB.get('ra').leagues[0].version === 2, DB.get('ra').leagues[0]);
+      await shot(A.pg, 'L7_conflict');
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 6).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
   return { pass, fail, bad, hold };
@@ -521,7 +544,8 @@ const G = 'js/gamen-league.mjs';
 const MUT = [
   { file: G, from: "    const live = x.read.leagues.filter((l) => !l.voided && !l.ended_at); // LEAGUE-SHUURYOU §5：終えたリーグは一覧から消す（戦績には残る）\n    liveAll", to: "    const live = x.read.leagues;\n    liveAll", name: '5x 消したリーグも一覧に出す（L6）', only: 'L6' },
   { file: G, from: "const subH = [playersText(l), made]", to: "const subH = [(l.date_from || '') + '〜' + (l.date_to || ''), playersText(l), made]", name: '5x 一覧に期間を出す（L6）', only: 'L6' },
-  { file: G, from: "op: 'league_save', league_id: f.lid, base_version: lg.version, name: v.name,", to: "op: 'league_save', league_id: f.lid, base_version: lg.version, name: v.name, date_from: null, date_to: null,", name: '5x 直すで日付の鍵を送る（L6）', only: 'L6' },
+  { file: G, from: "op: 'league_save', league_id: f.lid, base_version: f.baseVersion, name: v.name,", to: "op: 'league_save', league_id: f.lid, base_version: f.baseVersion, name: v.name, date_from: null, date_to: null,", name: '5x 直すで日付の鍵を送る（L6）', only: 'L6' },
+  { file: G, from: "op: 'league_save', league_id: f.lid, base_version: f.baseVersion, name: v.name,", to: "op: 'league_save', league_id: f.lid, base_version: lg.version, name: v.name,", name: 'LOSTUPD 今の読みの版で送る＝先の変更を黙って上書き（L7）', only: 'L7' },
   { file: G, from: "if (l.l === true) h += '<button class=\"btn-s lg-del-s\"", to: "if (true) h += '<button class=\"btn-s lg-del-s\"", name: '5x L でない行にも［削除］（L6）', only: 'L6' },
   { file: G, from: "if (l.l === true) h += '<button class=\"btn-s lg-del-s\"", to: "if (l.l === true && !delHere) h += '<button class=\"btn-s lg-del-s\"", name: '12-04 夜 確かめ中に［削除］が消える（L6）', only: 'L6' },
   { file: G, from: "if (b.getAttribute('aria-pressed') === 'true') {", to: "if (false) {", name: '12-04 夜 押された［削除］をもう一度押すと開き直す（L6）', only: 'L6' },
