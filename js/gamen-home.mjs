@@ -195,9 +195,11 @@ async function goLeave(uid, rid) {
 const QUIET = 400;
 let quietTo = 0, quietSel = '';
 /* HOMEDBL（SIM-ZEN G1）：［消す］［出る］を決めた直後（カードが消える）・［ほか n 部屋］の直後（カードが指の下へ出る）＝2度目が一覧の外のタイル（戦績・対局）や出てきたカードのリンクに当たって頁が移り、消す送りも切れた。
-   その間（QUIET ms）だけ、頁の中のリンク・釦の押しを全部捨てる（一覧の中の 3y の捨てと別に・頁全体で先に見る） */
+   その間（QUIET ms）だけ、頁の中のリンク・釦の押しを捨てる（一覧の中の 3y の捨てと別に・頁全体で先に見る）。
+   確かめの［消す］［出る］［やめる］（data-x go/lgo/no/lno）は捨てない＝3y と同じ。返りが切れて確かめが開いたままの時、すぐの押し直しを捨てない（同じ釦の2度押しは inflightL・印で止まる） */
 let quietOut = 0;
-document.addEventListener('click', (ev) => { if (performance.now() < quietOut && ev.target instanceof Element && ev.target.closest('a, button')) { ev.preventDefault(); ev.stopPropagation(); } }, true);
+const KEEP_X = 'button[data-x="go"], button[data-x="lgo"], button[data-x="no"], button[data-x="lno"]';
+document.addEventListener('click', (ev) => { if (performance.now() < quietOut && ev.target instanceof Element && ev.target.closest('a, button') && !ev.target.closest(KEEP_X)) { ev.preventDefault(); ev.stopPropagation(); } }, true);
 function onBox(ev) {
   if (quietSel && performance.now() < quietTo && ev.target.closest(quietSel)) { ev.preventDefault(); return; } // 3y
   if (ev.target.closest('button[data-more]')) { ev.preventDefault(); showAll = true; repaint(); quietOut = performance.now() + QUIET; return; }
