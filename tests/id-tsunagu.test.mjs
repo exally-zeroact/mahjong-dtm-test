@@ -73,6 +73,32 @@ async function run(L, T, quiet) {
   const res3 = L.myNameStats(pages(build(false), null), { mode: 'pt' });
   ok('me_name が無い時の自分の行の名＝最後に座った名の字（落ちない）', by(res3, 'm ') && typeof by(res3, 'm ').name === 'string' && by(res3, 'm ').name !== 'm ', J(by(res3, 'm ') && by(res3, 'm ').name));
 
+  if (!quiet) console.log('■ VSKEY 相手ごとも人の鍵で1行（定め vskey_sadame_v1.md v1.1 §3）');
+  const vsOf = (n) => (n ? n.groups[4].vs : []);
+  const vsM = vsOf(xa).filter((v) => v.key === 'm ');
+  ok('X の相手の自分（つかさ r1・庚 r2）は1行 n2・名＝me_name・member_id を出さない', vsM.length === 1 && vsM[0].n === 2 && vsM[0].name === 'つかさ' && vsM[0].member_id === null, J(vsOf(xa).map((v) => [v.name, v.key, v.n])));
+  const vsM3 = vsOf(by(res3, 'a ' + UA)).filter((v) => v.key === 'm ');
+  ok('me_name が無い時の相手の自分の行＝1行・名は一番新しい日に座った字（庚 11-25）', vsM3.length === 1 && vsM3[0].n === 2 && vsM3[0].name === '庚', J(vsM3));
+  const gq = (d, own) => room('g' + d.slice(-2), d, [['m' + d.slice(-2), own, 'me'], ['k' + d.slice(-2), 'こっちゃん', null], ['q' + d.slice(-2), 'Q' + d.slice(-2), null], ['x' + d.slice(-2), d === '2026-11-29' ? 'X新' : 'X古', UA]]);
+  const resG = L.myNameStats(pages([row(gq('2026-11-28', 'つかさ'), 'g1', '月曜会'), row(gq('2026-11-21', '庚'), 'g2', '火曜会'), row(gq('2026-11-29', '森川'), 'g3', '水曜会')], 'つかさ'), { mode: 'pt' });
+  const kG = vsOf(by(resG, 'm ')).filter((v) => v.key === 'こっちゃん');
+  ok('ゲスト「こっちゃん」が3部屋で相手→1行 n3・myPt10＝和（150×3）・theirPt10＝和（50×3）', kG.length === 1 && kG[0].n === 3 && kG[0].myPt10 === 450 && kG[0].theirPt10 === 150, J(vsOf(by(resG, 'm ')).map((v) => [v.name, v.key, v.n, v.myPt10, v.theirPt10])));
+  const xG = vsOf(by(resG, 'm ')).filter((v) => v.key === 'a ' + UA);
+  ok('アカウントの相手の名＝一番新しい日の字（頁の並びが日付順でなくても X新 11-29）', xG.length === 1 && xG[0].n === 3 && xG[0].name === 'X新', J(xG));
+  const kM = vsOf(by(resG, 'こっちゃん')).filter((v) => v.key === 'm ');
+  ok('ゲストの行の相手の自分（字が3つ）＝1行 n3・名＝me_name', kM.length === 1 && kM[0].n === 3 && kM[0].name === 'つかさ', J(vsOf(by(resG, 'こっちゃん')).map((v) => [v.name, v.key, v.n])));
+  const sd = (id, nm) => room(id, '2026-11-30', [['m' + id, 'つかさ', 'me'], ['x' + id, nm, UA], ['p' + id, 'P' + id, null], ['q' + id, 'Q' + id, null]]);
+  const resD = L.myNameStats(pages([row(sd('d1', '前の字'), 'd1', '会1'), row(sd('d2', '後の字'), 'd2', '会2')], 'つかさ'), { mode: 'pt' });
+  const xD = vsOf(by(resD, 'm ')).filter((v) => v.key === 'a ' + UA);
+  ok('同じ日は後に来た方の字（後の字）', xD.length === 1 && xD[0].n === 2 && xD[0].name === '後の字', J(xD));
+  const base = (by(res, 'm ') || res.names[0]).groups[4]; // 壊した時（me を鍵にしない）も落ちずに赤を数える
+  const vrow = (key, name, lastDate, n) => ({ room_id: null, member_id: null, group_id: null, key, name, lastDate, n, rankSum: n, myPt10: 10 * n, theirPt10: -10 * n });
+  const g4 = { ...JSON.parse(J(base)), vs: [vrow('a ' + UA, '新しい字', '2026-11-26', 2), vrow('a ' + UB1, 'ケン', '2026-11-20', 2)] };
+  const g3 = { ...JSON.parse(J(base)), players: 3, rankCounts: [0, 0, 0], vs: [vrow('a ' + UA, '古い字', '2026-11-21', 3), vrow('a ' + UB2, 'ケン', '2026-11-22', 3)] };
+  const mgv = L.mergeGroups({ 4: g4, 3: g3 }).vs.map((v) => v.name + ':' + v.key + ':' + v.n).sort();
+  ok('mergeGroups：組をまたいで同じアカウント＝1行 n5・名＝新しい日の字／別のアカウント2人（ケン b1・b2）は2行のまま（null|null に潰れない）',
+    J(mgv) === J(['ケン:a ' + UB1 + ':2', 'ケン:a ' + UB2 + ':3', '新しい字:a ' + UA + ':5']), J(mgv));
+
   if (!quiet) console.log('■ 画面の部品（lib/tsunagi.mjs）');
   ok('nameOk：前後の空白を落とす・1〜20字・空白だけは×・21字は×', T.nameOk('　つかさ ').ok && T.nameOk('　つかさ ').name === 'つかさ' && !T.nameOk('   ').ok && !T.nameOk('あ'.repeat(21)).ok && T.nameOk('あ'.repeat(20)).ok && !T.nameOk(null).ok);
   const tok = 'A'.repeat(42) + '_';
@@ -108,7 +134,12 @@ if (!self) {
     [LIB, 'u を鍵にしない', "  if (typeof m.u === 'string' && /^[0-9a-f]{16}$/.test(m.u)) return ACC_KEY + m.u;\n", ''],
     [LIB, 'u の形を見ない', "/^[0-9a-f]{16}$/.test(m.u)", 'm.u.length > 0'],
     [LIB, '自分の行の名に me_name を使わない', '(key === ME_KEY && meName) || ', ''],
-    [LIB, '相手のアカウントを部屋ごとに分ける', "return pk && pk.startsWith(ACC_KEY) ? { k: pk, group_id: null, name: m.name } : null;", 'return null;'],
+    [LIB, '相手のアカウントを部屋ごとに分ける', "if (!pk) return null; // VSKEY", "if (!pk || pk.startsWith(ACC_KEY)) return null; //"],
+    [LIB, 'VSKEY 相手のゲスト・自分を部屋ごとに分ける', "if (!pk) return null; // VSKEY", "if (!pk || !pk.startsWith(ACC_KEY)) return null; //"],
+    [LIB, 'VSKEY 相手の自分の名に me_name を使わない', "name: (pk === ME_KEY && meName) || m.name", "name: m.name"],
+    [LIB, 'VSKEY mergeGroups の人の鍵（k|）を外す', " : x.key ? 'k|' + x.key : ", ' : '],
+    [LIB, 'VSKEY 名の差し替えで同じ日を後に来た方にしない', 'if (date >= x.lastDate)', 'if (date > x.lastDate)'],
+    [LIB, 'VSKEY mergeGroups で名を差し替えない', " vsName(y, x.name, x.lastDate ?? '');", ''],
     [LIB, '卓の鍵を name_key のまま', "const k = personKey(x.ix.m.get(p.member_id));", "const k = (x.ix.m.get(p.member_id) || {}).name_key;"],
     [TLIB, '名前の字数を見ない', 'n < 1 || n > 20 ||', 'n < 1 ||'],
     [TLIB, '招待の字の長さを見ない', "/^#i=([A-Za-z0-9_-]{43})$/", "/^#i=([A-Za-z0-9_+-]+)$/"],
