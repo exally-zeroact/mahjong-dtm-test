@@ -426,7 +426,7 @@ const MUT = [
   { file: GR, from: "ip.oninput = () => { tg.typed = ip.value; };", to: "ip.oninput = () => {};", name: '帯の欄の字を描き直しで消す', only: 'I5b' },
   { file: GR, from: '          + tgNames().map((m) =>', to: '          + tg.ask.names.map((m) =>', name: '帯の一覧を開いた時の写しのまま描く（RASKNAME）', only: 'I5n' },
   { file: GR, from: "if (c) tg.conf.name = c.name; else tg.conf = null; }", to: "}", name: '確かめの名を当て直さない（RASKNAME）', only: 'I5n' },
-  { file: 'js/gamen-taikyoku.mjs', from: '  if (inv) { inviteJoin(inv); return; }', to: '', name: '招待の URL で入らない', only: 'I8' },
+  { file: 'js/gamen-taikyoku.mjs', from: "  if (ent.kind === 'invite') { inviteJoin(ent.token); return; }", to: '', name: '招待の URL で入らない', only: 'I8' },
   { file: 'js/gamen-core.mjs', from: "case 'invite_gone': return", to: "case 'invite_gone_x': return", name: '切れた招待の字を出さない', only: 'I8' },
 ];
 
