@@ -154,7 +154,9 @@ async function run(br, port) {
       await sleep(400);
       ok('S3 押し中は［同じ人］が押せない', await pg.evaluate(() => { const b = document.querySelector('#pBack'); return !b || b.disabled; }));
       FX.hold = null; rel();
-      ok('S3 2度押しでも送りは1回・席に1回', (await waitFor(async () => (await pressed(pg)).includes('m5'), 8000)) && writes('S3').length === 1 && (await pressed(pg)).filter((m) => m === 'm5').length === 1, [writes('S3').length, await pressed(pg)]);
+      const s3in = await waitFor(async () => (await pressed(pg)).includes('m5'), 8000);
+      await waitFor(() => writes('S3').length >= 2, 2500); // 3x 揺れ（12-09 麻雀 CI 47926925946）：2度目の押しは道が空くのを待ってから送る＝最初の返りの後で数えると間に合わない時がある＝落ち着くまで待ってから数える
+      ok('S3 2度押しでも送りは1回・席に1回', s3in && writes('S3').length === 1 && (await pressed(pg)).filter((m) => m === 'm5').length === 1, [writes('S3').length, await pressed(pg)]);
     }
     if (want('S4')) { // S4 電波なし → 字・席に入らない・積まない
       const { pg, ctx } = await room('s4', 'S4'); await toPick(pg);
