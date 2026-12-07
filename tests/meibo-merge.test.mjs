@@ -80,8 +80,8 @@ async function run(L, LG, quiet) {
   ok('1名の組（エー）＝名前を変えただけ：A は r1＋r2 で n2 +200 が1行', by(r1s, L.GROUP_KEY + 'G2')?.n === 2 && by(r1s, L.GROUP_KEY + 'G2').groups[4].v === 200 && !by(r1s, KA));
   const vsS = S ? S.groups[4].vs.map((x) => x.name + ':' + x.n + ':' + x.theirPt10).sort() : [];
   ok('相手（vs）も組の写し：司の相手＝エー（a1・a2 が1行 n2 相手 50+150）・ビー（n2）・C・D', J(vsS) === J(['C:1:-150', 'D:1:-150', 'エー:2:200', 'ビー:2:-100']), J(vsS));
-  const vsT = T ? T.groups[4].vs.map((x) => x.name + ':' + (x.group_id || x.member_id)).sort() : [];
-  ok('組を使わない卓（r3）の相手は元の名前のまま（つかさの相手に森川 y3）', J(vsT) === J(['E:e3', 'F:f3', '森川:y3']), J(vsT));
+  const vsT = T ? T.groups[4].vs.map((x) => x.name + ':' + (x.group_id || x.key)).sort() : [];
+  ok('組を使わない卓（r3）の相手は元の名前の鍵のまま（つかさの相手に森川＝KY・VSKEY：相手も人の鍵）', J(vsT) === J(['E:' + nameKey('E'), 'F:' + nameKey('F'), '森川:' + KY]), J(vsT));
   const vsA = by(r1s, L.GROUP_KEY + 'G2')?.groups[4].vs.map((x) => x.name + ':' + x.n).sort();
   ok('エーの相手の司は1行（r1 の t1・r2 の y2）', J(vsA) === J(['C:1', 'D:1', 'ビー:2', '司:2']), J(vsA));
   const rx = L.myNameStats(P, { mode: 'extras', groups: [G1] });
@@ -148,7 +148,7 @@ if (!self) {
   const breaks = [
     ['S', '卓の2つの key でも組を使う', 'return g && cnt.get(g) === 1 ? g : null;', 'return g || null;'],
     ['S', '相手に組の写しを通さない', 'countTable(K, me, { ...x, mode, seqRef, vsMap });', 'countTable(K, me, { ...x, mode, seqRef });'],
-    ['S', '組を足す時に相手の組を分けない', "const k = x.group_id ? 'g|' + x.group_id : x.room_id + '|' + x.member_id;", "const k = x.room_id + '|' + x.member_id;"],
+    ['S', '組を足す時に相手の組を分けない', "const k = x.group_id ? 'g|' + x.group_id : x.key ? 'k|' + x.key : x.room_id + '|' + x.member_id;", "const k = x.key ? 'k|' + x.key : x.room_id + '|' + x.member_id;"],
     ['S', '組の名に shown_name を使わない', 'name: K.grp ? K.grp.shown_name : (key === ME_KEY && meName) || (K.last.name ?? key)', 'name: (key === ME_KEY && meName) || (K.last.name ?? key)'],   // ID-TSUNAGU §5：自分の行の名を足した後の字
     ['S', '同じ key が2つの組を通す', 'for (const k of g.keys) { if (ix.has(k)) return null; ix.set(k, g); }', 'for (const k of g.keys) ix.set(k, g);'],
     ['S', '止めで2つの行を見ない（3つ以上だけ）', 'if (hit.size >= 2) blocks.push', 'if (hit.size >= 3) blocks.push'],
