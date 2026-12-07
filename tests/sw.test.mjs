@@ -4,7 +4,7 @@
  * 1d supa-config.js は名簿に入らない
  * 2  引き直した VER＝sw.js の VER＝version.json の ver
  * 3  根の html 全部に <script src="/js/sw-reg.js" defer>（/ 始まり）
- * S  sw.js の字：ignoreSearch 無し・install に skipWaiting 無し・/r/ の字が gamen-core の tokenFromPath と同じ・sw-reg が /sw.js を / 始まりで登録
+ * S  sw.js の字：ignoreSearch 無し・install に skipWaiting 無し・/r で始まる道を全部 taikyoku へ（URLBROKEN）・sw-reg が /sw.js を / 始まりで登録
  * 4  node の真似の台（caches・fetch・clients を小さく真似て sw.js を読む）で動きを見る：
  *    q 控えの html は script src と stylesheet href の名簿の道だけ /v/<VER>/・a href・manifest・apple-touch-icon・supa-config は替わらない・meta mj-ver
  *    b ?room=・/r/<token>・/r/<token>/・/ が控えの画面　c 5xx も名簿の外の答えも控えに入らない・404 はそのまま
@@ -151,9 +151,7 @@ async function run(t) {
   ok('S ignoreSearch を使わない', !/ignoreSearch/.test(swText));
   const inst = swText.slice(swText.indexOf("addEventListener('install'"), swText.indexOf("addEventListener('activate'"));
   ok('S install に skipWaiting が無い', inst.length > 0 && !/skipWaiting/.test(inst));
-  const core = fs.readFileSync(path.join(root, 'js/gamen-core.mjs'), 'utf8').match(/tokenFromPath[\s\S]*?(\/\^\\\/r\\\/[^\n]*?\$\/)/);
-  const mine = swText.match(/const TOKEN_RE = (\/[^\n]*?\$\/);/);
-  ok('S /r/ の字が tokenFromPath と同じ', core && mine && core[1] === mine[1], `${core && core[1]} / ${mine && mine[1]}`);
+  ok('S /r で始まる道は全部 taikyoku（URLBROKEN・token の字は lib/url-token.mjs の urlEntry が見る）', swText.includes("else if (p === '/r' || p.startsWith('/r/')) p = '/taikyoku.html';") && !/TOKEN_RE/.test(swText));
   const reg = fs.readFileSync(path.join(root, 'js/sw-reg.js'), 'utf8');
   ok('S sw-reg は /sw.js を scope / で登録', /register\('\/sw\.js', \{ scope: '\/' \}\)/.test(reg));
   ok('S sw-reg は load で mj.swap を消す・初めての claim を無視する形', /removeItem\('mj\.swap'\)/.test(reg) && /!hadCtl && changes === 1 && !swapping/.test(reg));
@@ -191,12 +189,12 @@ async function run(t) {
     const ctm = await tk.match(ORIGIN + vp('/js/gamen-taikyoku.mjs'));
     ok('q Content-Type を引き継ぐ（module の MIME）', ctm && /javascript/.test(ctm.headers.get('Content-Type') || ''));
 
-    for (const n of ['/taikyoku.html?room=abc', '/r/' + '0123456789abcdef'.repeat(2), '/r/' + '0123456789abcdef'.repeat(2) + '/', '/r/']) { // ID-TSUNAGU §3：名前ごとの招待 /r/#i=
+    for (const n of ['/taikyoku.html?room=abc', '/r/' + '0123456789abcdef'.repeat(2), '/r/' + '0123456789abcdef'.repeat(2) + '/', '/r/', '/r', '/r/' + 'a'.repeat(31), '/r/' + 'ABCDEF0123456789'.repeat(2)]) { // URLBROKEN：切れた・大文字も対局の頁（頁が知らせる） // ID-TSUNAGU §3：名前ごとの招待 /r/#i=
       const r = await e.nav(n);
       ok('b ' + n + ' は控えの taikyoku', (await text(r)).includes('content="' + V + '"') && (await text(await e.nav(n))).includes('gamen-taikyoku'));
     }
     ok('b / は控えの index', (await text(await e.nav('/'))).includes('gamen-home'));
-    ok('b /r/ の字が違う（31字）なら名簿の外の画面（ネットの 404）', (await e.nav('/r/' + 'a'.repeat(31))).status === 404);
+    ok('b /robots.txt・/rx は対局にしない（名簿の外＝ネットの 404）', (await e.nav('/robots.txt')).status === 404 && (await e.nav('/rx')).status === 404);
 
     e.log.length = 0;
     const a1 = await e.get(vp('/lib/score.mjs'));
@@ -480,7 +478,8 @@ const BREAKS = [
   ['取り直しを1本に絞らない', { sw: rep('if (refilling || Date.now()', 'if (Date.now()') }],
   ['/v/ のままネットへ', { sw: rep("O + p + url.search, { cache: 'reload' }", "O + url.pathname + url.search, { cache: 'reload' }") }],
   ['supa-config の時間切れが無い', { sw: rep('const r = await Promise.race([net.catch(() => null), timer]);\n  if (r && r.ok', 'const r = await net.catch(() => null);\n  if (r && r.ok') }],
-  ['/r/ の字を変える', { sw: rep('const TOKEN_RE = /^\\/r\\/([0-9a-f]{32})\\/?$/;', 'const TOKEN_RE = /^\\/r\\/([0-9a-f]+)\\/?$/;') }],
+  ['/r で始まる道を全部見ない（切れた URL がネットへ）', { sw: rep("else if (p === '/r' || p.startsWith('/r/')) p = '/taikyoku.html';", "else if (/^\\/r\\/([0-9a-f]{32})\\/?$/.test(p) || p === '/r/' || p === '/r') p = '/taikyoku.html';") }],
+  ['/r で始まる字を広げる（/robots.txt も対局）', { sw: rep("else if (p === '/r' || p.startsWith('/r/')) p = '/taikyoku.html';", "else if (p.startsWith('/r')) p = '/taikyoku.html';") }],
   ['素の道を控えが先にする', { sw: rep('try {\n    return await fetch(e.request);\n  } catch (err) {\n    const hit', 'try {\n    const h0 = PATHS.has(url.pathname) ? await fromCache(VER, url.pathname) : null; if (h0) return h0;\n    return await fetch(e.request);\n  } catch (err) {\n    const hit') }],
   ['meta mj-ver を足さない', { sw: rep(".replace(/<head\\b[^>]*>/i, (h) => h + '<meta name=\"mj-ver\" content=\"' + VER + '\">')", '') }],
   ['3秒の切りが無い', { sw: rep("const r = await Promise.race([net.catch(() => 'error'), timer]);", "const r = await net.catch(() => 'error');") }],

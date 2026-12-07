@@ -642,7 +642,7 @@ const BREAKS = [
   ['SKIP_WAITING を受けない', 'sw.js', rep("if (d && d.type === 'SKIP_WAITING') { self.skipWaiting(); return; }", '')],
   ['名簿の画面もネットだけ', 'sw.js', rep('if (PATHS.has(p) && p.endsWith(\'.html\')) {\n    const hit = await fromCache(VER, p);\n    if (hit) return hit;\n  }', '')],
   ['控えの html に mj-ver を足さない', 'sw.js', rep(".replace(/<head\\b[^>]*>/i, (h) => h + '<meta name=\"mj-ver\" content=\"' + VER + '\">')", '')],
-  ['/r/ を対局にしない', 'sw.js', rep("else if (TOKEN_RE.test(p) || p === '/r/' || p === '/r') p = '/taikyoku.html';", '')], // ID-TSUNAGU §3 で /r/（招待のハッシュ）も対局へ
+  ['/r/ を対局にしない', 'sw.js', rep("else if (p === '/r' || p.startsWith('/r/')) p = '/taikyoku.html';", '')], // ID-TSUNAGU §3 で /r/（招待のハッシュ）も対局へ
   ['manifest の href も /v/ にする', 'sw.js', rep("(/\\srel\\s*=\\s*\"[^\"]*\\bstylesheet\\b[^\"]*\"/i.test(t) ? swap(t, 'href') : t)", "swap(t, 'href')")],
   // u（swupd v1.1）
   ['取った物を飛ばさない（続きから取れない）', 'sw.js', rep('if (!have || have.headers.get(SHA_H) !== want) todo.push', 'todo.push')],

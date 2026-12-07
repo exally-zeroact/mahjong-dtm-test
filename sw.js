@@ -8,7 +8,7 @@
  * ★install は続きの置き場を作らない★（swupd_sadame v1.3.1 §1：WebKit は落ちた install だけが触った控えを中身ごと捨て、名前だけ残して以後の put を黙って捨てる＝11-27 測った）。
  * 入れ替え：install で skipWaiting しない。画面の［入れ替える］で SKIP_WAITING が来た時だけ（js/sw-reg.js）。
  */
-const VER = 'c009cb84f211';
+const VER = '3a7f563d7758';
 const ASSETS = /*ASSETS-BEGIN*/[
   ['/css/app.css', '392551a623f3bc10793bf4ef384342e2af98c669ffdedc09fffc7284aaaf05d4'],
   ['/css/gamen.css', '10418277458bdf9bde3a230d4ca26e1a608b01fafd4e6b1d9997be97d0c40390'],
@@ -21,14 +21,14 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/js/env-badge.js', '30640dd937852a701454d15305038370525bb5d836156d910e7691118fc736df'],
   ['/js/exally-login.js', '9aa48ed99bfee05807e56c0d3f50acfdf3ab9eced1c8dff2df89cd145e6ba6fa'],
   ['/js/fit-num.mjs', '88f70792cae3b8220667ac610300a743014202febc28f63e7cf2225a5a4d17b1'],
-  ['/js/gamen-core.mjs', '3997ea448ec43549775453b46686f8ee5fa5f44dcee8420088be4d1543401323'],
+  ['/js/gamen-core.mjs', '13a0062939eb8298d553be4304583c235281b7dada39c88d90d1dffe9651be7a'],
   ['/js/gamen-home.mjs', 'b49731151f768a346d08eaa70fa2b8e983c5390a6bd72e40dc79904e641dd666'],
   ['/js/gamen-league.mjs', 'd29ce617a7612b4ef3a302d4a541f5a7888085afab69f014c1182b685aadcae5'],
   ['/js/gamen-namae.mjs', '8d75484b25374e94fcf74cdd33144952cbfb45f04123ab310beb489d5c6e9e8b'],
   ['/js/gamen-room.mjs', '410ffe578736dcfd5eaf8acd1a5e570ec73ae089585ee12d81cf4c804b4dc5b3'],
   ['/js/gamen-rules.mjs', 'ff53dd105a02dd99521fdef33f823d5355cf22ce97c61d3f44a5e2410bd8061c'],
   ['/js/gamen-senseki.mjs', 'fcfab3fd0d195f8f76c1727f2fb3e32f2aff57eae878e33859f16da8f6806288'],
-  ['/js/gamen-taikyoku.mjs', '23fc699c896b2efcbb20cb47a5fe2a4c215af0076f4f59f238a39efaa1e986fc'],
+  ['/js/gamen-taikyoku.mjs', '46e2b2d36955f2a1ee0263b1e9fbe9044a20fb816a9d3c75328e1f14ce51a05f'],
   ['/js/hayami.js', '167581be01dd85d035811d003ec14c8a3de274faf10b943d773c9c6db95ddeae'],
   ['/js/heya-modosu.mjs', 'b20a4fee6d28a8c9c7a2987c982658a29efdb8a20e6a5833e590eb95e4d7e283'],
   ['/js/kenban.mjs', '1b46ebad8b6140a87baa485979b39a56a5f23a8cf1edf0fb58317bd9f87687be'],
@@ -63,7 +63,7 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/lib/shanten.mjs', 'c996f78b984a5b40c966f53bb9ae2c33e6e5ec9d5de9e07c568a31ebcce10512'],
   ['/lib/tiles.mjs', 'e2bd47542544f03e5a57d71cb09627dd995ca3b011f602fbdf108c1f6993abc5'],
   ['/lib/tsunagi.mjs', 'fef58d5f5d86a31748ed55dd23e9f50003d2cce962fe0dddc5aeb8ee061ede06'],
-  ['/lib/url-token.mjs', 'ee07da319cfea8a33cd1d2b049a60232fd1eaa63eaa5f7789f658931c17bb04c'],
+  ['/lib/url-token.mjs', '3da56fa9b00c2cbe2dadddd168b41212e9edb062523e57bcaa8d46d3ea1dc079'],
   ['/machi.html', 'e90ddcde5e14ffd8830168be90dd8e021a431dd7580c040fd6b2e3a46c9da54e'],
   ['/manifest.json', '5d695eeb2f751e68f43ffd19adfec9144eccf4466f69dd9f86a48c4e00508afa'],
   ['/senseki.html', '7c3984756d59af8e1ae2303151da03fee4209d2fbb9a94b98f16a251ea27cc39'],
@@ -83,7 +83,6 @@ const FB = 'mj-tmp-' + VER + '-x';              // mj-part も mj-conf も無い
 const DONE = O + '/__mj_done';
 const CACHE_RE = /^mj-[0-9a-f]{12}$/;
 const V_RE = /^\/v\/([0-9a-f]{12})(\/.*)$/;
-const TOKEN_RE = /^\/r\/([0-9a-f]{32})\/?$/; // js/gamen-core.mjs の tokenFromPath と同じ字（試験で見る）
 const PATHS = new Map(ASSETS);
 const WAIT = self.MJ_WAIT_MS || 3000;          // 画面と supa-config のネット待ち
 const RETRY = self.MJ_RETRY_MS || 30000;       // 取り直しが落ちた後に、次に走れるまで
@@ -291,7 +290,7 @@ async function fromCache(ver, p) {
 async function onNavigate(e, url) {
   let p = url.pathname;
   if (p === '/') p = '/index.html';
-  else if (TOKEN_RE.test(p) || p === '/r/' || p === '/r') p = '/taikyoku.html'; // ID-TSUNAGU §3：名前ごとの招待＝/r/#i=<token>（ハッシュは道に来ない）
+  else if (p === '/r' || p.startsWith('/r/')) p = '/taikyoku.html'; // ID-TSUNAGU §3 の /r/#i=・URLBROKEN：切れた /r/… も対局の頁で知らせる（/robots.txt 等は巻き込まない）
   const done = await isDone(C);
   if (!done) { startRefill(e); return fetch(e.request); }          // 控えが使えない＝この画面は全部ネット（素の html）
   if (PATHS.has(p) && p.endsWith('.html')) {

@@ -4,7 +4,7 @@
  * 使い方: node tests/url-token.test.mjs
  */
 import crypto from 'node:crypto';
-import { newToken, tokenHash, TOKEN_RE, HASH_RE } from '../lib/url-token.mjs';
+import { newToken, tokenHash, TOKEN_RE, HASH_RE, urlEntry } from '../lib/url-token.mjs';
 
 let p = 0, f = 0;
 const ok = (name, cond, why = '') => { if (cond) p++; else { f++; console.log('  ✗ ' + name + (why ? ' — ' + why : '')); } };
@@ -23,5 +23,31 @@ for (const [name, bad] of [['31字', FIX.slice(1)], ['33字', FIX + '0'], ['大�
   let threw = false; try { await tokenHash(bad); } catch (_) { threw = true; }
   ok('④ 形の違いは投げる：' + name, threw);
 }
+// ⑤ URLBROKEN（定め mahjong_urlbroken_sadame v1.1）：urlEntry(pathname, hash, search) の答え
+const T = '0123456789abcdef'.repeat(2), I43 = 'Ab-_' + 'x'.repeat(39);
+const E = (p, h = '', q = '') => JSON.stringify(urlEntry(p, h, q));
+for (const [name, got, want] of [
+  ['小文字 token', E('/r/' + T), { kind: 'token', token: T }],
+  ['大文字→小文字', E('/r/' + T.toUpperCase()), { kind: 'token', token: T }],
+  ['末尾 /', E('/r/' + T + '/'), { kind: 'token', token: T }],
+  ['31字→broken', E('/r/' + T.slice(1)), { kind: 'broken' }],
+  ['33字→broken', E('/r/' + T + 'a'), { kind: 'broken' }],
+  ['/r/ だけ→broken', E('/r/'), { kind: 'broken' }],
+  ['/r→broken', E('/r'), { kind: 'broken' }],
+  ['/r/#i=43字→invite', E('/r/', '#i=' + I43), { kind: 'invite', token: I43 }],
+  ['#i=42字→broken', E('/r/', '#i=' + I43.slice(1)), { kind: 'broken' }],
+  ['#i=43字の後ろに字→broken', E('/r/', '#i=' + I43 + 'z'), { kind: 'broken' }],
+  ['token と #i= の両方→invite', E('/r/' + T, '#i=' + I43), { kind: 'invite', token: I43 }],
+  ['/taikyoku.html#i=43字→invite', E('/taikyoku.html', '#i=' + I43), { kind: 'invite', token: I43 }],
+  ['/taikyoku.html→none', E('/taikyoku.html'), { kind: 'none' }],
+  ['/taikyoku.html?room=→none', E('/taikyoku.html', '', '?room=abc'), { kind: 'none' }],
+  ['/rx→none', E('/rx'), { kind: 'none' }],
+  ['/robots.txt→none', E('/robots.txt'), { kind: 'none' }],
+  ['/R/<token>→none', E('/R/' + T), { kind: 'none' }],
+  ['/r/?pwreset=1→none（再設定の戻り）', E('/r/', '', '?pwreset=1'), { kind: 'none' }],
+  ['/r/#type=recovery→none', E('/r/', '#access_token=x&type=recovery'), { kind: 'none' }],
+  ['/r/?pwreset=10→broken', E('/r/', '', '?pwreset=10'), { kind: 'broken' }],
+]) ok('⑤ urlEntry ' + name, got === JSON.stringify(want), got);
+ok('⑤ 招待の字は lib/tsunagi.mjs inviteFromHash と同じ', (await import('../lib/tsunagi.mjs')).inviteFromHash('#i=' + I43) === I43 && (await import('../lib/tsunagi.mjs')).inviteFromHash('#i=' + I43.slice(1)) === null);
 console.log(`\nurl-token: ${p} passed, ${f} failed`);
 process.exitCode = f ? 1 : 0;

@@ -339,10 +339,7 @@ export function namesDrop(uid, nm) { namesPut(uid, histDrop(namesRead(uid), nm))
 export function roomUrl(token) {
   return location.origin + '/r/' + token;
 }
-export function tokenFromPath(path) {
-  const m = /^\/r\/([0-9a-f]{32})\/?$/.exec(path || '');
-  return m ? m[1] : null;
-}
+/* 道から token を取るのは lib/url-token.mjs の urlEntry（URLBROKEN 12-07・大文字も受ける・切れた URL を知らせる） */
 
 /* ── 小物 ── */
 export const $ = (id) => document.getElementById(id);
