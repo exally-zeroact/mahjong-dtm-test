@@ -439,6 +439,15 @@ console.log('■ 直す op 6個（2c-2a2＝倉庫 schema.sql の mj_write と同
   ok('member_rename：他の active と同じ名＝dup（at name・相手の id と名）', d.res.err === 'dup' && d.res.at === 'name' && d.res.member_id === 'm2' && d.res.name === '鈴木', J(d.res));
   ok('member_rename：同じ名は書かずに ok・自分の name_key は dup にしない', one(st, { op: 'member_rename', member_id: 'm1', name: '山田' }).ok && one(st, { op: 'member_rename', member_id: 'm1', name: ' 山田' }).ok);
   ok('member_rename：21字・空白だけ・字でない・無い人は bad', err(one(st, { op: 'member_rename', member_id: 'm1', name: 'あ'.repeat(21) })) === 'bad@name' && err(one(st, { op: 'member_rename', member_id: 'm1', name: ' 　' })) === 'bad@name' && err(one(st, { op: 'member_rename', member_id: 'm1', name: 1 })) === 'bad@name' && err(one(st, { op: 'member_rename', member_id: 'm9', name: 'x' })) === 'bad@member_id');
+  // REVERTNAME（12-07）：履歴の取り消しの base_name
+  const bc = one(st, { op: 'member_rename', member_id: 'm1', name: '山本', base_name: '山田B' });
+  ok('REVERTNAME：base_name が今の名前と違う＝conflict（at what member・cur name）・写しを変えない', !bc.ok && bc.res.err === 'conflict' && J(bc.res.at) === J({ what: 'member', member_id: 'm1' }) && J(bc.res.cur) === J({ name: '山田' }) && M(st, 'm1').name === '山田', J(bc.res));
+  const bo = one(st, { op: 'member_rename', member_id: 'm1', name: '山本', base_name: ' 山田 ' });
+  ok('REVERTNAME：base_name が今の名前（前後の空白は削る）＝ok で直す', bo.ok && M(bo.state, 'm1').name === '山本', J(bo.res));
+  ok('REVERTNAME：同じ名前なら base_name が違っても ok（送り直しの2回目）', one(st, { op: 'member_rename', member_id: 'm1', name: '山田', base_name: '別' }).ok);
+  ok('REVERTNAME：base_name が字でない＝bad@base_name・null も bad', err(one(st, { op: 'member_rename', member_id: 'm1', name: '山本', base_name: 1 })) === 'bad@base_name' && err(one(st, { op: 'member_rename', member_id: 'm1', name: '山本', base_name: null })) === 'bad@base_name');
+  ok('REVERTNAME：base_name 違いは dup より先に conflict（同じ名前の人が居ても）', one(st, { op: 'member_rename', member_id: 'm1', name: '鈴木', base_name: '別' }).res.err === 'conflict');
+  ok('REVERTNAME：base_name 無し＝今まで通り（後勝ち）', one(st, { op: 'member_rename', member_id: 'm1', name: '山本' }).ok);
   // member_active
   r = one(st, { op: 'member_active', member_id: 'm2', active: false });
   ok('member_active：使わない印にできる', r.ok && M(r.state, 'm2').active === false);

@@ -3625,6 +3625,15 @@ begin
       if v_s = v_m.name then
         return pg_catalog.jsonb_build_object('r', pg_catalog.jsonb_build_object('i', p_i, 'v', v_m.version), 'made', 0, 'hist', 0);
       end if;
+      -- REVERTNAME（12-07）：履歴の［取り消す］だけが base_name（履歴の後の名前）を付ける＝今の名前が違えば conflict（別の端末の直しを黙って消さない）・同じ名前は上で made 0・dup より前
+      if p_o ? 'base_name' then
+        if pg_catalog.jsonb_typeof(p_o -> 'base_name') is distinct from 'string' then perform mahjong_private.mj_w_bad(p_i, 'base_name'); end if;
+        if pg_catalog.btrim(p_o ->> 'base_name', c_trim) is distinct from v_m.name then
+          perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'conflict', 'i', p_i,
+            'at', pg_catalog.jsonb_build_object('what', 'member', 'member_id', v_m.id),
+            'cur', pg_catalog.jsonb_build_object('name', v_m.name)));
+        end if;
+      end if;
       -- 自分を除く（'Ab' → 'aB' は key が同じでも自分なので通る）
       select x.id, x.name into c from mahjong.members x where x.room_id = p_room and x.name_key = v_key and x.id <> v_m.id order by x.active desc, x.created_at desc limit 1;   -- 3x：消した人の名前へも直せない
       if found then
@@ -4651,7 +4660,7 @@ declare
     "settle_snap": ["session_id", "rev", "content", "used", "missing"],
     "hanchan_void": ["hanchan_id", "untouched_after"],
     "hanchan_unvoid": ["hanchan_id"],
-    "member_rename": ["member_id", "name"],
+    "member_rename": ["member_id", "name", "base_name"],
     "member_active": ["member_id", "active"],
     "session_edit": ["session_id", "date", "place", "rate", "voided"],
     "table_edit": ["table_id", "label", "rate_mode", "rate", "voided"],
