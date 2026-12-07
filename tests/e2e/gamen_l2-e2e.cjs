@@ -727,20 +727,33 @@ async function run(br, port) {
       ok('L18c［捨てる］＝帯が消え・何も送らない・卓2 は消えたまま', !(await has(A.pg, '#rHeld')) && writes('L18c').length === w0 && DB.get('l18c').st.tables.find((t) => t.table_id === T(2)).voided === true);
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
-    // L19 DBLTAP：［入れる］を2度押し＝2回目が同じ所の［n回目の点を入れる］に当たっても次の入力を開かない（0.7秒の後は開く）
+    // L19 DBLTAP：［入れる］を2度押し＝2回目が同じ所の［n回目の点を入れる］に当たっても次の入力を開かない（離れた所の押し・0.7秒の後は開く）
     if (want('L19')) try { NM = 'L19';
       d3Seed('l19');
       const A = await device('L19', 'u1', seedOf('u1', 'l19'));
       await openL(A.pg, 'l19'); await A.pg.waitForSelector('#rAdd');
-      await A.pg.click('#rAdd'); await A.pg.waitForSelector('[data-c="0"]');
-      for (let i = 0; i < 4; i++) await put(A.pg, i, four[i]); await kpk(A.pg, 'ok');
-      // 2回目のタップ＝［入れる］の直後に［n回目の点を入れる］（端末により同じ所に来る・SIM1）。画面の置き場に頼らず、描き直しの直後に押す
-      await A.pg.evaluate(() => { document.querySelector('#eOk').click(); const b = document.querySelector('#rAdd'); window.__dt = !!b; if (b) b.click(); });
-      await waitFor(() => opsOf('L19', 'hanchan_start').length > 0, 5000); await sleep(300);
-      ok('L19 ［入れる］の直後に［n回目の点を入れる］が在る（台の確かめ）', await A.pg.evaluate(() => window.__dt));
-      ok('L19 2度押し＝次の入力を開かない・半荘は1つ', !(await has(A.pg, '#eOk')) && (await has(A.pg, '#rAdd')) && opsOf('L19', 'hanchan_start').length === 1, [await has(A.pg, '#eOk'), opsOf('L19', 'hanchan_start').length]);
+      const ctr = (s) => A.pg.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.left, r.top, r.width, r.height]; }, s);
+      const toEntry = async () => { await A.pg.click('#rAdd'); await A.pg.waitForSelector('[data-c="0"]'); for (let i = 0; i < 4; i++) await put(A.pg, i, four[i]); await kpk(A.pg, 'ok'); };
+      // 1) 同じ所の2度押し：［入れる］の真ん中を本物のタップで2回。2回目の前に［n回目の点を入れる］をその所へ寄せる（端末により同じ所に来る・SIM1＝画面の置き場に頼らない）
+      await toEntry();
+      const [ex, ey] = await ctr('#eOk');
+      await A.pg.mouse.click(ex, ey); await A.pg.waitForSelector('#vRoom .r-top');
+      const under = await A.pg.evaluate(([x, y]) => { const b = document.querySelector('#rAdd'); if (!b) return false; let r = b.getBoundingClientRect(); window.scrollBy(r.left + r.width / 2 - x, r.top + r.height / 2 - y); r = b.getBoundingClientRect(); return Math.abs(r.left + r.width / 2 - x) < 24 && Math.abs(r.top + r.height / 2 - y) < 24 || (document.elementFromPoint(x, y) || {}).closest?.('#rAdd') === b; }, [ex, ey]);
+      if (under) {
+        await A.pg.mouse.click(ex, ey);
+        await waitFor(() => opsOf('L19', 'hanchan_start').length > 0, 5000); await sleep(300);
+        ok('L19 2度押し＝次の入力を開かない・半荘は1つ', !(await has(A.pg, '#eOk')) && (await has(A.pg, '#rAdd')) && opsOf('L19', 'hanchan_start').length === 1, [await has(A.pg, '#eOk'), opsOf('L19', 'hanchan_start').length]);
+      } else { hold.push('L19 ［n回目の点を入れる］を［入れる］の所へ寄せられない台＝2度押しの確かめを見送り'); }
       await sleep(800); await A.pg.click('#rAdd');
       ok('L19 少し後に押せば開く', !!(await A.pg.waitForSelector('#eOk', { timeout: 4000 }).catch(() => null)));
+      // 2) 0.7秒の内でも離れた所の押しは開く（人が狙って押した物・試験の速い押し）
+      for (let i = 0; i < 4; i++) await put(A.pg, i, four[i]); await kpk(A.pg, 'ok');
+      const [fx, fy] = await ctr('#eOk');
+      await A.pg.mouse.click(fx, fy); await A.pg.waitForSelector('#vRoom .r-top');
+      const far = await A.pg.evaluate(([x, y]) => { const b = document.querySelector('#rAdd'); const r = b.getBoundingClientRect(); window.scrollBy(r.left + r.width / 2 - x, r.top + r.height / 2 - y); const q = b.getBoundingClientRect(); const px = q.left + 30 < q.right - 2 ? q.left + q.width / 2 + 30 : q.left + q.width / 2; const py = q.top + q.height / 2 + 30 < q.bottom - 2 ? q.top + q.height / 2 + 30 : q.top + q.height / 2; return [px, py]; }, [fx, fy]);
+      const farOk = Math.abs(far[0] - fx) >= 24 || Math.abs(far[1] - fy) >= 24;
+      if (farOk) { await A.pg.mouse.click(far[0], far[1]); ok('L19 0.7秒の内でも離れた所の押しは開く', !!(await A.pg.waitForSelector('#eOk', { timeout: 4000 }).catch(() => null))); }
+      else hold.push('L19 ［n回目の点を入れる］が狭く離れた所を押せない台＝離れた押しの確かめを見送り');
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 6).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
@@ -799,8 +812,9 @@ const MUT = [
   { file: G, from: '{ ...it, op_id: uuid() }', to: '{ ...it }', name: 'TBLGONE 止まっていた組を同じ op_id で送る（L18）', only: 'L18' },
   { file: G, from: "if (s.err === 'bad' && s.at === 'table_id') sync();", to: '', name: 'TBLGONE S3 bad at table_id で読み直さない（L18）', only: 'L18' },
   { file: G, from: "if (q('#rTgNo')) q('#rTgNo').onclick = () => { tgAsk = false; rerender(); };", to: "if (q('#rTgNo')) q('#rTgNo').onclick = () => { if (q('#rTgGo')) q('#rTgGo').click(); };", name: 'TBLGONE［やめる］で送る（L18）', only: 'L18' },
-  { file: G, from: 'if (Date.now() - eOkAt < 700) return; ', to: '', name: 'DBLTAP［入れる］の直後の［n回目の点を入れる］を捨てない（L19）', only: 'L19' },
-  { file: G, from: '{ eOkAt = Date.now(); entryNext(); }', to: '{ entryNext(); }', name: 'DBLTAP［入れる］の時刻を残さない（L19）', only: 'L19' },
+  { file: G, from: 'if (Date.now() - eOkAt < 700 && Math.abs(ev.clientX - eOkX) < 24 && Math.abs(ev.clientY - eOkY) < 24) return; ', to: '', name: 'DBLTAP［入れる］の直後の［n回目の点を入れる］を捨てない（L19）', only: 'L19' },
+  { file: G, from: '{ eOkAt = Date.now(); eOkX = ev.clientX; eOkY = ev.clientY; entryNext(); }', to: '{ eOkX = ev.clientX; eOkY = ev.clientY; entryNext(); }', name: 'DBLTAP［入れる］の時刻を残さない（L19）', only: 'L19' },
+  { file: G, from: ' && Math.abs(ev.clientX - eOkX) < 24 && Math.abs(ev.clientY - eOkY) < 24) return; ', to: ') return; ', name: 'DBLTAP 所を見ず0.7秒の内は全部捨てる（L19 離れた押し）', only: 'L19' },
 ];
 (async () => {
   LIB = await import(pathToFileURL(path.join(ROOT, 'lib/room-state.mjs')).href);

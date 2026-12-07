@@ -198,7 +198,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   let closeErr = null;    // 対局終了を残せなかった時の err
   let goHome = false;     // A11→12-04：［対局終了］の送りの最中（押し手を止める）。送り切っても結果の画面に残る（司さん「結果の画面にいくやろが」＝自動でホームへ行かない）
   let lgDone = false; // D3 §2：リーグの記録を全部読めた印＝st の外・頁の中だけ（保存しない・開いた時は false・completeOf で読みのたびに決める）
-  let eOkAt = 0; // DBLTAP：［入れる］／［直す］を押した時刻＝同じ所の2回目のタップが次の［n回目の点を入れる］を開かない
+  let eOkAt = 0, eOkX = -99, eOkY = -99; // DBLTAP：［入れる］／［直す］を押した時刻と所＝0.7秒内に同じ所（±24px）へ来た2回目のタップは次の［n回目の点を入れる］を開かない（離れた所の押しは通す）
   let tgAsk = false; // TBLGONE v2 §3：［卓を戻して送る］の確かめを出している
   let takuDel = null; // L §1 A25：［卓を消す］の確かめを出している卓（鎖の頭）
   let tKai = null; // 5w §4（v2.3 §3）：途中経過で卓ごとに選んだ回戦＝Map(鎖の頭→no)・null／無い・範囲の外＝その卓の一番新しい
@@ -3154,7 +3154,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   function wireRoom() {
     const q = (s) => el.querySelector(s);
     mochiWire(); // mochi §4
-    if (q('#rAdd')) q('#rAdd').onclick = () => { if (Date.now() - eOkAt < 700) return; if (!writeBlocked()) needTable(() => startEntry(null)); }; // DBLTAP：［入れる］の2度押しの2回目は捨てる
+    if (q('#rAdd')) q('#rAdd').onclick = (ev) => { if (Date.now() - eOkAt < 700 && Math.abs(ev.clientX - eOkX) < 24 && Math.abs(ev.clientY - eOkY) < 24) return; if (!writeBlocked()) needTable(() => startEntry(null)); }; // DBLTAP：［入れる］の2度押しの2回目は捨てる
     // D2 止め1：リーグの日で L でない人は卓の席を決めない（選んだ人はそのまま点を入れる所へ＝席は hanchan_start の seats だけ）
     for (const b of el.querySelectorAll('[data-seats]')) b.onclick = () => { if (!shut()) needTable(() => { picking = pickOf({ seats: preSeats() || [], only: !nonL(table) }); page = 'pick'; render(); }); };
     if (q('#rDay')) q('#rDay').onchange = (e) => { viewSid = e.target.value; setTable(closedTable()); render(); }; // 5v §3
@@ -3233,7 +3233,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   }
   function wireEdit() {
     const q = (s) => el.querySelector(s);
-    q('#eOk').onclick = () => { eOkAt = Date.now(); entryNext(); };
+    q('#eOk').onclick = (ev) => { eOkAt = Date.now(); eOkX = ev.clientX; eOkY = ev.clientY; entryNext(); };
     for (const inp of el.querySelectorAll('[data-c]')) {
       inp.addEventListener('input', liveUpdate);
       // 勧めた残りは押せば値になる（全部を選ぶ＝打てば上書き）
