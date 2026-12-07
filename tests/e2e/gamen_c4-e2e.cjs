@@ -456,22 +456,36 @@ async function run(br, port) {
       await reread(B.pg, 'B11');
       ok('C11b 打ちかけ無し＋卓が替わった＝字なし（黙って今の値）', !(await has(B.pg, '#rMochiErr')) && (await has(B.pg, '[data-mo="m1"]')), await txt(B.pg, '#rMochiErr'));
     }
-    // LOSTUPD §3b：精算の［直す］は押した時の版を送る・端末の中の conflict＝今の枚に握り直して字・次は通る
+    // LOSTUPD §3b：精算の［直す］は押した時の版を送る。(a) B が枚を変えた＝終えた後に変わった頁（B の枚を見せる・A の枚は送らない）。(b) B が変えて元に戻した（版だけ上がった）＝端末の中の conflict＝今の枚に握り直して字・次は通る
     if (want('C10')) {
+      const xOf = () => DB.get('g4').st.extras.find((x) => x.table_id === 't1' && x.member_id === 'm1' && x.kind === 'chip');
+      const F = '[data-fixrow="t1|m1|chip"]';
       mkRoom('g4', [...base(), H1, { op: 'extra_add', table_id: 't1', member_id: 'm1', kind: 'chip', add: 2 }, { op: 'extra_add', table_id: 't1', member_id: 'm2', kind: 'chip', add: -2 }, split(chipR(30))]);
       const A = await device('A10', 'u1', seedOf('u1', 'g4'));
       await openR(A.pg, 'g4'); await sleep(300);
       await A.pg.click('#rEnd'); await A.pg.waitForSelector('[data-fix]');
-      const F = '[data-fixrow="t1|m1|chip"]';
       await A.pg.click(F + ' [data-fix]'); await A.pg.waitForSelector('#sFixV');
-      dbApply('g4', [{ op: 'extra_set', table_id: 't1', member_id: 'm1', kind: 'chip', value: 5, base_version: 1 }]); // B が +5 に
+      dbApply('g4', [{ op: 'extra_set', table_id: 't1', member_id: 'm1', kind: 'chip', value: 5, base_version: 1 }, { op: 'extra_set', table_id: 't1', member_id: 'm2', kind: 'chip', value: -5, base_version: 1 }]); // B が +5／−5 に
       await reread(A.pg, 'A10');
       await A.pg.fill('#sFixV', '3'); await A.pg.click('#sFixGo'); await sleep(800);
-      ok('C10 他の端末が変えた後＝送らない・倉庫は +5 のまま', opsOf('A10', 'extra_set').length === 0 && DB.get('g4').st.extras.some((x) => x.table_id === 't1' && x.member_id === 'm1' && x.kind === 'chip' && x.value === 5), opsOf('A10', 'extra_set'));
-      ok('C10 欄の下に字「他の人が先に直しました…」・欄は今の +5', ((await txt(A.pg, '#sFixErr')) || '').startsWith('他の人が先に直しました') && (await A.pg.inputValue('#sFixV').catch(() => null)) === '+5', [await txt(A.pg, '#sFixErr'), await A.pg.inputValue('#sFixV').catch(() => null)]);
-      await A.pg.fill('#sFixV', '3'); await A.pg.click('#sFixGo');
-      await waitFor(() => DB.get('g4').st.extras.some((x) => x.table_id === 't1' && x.member_id === 'm1' && x.kind === 'chip' && x.value === 3), 8000);
-      ok('C10 握り直した後の［入れる］は通る（+3・版は今の版）', DB.get('g4').st.extras.some((x) => x.table_id === 't1' && x.member_id === 'm1' && x.kind === 'chip' && x.value === 3) && opsOf('A10', 'extra_set').some((o) => o.base_version === 2), opsOf('A10', 'extra_set'));
+      ok('C10 (a) 他の端末が変えた後＝送らない・倉庫は +5 のまま', opsOf('A10', 'extra_set').length === 0 && xOf().value === 5, opsOf('A10', 'extra_set'));
+      ok('C10 (a) 終えた後に変わった頁で B の変更が見える', (await A.pg.evaluate(() => document.body.textContent)).includes('終えた後に変わりました'), null);
+      // (b) 元に戻った（版 3・枚は終えた時の +2）
+      mkRoom('g5', [...base(), H1, { op: 'extra_add', table_id: 't1', member_id: 'm1', kind: 'chip', add: 2 }, { op: 'extra_add', table_id: 't1', member_id: 'm2', kind: 'chip', add: -2 }, split(chipR(30))]);
+      const yOf = () => DB.get('g5').st.extras.find((x) => x.table_id === 't1' && x.member_id === 'm1' && x.kind === 'chip');
+      const B = await device('B10', 'u1', seedOf('u1', 'g5'));
+      await openR(B.pg, 'g5'); await sleep(300);
+      await B.pg.click('#rEnd'); await B.pg.waitForSelector('[data-fix]');
+      await B.pg.click(F + ' [data-fix]'); await B.pg.waitForSelector('#sFixV');
+      dbApply('g5', [{ op: 'extra_set', table_id: 't1', member_id: 'm1', kind: 'chip', value: 5, base_version: 1 }]);
+      dbApply('g5', [{ op: 'extra_set', table_id: 't1', member_id: 'm1', kind: 'chip', value: 2, base_version: 2 }]); // 別の端末が変えて戻した＝版 3
+      await reread(B.pg, 'B10');
+      await B.pg.fill('#sFixV', '3'); await B.pg.click('#sFixGo'); await sleep(800);
+      ok('C10 (b) 版が上がった後＝送らない・倉庫は +2 版 3', opsOf('B10', 'extra_set').length === 0 && yOf().value === 2 && yOf().version === 3, opsOf('B10', 'extra_set'));
+      ok('C10 (b) 欄の下に字「他の人が先に直しました…」・欄は今の +2', ((await txt(B.pg, '#sFixErr')) || '').startsWith('他の人が先に直しました') && (await B.pg.inputValue('#sFixV').catch(() => null)) === '+2', [await txt(B.pg, '#sFixErr'), await B.pg.inputValue('#sFixV').catch(() => null)]);
+      await B.pg.fill('#sFixV', '3'); await B.pg.click('#sFixGo');
+      await waitFor(() => yOf().value === 3, 8000);
+      ok('C10 (b) 握り直した後の［入れる］は通る（+3・版は今の版 3）', yOf().value === 3 && opsOf('B10', 'extra_set').some((o) => o.base_version === 3), opsOf('B10', 'extra_set'));
     }
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 6).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
