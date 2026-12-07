@@ -202,12 +202,13 @@ async function run(br, port) {
   const ok = (name, c, info) => { if (c) pass++; else { fail++; bad.push(name + (info !== undefined ? '  ' + JSON.stringify(info).slice(0, 300) : '')); } };
   DB.clear(); LOG.length = 0; for (const k of Object.keys(CTL)) delete CTL[k];
   const ctxs = [];
-  const device = async (dev, uid, seedLs) => {
+  const device = async (dev, uid, seedLs, { fakeOff = false } = {}) => {
     const ctx = await br.newContext({ viewport: { width: 390, height: 844 } }); ctxs.push(ctx);
-    await ctx.addInitScript(([dev, uid, s]) => {
+    await ctx.addInitScript(([dev, uid, s, fakeOff]) => {
       window.__dev = dev; window.__uid = uid;
+      if (fakeOff) Object.defineProperty(Navigator.prototype, 'onLine', { get: () => window.__on !== false, configurable: true }); // NEXTOFF：a11 の形（onLine だけ偽る）
       if (!localStorage.getItem('__seeded')) { for (const [k, v] of Object.entries(s)) localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v)); localStorage.setItem('__seeded', '1'); }
-    }, [dev, uid, seedLs || {}]);
+    }, [dev, uid, seedLs || {}, fakeOff]);
     const pg = await ctx.newPage(); pg.setDefaultTimeout(SELF ? 6000 : 20000);
     pg.on('pageerror', (e) => bad.push('頁の例外 ' + dev + ': ' + String(e.message || e).slice(0, 200)));
     pg.on('console', (m) => { if (m.type() === 'error') bad.push('頁の console ' + dev + ': ' + m.text().slice(0, 200)); });
@@ -558,6 +559,29 @@ async function run(br, port) {
       ok('L12 後の端末の点の書きは止まらない（hanchan_start kai 2・ok）', !!hb && hb.res && hb.res.ok === true && hb.ops.find((o) => o.op === 'hanchan_start').kai === 2, hb);
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
+    // L12o NEXTOFF（G3 行18）：電波なしで［次の対局へ］→［始める］＝送らず「電波がつながってから、もう一度［始める］を押してください。」（名簿の［戻す］の字ではない）
+    //   (i) 並びが空 (ii) 電波なしで点を入れて並びに1つ残る＝「送っています」ではなく電波の字（偽るのは点を入れる前＝逆だと kick が送り終えて (i) と同じ）
+    if (want('L12o')) try { NM = 'L12o';
+      const OFFW = '電波がつながってから、もう一度［始める］を押してください。';
+      for (const [k, rid, withScore] of [['i', 'l12o', false], ['ii', 'l12p', true]]) {
+        const P = M.slice(0, 4);
+        mkRoom(rid); mkLeague(rid, { league_id: LID, rules: LR4 });
+        seed(rid, [day(S1), tb(T(1), S1, '卓1'), seats(T(1), P)]); kaiOn(rid);
+        seed(rid, [H(U(k === 'i' ? 441 : 442), T(1), P, [40000, 30000, 20000, 10000])]);
+        const dev = 'L12o' + k, A = await device(dev, 'u1', seedOf('u1', rid), { fakeOff: true });
+        await openL(A.pg, rid); await A.pg.waitForSelector('#rNext:not([disabled])');
+        await A.pg.evaluate(() => { window.__on = false; });
+        if (withScore) { await A.pg.click('#rAdd'); await fill(A.pg, four); await A.pg.waitForSelector('#rNext:not([disabled])'); }
+        await A.pg.click('#rNext'); await A.pg.waitForSelector('#pGo'); await A.pg.click('#pGo');
+        await waitFor(async () => ((await txt(A.pg, '#pErr')) || '') !== '', 4000);
+        const e = await txt(A.pg, '#pErr');
+        ok('L12o(' + k + ') 電波なし＝#pErr が［始める］の字（「戻せます」「送っています」ではない）', e === OFFW, e);
+        ok('L12o(' + k + ') table_next を送らない・選ぶ頁のまま' + (withScore ? '・点は並びに残る（hanchan_start も送らない）' : ''), opsOf(dev, 'table_next').length === 0 && (await has(A.pg, '#pGo')) && dbKai(rid, T(1)) !== 2 && (!withScore || opsOf(dev, 'hanchan_start').length === 0), { tn: opsOf(dev, 'table_next').length, hs: opsOf(dev, 'hanchan_start').length });
+        await shot(A.pg, 'l12o_' + k);
+        await A.pg.evaluate(() => { window.__on = true; });
+      }
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
+
     // L13 5w §1 止め1・v3.6：入れる人（L でない）が点の頁を開いている間に L が［次の対局へ］→ 保存＝前の回戦（開いた時の kai 1）に入る・新しい回戦は空のまま
     //   卓1＝そのまま保存／卓2＝合図で読み直してから［人を替える］（ePeople）を挟んで保存（kai0 を選ぶ頁へ運ぶ）
     if (want('L13')) try { NM = 'L13';
@@ -797,6 +821,8 @@ const MUT = [
   { file: G, from: "op.kai = Number.isInteger(e.kai0) && e.kai0 >= 1 && e.kai0 <= lk ? e.kai0 : lk;", to: 'op.kai = lk;', name: '開いた時の回戦でなく今の回戦へ入れる（L13）', only: 'L13' },
   { file: G, from: "kai0 = Number.isInteger(picking.kai0) ? picking.kai0 : curKai(st, t.table_id);", to: 'kai0 = curKai(st, t.table_id);', name: '［人を替える］の後に開いた時の回戦を落とす（L13）', only: 'L13' },
   { file: G, from: "if (s.kind === 'conflict') { since = null; sync(); H.lost = true; return false; }", to: "if (s.kind === 'conflict') { H.lost = true; return false; }", name: 'conflict の後に読み直さない（L12）', only: 'L12' },
+  { file: G, from: "offline: '電波がつながってから、もう一度［始める］を押してください。' }", to: "x: '' }", name: 'NEXTOFF ［次の対局へ］の電波の字を外す（L12o i・ii）', only: 'L12o' },
+  { file: G, from: "if (outbox.length && offline() && H.words && H.words.offline) return say(H.words.offline);", to: '', name: 'NEXTOFF 止め1 並びが残る時の電波の字を外す（L12o ii）', only: 'L12o' },
   { file: G, from: "nextNote = '他の端末が先に次の対局へ進めました。", to: "nextNote = null && '", name: '先を越された字を出さない（L12）', only: 'L12' },
   { file: G, from: 'seatPeople: r.no === rs[rs.length - 1].no ? v.seatPeople : [] };', to: 'seatPeople: v.seatPeople };', name: 'TBLPPL 見るだけの過去の回戦にも今の席の人を足す（L15p）', only: 'L15p' },
   { file: G, from: 'seatPeople: r.no === rs[rs.length - 1].no ? v.seatPeople : [] };', to: 'seatPeople: r === rs[rs.length - 1] ? v.seatPeople : [] };', name: 'TBLPPL 今の回戦の判定を === に戻す（見るだけで足さない・L15p）', only: 'L15p' },
