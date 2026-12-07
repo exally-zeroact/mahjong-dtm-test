@@ -517,6 +517,30 @@ async function run(br, port) {
       const v2 = await view(A.pg); const b2 = cardOf(v2, 'h12b');
       ok('H12 間が空けば隣の［消す］で確かめが開く（送りは1本だけ）', !!b2 && b2.go && delW('H12A').length === 1, v2);
     });
+    // HOMEDBL（SIM-ZEN G1）：［消す］を決めた直後・［ほか n 部屋］の直後の2度目が一覧の外のタイル・出てきたカードのリンクに当たっても頁を移らない
+    await step('H13', async () => {
+      mkRoom('h13a', { name: '十三の会' });
+      const A = await device('H13A', 'u1', seedOf('u1', [rowOf('h13a', 'u1', 9)]));
+      await goHome(A.pg);
+      const here = () => A.pg.evaluate(() => location.pathname);
+      await tap(A.pg, 'h13a', 'ask'); await sleep(500);
+      await tap(A.pg, 'h13a', 'go');
+      await A.pg.click('.h-grid a.h-tile[href="senseki.html"]', { noWaitAfter: true }); await sleep(300);
+      ok('H13 消した直後の2度目（下の［戦績］）で頁を移らない・消す送りは1本', (await here()) === '/index.html' && delW('H13A').length === 1, [await here(), delW('H13A').length]);
+      await sleep(300);
+      await A.pg.click('.h-grid a.h-tile[href="senseki.html"]'); await A.pg.waitForURL(/senseki/, { timeout: 8000 }).catch(() => {});
+      ok('H13 間が空けば［戦績］へ行ける', (await here()) === '/senseki.html', await here());
+    });
+    await step('H14', async () => {
+      for (const r of ['h14a', 'h14b', 'h14c', 'h14d']) mkRoom(r, { name: '会' + r });
+      const A = await device('H14A', 'u1', seedOf('u1', [rowOf('h14a', 'u1', 9), rowOf('h14b', 'u1', 8), rowOf('h14c', 'u1', 7), rowOf('h14d', 'u1', 6)]));
+      await goHome(A.pg);
+      const here = () => A.pg.evaluate(() => location.pathname);
+      await A.pg.click('#tsuzuki button[data-more]');
+      await A.pg.click('#tsuzuki .h-card[data-rid="h14d"] a.h-cont', { noWaitAfter: true }); await sleep(300);
+      const n = await A.pg.evaluate(() => document.querySelectorAll('#tsuzuki .h-card:not([hidden])').length);
+      ok('H14 ［ほか n 部屋］の直後の2度目（出てきたカード）で部屋へ行かない・4部屋が出る', (await here()) === '/index.html' && n === 4, [await here(), n]);
+    });
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 4).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
   return { pass, fail, bad };
@@ -524,6 +548,8 @@ async function run(br, port) {
 
 const GH = 'js/gamen-home.mjs', HM = 'js/heya-modosu.mjs', GR = 'js/gamen-room.mjs';
 const MUT = [
+  { file: GH, from: "  if (k === 'go' || k === 'lgo') quietOut = performance.now() + QUIET; // HOMEDBL\n", to: '', name: '消した直後の2度目で一覧の外へ移る（HOMEDBL）', only: 'H13' },
+  { file: GH, from: 'showAll = true; repaint(); quietOut = performance.now() + QUIET; return; }', to: 'showAll = true; repaint(); return; }', name: '［ほか n 部屋］の2度目で部屋へ行く（HOMEDBL）', only: 'H14' },
   // 持ち主だけ（§2）
   { file: GH, from: "null, r.owner === true && !(lx && lx.not_owner), lv); // A28", to: "null, true); // A28", name: '倉庫の行の owner を見ない（誰のカードにも［消す］）', only: 'H1' },
   { file: GH, from: "lt && lt.gate, r.owner === true && !r.not_owner, lv);", to: "lt && lt.gate, true);", name: '控えのカードの owner を見ない', only: 'H1' },

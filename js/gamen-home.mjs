@@ -194,9 +194,13 @@ async function goLeave(uid, rid) {
    その間（QUIET ms）だけ、カードのリンクと上の［消す］の押しを捨てる。確かめの［消す］［やめる］は捨てない（開いてすぐ押してよい） */
 const QUIET = 400;
 let quietTo = 0, quietSel = '';
+/* HOMEDBL（SIM-ZEN G1）：［消す］［出る］を決めた直後（カードが消える）・［ほか n 部屋］の直後（カードが指の下へ出る）＝2度目が一覧の外のタイル（戦績・対局）や出てきたカードのリンクに当たって頁が移り、消す送りも切れた。
+   その間（QUIET ms）だけ、頁の中のリンク・釦の押しを全部捨てる（一覧の中の 3y の捨てと別に・頁全体で先に見る） */
+let quietOut = 0;
+document.addEventListener('click', (ev) => { if (performance.now() < quietOut && ev.target instanceof Element && ev.target.closest('a, button')) { ev.preventDefault(); ev.stopPropagation(); } }, true);
 function onBox(ev) {
   if (quietSel && performance.now() < quietTo && ev.target.closest(quietSel)) { ev.preventDefault(); return; } // 3y
-  if (ev.target.closest('button[data-more]')) { ev.preventDefault(); showAll = true; repaint(); return; }
+  if (ev.target.closest('button[data-more]')) { ev.preventDefault(); showAll = true; repaint(); quietOut = performance.now() + QUIET; return; }
   const b = ev.target.closest('button[data-x]');
   if (!b || b.disabled || !curUid) return;
   ev.preventDefault();
@@ -207,6 +211,7 @@ function onBox(ev) {
   else if (k === 'lgo') { goLeave(curUid, rid); quietSel = 'a.h-cont, .h-x'; quietTo = performance.now() + QUIET; }
   else if (k === 'no') { ui.delete(rid); repaint(); }
   else if (k === 'go') { goDel(curUid, rid); quietTo = performance.now() + QUIET; quietSel = 'a.h-cont, .h-x'; }
+  if (k === 'go' || k === 'lgo') quietOut = performance.now() + QUIET; // HOMEDBL
 }
 
 const card = (rid, name, m, gate, own, lv) => '<div class="h-card' + (own ? ' h-own' : '') + '" data-rid="' + esc(rid) + '"><a class="h-cont" href="/taikyoku.html?room=' + encodeURIComponent(rid) + '" data-rid="' + esc(rid) + '"><span class="h-txt"><span class="h-r">' + esc(name) + '</span>' +
