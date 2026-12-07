@@ -76,7 +76,7 @@ async function run(L, quiet) {
   const Tx = L.myNameStats(P, { mode: 'extras' });
   const Tex = Tx.ok && Tx.names.find((x) => x.name === '田中');
   ok('10 田中 extras：チップ 2−2＝0（pt と枚が同じ2席から）・卓 1・値 200', Tex && Tex.groups[4].extras.chip === 0 && Tex.groups[4].extras.tables === 1 && Tex.groups[4].v === 200, J(Tex && Tex.groups[4].extras));
-  ok('10 田中の相手に同じ key の席（c1・c2）は入らない＝P と Q だけ', T && T.groups[4].vs.map((x) => x.member_id).sort().join() === 'c3,c4', J(T && T.groups[4].vs.map((x) => x.member_id)));
+  ok('10 田中の相手に同じ key の席（c1・c2）は入らない＝P と Q だけ（VSKEY：相手の行は人の鍵・member_id は出さない）', T && T.groups[4].vs.map((x) => x.name + ':' + !!x.key + ':' + x.member_id).sort().join() === 'P:true:null,Q:true:null', J(T && T.groups[4].vs.map((x) => [x.name, x.key, x.member_id])));
   ok('6 inactive の c1（田中）の半荘も入る（上の n2 が証）・9 rename した c2 の前の半荘も新しい key で入る', T && T.groups[4].games.length === 2);
   ok('並び＝n の多い順（先頭は A の 3）', res.ok && res.names[0].key === 'a', J(res.ok && res.names.map((x) => x.name + x.n)));
   ok('半荘0の名は出ない（佐々木は今の名に無い・X Y Z は1半荘で出る）', res.ok && !res.names.some((x) => x.name === '佐々木') && res.names.some((x) => x.name === 'X'));
