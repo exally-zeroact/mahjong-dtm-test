@@ -2415,8 +2415,13 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const id = meOp && meOp.addKey === key ? meOp.addId : uuid(); // 返りが切れた後の押し直しは同じ id（同じ組＝同じ op_id）
     sendMe([{ op: 'member_add', member_id: id, name: nm }, { op: 'member_link', member_id: id }], { mid: id, name: nm, addKey: key, add: true, tg: true });
   }
+  function tgNames() { // RASKNAME：帯の名は開いた時の写し＝他の端末で名前を変えた・消した名を今の名簿で当て直す（変えた＝今の名・消した＝出さない・名簿に無い id は写しのまま＝つなぐかは倉庫が決める）
+    if (!tg.ask) return [];
+    return tg.ask.names.map((n) => { const m = st.members.find((x) => x.member_id === n.member_id); return !m ? n : m.active ? { member_id: n.member_id, name: m.name } : null; }).filter(Boolean);
+  }
   function tgBandHtml() {
     if (VIEW || shut() || page !== 'room') return '';
+    if (tg.conf && !tg.busy) { const c = tgNames().find((x) => x.member_id === tg.conf.mid); if (c) tg.conf.name = c.name; else tg.conf = null; } // 確かめの段で消された名＝一覧へ戻す（送っている間は変えない）
     tg.focus = !!(typeof document !== 'undefined' && document.activeElement && document.activeElement.id === 'rAskName'); // 欄に居た時だけ描き直しの後も欄へ（開いただけでは鍵盤を出さない）
     let h = '';
     if (tg.ask && !myMember()) {
@@ -2426,7 +2431,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
           + '<button id="rAskYes"' + dis + '><span>はい</span></button><button id="rAskBack"' + dis + '><span>戻る</span></button></div></div>';
       } else {
         h += '<div class="r-white r-tg" id="rAsk"><div class="r-tg-head"><span>この中にあなたはいますか？</span><button class="btn-s r-tg-x" id="rAskX" aria-label="この中にいない"' + dis + '>×</button></div><div class="chips" id="rAskList">'
-          + tg.ask.names.map((m) => '<button data-ask="' + esc(m.member_id) + '"' + dis + '><span>' + esc(m.name) + '</span></button>').join('')
+          + tgNames().map((m) => '<button data-ask="' + esc(m.member_id) + '"' + dis + '><span>' + esc(m.name) + '</span></button>').join('')
           + '</div>' // 12-05 司さん「いないを除けて名前入力して登録する所を最初からおいて」
           + '<label class="r-in" id="rAskIn"><span>名前</span><input id="rAskName" maxlength="20" autocomplete="off" value="' + esc(tg.typed || '') + '"></label>'
             + '<button class="btn btn-main" id="rAskAdd"' + dis + '>登録</button>' /* 12-05 司さん「足して、これは私→登録」 */
@@ -2439,7 +2444,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   }
   function tgWire() {
     const q = (s) => el.querySelector(s), all = (s) => el.querySelectorAll(s);
-    for (const b of all('[data-ask]')) b.onclick = () => { const m = tg.ask && tg.ask.names.find((x) => x.member_id === b.dataset.ask); if (!m || tg.busy) return; tg.conf = { mid: m.member_id, name: m.name }; tg.msg = null; rerender(); };
+    for (const b of all('[data-ask]')) b.onclick = () => { const m = tgNames().find((x) => x.member_id === b.dataset.ask); if (!m || tg.busy) return; tg.conf = { mid: m.member_id, name: m.name }; tg.msg = null; rerender(); };
     if (q('#rAskYes')) q('#rAskYes').onclick = () => { if (tg.conf) tgPick(tg.conf.mid); };
     if (q('#rAskBack')) q('#rAskBack').onclick = () => { if (tg.busy) return; tg.conf = null; rerender(); }; // 戻るは何も送らない
     if (q('#rAskName')) { const ip = q('#rAskName'); ip.oninput = () => { tg.typed = ip.value; }; ip.onkeydown = (e) => { if (e.key === 'Enter') tgAdd(); }; if (tg.focus) { ip.focus(); try { ip.setSelectionRange(ip.value.length, ip.value.length); } catch { /* 選べなくても打てる */ } } }

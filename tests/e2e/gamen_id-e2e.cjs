@@ -312,6 +312,26 @@ async function run(br, port) {
       ok('I5f 終えた合図で帯が消える', t >= 0);
     });
     // I6 名簿（12-05 司さん「ごちゃごちゃ・対局の名簿から招待を出すな」）：持ち主でも行は［名前を直す］［消す］だけ・つながった名も［消す］（押すと unlink＋active false）・［招待］［つながりを外す］は無い
+    // I5n（RASKNAME）：帯を開いた後に他の端末で名を変えた・消した＝合図の読み直しで帯の名を今の名簿に当て直す（変えた＝今の名・消した＝出さない・確かめの段で消された＝一覧へ戻す）
+    await step('I5n', async () => {
+      mkRoom('r5n');
+      const A = await device('I5n', 'u2', 'r5n');
+      ctl('I5n').link = [{ ok: true, r: 'ask', names: [{ member_id: 'm2', name: '鈴木' }, { member_id: 'm3', name: '佐藤' }] }];
+      await open(A.pg, '#rAsk');
+      const bump = async (ops) => {
+        const R = DB.get('r5n'), r0 = calls('I5n', 'mj_read').length;
+        R.st = LIB.applyOps(R.st, ops, { roomRules: RULES, now: NOW(), role: 'kan' }).state; R.read_ver++;
+        await A.pg.evaluate(() => { for (const cb of (window.__chans['ch-r5n'] || [])) cb({ payload: { v: 999 } }); });
+        await waitFor(async () => calls('I5n', 'mj_read').length > r0, 3000); await sleep(400);
+      };
+      const list = async () => J(await A.pg.$$eval('#rAskList [data-ask]', (b) => b.map((x) => x.textContent)));
+      await bump([{ op: 'member_rename', member_id: 'm2', name: '鈴木花子' }]);
+      ok('I5n 他の端末で名を変えた＝帯の一覧は今の名（鈴木花子）', (await list()) === J(['鈴木花子', '佐藤']), await list());
+      await A.pg.click('[data-ask="m2"]'); await A.pg.waitForSelector('#rAskQ');
+      ok('I5n 押した確かめも今の名', (await txt(A.pg, '#rAskQ')) === '「鈴木花子」はあなたですか？', await txt(A.pg, '#rAskQ'));
+      await bump([{ op: 'member_active', member_id: 'm2', active: false }]);
+      ok('I5n 確かめの段で他の端末が消した＝一覧へ戻り消した名は出さない・何も送らない', !(await has(A.pg, '#rAskYes')) && (await list()) === J(['佐藤']) && calls('I5n', 'mj_link_me').length === 1, [await list(), calls('I5n', 'mj_link_me').length]);
+    });
     // I5x（id_jidou_nashi v5.0 V3・V5 (f)(g)(h)(i)）：帯の右の［×］＝p_none を1回・ok で帯が消える・電波で落ちたら帯が残り字・2度押し1回・確かめの段では出さない／始めた本人（倉庫が none）には帯なし
     await step('I5x', async () => {
       mkRoom('r5x');
@@ -393,7 +413,7 @@ const MUT = [
   { file: GN, from: 'if (busy) return; // 2度押しは1回だけ送る', to: '// 2度押し', name: '2度押しで2回書く', only: 'I1' },
   { file: GN, from: 'if (named(user.id)) return;', to: '', name: '名が在っても毎回読む', only: 'I1' },
   { file: GR, from: '  tgOpen(); // ID-TSUNAGU', to: '  // ID-TSUNAGU', name: '開いた時につながない', only: 'I4,I5' },
-  { file: GR, from: "b.onclick = () => { const m = tg.ask && tg.ask.names.find((x) => x.member_id === b.dataset.ask); if (!m || tg.busy) return; tg.conf = { mid: m.member_id, name: m.name }; tg.msg = null; rerender(); };", to: "b.onclick = () => tgPick(b.dataset.ask);", name: '名を押したら確かめずに送る', only: 'I5' },
+  { file: GR, from: "b.onclick = () => { const m = tgNames().find((x) => x.member_id === b.dataset.ask); if (!m || tg.busy) return; tg.conf = { mid: m.member_id, name: m.name }; tg.msg = null; rerender(); };", to: "b.onclick = () => tgPick(b.dataset.ask);", name: '名を押したら確かめずに送る', only: 'I5' },
   { file: GR, from: "if (VIEW || dead || shut()) return; // §2-1", to: "if (VIEW || dead) return; // §2-1", name: '終えた部屋で tgOpen を呼ぶ', only: 'I5c' },
   { file: GR, from: "    if (shut()) { tgOff(); return; } // S1", to: "    // S1", also: [{ from: "    if (VIEW || shut() || page !== 'room') return '';", to: "    if (VIEW || page !== 'room') return '';" }], name: 'await の後の shut() の見直しを外す（帯の shut() の守りも外す）', only: 'I5d' },
   { file: GR, from: "sendMe([{ op: 'member_add', member_id: id, name: nm }", to: "sendMe([{ op: 'member_unlink', member_id: id }, { op: 'member_add', member_id: id, name: nm }", name: '帯の足しに member_unlink を混ぜる', only: 'I5b' },
@@ -404,6 +424,8 @@ const MUT = [
   { file: GR, from: "if (tg.ask && !myMember()) {", to: "if (tg.ask) {", name: 'つながっていても帯を描く', only: 'I5e' },
   { file: GR, from: "if (patch.closed) { tgOff(); ", to: "if (patch.closed) { ", also: [{ from: "    if (VIEW || shut() || page !== 'room') return '';", to: "    if (VIEW || page !== 'room') return '';" }], name: '終えた合図で帯を消さない（帯の shut() の守りも外す）', only: 'I5f' },
   { file: GR, from: "ip.oninput = () => { tg.typed = ip.value; };", to: "ip.oninput = () => {};", name: '帯の欄の字を描き直しで消す', only: 'I5b' },
+  { file: GR, from: '          + tgNames().map((m) =>', to: '          + tg.ask.names.map((m) =>', name: '帯の一覧を開いた時の写しのまま描く（RASKNAME）', only: 'I5n' },
+  { file: GR, from: "if (c) tg.conf.name = c.name; else tg.conf = null; }", to: "}", name: '確かめの名を当て直さない（RASKNAME）', only: 'I5n' },
   { file: 'js/gamen-taikyoku.mjs', from: '  if (inv) { inviteJoin(inv); return; }', to: '', name: '招待の URL で入らない', only: 'I8' },
   { file: 'js/gamen-core.mjs', from: "case 'invite_gone': return", to: "case 'invite_gone_x': return", name: '切れた招待の字を出さない', only: 'I8' },
 ];
