@@ -147,7 +147,9 @@ async function run(br, port) {
   const enter = async (pg, map) => { await pg.click('#rAdd'); await pg.waitForSelector('[data-c="0"]'); await fill(pg, map); await pg.click('#eOk'); await pg.waitForSelector('#vRoom .r-top'); };
   // 4n：他の端末の回を手元の写しへ読ませる（online で読み直し）→ 写しに入ったのを待つ（手元の門で弾かせるため・freeze しない）
   const pull = async (pg, hid) => { await pg.evaluate(() => window.dispatchEvent(new Event('online'))); return waitFor(async () => pg.evaluate((h) => Object.keys(localStorage).some((k) => k.startsWith('mj-room:') && (localStorage.getItem(k) || '').includes(h)), hid), 8000); };
-  const T7TXT = '他の端末が先に 1回目を入れました。打った点は残しています。';
+  const T7TXT = '他の端末が先に 1回目を入れました。打った点は残しています。'; // ［別の回として入れる］を押した後の字
+  const T7B = (s) => typeof s === 'string' && s.startsWith('他の端末が先に 1回目を入れました。あなたが打った点：山田 35,000点') && s.endsWith('別の半荘なら［別の回として入れる］を押してください。'); // DUPVOID §1 (b)
+  const altGo = async (pg) => { await pg.click('#eAlt'); await waitFor(async () => (await txt(pg, '#eNote')) === T7TXT, 8000); };
   const only = process.env.ONLY || '';
   const want = (k) => !only || only.split(',').includes(k);
   try {
@@ -243,7 +245,11 @@ async function run(br, port) {
       await A.pg.click('#rAdd'); await A.pg.waitForSelector('[data-c="0"]'); await fill(A.pg, { 0: 35000, 1: 30000, 2: 25000, 3: 10000 }); await A.pg.click('#eOk');
       const t = await waitFor(async () => has(A.pg, '#eNote'), 8000);
       ok('T7 新しい回の頁が開く（字が出る）', t >= 0);
-      ok('T7 字「他の端末が先に 1回目を入れました。打った点は残しています。」', (await txt(A.pg, '#eNote')) === '他の端末が先に 1回目を入れました。打った点は残しています。', await txt(A.pg, '#eNote'));
+      ok('T7 DUPVOID (b) 違う点＝先に入った 1回目を開く・字に打った点', T7B(await txt(A.pg, '#eNote')), await txt(A.pg, '#eNote'));
+      ok('T7 DUPVOID (b) 題は 1回目・箱は倉庫の値（打った点で上書きしない）', ((await txt(A.pg, '#title')) || '').startsWith('1回目') && JSON.stringify(await boxes(A.pg)) === JSON.stringify(['40000', '30000', '20000', '10000']), [await txt(A.pg, '#title'), await boxes(A.pg)]);
+      ok('T7 DUPVOID (b) 自動で送らない（書きは始めの1つだけ）', writes('A7').length === 1, writes('A7').length);
+      await altGo(A.pg);
+      ok('T7 ［別の回として入れる］＝字「他の端末が先に 1回目を入れました。打った点は残しています。」', (await txt(A.pg, '#eNote')) === T7TXT, await txt(A.pg, '#eNote'));
       ok('T7 題は 2回目', ((await txt(A.pg, '#title')) || '').startsWith('2回目'), await txt(A.pg, '#title'));
       ok('T7 打った点が残る', JSON.stringify(await boxes(A.pg)) === JSON.stringify(['35000', '30000', '25000', '10000']), await boxes(A.pg));
       ok('T7 止めない・自動で送らない', !(await has(A.pg, '#rHeld')) && (await outLen(A.pg, 'u1', 'p7')) === 0 && writes('A7').length === 1, writes('A7').length);
@@ -300,6 +306,32 @@ async function run(br, port) {
       const cs = opsOf('A10L', 'cell_set');
       ok('T10L 入れ直し＝cell_set 1つだけ（席1・25000）', cs.length === 1 && cs[0].seat === 1 && cs[0].value === 25000, cs);
     }
+    // T7s DUPVOID §1 (a)：同じ点（本番の4回目の重複の形）＝新しい回を開かない・部屋へ戻って帯・もう1回書かない
+    if (want('T7s')) {
+      mkRoom('p7s', base());
+      const A = await device('A7s', 'u1', seedOf('u1', 'p7s'));
+      await openR(A.pg, 'p7s');
+      freeze('p7s'); dbApply('p7s', [HS('h1', [40000, 30000, 20000, 10000])]);
+      await A.pg.click('#rAdd'); await A.pg.waitForSelector('[data-c="0"]'); await fill(A.pg, { 0: 40000, 1: 30000, 2: 20000, 3: 10000 }); await A.pg.click('#eOk');
+      const t = await waitFor(async () => has(A.pg, '#rDupNote'), 8000);
+      ok('T7s 部屋の頁に帯「他の端末が先に 1回目を同じ点で入れました。」', t >= 0 && (await txt(A.pg, '#rDupNote')) === '他の端末が先に 1回目を同じ点で入れました。', await txt(A.pg, '#rDupNote'));
+      ok('T7s 点の頁を開いていない', !(await has(A.pg, '[data-c="0"]')));
+      await sleep(800);
+      ok('T7s 書きは始めの1つだけ・倉庫の回は1つ', writes('A7s').length === 1 && DB.get('p7s').st.hanchans.length === 1, [writes('A7s').length, DB.get('p7s').st.hanchans.length]);
+      ok('T7s 釦は 2回目', (await txt(A.pg, '#rAdd')) === '2回目の点を入れる', await txt(A.pg, '#rAdd'));
+    }
+    // T7d DUPVOID §1 止め3：開いている間に2回（h1 同じ点・h2 別の点）入る＝門は h2 を返す＝seen_n より後の全部と比べて h1 と同じ＝(a)
+    if (want('T7d')) {
+      mkRoom('p7d', base());
+      const A = await device('A7d', 'u1', seedOf('u1', 'p7d'));
+      await openR(A.pg, 'p7d');
+      freeze('p7d'); dbApply('p7d', [HS('h1', [40000, 30000, 20000, 10000]), HS('h2', [10000, 20000, 30000, 40000])]);
+      await A.pg.click('#rAdd'); await A.pg.waitForSelector('[data-c="0"]'); await fill(A.pg, { 0: 40000, 1: 30000, 2: 20000, 3: 10000 }); await A.pg.click('#eOk');
+      const t = await waitFor(async () => has(A.pg, '#rDupNote'), 8000);
+      ok('T7d h1 と同じ＝帯「…1回目を同じ点で入れました。」（2回目と比べて外さない）', t >= 0 && (await txt(A.pg, '#rDupNote')) === '他の端末が先に 1回目を同じ点で入れました。', [await txt(A.pg, '#rDupNote'), await txt(A.pg, '#eNote')]);
+      await sleep(800);
+      ok('T7d 倉庫の回は2つのまま', DB.get('p7d').st.hanchans.length === 2, DB.get('p7d').st.hanchans.length);
+    }
     // T7L 4n 止め1：開いた後に全部埋まった回が届く→押す＝手元で new（seen_n は開いた時の数）＝黙って2回目に入れない
     if (want('T7L')) {
       mkRoom('q7', base());
@@ -310,7 +342,8 @@ async function run(br, port) {
       ok('T7L h1 が手元の写しに入った（押す前）', (await pull(A.pg, 'h1')) >= 0);
       await fill(A.pg, { 0: 35000, 1: 30000, 2: 25000, 3: 10000 }); await A.pg.click('#eOk');
       const t = await waitFor(async () => has(A.pg, '#eNote'), 8000);
-      ok('T7L 字が出る（T7 と同じ）', t >= 0 && (await txt(A.pg, '#eNote')) === T7TXT, [await txt(A.pg, '#eNote'), await txt(A.pg, '#eErr')]);
+      ok('T7L 字が出る（T7 と同じ (b)）', t >= 0 && T7B(await txt(A.pg, '#eNote')), [await txt(A.pg, '#eNote'), await txt(A.pg, '#eErr')]);
+      await altGo(A.pg);
       ok('T7L 題は 2回目', ((await txt(A.pg, '#title')) || '').startsWith('2回目'), await txt(A.pg, '#title'));
       ok('T7L 打った点が残る', JSON.stringify(await boxes(A.pg)) === JSON.stringify(['35000', '30000', '25000', '10000']), await boxes(A.pg));
       await sleep(500);
@@ -332,7 +365,7 @@ async function run(br, port) {
       await A.pg.click('#pGo'); await A.pg.waitForSelector('[data-c="0"]');
       await fill(A.pg, { 0: 35000, 1: 30000, 2: 25000, 3: 10000 }); await A.pg.click('#eOk');
       const t = await waitFor(async () => has(A.pg, '#eNote'), 8000);
-      ok('T7K 字が出る（T7 と同じ）', t >= 0 && (await txt(A.pg, '#eNote')) === T7TXT, [await txt(A.pg, '#eNote'), await txt(A.pg, '#eErr')]);
+      ok('T7K 字が出る（T7 と同じ (b)）', t >= 0 && T7B(await txt(A.pg, '#eNote')), [await txt(A.pg, '#eNote'), await txt(A.pg, '#eErr')]);
       await sleep(500);
       ok('T7K 倉庫へ1つも書かない', writes('A7K').length === 0, writes('A7K').length);
     }
@@ -349,7 +382,7 @@ async function run(br, port) {
       await A.pg.click('#pGo'); await A.pg.waitForSelector('[data-c="0"]');
       await fill(A.pg, { 0: 35000, 1: 30000, 2: 25000, 3: 10000 }); await A.pg.click('#eOk');
       const t = await waitFor(async () => has(A.pg, '#eNote'), 8000);
-      ok('T7P 字が出る（T7 と同じ）', t >= 0 && (await txt(A.pg, '#eNote')) === T7TXT, [await txt(A.pg, '#eNote'), await txt(A.pg, '#eErr')]);
+      ok('T7P 字が出る（T7 と同じ (b)）', t >= 0 && T7B(await txt(A.pg, '#eNote')), [await txt(A.pg, '#eNote'), await txt(A.pg, '#eErr')]);
       await sleep(500);
       ok('T7P 倉庫へ1つも書かない', writes('A7P').length === 0, writes('A7P').length);
     }

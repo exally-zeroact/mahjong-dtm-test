@@ -340,7 +340,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     // needs_upload の部屋（古い写しを直した部屋）は写しが唯一の元＝並びに積まない（2d が写しから作る）
     if (!st.needs_upload) { outbox.push({ op_id: uuid(), ops }); keep(OUTR, outbox); }
     keep(KEYR, st); // ★並びを先・写しを後★
-    ruleNote = null; takuNote = null;
+    ruleNote = null; takuNote = null; dupNote = null;
     sendOutbox();
     return { ok: true };
   }
@@ -453,7 +453,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     for (const it of outbox) for (const o of it.ops) { if (o.hanchan_id !== gone) continue; if (o.op === 'cell_set' && Number.isInteger(o.seat) && o.seat >= 0 && o.seat < cells.length) cells[o.seat] = o.value; if (o.op === 'tobi_set' && o.tobi_to && Array.isArray(o.tobi_to.r)) tobiR = o.tobi_to.r.slice(); if (o.op === 'yaki_set' && Array.isArray(o.yaki_r)) yakiL = o.yaki_r.slice(); }
     outbox = outbox.map((it) => { const ops = it.ops.filter((o) => o.hanchan_id !== gone); return ops.length === it.ops.length ? it : { op_id: uuid(), ops }; }).filter((it) => it.ops.length);
     keep(OUTR, outbox);
-    prefill = { target: at.hanchan_id, seats: so.seats.slice(), cells, tobiR, yakiR: yakiL };
+    prefill = { target: at.hanchan_id, seats: so.seats.slice(), cells, tobiR, yakiR: yakiL, seen: Number.isInteger(so.seen_n) ? so.seen_n : null };
     pendingStart = null; startMsg = null; since = null;
     refreshTag(); sync();
     return true;
@@ -464,8 +464,34 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const at = r.at, so = ops[0];
     if (!so || so.op !== 'hanchan_start' || !at || typeof at !== 'object' || (at.what !== 'open' && at.what !== 'new') || typeof at.hanchan_id !== 'string') return false;
     if (ops.some((o) => o.op === 'table_seats')) { const xr = chainView(st, so.table_id).rows.find((y) => y.hanchan_id === at.hanchan_id); eErrSay().textContent = '他の端末が先に ' + ((xr && hanText(so.table_id, at.hanchan_id, xr.no)) || '次の回') + (at.what === 'new' ? 'を入れました' : 'を始めました') + '。人を替えた回は合わせられないので、‹ で戻って開き直し、もう一度入れてください。'; return true; }
-    prefill = { target: at.hanchan_id, seats: so.seats.slice(), cells: so.cells.slice(), tobiR: so.tobi_to && Array.isArray(so.tobi_to.r) ? so.tobi_to.r.slice() : [], yakiR: Array.isArray(so.yaki_r) ? so.yaki_r.slice() : [] };
+    prefill = { target: at.hanchan_id, seats: so.seats.slice(), cells: so.cells.slice(), tobiR: so.tobi_to && Array.isArray(so.tobi_to.r) ? so.tobi_to.r.slice() : [], yakiR: Array.isArray(so.yaki_r) ? so.yaki_r.slice() : [], seen: Number.isInteger(so.seen_n) ? so.seen_n : null };
     render(); return true;
+  }
+  // DUPVOID §1 v1.1：比べる相手＝打ち始めた時（seen_n）より後に入った回の全部（取り消していない・埋まった回・鎖の順）。seen_n が無ければ門の返した回だけ
+  //   同じ＝打った席が全部その回の席に在り、点・飛び賞・やきとりの印が全部その回と同じ（止め2）。どれかと同じ→(a)・無ければ→(b) 一番前の候補を開く
+  function dupCheck(p, x, typed) {
+    const cv = chainView(st, x.table_id);
+    const all = cv ? cv.rows.map((r) => st.hanchans.find((h) => h.hanchan_id === r.hanchan_id)).filter(Boolean) : [x];
+    const after = Number.isInteger(p.seen) ? all.slice(p.seen) : [x];
+    const cand = after.filter((h) => !h.voided && Array.isArray(h.cells) && h.cells.every((v) => v !== null));
+    if (!cand.length) return false;
+    const tk = p.seats.filter((m) => typed(m) !== null);
+    const mset = (idx, seats) => idx.filter((i) => Number.isInteger(i) && i >= 0 && i < seats.length).map((i) => seats[i]).sort().join('|');
+    const pT = mset(p.tobiR || [], p.seats), pY = mset(p.yakiR || [], p.seats);
+    const same = (h) => tk.length > 0 && tk.every((m) => { const i = h.seats.indexOf(m); return i >= 0 && h.cells[i] === typed(m); })
+      && mset(h.tobi_to && Array.isArray(h.tobi_to.r) ? h.tobi_to.r : [], h.seats) === pT && mset(Array.isArray(h.yaki_r) ? h.yaki_r : [], h.seats) === pY;
+    const nm = (h) => { const r = cv ? cv.rows.find((y) => y.hanchan_id === h.hanchan_id) : null; return hanText(h.table_id, h.hanchan_id, r ? (r.no ?? r.vno) : h.no); };
+    const hit = cand.find(same);
+    if (hit) { toRoom(); dupNote = '他の端末が先に ' + nm(hit) + 'を同じ点で入れました。'; render(); return true; }
+    const y = cand[0];
+    startEntry(y.hanchan_id);
+    if (!entry || entry.hanchan_id !== y.hanchan_id) return true; // 開けなかった（終えた部屋など）＝startEntry が描いた頁のまま
+    const mine = tk.map((m) => nameOf(m) + ' ' + boxNum(typed(m)) + '点').join('・');
+    const mk = (idx, w) => { const ms = (idx || []).filter((i) => Number.isInteger(i) && i >= 0 && i < p.seats.length).map((i) => nameOf(p.seats[i])); return ms.length ? '・' + w + ' ' + ms.join('・') : ''; };
+    entry.note = '他の端末が先に ' + nm(y) + 'を入れました。あなたが打った点：' + (mine || 'なし') + mk(p.tobiR, '飛び賞') + mk(p.yakiR, 'やきとり') + '。同じ半荘なら、この頁で直してください。別の半荘なら［別の回として入れる］を押してください。';
+    entry.alt = { ...p, target: y.hanchan_id, alt: true };
+    render();
+    return true;
   }
   // 読み直した写しに目当ての回が在れば開く（無ければ次の読みを待つ）
   function openPrefill() {
@@ -485,8 +511,10 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       if (!entry.yakiR.length && p.yakiR.length) entry.yakiR = yakiMove(p.yakiR, p.seats, entry.seats); // A29 §5：他の端末がやきとりを付けていなければ打った印を入れる（付けていればその印＝空いた箱だけ埋める点と同じ）
       entry.note = other.length ? '他の端末が先に ' + noT + 'を入れました（' + other.join('・') + '）' : '他の端末が先に ' + noT + 'を始めました。空いた所に打った点を入れました。';
       entry.note += missT(entry.seats);
+    } else if (!x.voided && !p.alt && dupCheck(p, x, typed)) {
+      return true; // DUPVOID §1：(a) 同じ＝部屋へ・(b) 違う＝先に入った回を開いて比べる（新しい回を黙って作らない）
     } else {
-      // Build note：目当ての回がもう埋まった（new）＝新しい回として打った数を残して開く
+      // Build note：目当ての回がもう埋まった（new）＝新しい回として打った数を残して開く（取り消した回・［別の回として入れる］を押した時だけ）
       startEntry(null);
       if (page === 'pick' && picking) { if (!picking.carry) picking.carry = {}; p.seats.forEach((m) => { const t = typed(m); if (t !== null) picking.carry[m] = boxNum(t); }); picking.tobiM = p.tobiR.map((i) => p.seats[i]); picking.yakiM = p.yakiR.map((i) => p.seats[i]); if (picking.reK) picking.reK = 'kae'; render(); } // 4n v3.1：reK の無い選ぶ頁（消した人・席なし・人数違い）でも打った点を人ごとに渡す（黙って消さない） // NINZUU-KAE §3：門で選ぶ頁へ行った時も打った点を人ごとに渡す
       if (entry && page === 'edit' && !entry.hanchan_id) { entry.seats.forEach((m, i) => { const t = typed(m); if (t !== null) entry.cells[i] = boxNum(t); }); entry.tobiR = p.tobiR.filter((i) => i < entry.seats.length); entry.yakiR = yakiMove(p.yakiR, p.seats, entry.seats); entry.note = '他の端末が先に ' + noT + 'を入れました。打った点は残しています。' + missT(entry.seats); }
@@ -618,6 +646,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   // D2：卓がまだ無い時のルール＝リーグの対局はリーグの主のルール（人数の列）・ふつうは部屋のルール
   const baseRules = () => (LG && lgInfo && lgInfo.league && lgInfo.league.rules && typeof lgInfo.league.rules === 'object' ? lgInfo.league.rules : room.rules);
   let table = null, R = baseRules(), n = R.players, kieru = false;
+  let dupNote = null;    // DUPVOID §1 (a)：他の端末が先に同じ点で入れた帯（次に書くか点の頁を開くまで出す）
   let takuNote = null;   // D2 §3 止め2：開いていた卓が消えた・取り消されたので1つ目へ移った帯（卓を選ぶか書くまで出す）
   let takuMsg = null;    // D2：［＋卓］が通らなかった字（errText way 'league'）
   // C4 §3：卓を選ぶ所（ensureTable・repick・closedTable・startShared）は★鎖の最後の卓★（区切った前の卓は回を直す時だけ・回の卓のまま）
@@ -1024,6 +1053,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (gateNote) h += '<div class="r-red" id="rGateNote"><b>' + esc(gateNote) + '</b></div>';
     if (ruleNote && page === 'room') h += '<div class="r-red" id="rRuleNote"><b>' + esc(ruleNote) + '</b></div>';
     if (takuNote && page === 'room') h += '<div class="r-red" id="rTakuNote"><b>' + esc(takuNote) + '</b></div>';
+    if (dupNote && page === 'room') h += '<div class="r-red" id="rDupNote"><b>' + esc(dupNote) + '</b></div>'; // DUPVOID §1 (a)
     if (takuMsg && page === 'room') h += '<div class="r-red" id="rTakuMsg"><b>' + esc(takuMsg) + '</b></div>';
     if (lgGone()) h += '<div class="r-red" id="rLgGone"><b>このリーグは消されました。</b>' + (outbox.length ? lgDropHtml() : '') + '</div>'; // 5x §6／LEAGUE-SHUURYOU §5：消したリーグに並びが残る＝捨てる道を出す
     else if (lgEnded() && !closedHold()) h += '<div class="r-white" id="rLgEnded">このリーグは終わりました</div>'; // LEAGUE-SHUURYOU §5
@@ -2634,6 +2664,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     return r ? r.no : v.nextNo;
   }
   function startEntry(hid) {
+    dupNote = null; // DUPVOID §1：点の頁を開いたら帯を消す
     // E2 §3：鎖に開いている回（取り消していない・点がまだの席が在る）が在れば、新しい回でなくその回を開く（鎖に1つだけ）
     if (!hid && table) { const ch = tableChain(st, table.table_id); const op = st.hanchans.find((h) => ch.includes(h.table_id) && !h.voided && h.cells.some((v) => v === null)); if (op) hid = op.hanchan_id; }
     if (hid) {
@@ -2739,6 +2770,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       const tb = tobiBtnOn(), yk = yakiBtnOn();
       h += '<div class="r-ent' + (yk ? (tb ? ' r-ent-yk' : ' r-ent-yk r-ent-yk1') : tb ? ' r-ent-tb' : '') + '">' + e.seats.map((m, i) => '<div class="r-er"><span class="r-er-n">' + esc(nameOf(m)) + '</span>' + (yk ? '<button type="button" class="r-kam r-tobi" data-yaki="' + i + '" aria-pressed="' + e.yakiR.includes(i) + '" aria-label="' + esc(nameOf(m)) + 'がやきとり">焼鳥</button>' : '') + (tb ? '<button type="button" class="r-kam r-tobi" data-tobi="' + i + '" aria-pressed="' + e.tobiR.includes(i) + '" aria-label="' + esc(nameOf(m)) + 'が飛び賞をもらう">' + (yk ? '飛賞' : '飛び賞') + '</button>' : '') + '<button type="button" class="r-kam" data-kam="' + i + '" aria-pressed="' + lb[i].on + '" aria-label="' + esc(nameOf(m)) + 'が' + lb[i].text + '">' + lb[i].text + '</button><input class="r-er-v" readonly inputmode="none" data-c="' + i + '" value="' + esc(e.cells[i]) + '" placeholder="' + esc(sugText(c, i)) + '" autocomplete="off" aria-label="' + esc(nameOf(m)) + 'の素点"></div>').join('') + '</div>';
       if (e.note) h += '<p class="r-check mada" id="eNote">' + esc(e.note) + '</p>';
+      if (e.alt) h += '<button class="btn btn-line" id="eAlt">別の回として入れる</button>'; // DUPVOID §1 (b)：押した時だけ新しい回を打った点つきで開く
       if (kieru) h += '<label class="r-in"><span>消えた供託</span><input id="eLost" readonly inputmode="none" value="' + esc(e.lost) + '" autocomplete="off"></label>';
       h += sumLine(c) + '<p class="r-hint" id="eHint">' + (yakiBtnOn() ? (tobiBtnOn() ? '焼鳥＝やきとり・飛賞＝飛び賞。' : '焼鳥＝やきとり。') + '押したら色が変わる（もう1回で外す・何人でも）。' : 'pt と順位は点から自動で出す。') + '</p>';
     }
@@ -3248,6 +3280,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     // 数字鍵盤（A17＝kenban.mjs の wireKeypad）：箱に入った時の最初の数の鍵は中身を置き換える（勧めた残りも打ち直せる）・入ってすぐ − 1 0 は −10
     if (q('#eKp')) wireKeypad(el, { boxes: () => [...el.querySelectorAll('[data-c]'), ...(q('#eLost') ? [q('#eLost')] : [])], spec: () => KP_SPEC, onChange: liveUpdate });
     if (q('#ePeople')) q('#ePeople').onclick = () => { readCells(); if (!tOf(entry.tid)) return; reNPick(); picking.reN = false; render(); }; // A20 §3：人を替えても打った点は人ごとに残す
+    if (q('#eAlt')) q('#eAlt').onclick = () => { const a = entry && entry.alt; if (!a) return; toRoom(); prefill = a; openPrefill(); }; // DUPVOID §1 (b)
     if (q('#eVoid')) q('#eVoid').onclick = () => { const r = commit([{ op: entry.voided ? 'hanchan_unvoid' : 'hanchan_void', hanchan_id: entry.hanchan_id }]); if (r && r.msg) { eErrSay().textContent = r.msg; return; } toRoom(); }; // P6g §4：門で止めたら部屋へ戻らず字
     // E1［飛び賞］：押せばもらう印・もう1回で外す（何人でも）。鍵盤は閉じない（［上家］と同じ）
     // A29［焼鳥］：押せばやきとりの印・もう1回で外す（何人でも）。［飛び賞］と同じ（鍵盤は閉じない）
