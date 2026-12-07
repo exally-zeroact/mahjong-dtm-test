@@ -55,7 +55,7 @@ function table(revertPlan, quiet) {
   ok('extra 卓が写しに無い → unknown', !r.ok && r.why === 'unknown', J(r));
   // rename
   r = revertPlan(g([row(30, 'member_rename', 'members', { id: M }, 'name', '山田', '山田2', 2)]), st());
-  ok('member_rename → 前の名', r.ok && J(r.ops) === J([{ op: 'member_rename', member_id: M, name: '山田' }]), J(r));
+  ok('member_rename → 前の名', r.ok && J(r.ops) === J([{ op: 'member_rename', member_id: M, name: '山田', base_name: '山田2' }]), J(r));
   r = revertPlan(g([row(30, 'member_rename', 'members', { id: M2 }, 'name', '佐藤', '田中3', 2)]), st());
   ok('member_rename 今の名が違う → changed', !r.ok && r.why === 'changed', J(r));
   // void / unvoid
