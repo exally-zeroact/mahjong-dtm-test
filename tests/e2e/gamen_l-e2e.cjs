@@ -336,6 +336,22 @@ async function run(br, port) {
       ok('LGMIX (iii) 偽の倉庫の alt2 が消える', DB.get('ra').leagues.find((l) => l.league_id === LID_ALT).rules_alt2 === null);
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
+    // L1b DBLBACK（G3 12-07）：直すの画面で ‹ リーグ を2度押し（間 50ms）＝一覧に留まる（2度目でホームへ飛ばない）
+    if (want('L1b')) try { NM = 'L1b';
+      DB.clear(); mkRoom('ra'); mkLeague('ra', { league_id: LID, name: '金曜リーグ', rules: LR4 });
+      const A = await device('A1d', 'u1');
+      await openList(A.pg);
+      await A.pg.click('[data-edit="' + LID + '"]'); await A.pg.waitForSelector('#vForm:not([hidden]) #fGo');
+      const bb = await A.pg.locator('#barBack').boundingBox();
+      const x = bb.x + bb.width / 2, y = bb.y + bb.height / 2;
+      await A.pg.mouse.click(x, y); await sleep(50); await A.pg.mouse.click(x, y);
+      await sleep(800);
+      const u = new URL(A.pg.url());
+      ok('L1b ‹ リーグ を2度押しても league.html の一覧に居る', u.pathname.endsWith('/league.html') && (await A.pg.isVisible('#vList #lAdd')), A.pg.url());
+      await sleep(500); await A.pg.mouse.click(x, y); await A.pg.waitForURL(/index.html/, { timeout: 5000 }).catch(() => {});
+      ok('L1b 間を空けた次の ‹ ホーム はホームへ行く', new URL(A.pg.url()).pathname.endsWith('/index.html'), A.pg.url());
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
+
     // L2 A24（11-27 23時 司さん）同じ名前のリーグも作れる（送る）・一覧で同じ名が並ぶ時は作った日時で見分ける・違う名には日時を出さない
     if (want('L2')) try { NM = 'L2';
       DB.clear(); mkRoom('ra'); const lg1 = mkLeague('ra', { league_id: LID, name: '金曜リーグ', rules: LR4 }); lg1.created_at = '2026-11-20T10:05:00+09:00';
@@ -572,6 +588,7 @@ async function run(br, port) {
 
 const G = 'js/gamen-league.mjs';
 const MUT = [
+  { file: 'js/appbar.mjs', from: 'if (performance.now() < backQuietTo) {', to: 'if (false) {', name: '‹戻る の2度押しを捨てない（L1b）', only: 'L1b' },
   { file: G, from: "    const live = x.read.leagues.filter((l) => !l.voided && !l.ended_at); // LEAGUE-SHUURYOU §5：終えたリーグは一覧から消す（戦績には残る）\n    liveAll", to: "    const live = x.read.leagues;\n    liveAll", name: '5x 消したリーグも一覧に出す（L6）', only: 'L6' },
   { file: G, from: "const subH = [playersText(l), made]", to: "const subH = [(l.date_from || '') + '〜' + (l.date_to || ''), playersText(l), made]", name: '5x 一覧に期間を出す（L6）', only: 'L6' },
   { file: G, from: "op: 'league_save', league_id: f.lid, base_version: f.baseVersion, name: v.name,", to: "op: 'league_save', league_id: f.lid, base_version: f.baseVersion, name: v.name, date_from: null, date_to: null,", name: '5x 直すで日付の鍵を送る（L6）', only: 'L6' },
