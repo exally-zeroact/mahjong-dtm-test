@@ -147,13 +147,18 @@ function showMade(room, pass, title) {
   $('mQr').hidden = !url;
   $('btnCopy').hidden = !url; // SHARE v2.2（12-05 司さん「QR は見えとるのに［QRを見せる］いらん・中央に［URLを送る］だけ」）＝QR は初めから・釦は1つ
   $('btnCopy').textContent = 'URL を送る'; // 12-05 司さん「URL を送るで押したら LINE とかで送れるように（リーグでも一緒）」＝端末の共有・無い端末だけ写す
+  let sharing = false; // SIM-ZEN G1 COPYDBL：2度押しで共有が2回開いた（2回目は開いている共有とぶつかって写しへ落ちる）＝共有・写しが終わるまで2回目は捨てる
   $('btnCopy').onclick = async () => {
-    if (navigator.share) {
-      try { await navigator.share({ title: room.name || '麻雀', text: room.name || '', url }); return; }
-      catch (e) { if (e && e.name === 'AbortError') return; } // やめた＝何もしない・共有が使えない＝写す
-    }
-    try { await navigator.clipboard.writeText(url); $('btnCopy').textContent = '写しました'; }
-    catch { $('btnCopy').textContent = '写せませんでした（URL を長押し）'; }
+    if (sharing) return;
+    sharing = true; busy($('btnCopy'), true);
+    try {
+      if (navigator.share) {
+        try { await navigator.share({ title: room.name || '麻雀', text: room.name || '', url }); return; }
+        catch (e) { if (e && e.name === 'AbortError') return; } // やめた＝何もしない・共有が使えない＝写す
+      }
+      try { await navigator.clipboard.writeText(url); $('btnCopy').textContent = '写しました'; }
+      catch { $('btnCopy').textContent = '写せませんでした（URL を長押し）'; }
+    } finally { sharing = false; busy($('btnCopy'), false); }
   };
   $('btnToRoom').textContent = pass ? 'この設定で対局を始める' : '対局に戻る';
   $('btnToRoom').onclick = () => openRoom(room.room_id);
