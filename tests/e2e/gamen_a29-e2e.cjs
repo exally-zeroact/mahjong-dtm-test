@@ -269,14 +269,18 @@ async function run(br, port) {
       await waitFor(async () => has(A.pg, '#eNote'), 8000);
       ok('Y6b 他の端末の印（高橋）のまま', JSON.stringify(await yk(A.pg)) === '[false,false,false,true]', await yk(A.pg));
     }
-    // Y7 始めがぶつかる（new）＝新しい回として打った印を残す → 入れ直しの hanchan_start に yaki_r
+    // Y7 始めがぶつかる（点が違う＝DUPVOID §1 (b)）→［別の回として入れる］＝新しい回として打った印を残す → 入れ直しの hanchan_start に yaki_r
     if (want('Y7')) {
       mkRoom('y7', base());
       const A = await dev('Y7', 'y7');
       freeze('y7'); dbApply('y7', [HS('h1', [40000, 30000, 20000, 10000])]);
       await A.pg.click('#rAdd'); await A.pg.waitForSelector('[data-c="0"]'); await fill(A.pg, { 0: 35000, 1: 30000, 2: 25000, 3: 10000 }); await press(A.pg, [3]); await A.pg.click('#eOk');
       const t = await waitFor(async () => has(A.pg, '#eNote'), 8000);
-      ok('Y7 新しい回の頁が開く', t >= 0 && ((await txt(A.pg, '#title')) || '').startsWith('2回目'), await txt(A.pg, '#title'));
+      // DUPVOID §1 (b)：点が違う＝先に入った回（1回目）の直す頁＋［別の回として入れる］→ 押した時だけ新しい回の頁（打った印つき）
+      ok('Y7 先に入った回の直す頁が開く', t >= 0 && ((await txt(A.pg, '#title')) || '').startsWith('1回目') && (await has(A.pg, '#eAlt')), await txt(A.pg, '#title'));
+      if (await has(A.pg, '#eAlt')) await A.pg.click('#eAlt');
+      const t2 = await waitFor(async () => ((await txt(A.pg, '#title')) || '').startsWith('2回目'), 8000);
+      ok('Y7 新しい回の頁が開く', t2 >= 0, await txt(A.pg, '#title'));
       ok('Y7 打った印が残る（高橋）', JSON.stringify(await yk(A.pg)) === '[false,false,false,true]', await yk(A.pg));
       await A.pg.click('#eOk'); await A.pg.waitForSelector('#vRoom .r-top');
       await waitFor(async () => DB.get('y7').st.hanchans.length === 2, 5000);
