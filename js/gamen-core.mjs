@@ -384,9 +384,10 @@ function loginSb() {
     signUp: (x) => A.signUp(x),
     resetPasswordForEmail: (e, o) => A.resetPasswordForEmail(e, o),
     updateUser: (x) => A.updateUser(x),
-    onAuthStateChange: (cb) => A.onAuthStateChange((ev, se) => { if (ev === 'PASSWORD_RECOVERY' && !LINK_TAB) return; cb(ev, se); }),
+    onAuthStateChange: (cb) => A.onAuthStateChange((ev, se) => { if (ev === 'PASSWORD_RECOVERY' && !LINK_TAB) return; if (ev === 'PASSWORD_RECOVERY' && document.getElementById('loginNew')) return; cb(ev, se); }),
   } };
 }
+/* PWRESET v3（12-07 触りで ng）：リンクのタブでは窓は印で既に出ている＝遅れて来る PASSWORD_RECOVERY で部品が札を作り直すと、打ち始めたパスの字が消え「6文字以上」で止まる＝札が在る時は合図を渡さない */
 const afterReset = () => { try { location.reload(); } catch { /* 読み直せない台 */ } };
 async function resetLinkGate() {
   if (typeof location === 'undefined' || !globalThis.ExallyLogin) return;

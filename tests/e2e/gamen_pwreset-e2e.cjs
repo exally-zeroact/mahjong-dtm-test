@@ -1,4 +1,4 @@
-// PWRESET 画面の試験（mahjong_pwreset_sadame v2）。node gamen_pwreset-e2e.cjs <作業木> [--chromium|--self] [ONLY=P1,P2]
+// PWRESET 画面の試験（mahjong_pwreset_sadame v3）。node gamen_pwreset-e2e.cjs <作業木> [--chromium|--self] [ONLY=P1,P2]
 // パス再設定のメールのリンクで開いた時に、ログイン済みでも再設定の札が出る・期限切れは字つきのログイン・別タブは奪われない を本物の WebKit で数える。
 // 本物の js/gamen-core.mjs・js/exally-login.js・vendor/supabase-js を使い、倉庫の向き先（supa-config）だけを自分の http の偽の auth/rest へ向ける。
 // ★外へ出る呼びは全部止めて数える（0 でなければ赤）★＝本物の倉庫には1本も届かない。
@@ -17,10 +17,10 @@ const jwt = (name, exp) => b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({ sub: 
 const session = (name, rt) => { const e = nowS() + 3600; return { access_token: jwt(name, e), token_type: 'bearer', expires_in: 3600, expires_at: e, refresh_token: rt, user: U }; };
 
 let S = null;
-const fresh = () => { S = { puts: [], pwLogins: 0, ext: [], n: 0 }; return S; };
+const fresh = () => { S = { puts: [], pwLogins: 0, ext: [], n: 0, userDelay: 0 }; return S; };
 function sbApi(q, r, u, body) {
   const send = (st, o) => { r.writeHead(st, { 'content-type': 'application/json', 'access-control-allow-origin': '*' }); r.end(JSON.stringify(o)); };
-  if (u.pathname === '/auth/v1/user' && q.method === 'GET') return send(200, U);
+  if (u.pathname === '/auth/v1/user' && q.method === 'GET') { if (S.userDelay) return void setTimeout(() => send(200, U), S.userDelay); return send(200, U); }
   if (u.pathname === '/auth/v1/user' && q.method === 'PUT') { let b = {}; try { b = JSON.parse(body || '{}'); } catch { /* 空 */ } S.puts.push(b); return send(200, U); }
   if (u.pathname === '/auth/v1/token') {
     if (u.query.grant_type === 'password') S.pwLogins++;
@@ -145,6 +145,26 @@ async function run(br) {
       ok('P5' + mode + ' 前のタブは札に奪われない（' + (mode === 'b' ? '窓から入った' : '窓を出していない') + '）', after.seen.reset === 0 && !after.reset && !after.open && after.href === before.href, { before, after, pw: S.pwLogins });
       await ctx.close(); ctx = null;
     }
+    // P7 倉庫の返事が遅い（電波の遅いスマホ）＝札が出てすぐ打つ ⇒ 遅れて来る PASSWORD_RECOVERY で札が作り直されず、打った字のまま新しいパスが送られる
+    if (want('P7')) {
+      for (const pg0 of ['/index.html', '/taikyoku.html']) {
+        fresh(); S.userDelay = 1500; ctx = await newCtx(); const pg = await page(ctx, false);
+        await pg.goto(base + recLink(pg0));
+        const shown = await until(async () => { const s = await st(pg); return s.open && s.reset; }, 15000);
+        ok('P7 ' + pg0 + ' 再設定の札が出る', shown, await st(pg));
+        if (shown) {
+          await pg.fill('#loginNew', 'Slow-Pass-7');
+          await sleep(3000);
+          const v = await pg.evaluate(() => (document.getElementById('loginNew') || {}).value);
+          ok('P7 ' + pg0 + ' 遅れた合図の後も打った字が残る', v === 'Slow-Pass-7', v);
+          const nav = pg.waitForNavigation({ timeout: 15000 }).catch(() => null);
+          await pg.click('#btnSetPass');
+          await nav; await sleep(1500);
+          ok('P7 ' + pg0 + ' 打った字で新しいパスを送った', S.puts.length === 1 && S.puts[0].password === 'Slow-Pass-7', S.puts);
+        }
+        await ctx.close(); ctx = null;
+      }
+    }
     // P6 印なしで普通に開く（ログイン済み）⇒ 重ねは一度も出ない
     if (want('P6')) {
       for (const pg0 of ['/index.html', '/taikyoku.html']) {
@@ -180,6 +200,7 @@ async function run(br) {
     ['期限切れの字を出さない', C, '    loginUi.error(LINK_DEAD);', ''],
     ['ログイン済みでも期限切れで塞ぐ', C, '    if (u) return;\n    showLogin(afterReset);', '    showLogin(afterReset);'],
     ['別タブの合図を通す', C, "if (ev === 'PASSWORD_RECOVERY' && !LINK_TAB) return;", ''],
+    ['札が在っても遅れた合図を通す（打った字が消える）', C, "if (ev === 'PASSWORD_RECOVERY' && document.getElementById('loginNew')) return; ", ''],
     ['部品に包みでなく素の sb を渡す', C, 'sb: loginSb(),', 'sb: sb(),'],
     ['決めた後に読み直さない（印が残る）', 'js/exally-login.js', '      cleanUrl();\n      // 決め終わった', '      // 決め終わった'],
   ];
