@@ -93,6 +93,8 @@ function fakeApply(R, ops, uid) {
         delete op.alt;
       }
     }
+    // TBLGONE：本物の倉庫（schema.sql hanchan_start の mj_w_tfollow の後 t.voided＝mj_w_bad table_id）と同じ at を返す（lib は at を付けない）
+    if (op.op === 'hanchan_start') { let t = st.tables.find((x) => x.table_id === op.table_id); while (t && t.next_table_id) t = st.tables.find((x) => x.table_id === t.next_table_id); if (t && t.voided === true) return { ok: false, err: 'bad', at: 'table_id' }; }
     const r = LIB.applyOps(st, [op], { roomRules: R.rules, now: NOW(), direct: op.op === 'table_rules', role: roleOf(R, uid) || 'nyu' });
     if (!r.ok) return r.res;
     st = r.state; st.rules = R.rules;
@@ -153,6 +155,7 @@ async function mjWrite(dev, uid, a) {
   if (!R || !roleOf(R, uid)) return { ok: false, err: 'gone' };
   const c = ctl(dev);
   if (c.forceWrite.length) return c.forceWrite.shift();
+  if (c.gate) { const g = c.gate; c.gate = null; await g; } // TBLGONE：届いた書きを止めている間に他の端末が書く（競り）
   if (R.results.has(a.p_op_id)) return R.results.get(a.p_op_id);
   if (R.closed) return { ok: false, err: 'bad', at: 'closed' };
   if (c.holdLeagueAdd && a.p_ops.some((o) => o.op === 'session_add' && o.league_id)) { const ms = c.holdLeagueAdd; c.holdLeagueAdd = 0; await sleep(ms); }
@@ -674,8 +677,10 @@ async function run(br, port) {
       await openL(A.pg, rid); await A.pg.waitForSelector('#rTaku');
       await tapTab(A.pg, T(2)); await waitFor(async () => (await onTab(A.pg)) === T(2), 4000);
       await A.pg.waitForSelector('#rAdd');
-      seed(rid, [{ op: 'table_edit', table_id: T(2), voided: true }, ...(extra || [])]); // 他の端末が卓2 を消した（合図は来ない＝この端末の写しは古い）
+      let rel; ctl(dev).gate = new Promise((r) => (rel = r));
       await A.pg.click('#rAdd'); await fill(A.pg, four);
+      await waitFor(() => writes(dev).length > 0, 5000);
+      seed(rid, [{ op: 'table_edit', table_id: T(2), voided: true }, ...(extra || [])]); rel(); // 送りが倉庫に着く前に他の端末が卓2 を消した（合図は来ない）
       await A.pg.waitForSelector('#rHeld[data-why="tblgone"]', { timeout: SELF ? 6000 : 10000 });
       return A;
     };
@@ -695,12 +700,12 @@ async function run(br, port) {
       ok('L18［やめる］＝何も送らない・帯は残る', writes('L18').length === w0 && (await has(A.pg, '#rHeld[data-why="tblgone"]')));
       await A.pg.click('#rTgBack'); await A.pg.waitForSelector('#rTgGo'); await A.pg.click('#rTgGo');
       const R = DB.get('l18'), live2 = () => R.st.hanchans.filter((h) => h.table_id === T(2) && !h.voided).length;
-      await waitFor(() => (R.st.tables.find((t) => t.table_id === T(2)) || {}).voided === false && live2() === 2, 6000);
+      await waitFor(() => (R.st.tables.find((t) => t.table_id === T(2)) || {}).voided !== true && live2() === 2, 6000);
       const nw = writes('L18').slice(w0);
       ok('L18［戻して送る］＝先に table_edit voided false（卓2）だけの組', nw.length >= 2 && nw[0].ops.length === 1 && nw[0].ops[0].op === 'table_edit' && nw[0].ops[0].table_id === T(2) && nw[0].ops[0].voided === false && nw[0].res && nw[0].res.ok === true, nw.map((w) => [w.ops.map((o) => o.op), w.res]));
       const hs = nw.find((w) => w.ops.some((o) => o.op === 'hanchan_start'));
       ok('L18 止まっていた組は新しい op_id で送って通る', !!hs && hs.op_id !== bad0[0].op_id && hs.res && hs.res.ok === true, hs && [hs.op_id, bad0[0].op_id, hs.res]);
-      ok('L18 卓2 が戻り・半荘は前の1回＋この端末の1回＝2回（2重でない）', (R.st.tables.find((t) => t.table_id === T(2)) || {}).voided === false && live2() === 2, live2());
+      ok('L18 卓2 が戻り・半荘は前の1回＋この端末の1回＝2回（2重でない）', (R.st.tables.find((t) => t.table_id === T(2)) || {}).voided !== true && live2() === 2, live2());
       await waitFor(async () => !(await has(A.pg, '#rHeld')), 5000);
       ok('L18 送った後は帯が消える', !(await has(A.pg, '#rHeld')), await txt(A.pg, '#rHeld'));
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
