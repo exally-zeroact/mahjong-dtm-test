@@ -666,6 +666,61 @@ async function run(br, port) {
       ok('L17 読めないリーグ（点は在る）＝今の［このリーグで対局を始める］のまま', btn[2].t === 'このリーグで対局を始める' && !btn[2].tochu, btn[2]);
       ok('L17 一覧は何も書かない', writes('L17').length === 0);
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
+
+    // L18 TBLGONE v2：他の端末が卓を消した後、この端末の点が bad at table_id で止まる＝帯「卓Nは他の端末で消されました」・［卓を戻して送る］は1回確かめ・戻す組＋新しい op_id で送る
+    const tgSetup = async (rid, dev, uid, extra) => {
+      d3Seed(rid);
+      const A = await device(dev, uid, seedOf(uid, rid));
+      await openL(A.pg, rid); await A.pg.waitForSelector('#rTaku');
+      await tapTab(A.pg, T(2)); await waitFor(async () => (await onTab(A.pg)) === T(2), 4000);
+      await A.pg.waitForSelector('#rAdd');
+      seed(rid, [{ op: 'table_edit', table_id: T(2), voided: true }, ...(extra || [])]); // 他の端末が卓2 を消した（合図は来ない＝この端末の写しは古い）
+      await A.pg.click('#rAdd'); await fill(A.pg, four);
+      await A.pg.waitForSelector('#rHeld[data-why="tblgone"]', { timeout: SELF ? 6000 : 10000 });
+      return A;
+    };
+    const tgHead = '卓2は他の端末で消されました。この端末の点 1 件は送られていません。';
+    if (want('L18')) try { NM = 'L18';
+      const A = await tgSetup('l18', 'L18', 'u1');
+      const bad0 = writes('L18').filter((w) => w.res && w.res.err === 'bad');
+      ok('L18 倉庫は bad at table_id で断った（hanchan_start 卓2）', bad0.length === 1 && bad0[0].res.at === 'table_id' && bad0[0].ops.some((o) => o.op === 'hanchan_start' && o.table_id === T(2)), bad0.map((w) => w.res));
+      ok('L18 帯の字＝「卓2は他の端末で消されました。この端末の点 1 件は送られていません。」', ((await txt(A.pg, '#rHeld b')) || '') === tgHead, await txt(A.pg, '#rHeld'));
+      ok('L18 L の帯＝［卓を戻して送る］［捨てる］', (await txt(A.pg, '#rTgBack')) === '卓を戻して送る' && (await has(A.pg, '#rHeld #rDrop')));
+      await shot(A.pg, 'l18_band');
+      const w0 = writes('L18').length;
+      await A.pg.click('#rTgBack'); await A.pg.waitForSelector('#rTgAsk');
+      ok('L18 確かめの字（卓2 を戻しますか？・1 回分・2重）', ((await txt(A.pg, '#rTgAsk')) || '') === '卓2 を戻しますか？' && ((await txt(A.pg, '#rHeld span')) || '') === '1 回分の点が途中経過と精算に戻ります。別の卓に入れ直した時は［捨てる］（戻すと2重）' && (await txt(A.pg, '#rTgGo')) === '戻して送る', await txt(A.pg, '#rHeld'));
+      await shot(A.pg, 'l18_ask');
+      await A.pg.click('#rTgNo'); await A.pg.waitForSelector('#rTgBack'); await sleep(400);
+      ok('L18［やめる］＝何も送らない・帯は残る', writes('L18').length === w0 && (await has(A.pg, '#rHeld[data-why="tblgone"]')));
+      await A.pg.click('#rTgBack'); await A.pg.waitForSelector('#rTgGo'); await A.pg.click('#rTgGo');
+      const R = DB.get('l18'), live2 = () => R.st.hanchans.filter((h) => h.table_id === T(2) && !h.voided).length;
+      await waitFor(() => (R.st.tables.find((t) => t.table_id === T(2)) || {}).voided === false && live2() === 2, 6000);
+      const nw = writes('L18').slice(w0);
+      ok('L18［戻して送る］＝先に table_edit voided false（卓2）だけの組', nw.length >= 2 && nw[0].ops.length === 1 && nw[0].ops[0].op === 'table_edit' && nw[0].ops[0].table_id === T(2) && nw[0].ops[0].voided === false && nw[0].res && nw[0].res.ok === true, nw.map((w) => [w.ops.map((o) => o.op), w.res]));
+      const hs = nw.find((w) => w.ops.some((o) => o.op === 'hanchan_start'));
+      ok('L18 止まっていた組は新しい op_id で送って通る', !!hs && hs.op_id !== bad0[0].op_id && hs.res && hs.res.ok === true, hs && [hs.op_id, bad0[0].op_id, hs.res]);
+      ok('L18 卓2 が戻り・半荘は前の1回＋この端末の1回＝2回（2重でない）', (R.st.tables.find((t) => t.table_id === T(2)) || {}).voided === false && live2() === 2, live2());
+      await waitFor(async () => !(await has(A.pg, '#rHeld')), 5000);
+      ok('L18 送った後は帯が消える', !(await has(A.pg, '#rHeld')), await txt(A.pg, '#rHeld'));
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
+
+    // L18b TBLGONE v2 S2：消した後にその日を締めた＝［卓を戻して送る］を出さない・「この日は締めたので送れません。」＋［捨てる］
+    if (want('L18b')) try { NM = 'L18b';
+      const A = await tgSetup('l18b', 'L18b', 'u1', [{ op: 'settle_snap', session_id: S1, rev: 1, content: {}, used: {}, missing: [] }]);
+      ok('L18b 帯の字は同じ', ((await txt(A.pg, '#rHeld b')) || '') === tgHead, await txt(A.pg, '#rHeld'));
+      ok('L18b 締めた日＝［卓を戻して送る］なし・「この日は締めたので送れません。」＋［捨てる］', !(await has(A.pg, '#rTgBack')) && (await txt(A.pg, '#rTgNote')) === 'この日は締めたので送れません。' && (await has(A.pg, '#rHeld #rDrop')), await txt(A.pg, '#rHeld'));
+      await shot(A.pg, 'l18b');
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
+
+    // L18c TBLGONE v2 §2：L でない人＝「消した人に［戻す］を押してもらうと送れます。」＋［捨てる］（戻す釦なし）
+    if (want('L18c')) try { NM = 'L18c';
+      const A = await tgSetup('l18c', 'L18c', 'u2');
+      ok('L18c 帯の字は同じ', ((await txt(A.pg, '#rHeld b')) || '') === tgHead, await txt(A.pg, '#rHeld'));
+      ok('L18c L でない人＝［卓を戻して送る］なし・「消した人に［戻す］を押してもらうと送れます。」＋［捨てる］', !(await has(A.pg, '#rTgBack')) && (await txt(A.pg, '#rTgNote')) === '消した人に［戻す］を押してもらうと送れます。' && (await has(A.pg, '#rHeld #rDrop')), await txt(A.pg, '#rHeld'));
+      const w0 = writes('L18c').length; await A.pg.click('#rDrop'); await waitFor(async () => !(await has(A.pg, '#rHeld')), 5000);
+      ok('L18c［捨てる］＝帯が消え・何も送らない・卓2 は消えたまま', !(await has(A.pg, '#rHeld')) && writes('L18c').length === w0 && DB.get('l18c').st.tables.find((t) => t.table_id === T(2)).voided === true);
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 6).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
   return { pass, fail, bad, hold };
@@ -715,6 +770,14 @@ const MUT = [
   { file: G, from: 'else if (FROM_LIST) bar({ back:', to: 'else if (false) bar({ back:', name: 'F2 途中経過の ‹ が一覧でない（L16）', only: 'L16' },
   { file: 'js/gamen-taikyoku.mjs', from: "fromList = viewQ && q.get('from') === 'list';", to: 'fromList = false;', name: 'F2 from=list を読まない（途中経過で開かない）（L16）', only: 'L16' },
   { file: G, from: 'try { localStorage.setItem(LASTT, t.table_id); }', to: 'try { }', name: 'F4 最後に開いた卓を覚えない（［再開］が卓1）（L16）', only: 'L16' },
+  { file: G, from: "else if (hi.why === 'bad' && tblGone()) h +=", to: 'else if (false) h +=', name: 'TBLGONE 消された卓の帯を出さない（L18）', only: 'L18,L18c' },
+  { file: G, from: 'id="rTgBack">卓を戻して送る', to: 'id="rTgGo">卓を戻して送る', name: 'TBLGONE 確かめずに戻して送る（L18）', only: 'L18' },
+  { file: G, from: 'lgEndSid(g.sid) && !st.settles.some((x) => x.session_id === g.sid);', to: 'lgEndSid(g.sid);', name: 'TBLGONE 締めた日にも［卓を戻して送る］（L18b）', only: 'L18b' },
+  { file: G, from: 'const tgCan = (g) => isL() &&', to: 'const tgCan = (g) => true &&', name: 'TBLGONE L でない人にも［卓を戻して送る］（L18c）', only: 'L18c' },
+  { file: G, from: "outbox = [{ op_id: uuid(), ops: tableChain(st, g.hd).map((tid) => ({ op: 'table_edit', table_id: tid, voided: false })) }, ", to: 'outbox = [', name: 'TBLGONE 戻す組を作らない（L18）', only: 'L18' },
+  { file: G, from: '{ ...it, op_id: uuid() }', to: '{ ...it }', name: 'TBLGONE 止まっていた組を同じ op_id で送る（L18）', only: 'L18' },
+  { file: G, from: "if (s.err === 'bad' && s.at === 'table_id') sync();", to: '', name: 'TBLGONE S3 bad at table_id で読み直さない（L18）', only: 'L18' },
+  { file: G, from: "if (q('#rTgNo')) q('#rTgNo').onclick = () => { tgAsk = false; rerender(); };", to: "if (q('#rTgNo')) q('#rTgNo').onclick = () => { if (q('#rTgGo')) q('#rTgGo').click(); };", name: 'TBLGONE［やめる］で送る（L18）', only: 'L18' },
 ];
 (async () => {
   LIB = await import(pathToFileURL(path.join(ROOT, 'lib/room-state.mjs')).href);

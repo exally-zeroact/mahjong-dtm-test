@@ -198,6 +198,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   let closeErr = null;    // 対局終了を残せなかった時の err
   let goHome = false;     // A11→12-04：［対局終了］の送りの最中（押し手を止める）。送り切っても結果の画面に残る（司さん「結果の画面にいくやろが」＝自動でホームへ行かない）
   let lgDone = false; // D3 §2：リーグの記録を全部読めた印＝st の外・頁の中だけ（保存しない・開いた時は false・completeOf で読みのたびに決める）
+  let tgAsk = false; // TBLGONE v2 §3：［卓を戻して送る］の確かめを出している
   let takuDel = null; // L §1 A25：［卓を消す］の確かめを出している卓（鎖の頭）
   let tKai = null; // 5w §4（v2.3 §3）：途中経過で卓ごとに選んだ回戦＝Map(鎖の頭→no)・null／無い・範囲の外＝その卓の一番新しい
   const nextH = { busy: false, p: null, msg: null }; // 5w §3：［次の対局へ］の直送の押し中・字（人を選ぶ頁）
@@ -385,7 +386,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   }
   // 置き換えた後に描くのは room・seisan・rules の頁だけ（edit・pick は入れ物・focus・打ちかけを壊さない＝出る時に描く・v2 止め2）
   function rerender() { if (!dead && page === 'seisan' && fixing && el.querySelector('#sFixV')) return; /* A11-v2-1：［直す］の欄を打っている間は描き直さない（出る時・［入れる］で描く） */ if (!dead && page === 'hist') { render(); return; } if (!dead && ['room', 'seisan', 'rules', 'tochu'].includes(page)) render(); } // D3：途中経過も合図の読み直しごとに引き直す
-  function tagKey() { return [liveTag(), staleRead(), stopped, gateNote, startMsg, outbox.length, heldInfo(outbox) && heldInfo(outbox).why, ndAt(), !!room.closed, closingOn(), closeBusy, leaveOn(), lgEnded(), headUnknown()].join('|'); } // LEAGUE-SHUURYOU v11 S1(a)：確かめの字が変われば描き直す
+  function tagKey() { return [liveTag(), staleRead(), stopped, gateNote, startMsg, outbox.length, heldInfo(outbox) && heldInfo(outbox).why, !!tblGone(), ndAt(), !!room.closed, closingOn(), closeBusy, leaveOn(), lgEnded(), headUnknown()].join('|'); } // LEAGUE-SHUURYOU v11 S1(a)：確かめの字が変われば描き直す
   function refreshTag() { if (!dead && tagKey() !== shownTag) rerender(); }
 
   /* 送り（約束⑤＝rpcRaw（sb().rpc と同じ {data,error,status}）を outboxStep へ） */
@@ -437,6 +438,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     pendingStart = null; startMsg = null; goHome = false;
     rerender();
     if (s.at === 'league' && LG && !lgEnded()) sync(); // LEAGUE-SHUURYOU §2：リーグの断り＝読み直して ended_at（終えた）か voided（消した）かを知る
+    if (s.err === 'bad' && s.at === 'table_id') sync(); // TBLGONE v2 S3：他の端末が卓を消したかを読み直して帯を決める（古い写しの「入れた物が足りません」で捨てさせない）
   }
   // E2 §6：hanchan_start が conflict {what:'open'|'new'}＝止めない。その op と、並びの後ろの同じ uuid の op を消し、読み直してからその回を開く
   //   （何も自動で送らない・打った数は空いた箱へ入れて見せる＝見ないまま捨てない）
@@ -1000,6 +1002,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
         '<button class="btn btn-main" id="rResend">もう一度送る</button></div>';
       else if (hi.why === 'after_drop') h += '<div class="r-red" id="rHeld"><b>未送信 ' + hi.n + ' 件・部屋を読み直してから送ります</b></div>';
       else if (hi.why === 'stale') h += '<div class="r-red" id="rHeld"><b>この端末の点が部屋に入ったか確かめられません。</b><button class="btn btn-line" id="rDrop">捨てる</button></div>';
+      else if (hi.why === 'bad' && tblGone()) h += tgHtml(tblGone(), hi.n); // TBLGONE v2 §2：他の端末が卓を消した（ルール違いより先）
       // C4 §3 T3：鍵が違う区切りの後の extra_add（倉庫が bad at table_id）＝前のルールで押した枚を新しい単価で数えない
       else if (hi.why === 'bad' && outbox[0].held.at === 'table_id' && outbox[0].ops.some((o) => o.op === 'extra_add')) h += '<div class="r-red" id="rHeld"><b>ルールが変わりました。チップ等を入れ直してください</b><button class="btn btn-line" id="rDrop">捨てる</button></div>';
       // 8b §1-7：古い写しのまま積んだ hanchan_start に消された人（倉庫が bad at seats）＝［選び直す］（その組を外して点を人ごとに残し人を選ぶ頁へ）
@@ -1081,7 +1084,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       picking = { seats: hs.seats.filter(actOf), tid: t.table_id, n: t.rules.players, carry, tobiM: tr.map((i) => hs.seats[i]).filter(actOf), yakiM: (Array.isArray(hs.yaki_r) ? hs.yaki_r : []).map((i) => hs.seats[i]).filter(actOf), offB: hs.seats.filter((m) => !actOf(m)).map(nameOf), seen0: Number.isInteger(hs.seen_n) ? hs.seen_n : seenN(t.table_id), kai0: Number.isInteger(hs.kai) ? hs.kai : curKai(st, t.table_id) }; // 4n v3 (3) ／ 5w §1 止め1：外した組の kai も運ぶ（無い＝今の写しの kai）：外した組の seen_n を運ぶ
       entry = null; page = 'pick'; render(); sync();
     };
-    if (q('#rDrop')) q('#rDrop').onclick = () => { dropAllAsk = false; outbox = dropHead(outbox); keep(OUTR, outbox); since = null; rerender(); sync(); }; // 後ろは held_after_drop＝読み直しで当て直してから送る（捨てた組は写しに当たっている＝since を戻して必ず置き換える）
+    if (q('#rDrop')) q('#rDrop').onclick = () => { dropAllAsk = false; tgAsk = false; outbox = dropHead(outbox); keep(OUTR, outbox); since = null; rerender(); sync(); }; // 後ろは held_after_drop＝読み直しで当て直してから送る（捨てた組は写しに当たっている＝since を戻して必ず置き換える）
     // P6g §3：［全部捨てる］は1段確かめる・merge も空にする（押す前の ± が後で黙って送られない）・［もう一度送る］は先頭の held busy を外して1回だけ送る
     if (q('#rDropAll')) q('#rDropAll').onclick = () => { dropAllAsk = true; rerender(); };
     if (q('#rDropAll2')) q('#rDropAll2').onclick = () => { dropAllAsk = false; clearTimeout(mergeTimer); outbox = []; keep(OUTR, outbox); since = null; rerender(); sync(); };
@@ -1099,6 +1102,15 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     };
     if (q('#rNdDrop')) q('#rNdDrop').onclick = () => { if (ndAt() !== 0 || heldInfo(outbox)) return; ndDraft = null; ndErr = null; dropAllAsk = false; outbox = dropHead(outbox); keep(OUTR, outbox); since = null; rerender(); sync(); }; // 外すのは印の組（＝先頭）だけ
     if (q('#rResend')) q('#rResend').onclick = () => { dropAllAsk = false; outbox = unholdBusy(outbox); keep(OUTR, outbox); retryN = 0; rerender(); sendOutbox(); };
+    if (q('#rTgBack')) q('#rTgBack').onclick = () => { if (!tblGone()) return; tgAsk = true; rerender(); };
+    if (q('#rTgNo')) q('#rTgNo').onclick = () => { tgAsk = false; rerender(); };
+    if (q('#rTgGo')) q('#rTgGo').onclick = () => { // TBLGONE v2 §3：[戻す組, 止まっていた組（bad は倉庫に答えが残らない＝新しい op_id で送る・送った印は外す）, 残り]
+      const g = tblGone(); tgAsk = false;
+      if (!g || !tgCan(g)) { rerender(); return; }
+      const { held, sent_at, ...it } = outbox[0];
+      outbox = [{ op_id: uuid(), ops: tableChain(st, g.hd).map((tid) => ({ op: 'table_edit', table_id: tid, voided: false })) }, { ...it, op_id: uuid() }, ...outbox.slice(1)];
+      keep(OUTR, outbox); retryN = 0; dropAllAsk = false; rerender(); sendOutbox();
+    };
     if (q('#rRelogin')) q('#rRelogin').onclick = () => relogin(() => { if (dead) return; stopped = null; loginErr = null; rerender(); kick(); sync(); });
     tgWire();
   }
@@ -1185,6 +1197,26 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   /* ── L §1 A25（l_sadame v1.3）：卓を消す・戻す＝L だけ・その日が締まっていない時（締めた日は頁の下を出さない＝釦も出ない）。
    * 鎖の全部の卓へ table_edit voided を1つの組で。点が在れば1回確かめ。消した卓は頁の下に［戻す］。卓が1つの日は消さない（戻す所の頁が無くなる） ── */
   const chainPts = (hd) => { const ch = tableChain(st, hd); return st.hanchans.filter((x) => ch.includes(x.table_id) && !x.voided).length; };
+  /* TBLGONE v2（memory/mahjong_tblgone_sadame_2026-12-07.md）：先頭が bad at table_id で、その組の卓が今の写しで消した卓（日は消していない・リーグの日）＝{ hd 鎖の頭, sid, label } */
+  function tblGone() {
+    const h0 = outbox[0] && outbox[0].held;
+    if (!h0 || h0.err !== 'bad' || h0.at !== 'table_id') return null;
+    for (const o of outbox[0].ops) {
+      const t = o.table_id ? st.tables.find((x) => x.table_id === o.table_id) : null;
+      const ss = t ? st.sessions.find((x) => x.session_id === t.session_id) : null;
+      if (!t || t.voided !== true || !ss || ss.voided || !lgEndSid(t.session_id)) continue;
+      const hd = tableChain(st, t.table_id)[0], ht = st.tables.find((x) => x.table_id === hd);
+      return { hd, sid: t.session_id, label: (ht && ht.label) || '卓' };
+    }
+    return null;
+  }
+  const tgCan = (g) => isL() && !writeBlocked() && !shut() && lgEndSid(g.sid) && !st.settles.some((x) => x.session_id === g.sid);
+  function tgHtml(g, n) {
+    const nm = esc(g.label), drop = '<button class="btn btn-line" id="rDrop">捨てる</button>';
+    if (!tgCan(g)) return '<div class="r-red" id="rHeld" data-why="tblgone"><b>' + nm + 'は他の端末で消されました。この端末の点 ' + n + ' 件は送られていません。</b><span id="rTgNote">' + (isL() || st.settles.some((x) => x.session_id === g.sid) || shut() ? 'この日は締めたので送れません。' : '消した人に［戻す］を押してもらうと送れます。') + '</span>' + drop + '</div>';
+    if (tgAsk) return '<div class="r-red" id="rHeld" data-why="tblgone"><b id="rTgAsk">' + nm + ' を戻しますか？</b><span>' + chainPts(g.hd) + ' 回分の点が途中経過と精算に戻ります。別の卓に入れ直した時は［捨てる］（戻すと2重）</span><button class="btn btn-aka" id="rTgGo">戻して送る</button><button class="btn btn-line" id="rTgNo">やめる</button>' + drop + '</div>';
+    return '<div class="r-red" id="rHeld" data-why="tblgone"><b>' + nm + 'は他の端末で消されました。この端末の点 ' + n + ' 件は送られていません。</b><button class="btn btn-main" id="rTgBack">卓を戻して送る</button>' + drop + '</div>';
+  }
   const voidHeads = (sid) => st.tables.filter((t) => t.session_id === sid && t.voided === true && !st.tables.some((x) => x.next_table_id === t.table_id));
   // NEXT2 §3：［…］を出す条件＝今の［卓Nを消す］と同じ（L・日が開いている・締めていない・終えていない・その日の卓が2つ以上）
   const takuCan = (sid) => !!LG && isL() && !writeBlocked() && !shut() && lgEndSid(sid) && !st.settles.some((x) => x.session_id === sid) && dayHeads(sid).length > 1;
