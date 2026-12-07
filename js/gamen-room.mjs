@@ -1552,7 +1552,40 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const r0 = any ? lt.mochi_rate : tableView(st, lt.table_id).rate; // §9-1
     const cv0 = mochiCv0(lt);
     mochiForm = { tid: lt.table_id, vals: Object.fromEntries(ps.map((p) => [p.member_id, mochiPtText(p.value)])), chips: Object.fromEntries(ps.map((p) => [p.member_id, String(p.chip)])), cv: cv0 === undefined ? '' : mochiPtText(cv0), rate: r0 === null || r0 === undefined ? '' : String(r0), adding: null };
+    // LOSTUPD §3a：開いた時の写し（人ごとの値と版・卓の生の値と版・欄に出した字）＝押した時に今の st と比べ、1つでも違えば送らない（混ぜない）
+    mochiForm.snap = { ppl: Object.fromEntries(ps.map((p) => [p.member_id, mochiSnapP(p)])), rate0: lt.mochi_rate, mv: lt.mochi_version, cpt0: lt.mochi_chip_pt10, cpv: lt.mochi_chip_version };
+    mochiForm.r0txt = mochiForm.rate; mochiForm.cv0txt = mochiForm.cv;
   }
+  const mochiSnapP = (p) => ({ v: p.value, c: p.chip, rv: p.row ? p.row.version : 0, cv: p.cRow ? p.cRow.version : 0 });
+  // LOSTUPD §3a：打ちかけ＝欄の字が開いた時に握った見せ値と違う（今の st とは比べない＝卓替わりで旧卓の値が0になり空振りする）
+  function mochiDirty() {
+    const F = mochiForm;
+    if (!F || !F.snap) return false;
+    if (F.adding) return true;
+    if (F.rate !== F.r0txt || F.cv !== F.cv0txt) return true;
+    for (const [m, x] of Object.entries(F.snap.ppl)) {
+      if (Object.prototype.hasOwnProperty.call(F.vals, m) && F.vals[m] !== mochiPtText(x.v)) return true;
+      if (Object.prototype.hasOwnProperty.call(F.chips, m) && F.chips[m] !== String(x.c)) return true;
+    }
+    return false;
+  }
+  // LOSTUPD §3a：開いた後に他の端末が変えたか（人の値・版・居る居ない・卓の生の値と版）
+  function mochiStale(lt) {
+    const S = mochiForm && mochiForm.snap;
+    if (!S) return true;
+    if (lt.mochi_rate !== S.rate0 || lt.mochi_version !== S.mv || lt.mochi_chip_pt10 !== S.cpt0 || lt.mochi_chip_version !== S.cpv) return true;
+    const ps = mochiPeople(lt);
+    if (ps.length !== Object.keys(S.ppl).length) return true;
+    for (const p of ps) {
+      const x = S.ppl[p.member_id], y = mochiSnapP(p);
+      if (!x || x.v !== y.v || x.c !== y.c || x.rv !== y.rv || x.cv !== y.cv) return true;
+    }
+    return false;
+  }
+  const MOCHI_CONFLICT = '他の人が先に直しました。今の値を出したので、もう一度入れてください。';
+  const MOCHI_TBLCHG = 'ルールが変わって卓が替わりました。今の値を出したので、もう一度入れてください。';
+  // LOSTUPD §3a：卓 id が替わった＝作り直す。打ちかけが在った時だけ字（無ければ黙って今の値）
+  function mochiReinit(lt) { const d = !!mochiForm && mochiForm.tid !== lt.table_id && mochiDirty(); mochiInit(lt); if (d) mochiMsg = MOCHI_TBLCHG; }
   // 4k §1-6：1枚の pt の既定＝卓の mochi_chip_pt10 → ルールのチップ → 祝儀 → 空（窓を開く時と閉じる時の打ちかけ比べの両方がこれを使う＝写しを作らない）
   function mochiCv0(lt) { const R0 = lt.rules || {}; return [lt.mochi_chip_pt10, R0.chip_pt10, R0.shugi_pt10].find((x) => Number.isSafeInteger(x) && x >= 1); }
   function mochiSumText() {
@@ -1572,11 +1605,12 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (!lt) return '';
     const bar = '<div class="r-mochi-bar"><button type="button" class="r-mochi-tg" id="rMochiTg" aria-expanded="' + mochiOpen + '">' + (mochiOpen ? '閉じる ▴' : '対局前の得点 ▾') + '</button></div>';
     if (!mochiOpen) return bar;
-    if (!mochiForm || mochiForm.tid !== lt.table_id) mochiInit(lt);
+    if (!mochiForm || mochiForm.tid !== lt.table_id) mochiReinit(lt);
     const can = mochiCan(lt);
     const ps = mochiPeople(lt);
     for (const p of ps) if (!Object.prototype.hasOwnProperty.call(mochiForm.vals, p.member_id)) mochiForm.vals[p.member_id] = mochiPtText(p.value);
     for (const p of ps) if (!Object.prototype.hasOwnProperty.call(mochiForm.chips, p.member_id)) mochiForm.chips[p.member_id] = String(p.chip);
+    if (mochiForm.snap) for (const p of ps) if (!Object.prototype.hasOwnProperty.call(mochiForm.snap.ppl, p.member_id)) mochiForm.snap.ppl[p.member_id] = mochiSnapP(p); // LOSTUPD §3a：足した時の値と版を握る
     const ck = chipKeys(lt); // 後から足した人（［＋名前］・他の端末）
     const ro = can ? '' : ' disabled';
     let h = '<div class="r-white r-mochi-p" id="rMochi"><div class="r-mochi-head"><b>対局前の得点</b><button type="button" class="r-mochi-tg" id="rMochiTg" aria-expanded="true">閉じる ▴</button></div>';
@@ -1598,7 +1632,9 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   }
   function mochiGo() {
     const lt = mochiTable();
-    if (!lt || !mochiForm || mochiForm.tid !== lt.table_id || !mochiCan(lt)) return;
+    if (!lt || !mochiForm || !mochiCan(lt)) return;
+    if (mochiForm.tid !== lt.table_id) { mochiReinit(lt); render(); return; } // LOSTUPD §3a：卓が替わった（黙って return しない）
+    if (mochiStale(lt)) { mochiForm = null; mochiMsg = MOCHI_CONFLICT; render(); return; } // LOSTUPD §3a：混ぜない＝1つでも違えば送らない
     // §7-3：押した時の欄の値を握る（途中の読み直しで欄が変わっても使わない）
     const vals = { ...mochiForm.vals }, chips = { ...mochiForm.chips }, cvT = mochiForm.cv, rateT = mochiForm.rate;
     const rate = mochiRateIn(rateT);
@@ -1629,7 +1665,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const r = commit(ops);
     if (!r.ok) {
       // §4：開いたまま値を残す。人の門（名簿にいない・消した人を 0 から遠ざける）は字を分ける（§6-6）。conflict は欄を今の値に読み直す
-      if (r.err === 'conflict') { mochiForm = null; mochiMsg = '他の人が先に直しました。今の値を出したので、もう一度入れてください。'; }
+      if (r.err === 'conflict') { mochiForm = null; mochiMsg = MOCHI_CONFLICT; }
       else mochiMsg = r.at === 'member_id' ? '名簿にいないので、入れられませんでした' : r.msg || '入れられませんでした。' + errText(r);
       render(); return;
     }
@@ -3083,15 +3119,15 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     return h;
   }
   function wireFix() {
-    for (const b of el.querySelectorAll('[data-fix]')) b.onclick = () => { const [t, m, kind] = b.dataset.fix.split('|'); fixing = { t, m, kind }; render(); const i = el.querySelector('#sFixV'); if (i) i.focus(); };
+    for (const b of el.querySelectorAll('[data-fix]')) b.onclick = () => { const [t, m, kind] = b.dataset.fix.split('|'); const r0 = st.extras.find((e) => e.table_id === t && e.member_id === m && e.kind === kind); fixing = { t, m, kind, bv: r0 ? r0.version : 0 }; render(); const i = el.querySelector('#sFixV'); if (i) i.focus(); };
     const neg = el.querySelector('#sFixNeg'), go = el.querySelector('#sFixGo'), inp = el.querySelector('#sFixV');
     if (neg) neg.onclick = () => { const x = toInt(inp.value); if (!Number.isNaN(x)) inp.value = fmtCnt(-x); };
     if (go) go.onclick = () => {
       const x = toInt(String(inp.value).replace(/^\+/, ''));
       if (Number.isNaN(x) || Math.abs(x) > 999) { fixing = { ...fixing, err: '枚は −999〜999 の整数です。' }; render(); return; }
-      const row = st.extras.find((e) => e.table_id === fixing.t && e.member_id === fixing.m && e.kind === fixing.kind);
-      // base_version＝写しの行の版・行が無ければ 0（conflict は今の並びの帯＝［捨てる］で読み直す）
-      const r = commit([{ op: 'extra_set', table_id: fixing.t, member_id: fixing.m, kind: fixing.kind, value: x, base_version: row ? row.version : 0 }]);
+      // LOSTUPD §3b：base_version＝［直す］を押した時に握った版（押した時の st の版は使わない＝他の端末の枚を黙って戻さない）。倉庫で当たる conflict は今の並びの帯
+      const r = commit([{ op: 'extra_set', table_id: fixing.t, member_id: fixing.m, kind: fixing.kind, value: x, base_version: fixing.bv }]);
+      if (!r.ok && r.err === 'conflict') { const row = st.extras.find((e) => e.table_id === fixing.t && e.member_id === fixing.m && e.kind === fixing.kind); fixing = { t: fixing.t, m: fixing.m, kind: fixing.kind, bv: row ? row.version : 0, err: '他の人が先に直しました。今の枚を出したので、もう一度入れてください。' }; render(); return; } // LOSTUPD §3b：今の版に握り直して今の枚を出す（次の［入れる］は通る）
       if (!r.ok) { fixing = { ...fixing, err: r.msg || '入れられませんでした。' + errText(r) }; render(); return; }
       fixing = null; render();
     };

@@ -416,6 +416,63 @@ async function run(br, port) {
       await A.pg.click('#barR'); await A.pg.waitForSelector('#rRules');
       ok('C8 nyu にも［このルールにする］と打つ箱が出る', (await has(A.pg, '#rRuleGo')) && (await has(A.pg, '#rRules .box')));
     }
+
+    // LOSTUPD §3a（12-08）：対局前の得点は混ぜない＝開いた後に他の端末が1行でも変えたら送らず字・欄は今の値（触っていない人の値を黙って戻さない）
+    const mkp = async (pg, sel, v) => { await pg.click(sel); for (let j = 0; j < 10; j++) await pg.click('#mKp [data-kp="bs"]'); for (const ch of String(v)) await pg.click('#mKp [data-kp="' + (ch === '-' ? 'neg' : ch === '.' ? 'dot' : ch) + '"]'); };
+    const reread = async (pg, dev) => { const n0 = reads(dev); await vis(pg); await waitFor(() => reads(dev) > n0, 8000); await sleep(700); };
+    if (want('C9')) {
+      mkRoom('g1', [...base(), H1]);
+      const A = await device('A9', 'u1', seedOf('u1', 'g1'));
+      await openR(A.pg, 'g1'); await sleep(300);
+      await A.pg.click('#rMochiTg'); await A.pg.waitForSelector('[data-mo="m2"]');
+      dbApply('g1', [{ op: 'extra_set', table_id: 't1', member_id: 'm1', kind: 'mochi', value: 1000, base_version: 0 }]); // B が山田を 100.0
+      await reread(A.pg, 'A9');
+      await mkp(A.pg, '[data-mo="m2"]', '-100'); await A.pg.click('#rMochiGo'); await sleep(800);
+      ok('C9 他の端末が変えた後の［入れる］＝送らない', opsOf('A9', 'extra_set').length === 0, opsOf('A9', 'extra_set'));
+      ok('C9 字「他の人が先に直しました…」', ((await txt(A.pg, '#rMochiErr')) || '').startsWith('他の人が先に直しました'), await txt(A.pg, '#rMochiErr'));
+      ok('C9 開き直した欄の山田＝100.0（今の値）', (await A.pg.inputValue('[data-mo="m1"]').catch(() => null)) === '100.0', await A.pg.inputValue('[data-mo="m1"]').catch(() => null));
+      ok('C9 倉庫の山田は 100.0 のまま・鈴木は入っていない', DB.get('g1').st.extras.some((x) => x.member_id === 'm1' && x.kind === 'mochi' && x.value === 1000) && !DB.get('g1').st.extras.some((x) => x.member_id === 'm2' && x.kind === 'mochi'));
+      await mkp(A.pg, '[data-mo="m2"]', '-100'); await A.pg.click('#rMochiGo');
+      await waitFor(() => DB.get('g1').st.extras.some((x) => x.member_id === 'm2' && x.kind === 'mochi' && x.value === -1000), 8000);
+      ok('C9 開き直した後は入る（鈴木 −100.0・山田 100.0 は残る）', DB.get('g1').st.extras.some((x) => x.member_id === 'm2' && x.kind === 'mochi' && x.value === -1000) && DB.get('g1').st.extras.some((x) => x.member_id === 'm1' && x.kind === 'mochi' && x.value === 1000));
+    }
+    // LOSTUPD §3a：卓が替わった（他の端末のルール変更）＝打ちかけが在れば字・無ければ黙って今の値
+    if (want('C11')) {
+      mkRoom('g2', [...base(), H1]);
+      const A = await device('A11', 'u1', seedOf('u1', 'g2'));
+      await openR(A.pg, 'g2'); await sleep(300);
+      await A.pg.click('#rMochiTg'); await A.pg.waitForSelector('[data-mo="m1"]');
+      await mkp(A.pg, '[data-mo="m1"]', '50');
+      dbApply('g2', [split(chipR(30))]);
+      await reread(A.pg, 'A11');
+      if (!(await has(A.pg, '#rMochiErr')) && (await has(A.pg, '#rMochiGo'))) { await A.pg.click('#rMochiGo'); await sleep(500); }
+      ok('C11 打ちかけ在り＋卓が替わった＝字「ルールが変わって卓が替わりました…」', ((await txt(A.pg, '#rMochiErr')) || '').startsWith('ルールが変わって卓が替わりました'), await txt(A.pg, '#rMochiErr'));
+      ok('C11 送っていない', opsOf('A11', 'extra_set').length === 0, opsOf('A11', 'extra_set'));
+      mkRoom('g3', [...base(), H1]);
+      const B = await device('B11', 'u1', seedOf('u1', 'g3'));
+      await openR(B.pg, 'g3'); await sleep(300);
+      await B.pg.click('#rMochiTg'); await B.pg.waitForSelector('[data-mo="m1"]');
+      dbApply('g3', [split(chipR(30))]);
+      await reread(B.pg, 'B11');
+      ok('C11b 打ちかけ無し＋卓が替わった＝字なし（黙って今の値）', !(await has(B.pg, '#rMochiErr')) && (await has(B.pg, '[data-mo="m1"]')), await txt(B.pg, '#rMochiErr'));
+    }
+    // LOSTUPD §3b：精算の［直す］は押した時の版を送る・端末の中の conflict＝今の枚に握り直して字・次は通る
+    if (want('C10')) {
+      mkRoom('g4', [...base(), H1, { op: 'extra_add', table_id: 't1', member_id: 'm1', kind: 'chip', add: 2 }, { op: 'extra_add', table_id: 't1', member_id: 'm2', kind: 'chip', add: -2 }, split(chipR(30))]);
+      const A = await device('A10', 'u1', seedOf('u1', 'g4'));
+      await openR(A.pg, 'g4'); await sleep(300);
+      await A.pg.click('#rEnd'); await A.pg.waitForSelector('[data-fix]');
+      const F = '[data-fixrow="t1|m1|chip"]';
+      await A.pg.click(F + ' [data-fix]'); await A.pg.waitForSelector('#sFixV');
+      dbApply('g4', [{ op: 'extra_set', table_id: 't1', member_id: 'm1', kind: 'chip', value: 5, base_version: 1 }]); // B が +5 に
+      await reread(A.pg, 'A10');
+      await A.pg.fill('#sFixV', '3'); await A.pg.click('#sFixGo'); await sleep(800);
+      ok('C10 他の端末が変えた後＝送らない・倉庫は +5 のまま', opsOf('A10', 'extra_set').length === 0 && DB.get('g4').st.extras.some((x) => x.table_id === 't1' && x.member_id === 'm1' && x.kind === 'chip' && x.value === 5), opsOf('A10', 'extra_set'));
+      ok('C10 欄の下に字「他の人が先に直しました…」・欄は今の +5', ((await txt(A.pg, '#sFixErr')) || '').startsWith('他の人が先に直しました') && (await A.pg.inputValue('#sFixV').catch(() => null)) === '+5', [await txt(A.pg, '#sFixErr'), await A.pg.inputValue('#sFixV').catch(() => null)]);
+      await A.pg.fill('#sFixV', '3'); await A.pg.click('#sFixGo');
+      await waitFor(() => DB.get('g4').st.extras.some((x) => x.table_id === 't1' && x.member_id === 'm1' && x.kind === 'chip' && x.value === 3), 8000);
+      ok('C10 握り直した後の［入れる］は通る（+3・版は今の版）', DB.get('g4').st.extras.some((x) => x.table_id === 't1' && x.member_id === 'm1' && x.kind === 'chip' && x.value === 3) && opsOf('A10', 'extra_set').some((o) => o.base_version === 2), opsOf('A10', 'extra_set'));
+    }
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 6).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
   return { pass, fail, bad };
@@ -429,7 +486,7 @@ const MUT = [
   { file: G, from: "const v = table ? chainView(st, table.table_id) :", to: 'const v = table ? tableView(st, table.table_id) :', name: '対局の頁を鎖でなく自分の卓だけ（C2）', only: 'C2' },
   { file: G, from: "const fix = i < v.splits.length && !v.splits[i].same &&", to: 'const fix = i < v.splits.length &&', name: '鍵が同じ区切りでも［直す］を出す（C3）', only: 'C3' },
   { file: G, from: " && st.extras.some((e) => e.table_id === p.table_id);", to: ';', name: '前の卓に行が無くても［直す］を出す（C3b）', only: 'C3' },
-  { file: G, from: "base_version: row ? row.version : 0 }", to: 'base_version: 0 }', name: '［直す］の base_version を写しの版にしない（C3）', only: 'C3' },
+  { file: G, from: "base_version: fixing.bv }", to: 'base_version: 0 }', name: '［直す］の base_version を写しの版にしない（C3）', only: 'C3' },
   { file: G, from: "(closingOn() || goHome ? ' disabled' : '') + '>直す</button>'", to: "(closingOn() ? ' disabled' : '') + '>直す</button>'", name: 'A11-v2-1 送りの間も［直す］を押せる（C5）', only: 'C5' },
   { file: G, from: "if (!dead && page === 'seisan' && fixing && el.querySelector('#sFixV')) return;", to: '', name: 'A11-v2-1 打っている間も描き直す（C5）', only: 'C5' },
   { file: G, from: "    table = chainLast(t); R = table ? table.rules : baseRules();", to: '    table = t || null; R = table ? table.rules : baseRules();', name: '卓を鎖の最後にしない（C2・C4）', only: 'C2,C4' },
@@ -447,6 +504,12 @@ const MUT = [
   { file: L, from: "const ch = tableChain(st, head.table_id), inChain = new Set(ch);", to: "const ch = [head.table_id], inChain = new Set(ch);", name: 'ホームを鎖で数えない（C2）', only: 'C2' },
   { file: 'js/gamen-rules.mjs', from: ", sp, onChange: () => { readBoxes(); for (const s of el.querySelectorAll('[data-sum]')) s.innerHTML = sumText(s.dataset.sum); } });", to: ', sp });', name: '3l F1 打っても行の頭の字を描き直さない（C6）', only: 'C6' },
   { file: G, from: "    ruleNote = table.table_id !== was ? ruleChangedText(chainView(st, table.table_id)) : null;", to: '    ruleNote = null;', name: '［ルール］で変えた後に帯を出さない（C6）', only: 'C6' },
+  { file: G, from: "if (mochiStale(lt)) { mochiForm = null; mochiMsg = MOCHI_CONFLICT; render(); return; }", to: '', name: 'LOSTUPD 対局前の得点を混ぜて送る（開いた後の変更を見ない）（C9）', only: 'C9' },
+  { file: G, from: "if (lt.mochi_rate !== S.rate0 || lt.mochi_version !== S.mv || lt.mochi_chip_pt10 !== S.cpt0 || lt.mochi_chip_version !== S.cpv) return true;\n    const ps = mochiPeople(lt);\n    if (ps.length !== Object.keys(S.ppl).length) return true;", to: "const ps = mochiPeople(lt); return false;", name: 'LOSTUPD 写しと今を比べない（C9）', only: 'C9' },
+  { file: G, from: "if (d) mochiMsg = MOCHI_TBLCHG;", to: '', name: 'LOSTUPD 卓が替わっても字を出さない（C11）', only: 'C11' },
+  { file: G, from: "if (!F || !F.snap) return false;", to: 'return true;', name: 'LOSTUPD 打ちかけが無くても字を出す（C11b）', only: 'C11' },
+  { file: G, from: "base_version: fixing.bv }", to: "base_version: (st.extras.find((e) => e.table_id === fixing.t && e.member_id === fixing.m && e.kind === fixing.kind) || { version: 0 }).version }", name: 'LOSTUPD ［直す］が押した時の今の版を送る（C10）', only: 'C10' },
+  { file: G, from: "bv: row ? row.version : 0, err:", to: 'bv: fixing.bv, err:', name: 'LOSTUPD conflict の後も古い版のまま＝次も通らない（C10）', only: 'C10' },
 ];
 (async () => {
   LIB = await import(pathToFileURL(path.join(ROOT, 'lib/room-state.mjs')).href);

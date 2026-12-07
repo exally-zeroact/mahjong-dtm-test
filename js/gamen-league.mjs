@@ -415,7 +415,7 @@ function openEdit(rid, lid) {
   if (!lg) { listMsg = { text: errText({ err: 'bad', at: 'league' }, 'league') }; renderList(); return; }
   const p = loadP(rid).save[lid];
   const val = p ? { ...lg, ...p.op, players_main: lg.players_main } : lg;
-  openForm({ mode: 'edit', rid, lid, val });
+  openForm({ mode: 'edit', rid, lid, val, baseVersion: p ? p.op.base_version : lg.version }); // LOSTUPD §2：開いた時の版を握る（印が在れば印の版）
 }
 function renderRank() {
   const opts = form.rank === RANK_OLD[0] ? [...RANKS, RANK_OLD] : RANKS;
@@ -468,8 +468,8 @@ async function submit() {
     if (f.mode === 'create') {
       p = { op_id: uuid(), op: { op: 'league_create', league_id: uuid(), name: v.name, date_from: null, date_to: null, rank_by: v.rank_by, min_games: v.min_games, players_main: v.players_main, rules: v.rules, rules_alt: v.rules_alt } };
       P.create = p;
-    } else {
-      p = { op_id: uuid(), op: { op: 'league_save', league_id: f.lid, base_version: lg.version, name: v.name, rank_by: v.rank_by, min_games: v.min_games, rules: v.rules } };
+    } else { // LOSTUPD §2：base_version＝開いた時の版（読み直しの後の今の版を使うと先の変更を黙って上書きする）
+      p = { op_id: uuid(), op: { op: 'league_save', league_id: f.lid, base_version: f.baseVersion, name: v.name, rank_by: v.rank_by, min_games: v.min_games, rules: v.rules } };
       if (v.rules_alt !== undefined) p.op.rules_alt = v.rules_alt; // L1alt：alt の無いリーグは鍵ごと送らない
       P.save[f.lid] = p;
     }
