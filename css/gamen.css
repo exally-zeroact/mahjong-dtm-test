@@ -69,7 +69,7 @@
 .r-nm { position: relative; width: 100%; padding: 0 2px; font: inherit; font-size: 15px; font-weight: 700; border: 0; border-radius: 8px; background: transparent; color: var(--c-ji); height: auto; min-height: 36px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; word-break: break-all; }
 .r-nm::after { content: ""; position: absolute; inset: -4px 0; }
 .r-nm-add { font-size: 14px; background: var(--c-seg); color: var(--c-kon); }
-.r-hyou td small { display: block; margin-top: 2px; font-size: 11px; line-height: 1.2; color: var(--c-ji-usui); white-space: nowrap; } /* MIKIRE S2：数の途中で折らない＝入らない時は js/fit-num.mjs が縮め、空白の所で折る */
+.r-hyou td small { display: block; margin-top: 2px; font-size: 11px; line-height: 1.2; color: var(--c-ji-usui); white-space: normal; overflow-wrap: anywhere; word-break: break-all; }
 .r-hyou tfoot th, .r-hyou tfoot td { position: sticky; bottom: 0; height: 44px; font-size: 17px; font-weight: 800; background: var(--c-seg); border-bottom: 0; }
 .r-row { cursor: pointer; }
 .r-row:active > * { background: var(--c-haikei); }

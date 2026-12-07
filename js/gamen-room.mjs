@@ -1189,7 +1189,6 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (LG && isL() && !shut() && !lgGone()) h += lgEndHtml('r'); // LEAGUE-SHUURYOU §2(a)：L・終えていない時はいつも（半荘の無い日でも）・［対局を中断］の下
     el.innerHTML = h;
     fitNums(el, '.r-w-big, .r-hyou td b'); // 4g
-    fitNums(el, '.r-hyou td small', { min: 8, space: true }); // MIKIRE S2：順位と点（1位 −99,900）を数の途中で折らない
     const wrap = el.querySelector('.r-hyou-wrap');
     if (wrap) wrap.scrollTop = wrap.scrollHeight;
     wireRoom(); wireBands(); wireLgEnd('r');
