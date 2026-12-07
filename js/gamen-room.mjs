@@ -229,7 +229,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   let fixing = null;      // C4 §3b：精算の内訳で［直す］を開いている前の卓の枚 { t, m, kind }
   const kumiDraft = new Map(); // 12-02 総当たり2 P1：組替えの選ぶ頁で［始める］の前に ‹ で戻った時の選びかけ（卓の id → 席・端末の中だけ）
   const seatDraft = new Map(); // 12-07 SIM R3：ふつうの部屋で［人を替える］→選ぶ→（［始める］の前でも後でも）点を入れずに戻った時の選んだ席（卓の id → { seats, han＝その時の鎖の半荘の数 }・端末の中だけ・半荘が増えたら使わない）
-  const chainHan = (tid) => { const ch = tableChain(st, tid); return st.hanchans.filter((h) => ch.includes(h.table_id) && !h.voided).length; };
+  const chainHan = (tid) => seenN(tid); // 12-07 本番前 taiketsu 止め：取り消した半荘も数える（増えるだけ）＝他の端末が取り消して入れ直しても数が戻らず、取り消した席を出さない
   const toRoom = () => { if (picking && picking.reK === 'new' && picking.tid) kumiDraft.set(picking.tid, picking.seats.slice()); else if (picking && !picking.only && !picking.nx && picking.tid && tOf(picking.tid) && !lgDay(tOf(picking.tid)) && picking.seats.length) seatDraft.set(picking.tid, { seats: picking.seats.slice(), han: chainHan(picking.tid) }); if (entry && !entry.hanchan_id && entry.picked && tOf(entry.tid) && !lgDay(tOf(entry.tid))) seatDraft.set(entry.tid, { seats: entry.seats.slice(), han: chainHan(entry.tid) }); tKai = null; takuDel = null; endAsk = false; lgAsk = false; lgOk = false; page = 'room'; entry = null; picking = null; viewSnap = false; confirming = false; closeErr = null; pmErr = null; fixing = null; ruleCtl = null; ruleMsg = null; ruleMem = null; ruleMemSeq++; ruleMemo = false; hist = null; histSeq++; histMsg = null; histWait = null; render(); };
 
   if (!room.rules) {
