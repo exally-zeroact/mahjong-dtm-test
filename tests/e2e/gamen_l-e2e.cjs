@@ -37,7 +37,7 @@ export function showLogin(cb) { window.__login = (window.__login || 0) + 1; wind
 `;
 
 let mutate = null;
-let LIB = null, RL = null, RULES = null, LR4 = null, LR3 = null, LR3X = null;
+let LIB = null, RL = null, RULES = null, LR4 = null, LR3 = null, LR3X = null, LR4YX = null;
 const DB = new Map();   // rid → { kind, name, rules, closed, read_ver, channel_key, st, results, roles, owner, leagues: [], days: [] }
 const LOG = [];
 const CTL = {};         // dev → { forceWrite: [返し…], holdFirstLeagueAdd: ms }
@@ -114,7 +114,7 @@ function mkRoom(rid, { roles = {}, closed = false } = {}) {
 }
 function mkLeague(rid, o) {
   const R = DB.get(rid);
-  const lg = { league_id: o.league_id, name: o.name || '金曜リーグ', date_from: o.date_from || null, date_to: o.date_to || null, rank_by: 'pt', min_games: 0, players_main: o.rules.players, rules: o.rules, rules_alt: o.rules_alt || null, version: 1, l_uid: o.l_uid || 'u1', voided: false };
+  const lg = { league_id: o.league_id, name: o.name || '金曜リーグ', date_from: o.date_from || null, date_to: o.date_to || null, rank_by: 'pt', min_games: 0, players_main: o.rules.players, rules: o.rules, rules_alt: o.rules_alt || null, rules_alt2: o.rules_alt2 || null, version: 1, l_uid: o.l_uid || 'u1', voided: false };
   R.leagues.push(lg); return lg;
 }
 /* 台の種＝L（u1）が書いた形で当てる（門を通す） */
@@ -129,7 +129,7 @@ function stPart(st, keep) { // keep(session)＝出す開催
   o.hanchans = o.hanchans.filter((h) => tids.has(h.table_id)); o.extras = o.extras.filter((x) => tids.has(x.table_id)); o.settles = (o.settles || []).filter((x) => sids.has(x.session_id));
   return o;
 }
-const lgOut = (R, l, uid) => ({ league_id: l.league_id, name: l.name, date_from: l.date_from, date_to: l.date_to, rank_by: l.rank_by, min_games: l.min_games, players_main: l.players_main, rules: l.rules, rules_alt: l.rules_alt, version: l.version, voided: l.voided, ...(l.created_at ? { created_at: l.created_at } : {}), l: l.l_uid === uid });
+const lgOut = (R, l, uid) => ({ league_id: l.league_id, name: l.name, date_from: l.date_from, date_to: l.date_to, rank_by: l.rank_by, min_games: l.min_games, players_main: l.players_main, rules: l.rules, rules_alt: l.rules_alt, rules_alt2: l.rules_alt2 ?? null, version: l.version, voided: l.voided, ...(l.created_at ? { created_at: l.created_at } : {}), l: l.l_uid === uid });
 function mjRead(uid, a) {
   const R = DB.get(a.p_room_id);
   if (!R || !roleOf(R, uid)) return { ok: false, err: 'gone' };
@@ -202,7 +202,7 @@ mjWrite = async function (dev, uid, a) {
   if (R && !c.forceWrite.length && a.p_ops.length === 1 && a.p_ops[0].op === 'league_create') {
     if (R.results.has(a.p_op_id)) return R.results.get(a.p_op_id);
     const o = a.p_ops[0];
-    R.leagues.push({ league_id: o.league_id, name: o.name, date_from: o.date_from, date_to: o.date_to, rank_by: o.rank_by, min_games: o.min_games, players_main: o.players_main, rules: o.rules, rules_alt: o.rules_alt, version: 1, l_uid: uid, voided: false, created_at: '2026-11-27T23:00:00+09:00' });
+    R.leagues.push({ league_id: o.league_id, name: o.name, date_from: o.date_from, date_to: o.date_to, rank_by: o.rank_by, min_games: o.min_games, players_main: o.players_main, rules: o.rules, rules_alt: o.rules_alt, rules_alt2: o.rules_alt2 ?? null, version: 1, l_uid: uid, voided: false, created_at: '2026-11-27T23:00:00+09:00' });
     R.read_ver++;
     const r = { ok: true, read_ver: R.read_ver }; R.results.set(a.p_op_id, r); return r;
   }
@@ -215,9 +215,12 @@ mjWrite = async function (dev, uid, a) {
     else if (lg.l_uid !== uid) r = { ok: false, err: 'mj_role', need: 'L' };
     else if ('rules' in o && o.rules.players !== lg.players_main) r = { ok: false, err: 'bad', at: 'rules' };
     else if ('rules_alt' in o && o.rules_alt !== null && o.rules_alt.players !== 7 - lg.players_main) r = { ok: false, err: 'bad', at: 'rules_alt' };
+    // LGMIX：rules_alt2 は players 4 だけ・stop4＝alt2 の在るリーグで主を変えて鍵が無い → bad at rules_alt2
+    else if ('rules_alt2' in o && o.rules_alt2 !== null && o.rules_alt2.players !== 4) r = { ok: false, err: 'bad', at: 'rules_alt2' };
+    else if (!('rules_alt2' in o) && lg.rules_alt2 && 'rules' in o && JSON.stringify(o.rules) !== JSON.stringify(lg.rules)) r = { ok: false, err: 'bad', at: 'rules_alt2' };
     else if (o.base_version !== lg.version) r = { ok: false, err: 'conflict', at: { league_id: lg.league_id, what: 'league' }, cur: { version: lg.version } };
     else {
-      for (const k of ['name', 'rank_by', 'min_games', 'rules', 'rules_alt', 'date_from', 'date_to']) if (k in o) lg[k] = o[k];
+      for (const k of ['name', 'rank_by', 'min_games', 'rules', 'rules_alt', 'rules_alt2', 'date_from', 'date_to']) if (k in o) lg[k] = o[k];
       lg.version++; R.read_ver++; r = { ok: true, read_ver: R.read_ver };
     }
     R.results.set(a.p_op_id, r); return r;
@@ -261,14 +264,22 @@ async function run(br, port) {
   const openForm = async (pg) => { await pg.click('#lAdd'); if (await pg.isVisible('#vPick')) await pg.click('#vPick [data-pick="ra"]'); await pg.waitForSelector('#vForm:not([hidden]) #fGo'); };
   let NM = '';
   try {
-    // L1 A22 規定の半荘数が無い・min_games 0／L1alt（12-04 司さん「そんなリーグ無いならいらん」）もう一方の打ち方の欄が無い・作る＝rules_alt null／A24② 作れたらそのリーグの対局の頁へ
+    // L1 A22 規定の半荘数が無い・min_games 0／LGMIX（12-08 司さん「リーグで3人打ちと4人3打ちを復活」・lgmix_sadame v3 §3）ほかの打ち方＝主でない組ごとに1行／A24② 作れたらそのリーグの対局の頁へ
     if (want('L1')) try { NM = 'L1';
       DB.clear(); mkRoom('ra');
       const A = await device('A1', 'u1');
       await openList(A.pg); await openForm(A.pg);
-      ok('L1 規定の半荘数の欄が無い', !(await has(A.pg, '#fMin')) && !((await txt(A.pg, '#vForm')) || '').includes('規定の半荘'));
-      ok('L1alt もう一方の打ち方の欄が無い（#fAlt・#aOn・字）', !(await has(A.pg, '#fAlt')) && !(await has(A.pg, '#aOn')) && !((await txt(A.pg, '#vForm')) || '').includes('もう一方') && !((await txt(A.pg, '#vForm')) || '').includes('の卓も使う'));
-      ok('L1alt 主の打ち方の選びは残る', ((await txt(A.pg, '#vForm')) || '').includes('主の打ち方'));
+      const fv = async (pg) => (await txt(pg, '#vForm')) || '';
+      ok('L1 規定の半荘数の欄が無い', !(await has(A.pg, '#fMin')) && !(await fv(A.pg)).includes('規定の半荘'));
+      ok('LGMIX 主4人＝ほかの打ち方は「3人の卓も使う」「4人3打ちの卓も使う」の2行・注の字は無い', (await fv(A.pg)).includes('ほかの打ち方') && (await has(A.pg, '#fAlt [data-aon="3"]')) && (await has(A.pg, '#fAlt [data-aon="4y"]')) && !(await has(A.pg, '#fAlt [data-aon="4"]')) && ((await txt(A.pg, '#fAlt')) || '').includes('4人3打ちの卓も使う') && !(await fv(A.pg)).includes('もう一方'), await txt(A.pg, '#fAlt'));
+      ok('L1 主の打ち方の選びは残る', (await fv(A.pg)).includes('主の打ち方'));
+      await A.pg.click('#fAlt [data-aon="3"]'); await A.pg.click('#fAlt [data-aon="4y"]');
+      ok('LGMIX 入にした行に持ち点／返し・ウマの行が出る', ((await txt(A.pg, '#fAlt')) || '').includes('3人の持ち点／返し') && ((await txt(A.pg, '#fAlt')) || '').includes('4人3打ちのウマ'));
+      // 主を3人にする → 3人の行は消え 4人・4人3打ちの行／主を4人に戻す → 3人の行は切（主になった組の行は切る）
+      await A.pg.click('#fRules [data-players="3"]');
+      ok('LGMIX 主3人＝行は 4人・4人3打ち', (await has(A.pg, '#fAlt [data-aon="4"]')) && (await has(A.pg, '#fAlt [data-aon="4y"]')) && !(await has(A.pg, '#fAlt [data-aon="3"]')));
+      await A.pg.click('#fRules [data-players="4"]');
+      ok('LGMIX 主に一度なった組（3人）の行は切に戻る・4人3打ちは入のまま', (await A.pg.getAttribute('#fAlt [data-aon="3"]', 'aria-checked')) === 'false' && (await A.pg.getAttribute('#fAlt [data-aon="4y"]', 'aria-checked')) === 'true');
       await A.pg.fill('#fName', '火曜リーグ');
       await shot(A.pg, 'form');
       await A.pg.click('#fGo');
@@ -276,34 +287,53 @@ async function run(br, port) {
       const cr = opsOf('A1', 'league_create')[0];
       ok('L1 送る min_games は 0', cr && cr.min_games === 0, cr && cr.min_games);
       ok('L1 5x 期間は null で送る・期間の欄は無い', cr && cr.date_from === null && cr.date_to === null && !(await has(A.pg, '#fFrom')) && !(await has(A.pg, '#fTo')), cr && [cr.date_from, cr.date_to]);
-      ok('L1alt 作る＝rules_alt は null（鍵は在る）', !!cr && 'rules_alt' in cr && cr.rules_alt === null, cr && cr.rules_alt);
+      ok('LGMIX 作る＝rules_alt は null（3人は切）', !!cr && 'rules_alt' in cr && cr.rules_alt === null, cr && cr.rules_alt);
+      ok('LGMIX 作る＝rules_alt2 は4人3打ち（players 4・yon3・主の写し rate 100）', !!cr && cr.rules_alt2 && cr.rules_alt2.players === 4 && cr.rules_alt2.yon3 === true && cr.rules_alt2.rate === cr.rules.rate, cr && cr.rules_alt2);
       const u = new URL(A.pg.url());
       ok('L1 作れたらそのリーグの対局の頁へ', u.pathname.endsWith('/taikyoku.html') && u.searchParams.get('room') === 'ra' && !!cr && u.searchParams.get('league') === cr.league_id, A.pg.url());
-      // (i) alt の無いリーグを名前だけ直す → rules_alt の鍵を送らない
+      // 全部切で作る → rules_alt2 の鍵を送らない（stop3）
+      DB.clear(); mkRoom('ra');
+      const C = await device('A1c', 'u1');
+      await openList(C.pg); await openForm(C.pg);
+      await C.pg.fill('#fName', '水曜リーグ'); await C.pg.click('#fGo');
+      await waitFor(() => opsOf('A1c', 'league_create').length >= 1, 5000);
+      const cc = opsOf('A1c', 'league_create')[0];
+      ok('LGMIX 全部切で作る＝rules_alt null・rules_alt2 の鍵なし', !!cc && cc.rules_alt === null && !('rules_alt2' in cc), cc && Object.keys(cc));
+      // (i) alt も alt2 も無いリーグを名前だけ直す → rules_alt null・rules_alt2 の鍵なし
       DB.clear(); mkRoom('ra'); mkLeague('ra', { league_id: LID, name: '金曜リーグ', rules: LR4 });
-      mkLeague('ra', { league_id: LID_ALT, name: '土曜リーグ', rules: LR4, rules_alt: LR3X });
+      mkLeague('ra', { league_id: LID_ALT, name: '土曜リーグ', rules: LR4, rules_alt: LR3X, rules_alt2: LR4YX });
       const B = await device('A1b', 'u1');
       await openList(B.pg);
       await B.pg.click('[data-edit="' + LID + '"]'); await B.pg.waitForSelector('#vForm:not([hidden]) #fGo');
       await B.pg.fill('#fName', '金曜リーグ2');
       await B.pg.click('#fGo'); await waitFor(() => opsOf('A1b', 'league_save').length >= 1, 5000);
       const s1 = opsOf('A1b', 'league_save')[0];
-      ok('L1alt (i) alt の無いリーグの直す＝rules_alt の鍵を送らない', !!s1 && !('rules_alt' in s1) && s1.name === '金曜リーグ2', s1 && Object.keys(s1));
-      ok('L1alt (i) 倉庫の alt は無いまま', DB.get('ra').leagues.find((l) => l.league_id === LID).rules_alt === null);
-      // (ii) alt の在るリーグで主のチップを替えて保存 → rules_alt は主の写し＋在る alt の人数・持ち点・返し・ウマ
+      ok('LGMIX (i) ほかの無いリーグの直す＝rules_alt null・rules_alt2 の鍵なし', !!s1 && 'rules_alt' in s1 && s1.rules_alt === null && !('rules_alt2' in s1) && s1.name === '金曜リーグ2', s1 && Object.keys(s1));
+      ok('LGMIX (i) 倉庫の alt・alt2 は無いまま', DB.get('ra').leagues.find((l) => l.league_id === LID).rules_alt === null && DB.get('ra').leagues.find((l) => l.league_id === LID).rules_alt2 === null);
+      // (ii) alt（3人）＋alt2（4人3打ち）のリーグ＝2行とも入で開く・主のチップと4人3打ちの持ち点を替えて保存
+      await B.pg.waitForSelector('#vList [data-edit="' + LID_ALT + '"]');
+      ok('LGMIX 一覧の行の下の字は 3人・4人3打ち も見せる', ((await txt(B.pg, '[data-lg="' + LID_ALT + '"] .row-sub')) || '').includes('3人') && ((await txt(B.pg, '[data-lg="' + LID_ALT + '"] .row-sub')) || '').includes('4人3打ち'), await txt(B.pg, '[data-lg="' + LID_ALT + '"] .row-sub'));
+      await B.pg.click('[data-edit="' + LID_ALT + '"]'); await B.pg.waitForSelector('#vForm:not([hidden]) #fGo');
+      ok('LGMIX (ii) 在る alt・alt2 は入で開く・持ち点は在る値', (await B.pg.getAttribute('#fAlt [data-aon="3"]', 'aria-checked')) === 'true' && (await B.pg.getAttribute('#fAlt [data-aon="4y"]', 'aria-checked')) === 'true' && ((await txt(B.pg, '#fAlt')) || '').includes('35,000'), await txt(B.pg, '#fAlt'));
+      await B.pg.click('#fAlt [data-aopen="4y:ps"]');
+      await B.pg.evaluate(() => { document.querySelector('#rChip').value = '3.0'; document.querySelector('#fAlt input[data-ak="4y"][data-af="start_pts"]').value = '27000'; });
+      await shot(B.pg, 'form_alt2');
+      await B.pg.click('#fGo'); await waitFor(() => opsOf('A1b', 'league_save').length >= 2, 5000);
+      const s2 = opsOf('A1b', 'league_save')[1], ra = s2 && s2.rules_alt, rb = s2 && s2.rules_alt2;
+      ok('LGMIX (ii) 主のチップは新しい値', !!s2 && s2.rules && s2.rules.chip_pt10 === 30, s2 && s2.rules && s2.rules.chip_pt10);
+      ok('LGMIX (ii) rules_alt は主の写し（チップ 30）＋3人の持ち点・返し・ウマは前のまま', !!ra && ra.chip_pt10 === 30 && ra.players === 3 && ra.start_pts === LR3X.start_pts && ra.return_pts === LR3X.return_pts && JSON.stringify(ra.uma) === JSON.stringify(LR3X.uma) && ra.yon3 === undefined, ra);
+      ok('LGMIX (ii) rules_alt2 は主の写し（チップ 30）＋yon3・持ち点は替えた 27000・返し・ウマは前のまま', !!rb && rb.chip_pt10 === 30 && rb.players === 4 && rb.yon3 === true && rb.start_pts === 27000 && rb.return_pts === LR4YX.return_pts && JSON.stringify(rb.uma) === JSON.stringify(LR4YX.uma), rb);
+      const g2 = DB.get('ra').leagues.find((l) => l.league_id === LID_ALT);
+      ok('LGMIX (ii) 偽の倉庫で alt・alt2 が残る', !!g2.rules_alt && g2.rules_alt.chip_pt10 === 30 && !!g2.rules_alt2 && g2.rules_alt2.start_pts === 27000, [g2.rules_alt, g2.rules_alt2]);
+      // (iii) 4人3打ちを切って保存 → rules_alt2 null を送る（鍵は在る）
       await B.pg.waitForSelector('#vList [data-edit="' + LID_ALT + '"]');
       await B.pg.click('[data-edit="' + LID_ALT + '"]'); await B.pg.waitForSelector('#vForm:not([hidden]) #fGo');
-      ok('L1alt (ii) alt の在るリーグの頁にも欄が無い', !(await has(B.pg, '#fAlt')) && !(await has(B.pg, '#aOn')));
-      await B.pg.evaluate(() => { document.querySelector('#rChip').value = '3.0'; });
-      await B.pg.click('#fGo'); await waitFor(() => opsOf('A1b', 'league_save').length >= 2, 5000);
-      const s2 = opsOf('A1b', 'league_save')[1], ra = s2 && s2.rules_alt;
-      ok('L1alt (ii) 主のチップは新しい値', !!s2 && s2.rules && s2.rules.chip_pt10 === 30, s2 && s2.rules && s2.rules.chip_pt10);
-      ok('L1alt (ii) rules_alt のチップも新しい値（主の写し）', !!ra && ra.chip_pt10 === 30, ra);
-      ok('L1alt (ii) rules_alt の人数・持ち点・返し・ウマは前のまま', !!ra && ra.players === 3 && ra.start_pts === LR3X.start_pts && ra.return_pts === LR3X.return_pts && JSON.stringify(ra.uma) === JSON.stringify(LR3X.uma) && ra.yon3 === undefined, ra);
-      const g2 = DB.get('ra').leagues.find((l) => l.league_id === LID_ALT);
-      ok('L1alt (ii) 偽の倉庫で alt が残る（chip 30・持ち点 前のまま）', !!g2.rules_alt && g2.rules_alt.chip_pt10 === 30 && g2.rules_alt.start_pts === LR3X.start_pts, g2.rules_alt);
-      await B.pg.waitForSelector('#vList [data-lg="' + LID_ALT + '"]');
-      ok('L1alt 一覧の行の下の字は在る alt を見せる（4人打ち・3人打ち）', ((await txt(B.pg, '[data-lg="' + LID_ALT + '"] .row-sub')) || '').includes('3人'), await txt(B.pg, '[data-lg="' + LID_ALT + '"] .row-sub'));
+      await B.pg.click('#fAlt [data-aon="4y"]');
+      ok('LGMIX (iii) 切にした行は持ち点の行が消える', !((await txt(B.pg, '#fAlt')) || '').includes('4人3打ちの持ち点'));
+      await B.pg.click('#fGo'); await waitFor(() => opsOf('A1b', 'league_save').length >= 3, 5000);
+      const s3 = opsOf('A1b', 'league_save')[2];
+      ok('LGMIX (iii) 切った alt2 は rules_alt2 null で送る・alt は残す', !!s3 && 'rules_alt2' in s3 && s3.rules_alt2 === null && !!s3.rules_alt && s3.rules_alt.players === 3, s3 && [s3.rules_alt, s3.rules_alt2]);
+      ok('LGMIX (iii) 偽の倉庫の alt2 が消える', DB.get('ra').leagues.find((l) => l.league_id === LID_ALT).rules_alt2 === null);
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
     // L2 A24（11-27 23時 司さん）同じ名前のリーグも作れる（送る）・一覧で同じ名が並ぶ時は作った日時で見分ける・違う名には日時を出さない
@@ -557,10 +587,15 @@ const MUT = [
   { file: G, from: "  if (no) no.onclick = () => { if (ldel && ldel.busy) return; ldel = null; delRender(); };", to: "  if (no) no.onclick = () => sendDel();", name: '5x［やめる］で送る（L6）', only: 'L6' },
   { file: 'league.html', from: '<div class="list">\n    <div class="li"><span>並べる数</span>', to: '<input class="box" id="fMin" value="10"><div class="list">\n    <div class="li"><span>並べる数</span>', name: '規定の半荘数の欄を戻す（L1）', only: 'L1' },
   { file: G, from: 'min_games: 0, players_main: chk.rules.players', to: 'min_games: 10, players_main: chk.rules.players', name: 'min_games を 10 で送る（L1）', only: 'L1' },
-  { file: G, from: "rules: v.rules } };\n      if (v.rules_alt !== undefined) p.op.rules_alt = v.rules_alt;", to: "rules: v.rules, rules_alt: null } };\n      if (v.rules_alt !== undefined) p.op.rules_alt = v.rules_alt;", name: 'L1alt save に rules_alt: null を足す', only: 'L1' },
-  { file: G, from: "    rules_alt = c2.rules;\n", to: "    rules_alt = lg.rules_alt;\n", name: 'L1alt 在る alt をそのまま送る（主を写さない）', only: 'L1' },
-  { file: G, from: "  let rules_alt; // undefined＝鍵を送らない", to: "  let rules_alt = lg ? lg.rules_alt : undefined;", name: 'L1alt alt の無いリーグにも rules_alt を送る', only: 'L1' },
-  { file: 'league.html', from: '  <h3 class="sec">順位の決め方</h3>', to: '  <h3 class="sec">もう一方の打ち方</h3>\n  <div class="list" id="fAlt"><div class="li"><span>3人の卓も使う</span><button type="button" class="tg" role="switch" id="aOn" aria-checked="false"></button></div></div>\n  <h3 class="sec">順位の決め方</h3>', name: 'L1alt create に rules_alt の箱を戻す', only: 'L1' },
+  { file: 'league.html', from: '  <h3 class="sec">ほかの打ち方</h3>\n  <div class="list" id="fAlt"></div>\n', to: '  <div class="list" id="fAlt" hidden></div>\n', name: 'LGMIX ほかの打ち方の節を出さない（L1）', only: 'L1' },
+  { file: G, from: "if (v.rules_alt2 !== undefined) p.op.rules_alt2 = v.rules_alt2; // LGMIX stop3", to: "p.op.rules_alt2 = v.rules_alt2 ?? null; // LGMIX stop3", name: 'LGMIX 作るで切でも rules_alt2 の鍵を送る（L1）', only: 'L1' },
+  { file: G, from: "      p.op.rules_alt = v.rules_alt; // LGMIX §3", to: "      if (v.rules_alt) p.op.rules_alt = v.rules_alt; // LGMIX §3", name: 'LGMIX 直すで rules_alt null の鍵を送らない（L1）', only: 'L1' },
+  { file: G, from: "if (v.rules_alt2 !== undefined) p.op.rules_alt2 = v.rules_alt2; // LGMIX stop4", to: "if (v.rules_alt2) p.op.rules_alt2 = v.rules_alt2; // LGMIX stop4", name: 'LGMIX 直すで切った alt2 を送らない（L1）', only: 'L1' },
+  { file: G, from: "if (a) a.on = !a.on;", to: "if (a) a.on = true;", name: 'LGMIX 入切が切に戻らない（L1）', only: 'L1' },
+  { file: G, from: "if (form.others[form.mainK]) form.others[form.mainK].on = false;", to: "", name: 'LGMIX 主になった組の行を切らない（L1）', only: 'L1' },
+  { file: G, from: "  readOthers();\n  const al = buildAlts", to: "  const al = buildAlts", name: 'LGMIX 保存の前に箱を読まない（L1）', only: 'L1' },
+  { file: G, from: " + (lg.rules_alt2 && typeof lg.rules_alt2 === 'object' ? '・' + playersLabel(lg.rules_alt2) : '')", to: "", name: 'LGMIX 一覧の字に alt2 を出さない（L1）', only: 'L1' },
+  { file: 'lib/league-alt.mjs', from: "if (k === '4y') o.yon3 = true; else delete o.yon3;", to: "delete o.yon3;", name: 'LGMIX 4人3打ちの行に yon3 を付けない（L1）', only: 'L1' },
   { file: G, from: "    if (made) { form = null; location.href =", to: "    if (false) { form = null; location.href =", name: '作れたら一覧に戻す（L1）', only: 'L1' },
   { file: G, from: "const twin = live.some((o) => o !== l && nk(o) === nk(l));", to: 'const twin = false;', name: '同じ名に作った日時を出さない（L2）', only: 'L2' },
   { file: G, from: "const twin = live.some((o) => o !== l && nk(o) === nk(l));", to: 'const twin = true;', name: '違う名にも作った日時を出す（L2）', only: 'L2' },
@@ -590,6 +625,8 @@ const MUT = [
   LR3 = RL.rulesOk({ ...RL.defaultRules(3), rate: 50, chip_pt10: 20 }).rules;
   LR3X = RL.rulesOk({ ...LR4, players: 3, start_pts: 35000, return_pts: 40000, uma: [20, 0, -20] }).rules; // L1alt：主（LR4）の写し＋alt だけの持ち点・返し・ウマ
   if (!LR3X) throw new Error('LR3X が rulesOk を通らない');
+  LR4YX = RL.rulesOk({ ...LR4, yon3: true, start_pts: 30000, return_pts: 30000, uma: [30, 10, -10, -30] }).rules; // LGMIX：主（LR4）の写し＋4人3打ちだけの持ち点・返し・ウマ
+  if (!LR4YX) throw new Error('LR4YX が rulesOk を通らない');
   if (SHOT) fs.mkdirSync(SHOT, { recursive: true });
   await new Promise((s) => srv.listen(0, '127.0.0.1', s));
   const port = srv.address().port;
