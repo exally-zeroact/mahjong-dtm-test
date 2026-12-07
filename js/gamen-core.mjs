@@ -275,7 +275,7 @@ export function showLogin(onUser) {
       brandSub: '',
       theme: themeFromCss(),
       note: '一度ログインすれば、次からは自動で入れます。戦績はアカウントごとに残ります。',
-      sb: sb(),
+      sb: loginSb(), // PWRESET v2 §3：部品に渡すのは包み＝リンクを開いたタブ以外では PASSWORD_RECOVERY を渡さない
       onLogin: async (user) => {
         const u = user || (await currentUser());
         const next = loginNext; loginNext = null;
@@ -356,3 +356,50 @@ export function uuid() {
   const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
   return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
 }
+
+/* ── PWRESET（mahjong_pwreset_sadame v1.1・12-07 SIM-ZEN G1 の赤）：パス再設定のメールのリンクで開いた時 ──
+ * 倉庫の部品が URL の鍵で先に入ってしまう（detectSessionInUrl）＝頁は「ログイン済み」で進み showLogin を呼ばない＝部品の再設定の窓が一度も出ず行き止まりだった。
+ * ①期限切れ・使用済みのリンク（error / error_code / error_description）を先に見る：印と誤りを URL から消し、ログインしていなければ字つきのログインの窓・ログイン済みなら塞がない。
+ * ②再設定の印（pwreset=1 か type=recovery）があれば、ログイン済みでも窓を出す（部品の mount が印を見て再設定の札にする）。決めたら読み直して普通に始める。
+ * ★PASSWORD_RECOVERY の聞き手はここに置かない★＝倉庫の部品はその合図を同じ鍵の別のタブにも配る＝対局中のタブが再設定の窓に奪われる（taiketsu 12-07 止め1）。 */
+const LINK_ERR = /(^|[#&?])(error|error_code|error_description)=/;
+const RESET_IN = /(^|[#&?])(pwreset=1|type=recovery)(&|$)/;
+const LINK_DEAD = 'このリンクは使えません（期限切れか使用済み）。もう一度［パスワードを忘れた］から送ってください';
+function linkNow() { try { return String(location.hash || '') + '&' + String(location.search || ''); } catch { return ''; } }
+function dropLinkMarks() {
+  try {
+    const sp = new URLSearchParams(location.search || '');
+    for (const k of ['pwreset', 'error', 'error_code', 'error_description']) sp.delete(k);
+    const q = sp.toString();
+    history.replaceState(null, '', location.pathname + (q ? '?' + q : ''));
+  } catch { /* 消せなくても止めない */ }
+}
+/* PWRESET v2 §3（naoshi 12-07 止め1の残り）：部品の mount の中の聞き手（exally-login.js の PASSWORD_RECOVERY→再設定の札）は、倉庫の部品が同じ鍵の別タブへ配る合図でも動く
+ * ＝一度ログインの窓を出したタブ（対局中）が別タブのリンクで再設定の札に奪われる（札に戻り道は無い）。共有の部品は変えず、渡す sb を包んで、読んだ時に印が在ったタブだけに合図を通す。 */
+const LINK_TAB = (() => { const h = linkNow(); return RESET_IN.test(h) && !LINK_ERR.test(h); })();
+function loginSb() {
+  const A = sb().auth;
+  return { auth: {
+    signInWithPassword: (x) => A.signInWithPassword(x),
+    signUp: (x) => A.signUp(x),
+    resetPasswordForEmail: (e, o) => A.resetPasswordForEmail(e, o),
+    updateUser: (x) => A.updateUser(x),
+    onAuthStateChange: (cb) => A.onAuthStateChange((ev, se) => { if (ev === 'PASSWORD_RECOVERY' && !LINK_TAB) return; cb(ev, se); }),
+  } };
+}
+const afterReset = () => { try { location.reload(); } catch { /* 読み直せない台 */ } };
+async function resetLinkGate() {
+  if (typeof location === 'undefined' || !globalThis.ExallyLogin) return;
+  const h = linkNow();
+  if (!RESET_IN.test(h)) return;
+  if (LINK_ERR.test(h)) {
+    dropLinkMarks();
+    const u = await currentUser().catch(() => null);
+    if (u) return;
+    showLogin(afterReset);
+    loginUi.error(LINK_DEAD);
+    return;
+  }
+  showLogin(afterReset);
+}
+resetLinkGate().catch(() => { /* 門が落ちても頁は普通に動く */ });
