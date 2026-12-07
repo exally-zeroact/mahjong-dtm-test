@@ -425,7 +425,7 @@ const G = 'js/gamen-room.mjs', L = 'lib/room-state.mjs';
 const MUT = [
   { file: G, from: "cells: e.num, lost: e.lostNum, follow: false, seen_n:", to: 'cells: e.num, lost: e.lostNum, follow: true, seen_n:', name: 'hanchan_start を follow:true のまま（C1・C2）', only: 'C1,C2' },
   { file: G, from: "const op0 = { op: 'extra_add', table_id: tid, member_id: mid, kind, add, follow: true };", to: "const op0 = { op: 'extra_add', table_id: tid, member_id: mid, kind, add };", name: '± のまとめに follow を付けない（C1）', only: 'C1' },
-  { file: L, from: "rows.push({ ...r, no: rows.length + 1, tno: r.no, table_id: p.table_id, late: at > cut });", to: 'rows.push({ ...r, tno: r.no, table_id: p.table_id, late: at > cut });', name: '通し番号をやめる（卓の中の no）（C2）', only: 'C2' },
+  { file: L, from: "rows.push({ ...r, no, vno: r.voided ? live + 1 : no, tno: r.no, table_id: p.table_id, late: at > cut });", to: 'rows.push({ ...r, vno: r.voided ? live + 1 : no, tno: r.no, table_id: p.table_id, late: at > cut });', name: '通し番号をやめる（卓の中の no）（C2）', only: 'C2' },
   { file: G, from: "const v = table ? chainView(st, table.table_id) :", to: 'const v = table ? tableView(st, table.table_id) :', name: '対局の頁を鎖でなく自分の卓だけ（C2）', only: 'C2' },
   { file: G, from: "const fix = i < v.splits.length && !v.splits[i].same &&", to: 'const fix = i < v.splits.length &&', name: '鍵が同じ区切りでも［直す］を出す（C3）', only: 'C3' },
   { file: G, from: " && st.extras.some((e) => e.table_id === p.table_id);", to: ';', name: '前の卓に行が無くても［直す］を出す（C3b）', only: 'C3' },

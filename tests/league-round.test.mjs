@@ -181,7 +181,7 @@ if (!self) {
     ['空の今の回戦を出さない', 'const n = curKai(st, tableId);', 'const n = Math.max(1, ...cv.rows.map((r) => kaiOf((st.hanchans || []).find((x) => x.hanchan_id === r.hanchan_id))));'],
     ['今の回戦の顔ぶれに t.seats を使わない', 'if (last && !last.members.length && t && isArr(t.seats)) last.members = t.seats.slice();', ''],
     ['取り消しの顔ぶれを使う', 'if (!e.members.length && !r.voided && h && isArr(h.seats))', 'if (!e.members.length && h && isArr(h.seats))'],
-    ['newPos の m を回戦でなく鎖で数える', 'return { kai: r.no, m: r.hanchanIds.length + 1, many: rs.length >= 2 };', 'return { kai: r.no, m: rs.reduce((a, x) => a + x.hanchanIds.length, 0) + 1, many: rs.length >= 2 };'],
+    ['newPos の m を回戦でなく鎖で数える', 'return { kai: r.no, m: r.liveIds.length + 1, many: rs.length >= 2 };', 'return { kai: r.no, m: rs.reduce((a, x) => a + x.liveIds.length, 0) + 1, many: rs.length >= 2 };'],
     ['hasKai が鍵を見ない', "Object.prototype.hasOwnProperty.call(t, 'kai') && Number.isInteger(t.kai) && t.kai >= 1", 'true'],
   ];
   let p = 0, f = 0;
