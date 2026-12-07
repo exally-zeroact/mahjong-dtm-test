@@ -404,7 +404,7 @@ const MUT = [
   { file: GR, from: "if (tg.ask && !myMember()) {", to: "if (tg.ask) {", name: 'つながっていても帯を描く', only: 'I5e' },
   { file: GR, from: "if (patch.closed) { tgOff(); ", to: "if (patch.closed) { ", also: [{ from: "    if (VIEW || shut() || page !== 'room') return '';", to: "    if (VIEW || page !== 'room') return '';" }], name: '終えた合図で帯を消さない（帯の shut() の守りも外す）', only: 'I5f' },
   { file: GR, from: "ip.oninput = () => { tg.typed = ip.value; };", to: "ip.oninput = () => {};", name: '帯の欄の字を描き直しで消す', only: 'I5b' },
-  { file: 'js/gamen-taikyoku.mjs', from: '  if (inv) { inviteJoin(inv); return; }', to: '', name: '招待の URL で入らない', only: 'I8' },
+  { file: 'js/gamen-taikyoku.mjs', from: "  if (ent.kind === 'invite') { inviteJoin(ent.token); return; }", to: '', name: '招待の URL で入らない', only: 'I8' },
   { file: 'js/gamen-core.mjs', from: "case 'invite_gone': return", to: "case 'invite_gone_x': return", name: '切れた招待の字を出さない', only: 'I8' },
 ];
 
