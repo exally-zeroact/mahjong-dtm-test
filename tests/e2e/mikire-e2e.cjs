@@ -301,7 +301,16 @@ function MEASURE(fitSel) {
     // 4 btn：押す物が切れる（hidden／clip の箱か画面）・字が釦からはみ出す・欄の字が切れる
     if (isUi(e)) {
       if (b.left < hard[0] - 1 || b.right > hard[1] + 1) push('btn', e, 'L' + r1(b.left) + ' R' + r1(b.right) + ' 見える ' + r1(hard[0]) + '〜' + r1(hard[1]));
-      else if (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA') { if (e.readOnly && (e.value || '') && e.scrollWidth > e.clientWidth + 1) push('btn-text', e, '見せる欄の字 ' + e.scrollWidth + ' > ' + e.clientWidth); } // 打つ欄は長い字を流して見せる＝数えない・見せるだけの欄（点）は切れたら赤
+      else if (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA') {
+        if (e.readOnly && (e.value || '') && e.scrollWidth > e.clientWidth + 1) push('btn-text', e, '見せる欄の字 ' + e.scrollWidth + ' > ' + e.clientWidth); // 打つ欄は長い字を流して見せる＝数えない・見せるだけの欄（点）は切れたら赤
+        else if (!e.value && e.placeholder) { // MIKIRE-PH：空の欄の薄い字（placeholder）は流して見られない＝入らなければ赤（12-08 幅280のログインで「6文字以上）」が切れていた）
+          const ps = getComputedStyle(e, '::placeholder'), es = getComputedStyle(e);
+          const cv = (window.__phCv ||= document.createElement('canvas').getContext('2d'));
+          cv.font = [ps.fontStyle, ps.fontWeight, ps.fontSize, ps.fontFamily].join(' ');
+          const tw = cv.measureText(e.placeholder).width, inner = e.clientWidth - parseFloat(es.paddingLeft) - parseFloat(es.paddingRight);
+          if (tw > inner + 1) push('ph', e, '薄い字「' + e.placeholder + '」' + r1(tw) + ' > ' + r1(inner));
+        }
+      }
       else if (e.tagName !== 'SELECT' && ov > 1) push('btn-text', e, '字が釦の外へ ' + r1(ov) + 'px');
     }
     // 5 fixed-v：fixed の窓の中の物が画面の上下を越え、流して出せない
@@ -595,6 +604,7 @@ const BREAKS = [
   ['画面の外へ出た釦', ['out'], `const b = document.createElement('button'); b.textContent = '外'; b.style.cssText = 'position:absolute;top:60px;left:calc(100vw - 30px);width:80px'; document.body.appendChild(b);`],
   ['字が釦からはみ出す', ['btn-text'], `const b = document.createElement('button'); b.textContent = 'とても長い釦の字とても長い釦の字'; b.style.cssText = 'width:60px;white-space:nowrap'; document.querySelector('main').appendChild(b);`],
   ['見せるだけの欄の字が切れる', ['btn-text'], `const i = document.createElement('input'); i.readOnly = true; i.value = '12345678901234567890123456789'; i.style.cssText = 'width:60px;font-size:16px'; document.querySelector('main').appendChild(i);`],
+  ['空の欄の薄い字が切れる（placeholder）', ['ph'], `const i = document.createElement('input'); i.placeholder = 'パスワード（6文字以上）'; i.style.cssText = 'width:120px;font-size:16px'; document.querySelector('main').appendChild(i);`],
   ['字が箱からはみ出す（visible）', ['spill'], `const d = document.createElement('div'); d.style.cssText = 'width:80px;white-space:nowrap'; d.textContent = 'はみ出す字はみ出す字はみ出す字'; document.querySelector('main').appendChild(d);`],
   ['表の升の数が途中で折れる（break-all）', ['numsplit'], `const t = document.createElement('table'); t.innerHTML = '<tr><td style="width:40px;max-width:40px"><small style="display:block;font-size:11px;word-break:break-all">1位 −99,900</small></td></tr>'; document.querySelector('main').appendChild(t);`],
   ['画面より高い fixed の窓（流せない）', ['fixed-v'], `const o = document.createElement('div'); o.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.3)'; const c = document.createElement('div'); c.style.cssText = 'height:2000px;background:#fff'; const b = document.createElement('button'); b.textContent = '決める'; c.appendChild(b); const b2 = document.createElement('button'); b2.textContent = '下の釦'; b2.style.cssText = 'position:absolute;top:1900px'; c.style.position = 'relative'; c.appendChild(b2); o.appendChild(c); document.body.appendChild(o);`],
