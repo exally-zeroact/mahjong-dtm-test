@@ -21,7 +21,7 @@ import { shownName, namesRes, sameAsPressed } from '../lib/name-group.mjs';
 import { NEWER_TEXT, tableRate } from '../lib/room-state.mjs';
 import { addS } from '../lib/safe-int.mjs';
 import { COMBO_LABEL } from '../lib/players-label.mjs';
-import { setBack, fitBar } from './appbar.mjs'; // 4j：人の名前の題が長い時
+import { setBack, fitBar, backTap } from './appbar.mjs'; // 4j：人の名前の題が長い時
 
 const READ_FAIL = '戦績を全部読めていません';
 const CHANGED = '別の端末で変わりました';
@@ -195,8 +195,8 @@ function setBar(pname) {
   const a = document.querySelector('.appbar .back'), t = document.querySelector('.appbar h1');
   if (t) t.textContent = person === null ? '戦績' : pname || '戦績';
   if (!a) return;
-  if (person !== null) { setBack(a, '戦績'); a.onclick = (e) => { e.preventDefault(); history.back(); }; }
-  else { setBack(a, 'ホーム'); a.onclick = null; }
+  if (person !== null) { setBack(a, '戦績'); backTap(a, () => history.back()); } // DBLBACK：2度押しで2つ戻らない
+  else { setBack(a, 'ホーム'); backTap(a, null); }
   fitBar(); // 4j
 }
 

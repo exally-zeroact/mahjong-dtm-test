@@ -19,7 +19,7 @@
  */
 import { needLogin, showLogin, rpc, errText, sb, $, esc, uuid, namesRename } from './gamen-core.mjs';
 import { rulesOk, defaultRules } from '../lib/rules.mjs';
-import { setBack, fitBar } from './appbar.mjs'; // 4j
+import { setBack, fitBar, backTap } from './appbar.mjs'; // 4j
 import { playersLabel, comboOf, COMBO_LABEL } from '../lib/players-label.mjs'; // yon3 §4 止め6
 import { mountRules, ruleKeyErr, umaText } from './gamen-rules.mjs';
 import { keypadHtml, wireKeypad } from './kenban.mjs'; // LGMIX §3：ほかの打ち方の箱もアプリの数字鍵盤
@@ -56,7 +56,7 @@ function show(id) { for (const v of VIEWS) $(v).hidden = v !== id; window.scroll
 function bar(back, title, onBack) {
   const b = $('barBack');
   setBack(b, back);
-  b.onclick = onBack ? (ev) => { ev.preventDefault(); onBack(); } : null;
+  backTap(b, onBack); // DBLBACK
   $('title').textContent = title;
   fitBar(); // 4j
 }

@@ -29,3 +29,15 @@ export function fitBar() {
   b.style.maxWidth = Math.max(BACK_MIN, Math.floor(inner / 2 - h.offsetWidth / 2 - GAP)) + 'px';
 }
 if (typeof window !== 'undefined') window.addEventListener('resize', () => fitBar());
+/* DBLBACK（G3 12-07）：‹戻る を2度押すと、1度目で同じ頁の中の前の画面へ戻って帯が次の行き先（‹ ホーム 等）に替わり、2度目がそこまで進んでいた
+   （history.back は2つ戻っていた）＝頁の中で戻った後 BACK_QUIET ms は ‹戻る の押しを捨てる。1度目は遅らせない。fn 無し＝今まで通り href へ。 */
+export const BACK_QUIET = 400;
+let backQuietTo = 0;
+export function backTap(b, fn) {
+  if (!b) return;
+  if (!b.dataset.bq) {
+    b.dataset.bq = '1';
+    b.addEventListener('click', (ev) => { if (performance.now() < backQuietTo) { ev.preventDefault(); ev.stopImmediatePropagation(); } }, true);
+  }
+  b.onclick = fn ? (ev) => { ev.preventDefault(); backQuietTo = performance.now() + BACK_QUIET; fn(); } : null;
+}
