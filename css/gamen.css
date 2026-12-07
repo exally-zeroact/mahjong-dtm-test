@@ -60,16 +60,16 @@
 .r-hyou-wrap { max-height: 644px; overflow: auto; -webkit-overflow-scrolling: touch; background: var(--c-men); border: 1px solid var(--c-sen); border-radius: 12px; }
 .r-hyou { width: 100%; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; table-layout: fixed; }
 .r-hyou th, .r-hyou td { padding: 0 2px; text-align: center; border-bottom: 1px solid var(--c-sen); }
-.r-hyou thead th { position: sticky; top: 0; z-index: 1; height: 40px; font-size: 15px; font-weight: 700; background: var(--c-men); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.r-hyou thead th { position: sticky; top: 0; z-index: 1; height: 40px; padding: 2px; font-size: 15px; font-weight: 700; line-height: 1.2; background: var(--c-men); white-space: normal; overflow-wrap: anywhere; word-break: break-all; } /* MIKIRE 12-07：長い名前は…で隠さず折り返して全部見せる（コンサルの決め） */
 .r-hyou thead th:first-child, .r-hyou tbody th, .r-hyou tfoot th { width: 42px; }
 .r-hyou tbody th { font-size: 14px; font-weight: 400; color: var(--c-ji-usui); }
 .r-hyou tbody td { height: 56px; }
 .r-hyou td b { display: block; white-space: nowrap; font-size: 17px; font-weight: 700; }
 /* 0回目の名前の列（押すと人を選ぶ）＝15px の字・高さ36・押す所は ::after で44 */
-.r-nm { position: relative; width: 100%; height: 36px; padding: 0 2px; font: inherit; font-size: 15px; font-weight: 700; border: 0; border-radius: 8px; background: transparent; color: var(--c-ji); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.r-nm { position: relative; width: 100%; padding: 0 2px; font: inherit; font-size: 15px; font-weight: 700; border: 0; border-radius: 8px; background: transparent; color: var(--c-ji); height: auto; min-height: 36px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; word-break: break-all; }
 .r-nm::after { content: ""; position: absolute; inset: -4px 0; }
 .r-nm-add { font-size: 14px; background: var(--c-seg); color: var(--c-kon); }
-.r-hyou td small { display: block; margin-top: 2px; font-size: 11px; color: var(--c-ji-usui); white-space: nowrap; }
+.r-hyou td small { display: block; margin-top: 2px; font-size: 11px; line-height: 1.2; color: var(--c-ji-usui); white-space: normal; overflow-wrap: anywhere; word-break: break-all; }
 .r-hyou tfoot th, .r-hyou tfoot td { position: sticky; bottom: 0; height: 44px; font-size: 17px; font-weight: 800; background: var(--c-seg); border-bottom: 0; }
 .r-row { cursor: pointer; }
 .r-row:active > * { background: var(--c-haikei); }
@@ -81,7 +81,7 @@
 /* 人ごとの窓 2×2 */
 .r-mado { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 .r-w { min-width: 0; padding: 10px 8px; background: var(--c-men); border: 1px solid var(--c-sen); border-radius: 14px; }
-.r-w-name { font-size: 16px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.r-w-name { font-size: 16px; font-weight: 700; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; word-break: break-all; }
 .r-w-big { position: relative; margin-top: 2px; white-space: nowrap; font-size: 28px; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .r-w-big small { margin-left: 2px; font-size: 14px; font-weight: 600; }
 .r-w-big.dim { opacity: .45; }
@@ -135,11 +135,11 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .r-red-btn { width: 100%; font: inherit; font-size: 13px; text-align: left; }
 .r-link { margin-top: 2px; font-weight: 700; color: var(--c-kon); }
 /* 点を入れる・直す（名前｜素点の枠｜その場の pt） */
-.r-ent { background: var(--c-men); border: 1px solid var(--c-sen); border-radius: 12px; overflow: hidden; }
+.r-ent { background: var(--c-men); border: 1px solid var(--c-sen); border-radius: 12px; } /* MIKIRE 12-07：overflow hidden をやめた＝中は背景の無い行だけで角を切る物が無い・WebKit で釦の押す所（::after）を切り「字の高さ 2px 越え」になっていた */
 /* A13（11-23 司さん「もっと点数に近づけろ」・絵 mahjong_nyuryoku_kamicha_v2/v3）＝名前｜上家｜点｜pt */
 .r-er { display: grid; grid-template-columns: minmax(0, 1fr) auto 118px; align-items: center; gap: 6px; min-height: 52px; padding: 0 12px; font-size: 16px; border-bottom: 1px solid var(--c-sen); }
 .r-er:last-child { border-bottom: 0; }
-.r-er-n { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.r-er-n { min-width: 0; font-weight: 700; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; word-break: break-all; }
 .r-er-v { justify-self: stretch; width: 100%; min-width: 0; min-height: 40px; padding: 0 12px; font-family: inherit; color: var(--c-ji); background: var(--c-men); text-align: right; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; border: 1.5px solid var(--c-sen); border-radius: 10px; }
 .r-er-v:focus { border-color: var(--c-kin); background: var(--c-man); outline: 0; }
 /* アプリの数字鍵盤（司さん 11-21 夜・定め gamen_kenban_sadame.md）＝字 24px・鍵 60px（2.5）・間 6px・下は安全域 */
@@ -229,7 +229,7 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .h-band { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .h-band-b { min-height: 36px; }
 .h-l, .h-m { font-size: 13px; opacity: .85; }
-.h-r { font-size: 16px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.h-r { font-size: 16px; font-weight: 700; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; word-break: break-all; }
 .h-m { margin-top: 2px; color: var(--c-ji-usui); opacity: 1; }
 .h-owari { margin-left: 8px; font-size: 13px; font-weight: 600; opacity: .85; }
 .h-go { flex: none; display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 1px solid var(--c-sen); border-radius: 18px; font-size: 14px; font-weight: 600; background: var(--c-men); color: var(--c-kon); } /* 12-06 司さん「アプリ全体で統一」＝リーグ一覧の［再開］（.btn-s）と同じ形 */
@@ -278,8 +278,8 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .lg-gone { margin-left: 28px; }
 .lg-row { flex-wrap: nowrap; padding-top: 6px; padding-bottom: 6px; justify-content: flex-start; } /* 12-04 夜：［削除］が無い行（確かめを開いた時・L でない行）でも［設定を変える］を右端へ跳ばさない（［削除］は margin-left auto で右端） */
 .li.lg-row > span.lg-l { display: flex; white-space: normal; flex-direction: column; min-width: 0; flex: 1 1 auto; } /* 12-04 夜：名前の幅だけ＝［設定を変える］は名前のすぐ右 */
-.lg-l .row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lg-l .lg-sb { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* 12-04 夜：下の字は部分ごとに1行（人数／作った日時）＝名前の欄の箱は字の幅ちょうど */
+.lg-l .row-name { white-space: normal; overflow-wrap: anywhere; word-break: break-all; }
+.lg-l .lg-sb { display: block; white-space: normal; overflow-wrap: anywhere; word-break: break-all; } /* 12-04 夜：下の字は部分ごとに1行（人数／作った日時）＝名前の欄の箱は字の幅ちょうど */
 .lg-l .lg-sep { display: none; }
 .lg-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-left: auto; }
 .lg-row > .lg-btns { justify-content: flex-end; margin-left: auto; } /* 12-04 夜 司さん（絵5 赤丸）「設定を変えるを赤丸のところに寄せろ」＝［設定を変える］［削除］は2つ並べて右端（間 8px＝行の gap） */ /* 12-04 夜：リーグの行は［設定を変える］を名前のすぐ右（名簿の行は今の右寄せのまま） */
@@ -292,7 +292,7 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .lg-out > .btn-s { display: inline-flex; align-items: center; justify-content: center; margin-left: 0; text-decoration: none; }
 .lg-form .err { margin: 4px 4px 0; }
 /* D2 リーグの対局（d2_sadame v1.1 §3・絵 mahjong_league_v157 ②）＝［卓1］［卓2］…は横に流す（何卓でも）・14px 字＝高さ 36（押す所 44 は見えない ::after） */
-.r-taku { position: relative; display: flex; gap: 4px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding: 4px 0; margin: -4px 0 0; }
+.r-taku { position: relative; display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 0; margin: -4px 0 0; } /* MIKIRE 12-07：卓の釦は横へ流して隠さず折り返す（280幅で［この卓を消す］が見えなかった） */
 .r-taku::-webkit-scrollbar { display: none; }
 .r-tk { position: relative; flex: none; display: inline-flex; align-items: center; height: 36px; padding: 0 10px; white-space: nowrap; font: inherit; font-size: 14px; font-weight: 700; border: 1px solid var(--c-sen); border-radius: 18px; background: var(--c-men); color: var(--c-ji-usui); }
 .r-tk::after { content: ""; position: absolute; inset: -4px 0; }
@@ -382,7 +382,7 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .r-w-mochi span { margin-left: 6px; }
 /* 戦績 見せ方 v1（12-02 senseki_misekata_sadame_v1）＝絞りの1行・順位表・人の頁・下からの欄 */
 .s-fl { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 0 4px; font-size: 14px; color: var(--c-ji-usui); }
-.s-fl span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s-fl span { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; word-break: break-all; }
 .s-fl-b { position: relative; height: 36px; padding: 0 14px; font: inherit; font-size: 14px; font-weight: 700; border: 1px solid var(--c-kon); border-radius: 18px; background: var(--c-men); color: var(--c-kon); }
 .s-fl-b::after, .s-sort::after { content: ""; position: absolute; inset: -4px 0; }
 .s-rk th { padding: 0 3px; }
@@ -462,3 +462,16 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .r-tg .r-tg-head { flex-basis: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; } /* v5.0 V3：帯の頭の行の右に［×］ */
 .r-tg-x { position: relative; min-width: 36px; height: 36px; padding: 0 10px; font-size: 14px; }
 .r-tg-x::after { content: ''; position: absolute; inset: -4px; } /* 押す所44 */
+
+/* ── MIKIRE 12-07（コンサルの決め：字・数・釦は…や横流しで隠さず、折り返すか縮めて全部見せる）── */
+.li { flex-wrap: wrap; } /* 左の名と右の釦が入らない幅では右を次の段へ（入る幅は今まで通り1段） */
+.li-sub > span.mini:first-child { flex: 1 1 auto; min-width: 0; white-space: normal; } /* レート等の小さい釦の並びは段で折り返す */
+@media (max-width: 299px) { .r-ent-tb .r-kam { min-width: 0; padding: 0 8px; } } /* 280幅で［飛び賞］の字が釦を越えていた */
+/* MIKIRE 12-07 r4：名前の字は…や横流しで隠さず折り返す（数は切らない＝数の欄は nowrap のまま） */
+.li > span:first-child { flex: 0 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; } /* 行の左の名（部屋選び・リーグの部屋等）＝入らなければ右の釦を次の段へ送り、名は1段で折り返す */
+.li.r-pay > span.minus, .li.r-pay > .r-pay-to { min-width: 0; white-space: normal; overflow-wrap: anywhere; } /* 精算の「払う人 → 受ける人」 */
+.r-mochi-li > .b, .r-hist-what, .r-mbrow > .row-name { min-width: 0; overflow-wrap: anywhere; }
+.chips button { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+.r-tc th { white-space: normal; }
+.r-tc td:first-child { white-space: normal; overflow-wrap: anywhere; text-align: left; } /* 途中経過の順位表＝名の欄だけ折り返し、数の欄は1行 */
+.r-sec-n { margin-left: 1em; } /* 名簿の見出しの「n／4」＝前の全角空白は行末で箱の外へぶら下がる（280で12px）＝空白をやめて間は余白で取る */
