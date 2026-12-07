@@ -475,7 +475,7 @@ const MUT = [
   { file: G, from: "      const rr = { ...ruleCtl.full(), ...ruleCtl.read() };", to: '      const rr = { ...R, ...ruleCtl.full(), ...ruleCtl.read() };', name: '12-02 本番の不具合：送る rules の下に R を敷く（4人3打ち→3人・4人で yon3 が戻る・F）', only: 'F' },
   { file: G, from: "/* 12-02 司さん「全部いらん」＝帯の字は出さない・選び直しの印だけ */", to: "+ '<p class=\"r-hint\">押すだけでこの半荘に入る。</p>'", name: '全部いらん：名簿の下の字を戻す（N1）', only: 'N' },
   { file: G, from: "if (!typed || key !== candKey) { box.innerHTML = ''; return; }", to: "if (!typed) { box.innerHTML = ''; return; } if (key !== candKey) { box.innerHTML = '<p class=\"sec\">候補</p>'; return; }", name: '12-05 候補を戻す（打っただけで箱に字が出る・N1）', only: 'N' },
-  { file: G, from: ": dS || kSeats || ls || preSeats();", to: ': dS || ls || preSeats();', name: 'taiketsu 止め：印の後も前の半荘の席を先にする（N4b）', only: 'N' },
+  { file: G, from: ": dS || kSeats || ls || preSeats();", to: ': ls || kSeats || preSeats();', name: 'taiketsu 止め：印の後も前の半荘の席を先にする（N4b）', only: 'N' },
   { file: G, from: "renderPick(); if (full) el.querySelector('#pErr')", to: "renderPick(); if (false) el.querySelector('#pErr')", name: '5人目を足した時の字を出さない（N4c）', only: 'N' },
   { file: G, from: ": dS || kSeats || ls || preSeats();", to: ': kSeats || ls || preSeats();', name: 'SIM R3：［人を替える］で選んだ席を戻った後に使わない（N4f）', only: 'N' },
   { file: G, from: "seats: (d ? d.filter(actOf) : tOk ? tS : ls ||", to: 'seats: (tOk ? tS : ls ||', name: '総当たり2 P1：戻った時の選びかけを使わない（N4d）', only: 'N' },
