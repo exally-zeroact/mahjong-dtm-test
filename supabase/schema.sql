@@ -3343,6 +3343,12 @@ begin
       v_kai := mahjong_private.mj_w_int(p_o, 'kai', p_i);
       if v_kai < 1 or v_kai > v_kt then perform mahjong_private.mj_w_bad(p_i, 'kai'); end if;
     end if;
+    -- STALEPT §1(A)（stalept_sadame v2.1）：前の回戦（kai < 鎖の最後の卓の kai）の始めは点が揃っていても足りなくても何も書かず conflict kai_old
+    --   置く所＝kai の形の確かめの直後・門 (a) open／(b) new の前（前の回戦の点を今の回戦の半荘へ回さない）。kai を付けない古い端末は v_kai = v_kt＝今まで通り
+    if v_kai < v_kt then
+      perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'conflict', 'i', p_i,
+        'at', pg_catalog.jsonb_build_object('what', 'kai_old', 'kai', v_kai, 'cur_kai', v_kt)));
+    end if;
     select x.id into v_h2 from mahjong.hanchans x
      where x.table_id = any(v_ch2) and not x.voided
        and (select pg_catalog.count(*) from mahjong.cells c2 where c2.hanchan_id = x.id) < x.players
@@ -3555,6 +3561,12 @@ begin
     if v_op = 'hanchan_unvoid' and (select pg_catalog.count(*) from mahjong.cells c2 where c2.hanchan_id = h.id) < h.players then
       v_ch2 := mahjong_private.mj_w_chain(h.table_id);
       perform 1 from mahjong.tables x where x.id = any(v_ch2) order by x.chain_no, x.id for update;
+      -- STALEPT §1(B)・§5a：点が足りない半荘の回戦が鎖の最後の卓の kai より前なら戻さず conflict kai_old（kt は鎖の卓を押さえた後で読む・他に開いた回の門の前）
+      select x.kai into v_kt from mahjong.tables x where x.id = v_ch2[pg_catalog.cardinality(v_ch2)];
+      if h.kai < v_kt then
+        perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'conflict', 'i', p_i,
+          'at', pg_catalog.jsonb_build_object('what', 'kai_old', 'hanchan_id', h.id, 'kai', h.kai, 'cur_kai', v_kt)));
+      end if;
       select x.id into v_h2 from mahjong.hanchans x
        where x.table_id = any(v_ch2) and not x.voided and x.id <> h.id
          and (select pg_catalog.count(*) from mahjong.cells c2 where c2.hanchan_id = x.id) < x.players

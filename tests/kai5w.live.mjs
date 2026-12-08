@@ -92,6 +92,8 @@ const F1 = M.slice(0, 4), F2 = [M[0], M[1], M[2], M[4]];
 const L1 = U(), S1 = U(), SP = U(), SS = U();
 const T1 = U(), T2 = U(), TP = U(), TS = U(), TV = U();
 const H = Array.from({ length: 12 }, U);
+const HX = Array.from({ length: 4 }, U);   // STALEPT §1(A)(B)：前の回戦の始め・開いた回・戻し
+const SHORT = [40000, null, null, null];
 const hs = (hid, tid, seats, extra = {}) => ({ op: 'hanchan_start', hanchan_id: hid, table_id: tid, seats, cells: CELLS, ...extra });
 const nx = (tid, kai) => ({ op: 'table_next', table_id: tid, ...(kai === undefined ? {} : { kai }) });
 const BASE_A = [
@@ -114,6 +116,7 @@ const BASE_A = [
   hs(H[11], TP, F1),
 ];
 const TK = (tid) => `select jsonb_build_object('kai', t.kai, 'seats', t.seats, 'next', t.next_table_id) from mahjong.tables t where t.id = '${tid}'`;
+const VH = (hid) => `select jsonb_build_object('voided', h.voided, 'kai', h.kai) from mahjong.hanchans h where h.id = '${hid}'`;
 const HK = (hid) => `select jsonb_build_object('kai', h.kai, 'table_id', h.table_id) from mahjong.hanchans h where h.id = '${hid}'`;
 const CL = (tid) => `select x.id from mahjong.tables x where coalesce(x.chain_head, x.id) = '${tid}' and x.next_table_id is null`;
 const VER = (sid) => `select jsonb_build_object('rv', x.read_ver, 'dv', (select s.day_ver from mahjong.sessions s where s.id = '${sid}')) from mahjong.rooms x where x.id = ra`;
@@ -151,6 +154,19 @@ const blockA = `
     ${W('ok2', [nx(T2, 3)])} ${ROW('ok2_t1', TK(T1))} ${ROW('ok2_t2', TK(T2))}
     ${W('k_f', [hs(H[6], T1, F1, { follow: true })])} ${ROW('k_f_h', HK(H[6]))}
     ${W('k_late', [hs(H[7], T1, F1, { follow: false, kai: 2 })])} ${ROW('k_late_h', HK(H[7]))}
+    ${ROW('sp_v0', VER(S1))}
+    ${W('so_full', [hs(HX[0], T1, F1, { follow: false, kai: 1 })])} ${ROW('so_full_h', HK(HX[0]))}
+    ${W('so_short', [hs(HX[0], T2, F1, { kai: 2, cells: SHORT })])} ${ROW('so_short_h', HK(HX[0]))}
+    ${ROW('sp_v1', VER(S1))}
+    ${W('so_open0', [hs(HX[1], T2, F1, { cells: SHORT })])} ${ROW('so_open0_h', HK(HX[1]))}
+    ${W('so_open', [hs(HX[2], T2, F1, { kai: 2, cells: SHORT })])} ${ROW('so_open_h', HK(HX[2]))}
+    ${W('so_new', [hs(HX[3], T2, F1, { kai: 2 })])} ${ROW('so_new_h', HK(HX[3]))}
+    ${W('so_v1', [{ op: 'hanchan_void', hanchan_id: HX[1] }])}
+    ${W('su_short', [{ op: 'hanchan_unvoid', hanchan_id: H[1] }])} ${ROW('su_short_h', VH(H[1]))}
+    ${W('su_cur', [{ op: 'hanchan_unvoid', hanchan_id: HX[1] }])} ${ROW('su_cur_h', VH(HX[1]))}
+    ${W('so_v2', [{ op: 'hanchan_void', hanchan_id: HX[1] }])}
+    ${W('su_fv', [{ op: 'hanchan_void', hanchan_id: H[2] }])}
+    ${W('su_full', [{ op: 'hanchan_unvoid', hanchan_id: H[2] }])} ${ROW('su_full_h', VH(H[2]))}
     ${RS} ${T('ls', `public.mj_write(ra, gen_random_uuid(), jsonb_build_array(jsonb_build_object('op', 'league_save', 'league_id', '${L1}', 'base_version', (select g.version from mahjong.leagues g where g.id = '${L1}'), 'rules', ${jb(R5)})))`)}
     ${ROW('ls_cl', `select jsonb_build_object('id', z.id, 'kai', z.kai) from mahjong.tables z where z.id = (${CL(T1)})`)}
     ${ROW('ls_t2', TK(T2))}
@@ -302,6 +318,10 @@ const LIB_STEPS = [
   ['k_none', [hs(H[2], T1, F1)]], ['k_1', [hs(H[3], T1, F1, { kai: 1 })]], ['k_3', [hs(H[4], T1, F1, { kai: 3 })]], ['k_0', [hs(H[4], T1, F1, { kai: 0 })]], ['k_s', [hs(H[4], T1, F1, { kai: 'a' })]],
   ['k_null', [hs(H[5], T1, F1, { kai: null })]], ['sp', [{ op: 'table_rules', table_id: T1, new_table_id: T2, rules: R2 }]], ['c_next', [nx(T1, 3)]], ['ok2', [nx(T2, 3)]],
   ['k_f', [hs(H[6], T1, F1, { follow: true })]], ['k_late', [hs(H[7], T1, F1, { follow: false, kai: 2 })]],
+  ['so_full', [hs(HX[0], T1, F1, { follow: false, kai: 1 })]], ['so_short', [hs(HX[0], T2, F1, { kai: 2, cells: SHORT })]],
+  ['so_open0', [hs(HX[1], T2, F1, { cells: SHORT })]], ['so_open', [hs(HX[2], T2, F1, { kai: 2, cells: SHORT })]], ['so_new', [hs(HX[3], T2, F1, { kai: 2 })]],
+  ['so_v1', [{ op: 'hanchan_void', hanchan_id: HX[1] }]], ['su_short', [{ op: 'hanchan_unvoid', hanchan_id: H[1] }]], ['su_cur', [{ op: 'hanchan_unvoid', hanchan_id: HX[1] }]],
+  ['so_v2', [{ op: 'hanchan_void', hanchan_id: HX[1] }]], ['su_fv', [{ op: 'hanchan_void', hanchan_id: H[2] }]], ['su_full', [{ op: 'hanchan_unvoid', hanchan_id: H[2] }]],
   ['e_plain', [nx(TP, 2)]], ['e_settled', [nx(TS, 2)]], ['e_void', [nx(TV, 2)]],
 ];
 const LIBOPT = { direct: true, role: 'owner', now: '2026-11-20T12:00:00+09:00' };
@@ -316,7 +336,7 @@ const libRun = (() => {
     if (k === 'ok1') kt.ok1_t = st.tables.find((t) => t.table_id === T1)?.kai;
     if (k === 'b' && r.ok) { for (const t of st.tables) t.kai ??= 1; for (const x of st.sessions) if (x.session_id === S1 || x.session_id === SS) x.league_id = L1; }   // 倉庫は卓に kai をいつも出す＝写しは mj_read を読んだ後と同じ形にする（ops だけで作った写しには鍵が無い）
   }
-  for (const [n, id] of [['k_none_h', H[2]], ['k_1_h', H[3]], ['k_null_h', H[5]], ['k_f_h', H[6]], ['k_late_h', H[7]], ['h1k', H[0]]]) { const h = st.hanchans.find((x) => x.hanchan_id === id); kh[n] = h ? { kai: h.kai ?? 1, table_id: h.table_id } : null; }
+  for (const [n, id] of [['k_none_h', H[2]], ['k_1_h', H[3]], ['k_null_h', H[5]], ['k_f_h', H[6]], ['k_late_h', H[7]], ['h1k', H[0]], ['so_full_h', HX[0]], ['so_open_h', HX[2]], ['so_new_h', HX[3]]]) { const h = st.hanchans.find((x) => x.hanchan_id === id); kh[n] = h ? { kai: h.kai ?? 1, table_id: h.table_id } : null; }
   kt.ok2_t1 = st.tables.find((t) => t.table_id === T1)?.kai; kt.ok2_t2 = st.tables.find((t) => t.table_id === T2)?.kai;
   return { res, kt, kh };
 })();
@@ -353,7 +373,8 @@ function checkA(o) {
   ok('A 組 [table_next, table_seats] が conflict＝組の table_seats は当てない（席は F1 のまま）', isK(o.c_grp, 2) && J(o.c_grp_t?.seats) === J(F1.map((x) => x.toLowerCase())) && o.c_grp_t?.kai === 2, J([o.c_grp, o.c_grp_t]));
   ok('A 今の回戦（2）に半荘0＝bad at kai', isBad(o.e_empty2, 'kai'), J(o.e_empty2));
   ok('A hanchan_start：kai 無し＝今の kai 2', okW(o.k_none) && o.k_none_h?.kai === 2, J([o.k_none, o.k_none_h]));
-  ok('A hanchan_start：kai 1（≤今）＝1', okW(o.k_1) && o.k_1_h?.kai === 1, J([o.k_1, o.k_1_h]));
+  const isOld = (x, kai, cur, hid) => x?.ok === false && x?.err === 'conflict' && x?.i === 0 && x?.at?.what === 'kai_old' && x?.at?.kai === kai && x?.at?.cur_kai === cur && (hid === undefined ? !('hanchan_id' in x.at) : x?.at?.hanchan_id === hid);
+  ok('A hanchan_start：kai 1（< 今の 2）＝STALEPT conflict kai_old・半荘を作らない', isOld(o.k_1, 1, 2) && o.k_1_h == null, J([o.k_1, o.k_1_h]));
   ok('A hanchan_start：kai 3（今より大）＝bad at kai・半荘を作らない', isBad(o.k_3, 'kai') && o.k_3_h == null, J([o.k_3, o.k_3_h]));
   ok('A hanchan_start：kai 0・字＝bad at kai', isBad(o.k_0, 'kai') && isBad(o.k_s, 'kai'), J([o.k_0, o.k_s]));
   ok('A hanchan_start：kai null＝無いと同じ（今の kai 2）', okW(o.k_null) && o.k_null_h?.kai === 2, J([o.k_null, o.k_null_h]));
@@ -361,7 +382,15 @@ function checkA(o) {
   ok('A 鎖の最後でない卓へ table_next＝conflict what next', o.c_next?.ok === false && o.c_next?.err === 'conflict' && o.c_next?.at?.what === 'next' && o.c_next?.cur?.next_table_id === T2, J(o.c_next));
   ok('A 今の回戦の半荘が前の卓だけに在っても空と数えない＝ok（最後の卓だけ 3）', okW(o.ok2) && o.ok2_t2?.kai === 3 && o.ok2_t1?.kai === 2, J([o.ok2, o.ok2_t1, o.ok2_t2]));
   ok('A follow の hanchan_start は最後の卓へ・kai 3', okW(o.k_f) && o.k_f_h?.table_id === T2 && o.k_f_h?.kai === 3, J([o.k_f, o.k_f_h]));
-  ok('A follow:false の前の卓の半荘に kai 2（≤鎖の今の kai 3）＝2', okW(o.k_late) && o.k_late_h?.table_id === T1 && o.k_late_h?.kai === 2, J([o.k_late, o.k_late_h]));
+  ok('A follow:false の前の卓の半荘に kai 2（< 鎖の今の kai 3）＝STALEPT conflict kai_old・半荘を作らない', isOld(o.k_late, 2, 3) && o.k_late_h == null, J([o.k_late, o.k_late_h]));
+  ok('A STALEPT 点が揃った前の回戦の始め（kai 1 < 3）＝kai_old・半荘を作らない', isOld(o.so_full, 1, 3) && o.so_full_h == null, J([o.so_full, o.so_full_h]));
+  ok('A STALEPT 点が足りない前の回戦の始め（kai 2 < 3）＝kai_old・半荘を作らない', isOld(o.so_short, 2, 3) && o.so_short_h == null, J([o.so_short, o.so_short_h]));
+  ok('A STALEPT 前の回戦の始めは何も書かない（read_ver が上がらない）', o.sp_v0?.rv != null && o.sp_v1?.rv === o.sp_v0?.rv && o.sp_v1?.dv === o.sp_v0?.dv, J([o.sp_v0, o.sp_v1]));
+  ok('A STALEPT 今の回戦で開いた回（kai 3）は今まで通り作れる', okW(o.so_open0) && o.so_open0_h?.kai === 3 && o.so_open0_h?.table_id === T2, J([o.so_open0, o.so_open0_h]));
+  ok('A STALEPT 開いた回が在っても前の回戦の始め（足りない・揃った）は open/new の門より先に kai_old・作らない', isOld(o.so_open, 2, 3) && o.so_open_h == null && isOld(o.so_new, 2, 3) && o.so_new_h == null, J([o.so_open, o.so_new]));
+  ok('A STALEPT 前の回戦の点が足りない半荘の戻し＝kai_old（hanchan_id・kai 1・cur 3）・取り消したまま', okW(o.so_v1) && isOld(o.su_short, 1, 3, H[1]) && o.su_short_h?.voided === true, J([o.su_short, o.su_short_h]));
+  ok('A STALEPT 今の回戦の点が足りない半荘の戻し＝今まで通り ok', okW(o.su_cur) && o.su_cur_h?.voided === false && okW(o.so_v2), J([o.su_cur, o.su_cur_h, o.so_v2]));
+  ok('A STALEPT 前の回戦の点が揃った半荘の戻し＝今まで通り ok（kai 2 のまま）', okW(o.su_fv) && okW(o.su_full) && o.su_full_h?.voided === false && o.su_full_h?.kai === 2, J([o.su_fv, o.su_full, o.su_full_h]));
   ok('A league_save で区切った後も鎖の最後の卓の kai が続く（3）', okW(o.ls) && o.ls_t2?.next != null && o.ls_cl?.id !== T2 && o.ls_cl?.kai === 3, J([o.ls, o.ls_t2, o.ls_cl]));
   ok('A リーグでない日＝bad at table_id', isBad(o.e_plain, 'table_id'), J(o.e_plain));
   ok('A 締めた日＝settled', o.e_settled?.ok === false && o.e_settled?.err === 'settled' && o.e_settled?.table_id === TS, J(o.e_settled));
@@ -370,7 +399,7 @@ function checkA(o) {
   const rd = (k) => pick(o[k]);
   const room = rd('rd_room'), l2 = rd('rd_l2'), l3 = rd('rd_l3'), acc = rd('rd_acc');
   ok('A 読み room（v2）：卓に kai 1・kai 1 の半荘に kai の鍵なし', room.t[TP]?.kai === 1 && room.h[H[11]] && !('kai' in room.h[H[11]]), J([room.t[TP], room.h[H[11]]]).slice(0, 600));
-  const lgOk = (x) => x.t[T1]?.kai === 2 && x.t[T2]?.kai === 3 && x.h[H[0]] && !('kai' in x.h[H[0]]) && !('kai' in x.h[H[3]]) && x.h[H[2]]?.kai === 2 && x.h[H[6]]?.kai === 3;
+  const lgOk = (x) => x.t[T1]?.kai === 2 && x.t[T2]?.kai === 3 && x.h[H[0]] && !('kai' in x.h[H[0]]) && !x.h[H[3]] && x.h[H[2]]?.kai === 2 && x.h[H[6]]?.kai === 3;
   ok('A 読み league（v2）：卓の kai・kai 1 の半荘は鍵なし・2 と 3 は鍵', lgOk(l2), J([l2.t[T1]?.kai, l2.t[T2]?.kai, l2.h[H[0]], l2.h[H[2]]]).slice(0, 800));
   ok('A 読み league（v3 頁）：同じ', lgOk(l3), J([l3.t[T1]?.kai, l3.t[T2]?.kai, l3.h[H[0]], l3.h[H[2]]]).slice(0, 800));
   // mj_account は at（1頁目の読み始め）より前に作った行だけ＝塊の中は now() が取引の始め→ 1時間後の at を渡す
