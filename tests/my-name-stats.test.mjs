@@ -172,7 +172,16 @@ async function run(L, quiet) {
     ok('DS15 nf の形が違う行は寄せない（頁は読める）', NF3.ok && nm(NF3, 'たかお')?.n === 1, J(NF3));
     const G2 = L.myNameStats(v2p([R(sh, 'rS', 'm '), R(so, 'rA', 'm ')]), { mode: 'pt', groups: [{ group_id: 'g2', shown_name: 'たかちゃん', keys: ['たかお', 'z9'] }] });
     const g2 = G2.ok && G2.names.find((x) => x.group_id === 'g2'), g2a = nm(G2, 'a ' + U1);
-    ok('DS16 組が元の鍵だけを持つ：寄せた卓（rA）は組の行・U1 の卓（rS）は U1 の行＝組 n1 −150・U1 n1 +150', g2 && g2.n === 1 && g2.groups[4].v === -150 && g2a && g2a.n === 1 && g2a.groups[4].v === 150, J(G2.ok && G2.names.map((x) => x.key + ':' + x.n)));
+    ok('DS16 ①まとめた名（たかお＋たかちゃん）の後にたかおが U1 につながっても1行＝組 n2 pt 0・U1 の行もたかおの行も無い', g2 && g2.n === 2 && g2.groups[4].v === 0 && !g2a && !nm(G2, 'たかお'), J(G2.ok && G2.names.map((x) => x.key + ':' + x.n)));
+    const tc = mk({ t1: 'たかちゃん', t2: 'W1', t3: 'W2', t4: 'W3' }, 'st', 100, W);
+    const G3 = L.myNameStats(v2p([R(sh, 'rS', 'm '), R(so, 'rA', 'm '), R(tc, 'rT', 'm ')]), { mode: 'pt', groups: [{ group_id: 'g3', shown_name: 'たかお', keys: ['たかお', 'たかちゃん'] }] });
+    const g3 = G3.ok && G3.names.find((x) => x.group_id === 'g3');
+    ok('DS17 ①まとめた字の違う名（たかちゃん）を新しい部屋で打っても、つながった後の組の1行に入る＝n3 +150', g3 && g3.n === 3 && g3.groups[4].v === 150 && G3.names.filter((x) => /たか/.test(x.name)).length === 1, J(G3.ok && G3.names.map((x) => x.key + ':' + x.n)));
+    const so2 = mk({ p1: 'たかお', p2: 'Y1', p3: 'Y2', p4: 'Y3' }, 'sp', 100, W);
+    const Bef = L.myNameStats(v2p([R(so, 'rA', 'm '), R(so2, 'rP', 'm ')]), { mode: 'pt' });
+    const Aft = L.myNameStats(v2p([R(sh, 'rS', 'm '), R(so, 'rA', 'm '), R(so2, 'rP', 'm ')]), { mode: 'pt' });
+    const cnt = (r) => r.ok && r.names.filter((x) => x.name === 'たかお' || x.key === 'a ' + U1).length;
+    ok('DS18 ②③つなぐ前（名前だけ2部屋）＝1行 n2 → つないだ後（共有の部屋で U1）＝1行 n3（分かれない・増えない）', cnt(Bef) === 1 && nm(Bef, 'たかお')?.n === 2 && cnt(Aft) === 1 && nm(Aft, 'a ' + U1)?.n === 3, J([Bef.ok && Bef.names.map((x) => x.key + ':' + x.n), Aft.ok && Aft.names.map((x) => x.key + ':' + x.n)]));
     const MB = L.mergeBlocks(v2p(rowsBase), [['a ' + U1], ['q1']]);
     ok('DS12 mergeBlocks も寄せた鍵で止める（U1 と Q1 が rA の卓で同席）', MB.ok && MB.blocks.some((b) => b.room_id === 'rA'), J(MB));
   }
@@ -207,7 +216,7 @@ if (!self) {
     ['DUPSELF 同じ卓でも寄せる', "if (!raw.has(a) && byA.get(a) === 1)", "if (byA.get(a) === 1)"],
     ['DUPSELF 主を見ない', "const fk = o + '\\u0000' + m.name_key;", "const fk = 'm \\u0000' + m.name_key;"],
     ['DUPSELF nf を見ない', "&& !nf.has([...t][0])", ""],
-    ['DUPSELF 組を元の鍵で引かない', "const gOf = (k) => gi.get(k) || (orig.has(k) ? gi.get(orig.get(k)) : undefined);", "const gOf = (k) => gi.get(k);"],
+    ['DUPSELF ① アカウントの名の組を引かない', "const gOf = (k) => gi.get(k) || ag.get(k) || ", "const gOf = (k) => gi.get(k) || "],
     ['v の門なし', "if (c.v !== 2) return { ok: false, err: 'bad' };", ''],
     ['遅い（名前ごとになめ直す）', 'const w = walk(pages, filter, players, each);\n  if (w) return { ok: false, err: w };\n  const names = [];', 'for (let z = 0; z < 40; z++) walk(pages, filter, players, () => {}); const w = walk(pages, filter, players, each);\n  if (w) return { ok: false, err: w };\n  const names = [];'],
   ];
