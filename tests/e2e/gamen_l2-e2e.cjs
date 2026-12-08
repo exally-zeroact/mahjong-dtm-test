@@ -836,7 +836,7 @@ const MUT = [
   { file: 'js/gamen-league.mjs', from: 'if (r && r.ok === true && r.st) m.set(l.league_id, leaguePlayed(r.st));', to: 'm.set(l.league_id, !(r && r.ok === true && r.st) || leaguePlayed(r.st));', name: 'F2 読めないリーグに［途中経過］（L17）', only: 'L17' },
   { file: 'lib/league-rank.mjs', from: '(st.hanchans || []).some((h) => h && !h.voided && ts.has(h.table_id)', to: '(st.hanchans || []).some((h) => h && ts.has(h.table_id)', name: 'F2 取り消した半荘も点が入ったと見る（L17）', only: 'L17' },
   { file: G, from: 'else if (FROM_LIST) bar({ back:', to: 'else if (false) bar({ back:', name: 'F2 途中経過の ‹ が一覧でない（L16）', only: 'L16' },
-  { file: 'js/gamen-taikyoku.mjs', from: "fromList = viewQ && q.get('from') === 'list';", to: 'fromList = false;', name: 'F2 from=list を読まない（途中経過で開かない）（L16）', only: 'L16' },
+  { file: 'js/gamen-taikyoku.mjs', from: "fromList = viewQ && !!q.get('league') && q.get('from') === 'list';", to: 'fromList = false;', name: 'F2 from=list を読まない（途中経過で開かない）（L16）', only: 'L16' },
   { file: G, from: 'try { localStorage.setItem(LASTT, t.table_id); }', to: 'try { }', name: 'F4 最後に開いた卓を覚えない（［再開］が卓1）（L16）', only: 'L16' },
   { file: G, from: "else if (hi.why === 'bad' && tblGone()) h +=", to: 'else if (false) h +=', name: 'TBLGONE 消された卓の帯を出さない（L18）', only: 'L18,L18c' },
   { file: G, from: 'id="rTgBack">卓を戻して送る', to: 'id="rTgGo">卓を戻して送る', name: 'TBLGONE 確かめずに戻して送る（L18）', only: 'L18' },

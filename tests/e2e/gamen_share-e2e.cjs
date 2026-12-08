@@ -377,7 +377,7 @@ async function run(br, port) {
 
 const GR = 'js/gamen-room.mjs', GT = 'js/gamen-taikyoku.mjs';
 const MUT = [
-  { file: GT, from: "const share = room.kind !== 'solo' && !room.fromDb ? () => showMade(room, null, '共有') : null;", to: "const share = room.kind !== 'solo' && !room.fromDb ? () => showMade(room, null) : null;", name: '在る部屋の［部屋名と URL］を「部屋ができた」（S11）', only: 'S11' },
+  { file: GT, from: "const share = !viewQ && room.kind !== 'solo' && !room.fromDb ? () => showMade(room, null, '共有') : null;", to: "const share = !viewQ && room.kind !== 'solo' && !room.fromDb ? () => showMade(room, null) : null;", name: '在る部屋の［部屋名と URL］を「部屋ができた」（S11）', only: 'S11' },
   { file: GR, from: "const shareOk = !!onShare && !shut() && ", to: "const shareOk = !!onShare && ", name: '終えた部屋・見るだけにも［共有］', only: 'S1' },
   { file: GR, from: "(room.owner !== true || st.needs_upload)", to: "(room.owner !== true)", name: '端末だけの写しにも［共有］', only: 'S1' },
   { file: 'css/gamen.css', from: '.r-tochu-top { display: flex; justify-content: flex-end; gap: 8px;', to: '.r-tochu-top { display: flex; gap: 8px;', name: '［共有］を右に寄せない', only: 'S1' },
