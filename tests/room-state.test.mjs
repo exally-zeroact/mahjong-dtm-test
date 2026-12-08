@@ -1598,5 +1598,36 @@ console.log('■ 5w 回戦 kai（5w_sadame v3.6 §1＝倉庫と同じ答え）')
   ok('5w 半荘の kai は newer にしない（KNOWN_H）', roomGate(k2b).mode === 'ok', J(roomGate(k2b)));
   ok('5w KEYS：table_next＝[table_id,kai]・hanchan_start の最後に kai・WHO nyu／WHO_LEAGUE L', J(KEYS_OF('table_next')) === J(['table_id', 'kai']) && KEYS_OF('hanchan_start').at(-1) === 'kai' && WHO.table_next === 'nyu' && WHO_LEAGUE.table_next === 'L');
 }
+console.log('■ CHIPVIEW（12-08 chipview_sadame v1）：枚の種が1つでも合わない卓は、精算も表と同じく枚を全部落とす');
+{
+  const cvR = { ...defaultRules(4), rate: 100, chip_pt10: 20, shugi_pt10: 10, round: 'gosha', tane_custom: [{ id: 'ko', name: 'コイン', pt10: 5, sum0: true }] };
+  const cvBase = [
+    ...SEATS.map((m, i) => ({ op: 'member_add', member_id: m, name: 'P' + i })),
+    { op: 'session_add', session_id: 's1', date: '2026-11-20', rate: 100 },
+    { op: 'table_add', table_id: 't1', session_id: 's1', label: '卓1' },
+    hs('h1', [40000, 30000, 20000, 10000]),
+  ];
+  const cx = (m, kind, add) => ({ op: 'extra_add', table_id: 't1', member_id: m, kind, add });
+  const cvRun = (xs) => { const r = applyOps(withRules(cvR), [...cvBase, ...xs], { now: '2026-11-20T12:00:00Z' }); if (!r.ok) throw new Error('CHIPVIEW の台が当たらない：' + J(r.res)); return r.state; };
+  // 手で出した答え：半荘だけ＝pt10 500/100/−200/−400
+  const HAN = { m1: 500, m2: 100, m3: -200, m4: -400 };
+  const same = (st, want) => { const v = tableView(st, 't1'), s = sessionSeisan(st, 's1'), win = Object.fromEntries(v.windows.map((w) => [w.member_id, w.pt10])); return J(win) === J(want) && J(s.pt10) === J(want) ? '' : J({ win, seisan: s.pt10 }); };
+  const cases = [
+    ['チップ合わない（m1 +2）・祝儀は合う（m2 +1・m3 −1）→ 祝儀も入れない', [cx('m1', 'chip', 2), cx('m2', 'shugi', 1), cx('m3', 'shugi', -1)], 'chip'],
+    ['チップは合う（m1 +2・m2 −2）・祝儀が合わない（m3 +1）→ チップも入れない', [cx('m1', 'chip', 2), cx('m2', 'chip', -2), cx('m3', 'shugi', 1)], 'shugi'],
+    ['コイン（c:ko）が合わない・チップは合う → チップも入れない', [cx('m1', 'chip', 1), cx('m2', 'chip', -1), cx('m3', 'c:ko', 2)], 'c:ko'],
+  ];
+  for (const [nm, xs, what] of cases) {
+    const st = cvRun(xs);
+    const why = same(st, HAN), s = sessionSeisan(st, 's1');
+    ok('CHIPVIEW ' + nm + '：表＝精算＝半荘だけ・missing は ' + what + ' の1件・extrasOk false', !why && s.missing.length === 1 && s.missing[0].what === what && tableView(st, 't1').extrasOk === false, why || J(s.missing));
+  }
+  const stM = cvRun([cx('m1', 'chip', 1), cx('m2', 'chip', -1), { op: 'extra_set', table_id: 't1', member_id: 'm4', kind: 'mochi', value: 30, base_version: 0 }]);
+  const vM = tableView(stM, 't1');
+  ok('CHIPVIEW 対局前の得点が合わない → 表＝精算＝半荘だけ・mochiSeisan null・mochiNoRate 空', !same(stM, HAN) && vM.mochiSeisan === null && Object.keys(vM.mochiNoRate).length === 0 && vM.missing.some((m) => m.what === 'mochi'), same(stM, HAN) || J([vM.mochiSeisan, vM.mochiNoRate, vM.missing]));
+  const OK4 = { m1: 540, m2: 60, m3: -190, m4: -410 };
+  const stOk = cvRun([cx('m1', 'chip', 2), cx('m2', 'chip', -2), cx('m3', 'shugi', 1), cx('m4', 'shugi', -1)]);
+  ok('CHIPVIEW 全部合う卓は今まで通り枚を足す（540/60/−190/−410）', !same(stOk, OK4) && sessionSeisan(stOk, 's1').missing.length === 0, same(stOk, OK4));
+}
 console.log(`\n${p} passed, ${f} failed`);
 process.exitCode = f ? 1 : 0;
