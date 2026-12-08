@@ -509,7 +509,7 @@ jobs:
           - { name: pb, script: tests/e2e/gamen_pb-e2e.cjs, yuka: 10 }  # P-b 同じ名前の人で止まった時に点を捨てない（pb_sadame v5.1 §3）
           - { name: k2, script: tests/e2e/gamen_k2-e2e.cjs, yuka: 11 }  # K-2 変更履歴から取り消す（k2scr_sadame v3.1 §5）・3l F5 K8 で +2・3m F8 で +2・3l F5 再触り K8b で +1
           - { name: a30, script: tests/e2e/gamen_a30-e2e.cjs, yuka: 9 }  # A30 欄の字は全部 16px 以上（iPhone の拡大・司さん 11-29）
-          - { name: mochi, script: tests/e2e/gamen_mochi-e2e.cjs, yuka: 10 }
+          - { name: mochi, script: tests/e2e/gamen_mochi-e2e.cjs, yuka: 22 }  # MOCHIDASH 壊し +4（18→22・床を全部に）
           - { name: mm, script: tests/e2e/gamen_mm-e2e.cjs, yuka: 24 }  # MEIBO-merge 戦績の名前まとめ（meibo_merge_sadame v2.3 §4・§5）  # mochi v4.7 §4 対局前の得点の［▾］・欄・入れた後の3か所 / 4b +1 / 4c +1
           - { name: id, script: tests/e2e/gamen_id-e2e.cjs, yuka: 24 }  # 12-07 RASKNAME＝24（帯の一覧と確かめの名を今の名簿で当て直す壊し2を足す）／ 12-05 TOUROKU＝19（［はい］［戻る］の横並びを足す）／ ID-JIDOU-NASHI v4.1 §4＝18（［ありません］の壊し3と終えた部屋の帯を外し・開いている部屋だけ・await の後の見直し・足しの ops・p_none・同じ字・つながった人・終えた合図・欄の字の9を足す）・ID-TSUNAGU 人はアドレスで持つ（id_tsunagu_sadame v4.1 §1・§2b・§3・§4）
           - { name: share, script: tests/e2e/gamen_share-e2e.cjs, yuka: 24 }  # SHARE v2.1 部屋なしの［共有］（share_sadame v2.1 §4・S1〜S9＋S7b・§3 リーグ S10）
