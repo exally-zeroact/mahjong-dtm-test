@@ -64,10 +64,13 @@ async function run(br, port) {
   const ok = (name, c, info) => { if (c) pass++; else { fail++; bad.push(name + (info !== undefined ? '  ' + JSON.stringify(info) : '')); } };
   const ctx = await br.newContext({ viewport: { width: 390, height: 844 } });
   const pg = await ctx.newPage(); pg.setDefaultTimeout(SELF ? 4000 : 30000);
-  const open = async (qs) => {
+  const open = async (qs, noLine) => {
     await pg.goto(`http://127.0.0.1:${port}/__h.html?${qs}`); await pg.waitForSelector('body[data-ready="1"]');
     const e = await pg.getAttribute('body', 'data-err'); if (e) throw new Error('台の op が弾かれた ' + e);
-    await pg.click('#rSeisan'); await pg.waitForSelector('.r-white, .r-red');
+    await pg.click('#rSeisan');
+    // W9：控え無しと同じに描く頁は「に対局終了」の行も帯も無い＝精算の頁の頭（半荘n回）で待つ
+    if (noLine) await pg.waitForFunction(() => [...document.querySelectorAll('.r-top span')].some((x) => /半荘\d+回/.test(x.textContent)));
+    else await pg.waitForSelector('.r-white, .r-red');
   };
   const reds = () => pg.$$eval('.r-red', (xs) => xs.map((x) => x.textContent));
   const band = async () => (await reds()).find((x) => x.startsWith(BAND)) || null;
@@ -118,7 +121,7 @@ async function run(br, port) {
     rw = await rows();
     ok('W8 行は pt だけ（高橋 −40.0pt → 0.0pt）', rw.length === 4 && rw.every((x) => String(x[2]).endsWith('pt')) && rw.some((x) => x[0] === '高橋' && x[1] === '−40.0pt →' && x[2] === '0.0pt'), rw);
     // W9 YOMERU-ALL §3：中身の読めない控え（{}）⇒ 控え無しと同じ＝帯なし・「終えた時 → 今」の行なし・［終えた時のまま見る］なし・「に対局終了」の行なし・額は今の数
-    await open('rate=100&ed=chip&bad=1');
+    await open('rate=100&ed=chip&bad=1', true);
     ok('W9 帯なし', (await band()) === null, await reds());
     ok('W9 「終えた時 → 今」の行なし', (await rows()).length === 0, await rows());
     ok('W9 ［終えた時のまま見る］なし', (await pg.$('#sSnap')) === null);
