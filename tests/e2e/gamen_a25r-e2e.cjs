@@ -420,6 +420,33 @@ async function run(br, port) {
       ok('R10 その組は並びから外れた', !(await lsHas(A.pg, 'hanchan_start')));
     });
 
+    // R10d TAPDBL（SIM-ZEN G2 NG1・NG2）：［選び直す］・［この4人で始める］の2度押し（同じ所を 150ms で2回）の2つ目が、次の頁の同じ所の釦（人の札・［人を替える］）を押さない
+    await step('R10d', async () => {
+      mkRoomH('r10d');
+      const A = await device('R10d', 'u1', 'r10d');
+      await open(A.pg); await A.pg.click('#rAdd'); await A.pg.waitForSelector('[data-c="0"]');
+      ctl('R10d').offOnWrite = [{ op: 'member_active', member_id: 'm4', active: false }];
+      await fill(A.pg, four);
+      await A.pg.waitForSelector('#rRePick'); await sleep(300);
+      const at = async (sel) => { const b = await A.pg.locator(sel).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+      const dbl = async (p) => { await A.pg.mouse.click(p.x, p.y); await sleep(150); await A.pg.mouse.click(p.x, p.y); };
+      const under = (p) => A.pg.evaluate(({ x, y }) => { const e = document.elementFromPoint(x, y); const b = e && e.closest('button'); return b ? (b.id || (b.dataset.pick ? 'pick:' + b.dataset.pick : b.textContent)) : null; }, p);
+      const p1 = await at('#rRePick');
+      await dbl(p1); await A.pg.waitForSelector('#pGo'); await sleep(600);
+      const u1 = await under(p1), on1 = (await chips(A.pg)).filter((c) => c.on).map((c) => c.m).sort().join();
+      ok('R10d［選び直す］の2度押し＝2つ目は同じ所の人の札を押さない（選んだ人は m1,m2,m3 のまま）', on1 === 'm1,m2,m3', { u1, on1 });
+      ok('R10d 測りの前提：［選び直す］の所に次の頁の人の札がある（無いと2度押しを試せていない）', /^pick:/.test(String(u1)), u1);
+      const add = (await chips(A.pg)).find((c) => !c.on && c.m !== 'm4');
+      await A.pg.click('#pBase [data-pick="' + add.m + '"]'); await sleep(600);
+      const p2 = await at('#pGo');
+      // 点の頁の［人を替える］が［始める］と同じ所に来るかは人の数と画面の高さで変わる（SIM は iPhone で重なった）＝2つ目の押しは［始める］を押した所の座標で［人を替える］へ直に送る
+      const tapAt = (p) => A.pg.evaluate(({ x, y }) => { const b = document.querySelector('#ePeople'); if (!b) return false; b.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y, detail: 1 })); return true; }, p);
+      await A.pg.mouse.click(p2.x, p2.y); await A.pg.waitForSelector('#ePeople'); const sent = await tapAt(p2); await sleep(800);
+      ok('R10d［この4人で始める］の2度押し＝2つ目（同じ所の［人を替える］）を捨てて点の頁のまま（選ぶ頁へ戻らない）', sent && (await has(A.pg, '[data-c="0"]')) && !(await has(A.pg, '#pGo')), sent);
+      await sleep(300); await A.pg.click('#ePeople'); await A.pg.waitForSelector('#pGo');
+      ok('R10d 間を空けた［人を替える］は今まで通り選ぶ頁へ', await has(A.pg, '#pGo'));
+    });
+
     // R11 つながり：12-05 から行の釦は［消す］だけ（字は変えない）・自分の行・taken・left は［消す］で [unlink, active false]（確かめに「戦績とのつながりも外れます」）＝[unlink, active false]・left の行は持ち主が通す（［これは私］の頁は入口ごと外した）
     await step('R11', async () => {
       mkRoomT('r11', { links: { m1: 'u1', m2: 'u2', m4: 'u9' }, left: ['m4'] });
@@ -513,6 +540,8 @@ async function run(br, port) {
 
 const GR = 'js/gamen-room.mjs';
 const MUT = [
+  { file: GR, from: "q('#pGo').onclick = (ev) => { quietTap(ev, '#ePeople');", to: "q('#pGo').onclick = (ev) => {", name: '［始める］の2度押しを捨てない（R10d）', only: 'R10d' },
+  { file: GR, from: "q('#rRePick').onclick = (ev) => { quietTap(ev, '[data-pick]');", to: "q('#rRePick').onclick = (ev) => {", name: '［選び直す］の2度押しを捨てない（R10d）', only: 'R10d' },
   { file: GR, from: "if (outbox.length) { kick(); return say('前に入れた点を送っています。送れたら、もう一度押してください。'); } // §1-5", to: "if (false) { kick(); return say(''); } // §1-5", name: '送り待ちが在っても送る', only: 'R7' },
   { file: GR, from: 'if (a.ok) { st = a.state; keep(KEYR, st); }\n      if (mb) mb.ed = null;', to: 'if (mb) mb.ed = null;', name: 'ok の後に写しへ当てない', only: 'R8' },
   { file: GR, from: 'if (!e.hanchan_id && e.seats.some((m) => !actOf(m))) return offPick();', to: 'void 0;', name: '［入れる］で active を見ない', only: 'R9' },

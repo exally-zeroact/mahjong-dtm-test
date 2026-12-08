@@ -227,6 +227,11 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   const cn = (x) => canon(JSON.parse(JSON.stringify(x === undefined ? null : x))); // JSON を通してから鍵の順に左右されない字（倉庫の jsonb を回っても同じ・v4.3）
   let mergeTimer = null; // P-a：± は押した時に並びの最後の open の組へ入る（最後に押してから 0.3秒で閉じて送る・記憶だけの merge はやめた）
   let fixing = null;      // C4 §3b：精算の内訳で［直す］を開いている前の卓の枚 { t, m, kind }
+  // TAPDBL（SIM-ZEN G2 NG1・NG2）：頁が替わる釦の2度押しの2つ目が、同じ所に出た次の頁の釦（［人を替える］・人の札）を押していた＝押した直後 0.4秒は★同じ所（30px 以内）★の決めた釦の押しだけを捨てる（場所が違う押し・時間を空けた押しは通す）
+  let tapQ = null; // { to, x, y, sel }
+  const quietTap = (ev, sel) => { tapQ = ev && ev.detail > 0 && Number.isFinite(ev.clientX) ? { to: performance.now() + 400, x: ev.clientX, y: ev.clientY, sel } : null; };
+  el.__tapQ = () => tapQ; // 同じ el に組み直しても今の組の印を読む（聞き手は el に1つだけ）
+  if (!el.dataset.tapq) { el.dataset.tapq = '1'; el.addEventListener('click', (ev) => { const q = el.__tapQ && el.__tapQ(); if (!q || performance.now() > q.to) return; if (ev.target instanceof Element && ev.target.closest(q.sel) && Math.abs(ev.clientX - q.x) <= 30 && Math.abs(ev.clientY - q.y) <= 30) { ev.preventDefault(); ev.stopImmediatePropagation(); } }, true); }
   const kumiDraft = new Map(); // 12-02 総当たり2 P1：組替えの選ぶ頁で［始める］の前に ‹ で戻った時の選びかけ（卓の id → 席・端末の中だけ）
   const seatDraft = new Map(); // 12-07 SIM R3：ふつうの部屋で［人を替える］→選ぶ→（［始める］の前でも後でも）点を入れずに戻った時の選んだ席（卓の id → { seats, han＝その時の鎖の半荘の数 }・端末の中だけ・半荘が増えたら使わない）
   const chainHan = (tid) => seenN(tid); // 12-07 本番前 taiketsu 止め：取り消した半荘も数える（増えるだけ）＝他の端末が取り消して入れ直しても数が戻らず、取り消した席を出さない
@@ -1108,7 +1113,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (q('#rLgDrop')) q('#rLgDrop').onclick = () => { lgDropAsk = true; rerender(); };
     if (q('#rLgDropNo')) q('#rLgDropNo').onclick = () => { lgDropAsk = false; rerender(); };
     if (q('#rLgDrop2')) q('#rLgDrop2').onclick = () => lgDropAll();
-    if (q('#rRePick')) q('#rRePick').onclick = () => { // 8b §1-7：その組を並びから外し・その組の点を carry にして人を選ぶ頁へ
+    if (q('#rRePick')) q('#rRePick').onclick = (ev) => { quietTap(ev, '[data-pick]'); // 8b §1-7：その組を並びから外し・その組の点を carry にして人を選ぶ頁へ
       const g = outbox[0], hs = g && g.ops.find((o) => o.op === 'hanchan_start');
       if (!hs) return;
       const t = tOf(hs.table_id);
@@ -3288,7 +3293,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     mbWire();
     for (const b of q('#pBase').querySelectorAll('[data-pick]')) b.onclick = () => { if (seat(b.dataset.pick)) renderPick(); };
     for (const b of q('#pBase').querySelectorAll('[data-hist]')) b.onclick = () => { const r = addMember(b.dataset.hist); pickDone(r.mid || r.dup); };
-    q('#pGo').onclick = () => {
+    q('#pGo').onclick = (ev) => { quietTap(ev, '#ePeople');
       const seats = picking.seats.slice(), only = picking.only, t = tOf(picking.tid);
       if (!t) { el.querySelector('#pErr').textContent = 'この卓は無くなりました。戻って卓を選んでください。'; return; }
       if (t.rules.players !== picking.n) { picking.tid = t.table_id; picking.n = t.rules.players; picking.reN = true; picking.reK = null; if (!picking.carry) picking.carry = {}; if (!picking.tobiM) picking.tobiM = []; if (!picking.yakiM) picking.yakiM = []; renderPick(); return; } // A20 §1-2：選んでいる間に人数が替わった
