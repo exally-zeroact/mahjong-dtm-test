@@ -98,6 +98,21 @@ async function run(L, T, quiet) {
   const mgv = L.mergeGroups({ 4: g4, 3: g3 }).vs.map((v) => v.name + ':' + v.key + ':' + v.n).sort();
   ok('mergeGroups：組をまたいで同じアカウント＝1行 n5・名＝新しい日の字／別のアカウント2人（ケン b1・b2）は2行のまま（null|null に潰れない）',
     J(mgv) === J(['ケン:a ' + UB1 + ':2', 'ケン:a ' + UB2 + ':3', '新しい字:a ' + UA + ':5']), J(mgv));
+  // NEWNAME（T1208）：同じ日は卓の created_at の新しい方（頁の並び＝uuid 順に左右されない）。名の行（K.last）・相手の行（vsName）・mergeGroups
+  const sdAt = (id, nm, at) => { const st = sd(id, nm); return { ...st, tables: st.tables.map((t) => ({ ...t, created_at: at })) }; };
+  const AT_NEW = '2026-11-30T03:36:00.000Z', AT_OLD = '2026-11-30T03:30:00.000Z';
+  const mkD = { d1: () => row(sdAt('d1', '新しい名', AT_NEW), 'd1', '会1'), d2: () => row(sdAt('d2', '古い名', AT_OLD), 'd2', '会2') };
+  for (const [lbl, order] of [['頁の前が新しい', ['d1', 'd2']], ['頁の後が新しい', ['d2', 'd1']]]) {
+    const rN = L.myNameStats(pages(order.map((k) => mkD[k]()), 'つかさ'), { mode: 'pt' });
+    const xN = vsOf(by(rN, 'm ')).filter((v) => v.key === 'a ' + UA);
+    ok('NEWNAME 同じ日は卓の作った時刻の新しい方（' + lbl + '）：相手の行の名', xN.length === 1 && xN[0].n === 2 && xN[0].name === '新しい名', J(xN));
+    const nN = by(rN, 'a ' + UA);
+    ok('NEWNAME 同じ日は卓の作った時刻の新しい方（' + lbl + '）：名の行の名', nN && nN.n === 2 && nN.name === '新しい名', J(nN && nN.name));
+  }
+  const vAt = (name, at) => ({ ...vrow('a ' + UA, name, '2026-11-30', 1), lastAt: at });
+  const mgAt = (a, b) => L.mergeGroups({ 4: { ...JSON.parse(J(base)), vs: [a] }, 3: { ...JSON.parse(J(base)), players: 3, rankCounts: [0, 0, 0], vs: [b] } }).vs.filter((v) => v.key === 'a ' + UA);
+  const mA = mgAt(vAt('新しい名', AT_NEW), vAt('古い名', AT_OLD)), mB = mgAt(vAt('古い名', AT_OLD), vAt('新しい名', AT_NEW));
+  ok('NEWNAME mergeGroups も同じ日は作った時刻の新しい方（どちらの組が先でも）', [mA, mB].every((v) => v.length === 1 && v[0].n === 2 && v[0].name === '新しい名'), J([mA, mB]));
 
   if (!quiet) console.log('■ 画面の部品（lib/tsunagi.mjs）');
   ok('nameOk：前後の空白を落とす・1〜20字・空白だけは×・21字は×', T.nameOk('　つかさ ').ok && T.nameOk('　つかさ ').name === 'つかさ' && !T.nameOk('   ').ok && !T.nameOk('あ'.repeat(21)).ok && T.nameOk('あ'.repeat(20)).ok && !T.nameOk(null).ok);
@@ -138,8 +153,13 @@ if (!self) {
     [LIB, 'VSKEY 相手のゲスト・自分を部屋ごとに分ける', "if (!pk) return null; // VSKEY", "if (!pk || !pk.startsWith(ACC_KEY)) return null; //"],
     [LIB, 'VSKEY 相手の自分の名に me_name を使わない', "name: (pk === ME_KEY && meName) || m.name", "name: m.name"],
     [LIB, 'VSKEY mergeGroups の人の鍵（k|）を外す', " : x.key ? 'k|' + x.key : ", ' : '],
-    [LIB, 'VSKEY 名の差し替えで同じ日を後に来た方にしない', 'if (date >= x.lastDate)', 'if (date > x.lastDate)'],
-    [LIB, 'VSKEY mergeGroups で名を差し替えない', " vsName(y, x.name, x.lastDate ?? '');", ''],
+    [LIB, 'VSKEY 名の差し替えで同じ日を後に来た方にしない', "(date === lastDate && at >= (lastAt ?? ''))", "(date === lastDate && at > (lastAt ?? ''))"],
+    [LIB, 'VSKEY mergeGroups で名を差し替えない', " vsName(y, x.name, x.lastDate ?? '', x.lastAt ?? '');", ''],
+    [LIB, 'NEWNAME 同じ日に作った時刻を見ない', "(date === lastDate && at >= (lastAt ?? ''))", '(date === lastDate)'],
+    [LIB, 'NEWNAME 相手の行に卓の時刻を渡さない', "vsName(x, nm, String(s.date ?? ''), tAt(t));", "vsName(x, nm, String(s.date ?? ''));"],
+    [LIB, 'NEWNAME 名の行に卓の時刻を渡さない', "newer(String(s.date ?? ''), tAt(t), K.last.date, K.last.at)", "newer(String(s.date ?? ''), '', K.last.date, K.last.at)"],
+    [LIB, 'NEWNAME mergeGroups で時刻を渡さない', " vsName(y, x.name, x.lastDate ?? '', x.lastAt ?? '');", " vsName(y, x.name, x.lastDate ?? '');"],
+    [LIB, 'NEWNAME 卓の時刻を読まない', "typeof t.created_at === 'string' ? t.created_at : ''", "false ? t.created_at : ''"],
     [LIB, '卓の鍵を name_key のまま', "const k = personKey(x.ix.m.get(p.member_id));", "const k = (x.ix.m.get(p.member_id) || {}).name_key;"],
     [TLIB, '名前の字数を見ない', 'n < 1 || n > 20 ||', 'n < 1 ||'],
     [TLIB, '招待の字の長さを見ない', "/^#i=([A-Za-z0-9_-]{43})$/", "/^#i=([A-Za-z0-9_+-]+)$/"],
