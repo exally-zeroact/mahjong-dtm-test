@@ -212,6 +212,8 @@ jobs:
         run: node tests/login2b.test.mjs
       - name: OFFMSG ログインの電波の字（js/exally-login.js friendly）＝期待値（包まれた失敗・Load failed・Failed to fetch・網なし→電波の字／パス違い・5xx は化けない）
         run: node tests/offmsg.test.mjs
+      - name: ONEBAD 倉庫の一覧の1つが悪くても頁を白くしない（lib/name-group namesRes・canAct・lib/list-safe）＝期待値（悪い組だけ外す・先を残す・外した key の行は釦なし・悪いリーグは出さず外すは止める・頁の鍵が作れない＝読めなかった）
+        run: node tests/onebad.test.mjs
       - name: P-e (b) 画面の合図の形（どの管も private:true・画面から送らない・setAuth の後に subscribe・管は部屋とリーグの2か所）
         run: node tests/pe-client.test.mjs
       - name: 自分の戦績（lib/my-stats.mjs・C2-2）＝期待値（pt／込み／点・4人と3人・出た部屋・出た後の印・全部読めた印）
@@ -418,6 +420,11 @@ jobs:
         run: |
           node tests/offmsg.test.mjs --self-test | tee offmsg-self.out
           sh scripts/ci-yuka.sh offmsg-self.out 6
+      - name: ONEBAD の見張りの自己確認（lib を9か所壊して全部赤になるか）
+        shell: bash
+        run: |
+          node tests/onebad.test.mjs --self-test | tee onebad-self.out
+          sh scripts/ci-yuka.sh onebad-self.out 9
       - name: 帯の取りこぼしの見張りの自己確認（sw-reg.js を9か所壊して全部赤になるか）
         shell: bash
         run: |

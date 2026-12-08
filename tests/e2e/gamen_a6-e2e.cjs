@@ -630,7 +630,7 @@ const MUT = [
   { file: GH, from: "const delRow = (x) => !!x.deleted_at || x.gone === true;", to: "const delRow = (x) => !!x.deleted_at;", name: 'ホームが gone を見ない', only: 'D7,D12' },
   { file: GH, from: "    if (changed && painted) repaint();", to: '', name: '印が変わってもカードを描き直さない', only: 'V8' },
   { file: GH, from: "    const changed = applyDel(u.id, r.rows, t0del, doneNow);", to: "    const changed = false;", name: 'ホームが一覧の印を控えに写さない', only: 'V2,V5,V8,D10' },
-  { file: GH, from: "before = deleted ? { at: last.deleted_at, id: last.room_id } : ", to: "before = false ? { at: last.deleted_at, id: last.room_id } : ", name: '消した一覧の頁の目印が違う', only: 'V5' },
+  { file: 'lib/list-safe.mjs', from: "const at = deleted ? last.deleted_at : ", to: "const at = false ? last.deleted_at : ", name: '消した一覧の頁の目印が違う', only: 'V5' },
   // 印合わせ（heya-modosu.mjs applyDel＝A28 で残ったのはこれだけ）
   { file: HM, from: "    if (ids.has(x.room_id)) { if (!x.deleted_at) {", to: "    if (false) { if (!x.deleted_at) {", name: '一覧の部屋に deleted_at を書かない', only: 'V2,V5' },
   { file: HM, from: "if (ageOf(x) < DEL_MS - MARGIN_MS) {", to: "if (true) {", name: '期限切れの印も外す（S4 の前の形）', only: 'V7' },

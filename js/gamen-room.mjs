@@ -37,6 +37,7 @@ import { fromMarks, marksFromOrder, sameTie, tapMark, labels } from '../lib/kami
 import { poolMap, seatBusy } from '../lib/read-pool.mjs'; // 4l：倉庫の読みの席（人ごとに同時4本）を踏まない並べ読み
 import { orderCovered } from '../lib/needs-order.mjs'; // A13 §6：保存した人が見た同点の組だけ ton_order が効く
 import { nameKey } from '../lib/name-key.mjs';
+import { leaguesAllOk } from '../lib/list-safe.mjs'; // ONEBAD N5
 import { leagueRank, tableChains, tableRank, completeOf } from '../lib/league-rank.mjs'; // D3（d3_sadame v1.3）：リーグの途中経過
 import { nextSeats, baseSeats, rounds, hanPos, newPos, hasKai, curKai } from '../lib/league-round.mjs'; // L A23（l_sadame v1.3 §1 A23）：リーグの日の次の半荘の人（卓の席 t.seats が正・他の卓と重なれば選ぶ）
 import { meiboErr, nameCheck, memberOp, memberUse, offText, pressOp } from '../lib/meibo.mjs'; // 8b A25r（a25r_sadame v2.1）：対局の画面の［名簿を直す］＝リーグの名簿と同じ部品
@@ -2375,6 +2376,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const d = r && r.data;
     if (dead || !mb || mb.seq !== seq) return;
     if (r.error || !d || d.ok !== true || !d.st) { mb.mm = { err: true }; meDraw(); return; }
+    if (Array.isArray(d.leagues) && !leaguesAllOk(d.leagues)) { mb.mm = { err: true }; meDraw(); return; } // ONEBAD N5：形の悪いリーグが在る＝点が分からない＝消すを押せない（止まる側）
     const live = (Array.isArray(d.leagues) ? d.leagues : []).filter((l) => !l.voided);
     const got = await poolMap(live, (l) => readLeague(rid, l.league_id, null), { isSeatBusy: (x) => !!x && !!x.data && seatBusy(x.data) }); // 4l
     if (dead || !mb || mb.seq !== seq) return;

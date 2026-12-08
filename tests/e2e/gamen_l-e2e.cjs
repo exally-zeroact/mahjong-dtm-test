@@ -603,7 +603,7 @@ const G = 'js/gamen-league.mjs';
 const MUT = [
   { file: G, from: 'if (performance.now() < (x.rosterTo || 0)) return;', to: '', name: '［名簿を見る］の2度押しを捨てない（L5r）', only: 'L5r' },
   { file: 'js/appbar.mjs', from: 'if (performance.now() < backQuietTo) {', to: 'if (false) {', name: '‹戻る の2度押しを捨てない（L1b）', only: 'L1b' },
-  { file: G, from: "    const live = x.read.leagues.filter((l) => !l.voided && !l.ended_at); // LEAGUE-SHUURYOU §5：終えたリーグは一覧から消す（戦績には残る）\n    liveAll", to: "    const live = x.read.leagues;\n    liveAll", name: '5x 消したリーグも一覧に出す（L6）', only: 'L6' },
+  { file: G, from: "    const live = leaguesShown(x.read.leagues).filter((l) => !l.voided && !l.ended_at); // ONEBAD N4：形の悪いリーグは一覧に出さない・LEAGUE-SHUURYOU §5：終えたリーグは一覧から消す（戦績には残る）\n    liveAll", to: "    const live = x.read.leagues;\n    liveAll", name: '5x 消したリーグも一覧に出す（L6）', only: 'L6' },
   { file: G, from: "const subH = [playersText(l), made]", to: "const subH = [(l.date_from || '') + '〜' + (l.date_to || ''), playersText(l), made]", name: '5x 一覧に期間を出す（L6）', only: 'L6' },
   { file: G, from: "op: 'league_save', league_id: f.lid, base_version: f.baseVersion, name: v.name,", to: "op: 'league_save', league_id: f.lid, base_version: f.baseVersion, name: v.name, date_from: null, date_to: null,", name: '5x 直すで日付の鍵を送る（L6）', only: 'L6' },
   { file: G, from: "op: 'league_save', league_id: f.lid, base_version: f.baseVersion, name: v.name,", to: "op: 'league_save', league_id: f.lid, base_version: lg.version, name: v.name,", name: 'LOSTUPD 今の読みの版で送る＝先の変更を黙って上書き（L7）', only: 'L7' },

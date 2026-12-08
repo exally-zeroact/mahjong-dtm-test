@@ -127,7 +127,10 @@ async function run(L, LG, quiet) {
     && LG.namesRes({ ok: true, rev: 1, groups: [{ keys: ['m ', 'つかさ'], group_id: 'g1', shown_name: 'つかさ' }] }) !== null);
   const nr = LG.namesRes({ ok: true, rev: 3, groups: [G1] });
   ok('読みの形：rev と組を返す・形が違えば null', nr && nr.rev === 3 && J(nr.groups) === J([G1]) && LG.namesRes({ ok: true, rev: -1, groups: [] }) === null
-    && LG.namesRes({ ok: true, rev: 1, groups: [{ ...G1, keys: ['ヤノ'] }] }) === null && LG.namesRes({ ok: false, err: 'busy' }) === null && LG.namesRes({ ok: true, rev: 1, groups: [G1, { ...G2, keys: [KT] }] }) === null);
+    && LG.namesRes({ ok: false, err: 'busy' }) === null && J(nr.droppedKeys) === J([]));
+  // ONEBAD（onebad_sadame v2 §1）：形の悪い組・先の組とぶつかる組はその組だけ外す（頁ごと null にしない）
+  ok('読みの形：形の悪い組（ヤノ）は外して残りを返す・ぶつかる組は先を残す', J(LG.namesRes({ ok: true, rev: 1, groups: [{ ...G1, keys: ['ヤノ'] }, G2] })) === J({ rev: 1, groups: [G2], droppedKeys: ['ヤノ'] })
+    && J(LG.namesRes({ ok: true, rev: 1, groups: [G1, { ...G2, keys: [KT] }] })) === J({ rev: 1, groups: [G1], droppedKeys: [KT] }));
   ok('押した結果と同じ（2度押し・送り直し）＝true／違う＝false',
     LG.sameAsPressed([G1], { op: 'merge', keys: [KT, KY], shown_name: ' 司' }) && !LG.sameAsPressed([G1], { op: 'merge', keys: [KT, KD], shown_name: '司' })
     && LG.sameAsPressed([G1], { op: 'rename', group_id: 'G1', shown_name: '司' }) && LG.sameAsPressed([G1], { op: 'rename', key: KY, shown_name: '司' })

@@ -26,6 +26,7 @@ import { keypadHtml, wireKeypad } from './kenban.mjs'; // LGMIX §3：ほかの�
 import { othersFrom, otherKinds, buildAlts, CLASH_TEXT } from '../lib/league-alt.mjs'; // LGMIX §3：欄（rules_alt／rules_alt2）と送る鍵は lib で決める
 import { makeAizuRead } from '../lib/aizu-read.mjs';
 import { leaguePlayed } from '../lib/league-rank.mjs'; // LGFIX v4 F2
+import { leaguesShown, leaguesAllOk, pageKey } from '../lib/list-safe.mjs'; // ONEBAD §5
 import { poolMap } from '../lib/read-pool.mjs'; // 4l：倉庫の読みの席（人ごとに同時4本）を踏まない並べ読み
 import * as LgOut from '../lib/league-out.mjs'; // LEAGUE-SHUURYOU §5：この端末に残ったリーグの送れていない点の帯（ホームと同じ部品）
 import { meiboErr, nameCheck, memberOp, memberUse, offText, pressOp, keepId } from '../lib/meibo.mjs';
@@ -122,8 +123,8 @@ async function loadAll() {
       }
       for (const r of res.rooms) if (r && r.kind === 'shared') addRoom(r.room_id, r);
       if (res.rooms.length < 50) break;
-      const last = res.rooms[res.rooms.length - 1];
-      before = { at: last.last_write_at || last.created_at, id: last.room_id };
+      before = pageKey(res.rooms[res.rooms.length - 1], false); // ONEBAD N6：鍵が作れない＝読めなかった（白くしない・先を黙って捨てない）
+      if (!before) { listMsg = { text: errText({ err: 'net' }), reread: true }; loaded = true; renderList(); return; }
     }
   }
   const got = await poolMap(order, (rid) => readOne(rid), { isSeatBusy: (k, rid) => k === 'busy' && (rooms.get(rid) || {}).errWhat === 'read_one' }); // 4l：同時3本・席待ちだけ読み直す
@@ -139,7 +140,7 @@ async function loadAll() {
 async function playLoad(rid) {
   const x = rooms.get(rid); if (!x || !x.read) return;
   const seq = (x.pseq = (x.pseq || 0) + 1);
-  const live = x.read.leagues.filter((l) => !l.voided && !l.ended_at);
+  const live = leaguesShown(x.read.leagues).filter((l) => !l.voided && !l.ended_at); // ONEBAD N4：形の悪いリーグは印を付けない（今の釦）
   if (!live.length) return;
   const got = await poolMap(live, (l) => rpc('mj_read', { p_room_id: rid, p_what: 'league', p_args: { league_id: l.league_id } }));
   if (rooms.get(rid) !== x || x.pseq !== seq) return;
@@ -208,7 +209,7 @@ function renderList() {
     }
     const R = x.read.room;
     const owner = R.owner === true, closed = R.closed === true;
-    const live = x.read.leagues.filter((l) => !l.voided && !l.ended_at); // LEAGUE-SHUURYOU §5：終えたリーグは一覧から消す（戦績には残る）
+    const live = leaguesShown(x.read.leagues).filter((l) => !l.voided && !l.ended_at); // ONEBAD N4：形の悪いリーグは一覧に出さない・LEAGUE-SHUURYOU §5：終えたリーグは一覧から消す（戦績には残る）
     liveAll += live.length;
     if (!live.length) continue;
     h += '<section class="lg-room" data-room="' + esc(rid) + '"><h3 class="sec lg-heya" data-heya>部屋 ' + esc(roomName(x)) + (closed ? '<small class="lg-owari" data-owari>終わった部屋</small>' : '') + '</h3><div class="list">';
@@ -279,6 +280,7 @@ function wireMsg(pre, m) {
 async function rosterLoad(rid) {
   const x = rooms.get(rid); if (!x || !x.read) return;
   const seq = (x.rseq = (x.rseq || 0) + 1);
+  if (!leaguesAllOk(x.read.leagues)) { x.mm = { err: true }; renderList(); return; } // ONEBAD N4：形の悪いリーグが在る＝点が分からない＝外すを押せない（止まる側）
   const live = x.read.leagues.filter((l) => !l.voided);
   const got = await poolMap(live, (l) => rpc('mj_read', { p_room_id: rid, p_what: 'league', p_args: { league_id: l.league_id } })); // 4l
   if (rooms.get(rid) !== x || x.rseq !== seq) return;

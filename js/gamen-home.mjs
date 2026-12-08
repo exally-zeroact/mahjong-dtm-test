@@ -14,6 +14,7 @@
  * A32（a32_sadame v1.1・司さん 11-29「消す押したらすぐ消せやぼけ」）：確かめの［消す］でその場でカードを出さない・送りは裏・電波やログイン切れは黙って印を残し開いた時と online で送り直す（途中の字・［もう一度］・ログインは出さない）。
  */
 import { currentUser, showLogin, logout, myRooms, patchRoom, forgetRoom, rpc, errText, uuid, esc, $, sb, roomLabel, afterLogin } from './gamen-core.mjs';
+import { pageKey } from '../lib/list-safe.mjs'; // ONEBAD N6
 import { applyDel } from './heya-modosu.mjs';
 import * as LgOut from '../lib/league-out.mjs'; // LEAGUE-SHUURYOU §5：この端末に残ったリーグの送れていない点の帯（league.html と同じ部品） // 消した一覧の印合わせ（帯は出さない）
 import { cardCounts, migrateState, gateText, roomEnded } from '../lib/room-state.mjs';
@@ -258,8 +259,8 @@ async function readAll(seq, onPage, deleted) {
     if (!res || res.ok !== true || !Array.isArray(res.rooms)) return { ok: false, err: (res && res.err) || 'net' }; // 途中の頁で読めない＝倉庫の行は捨てる（半分だけ出さない）
     for (const r of res.rooms) if (r && typeof r.room_id === 'string') rows.push(r);
     if (res.rooms.length < PAGE) return { ok: true, rows };
-    const last = res.rooms[res.rooms.length - 1];
-    before = deleted ? { at: last.deleted_at, id: last.room_id } : { at: last.last_write_at || last.created_at, id: last.room_id }; // A6：消した一覧は (deleted_at, room_id) の順
+    before = pageKey(res.rooms[res.rooms.length - 1], deleted); // A6：消した一覧は (deleted_at, room_id) の順・ONEBAD N6：鍵が作れない＝読めなかった（白くしない）
+    if (!before) return { ok: false, err: 'net' };
   }
 }
 function paint(list, band) {

@@ -17,7 +17,7 @@
 import { needLogin, showLogin, rpc, $, esc } from './gamen-core.mjs';
 import { fitNums } from './fit-num.mjs'; // 4g：合計の箱の大きい数
 import { myComplete, myNameStats, histTables, mergeGroups, mergeBlocks, GROUP_KEY, ME_KEY } from '../lib/my-stats.mjs';
-import { shownName, namesRes, sameAsPressed } from '../lib/name-group.mjs';
+import { shownName, namesRes, sameAsPressed, canAct } from '../lib/name-group.mjs';
 import { NEWER_TEXT, tableRate } from '../lib/room-state.mjs';
 import { addS } from '../lib/safe-int.mjs';
 import { COMBO_LABEL } from '../lib/players-label.mjs';
@@ -395,7 +395,7 @@ function mgCands() {
   const r = stats({ mode: 'pt', players: 'all' });
   if (!r.ok) return [];
   const inG = new Set(names.groups.flatMap((g) => g.keys));
-  return r.names.filter((y) => !(y.group_id === null && inG.has(y.keys[0])));
+  return r.names.filter((y) => !(y.group_id === null && inG.has(y.keys[0])) && canAct(y.keys, names.droppedKeys)); // ONEBAD §1：外した組の key の行は候補にしない
 }
 const blockText = (b) => md(b.date) + ' ' + esc(roomName(b.room)) + (b.label ? '・' + esc(b.label) : '');
 /* v2.3：［名前を統一］の窓＝一覧の名前にチェック（2つ以上で［まとめる］）・出す名前は選んだ名前の字か自分で打つ */
@@ -415,6 +415,7 @@ function mgHtml() {
   return h + '<div class="s-pbtn"><button type="button" class="btn btn-line" id="sPnlNo">やめる</button><button type="button" class="btn btn-main" id="sMgGo"' + (pk.length >= 2 ? '' : ' disabled') + '>まとめる</button></div></div>';
 }
 function nameActHtml(x) {
+  if (!canAct(x.keys, names.droppedKeys)) return ''; // ONEBAD §1：外した組の key の行は［名前を変える］［元の名前に分ける］を出さない
   const canSplit = !!x.group_id && x.keys.length >= 2; // まとめた組だけ（1名の組＝名前を変えただけ）
   let h = '<div class="s-act" id="sAct"><button type="button" class="btn-s" id="sRnOpen" aria-expanded="' + (pnl?.k === 'rn') + '">名前を変える</button>'
     + (canSplit ? '<button type="button" class="btn-s" id="sSpOpen" aria-expanded="' + (pnl?.k === 'sp') + '">元の名前に分ける</button>' : '') + '</div>';
