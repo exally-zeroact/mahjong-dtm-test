@@ -11,10 +11,71 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      omoi:
+        description: '重い札も全部回す（PRODLIGHT の軽い方を使わない）'
+        type: boolean
+        default: false
 
 jobs:
+  # ── PRODLIGHT（CLAUDE.md 規則11・定め tataki/prodlight_sadame）──────
+  #   本番の木の js/supa-config.js をテスト線の物に替えた木が、テスト線の CI（push／workflow_dispatch）success の木と40字同じなら light=true
+  #   ＝重い札（test・keisan-self・mihari-self・sw-self・gamen）は回さず karui だけ。テスト線・pull_request・分からない時は必ず false＝全部走る
+  onaji:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      light: ${{ steps.kimeru.outputs.light }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: 本番の木がテスト線で緑の木と同じか（scripts/onaji.mjs・分からない時は light=false）
+        id: kimeru
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          OMOI: ${{ inputs.omoi && 'true' || '' }}
+        run: node scripts/onaji.mjs
+
+  karui:
+    needs: onaji
+    if: ${{ needs.onaji.outputs.light == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    name: 軽い札（本番の木＝テスト線の緑の木・本番の名札の札だけ）
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: ★試験がCIに登録されているか (登録するまで1本も走らない)
+        run: node scripts/tests-registered.mjs
+      - name: ★その見張りの自己確認 (わざと外して赤になるか)
+        run: node scripts/tests-registered.mjs --self-test
+      - name: テスト環境の帯（本番では出さない・全画面が読み込む）
+        run: node tests/env-badge.test.mjs
+      - name: テスト環境の帯の自己確認
+        run: node tests/env-badge.test.mjs --self-test
+      - name: 倉庫の向き先を js/supa-config.js 以外に書いていないか
+        run: node tests/no-hardcoded-supa.test.mjs
+      - name: 向き先の直書きの見張りの自己確認
+        run: node tests/no-hardcoded-supa.test.mjs --self-test
+      - name: repoの素性と倉庫の向き先が合っているか
+        run: node tests/supa-config-matches-repo.test.mjs
+      - name: 向き先の見張りの自己確認
+        run: node tests/supa-config-matches-repo.test.mjs --self-test
+      - name: 端末の控え（sw.js）＝名簿の道と sha が今の中身と同じ・VER と version.json
+        run: node tests/sw.test.mjs
+      - name: onaji の自己確認（正解表＋決める関数を壊して全部赤）
+        shell: bash
+        run: |
+          node scripts/onaji.mjs --self-test | tee onaji-self.out
+          sh scripts/ci-yuka.sh onaji-self.out 9
   test:
     runs-on: ubuntu-24.04  # ubuntu-latest は 26.04 を指し playwright 1.60.0 が WebKit を入れられない（11-20 CI 44711741411 赤）・他の repo と同じに固定
+    needs: onaji
+    if: ${{ !cancelled() && needs.onaji.outputs.light != 'true' }}  # PRODLIGHT：本番の木がテスト線の緑の木と同じ時は回さない（onaji が落ちても回す）
     # ★apt を無くす★ WebKit と依存は container に入っている（12-02 測った：--with-deps の apt が 137MB を 78kB/s で 29分＝30分の枠に当たり 4137137 で3回回し直し・WebKit の落としは4秒）
     container:
       image: mcr.microsoft.com/playwright:v1.60.0-noble
@@ -32,6 +93,11 @@ jobs:
         run: node scripts/tests-registered.mjs
       - name: ★その見張りの自己確認 (わざと外して赤になるか)
         run: node scripts/tests-registered.mjs --self-test
+      - name: onaji の自己確認（PRODLIGHT・正解表＋決める関数を壊して全部赤）
+        shell: bash
+        run: |
+          node scripts/onaji.mjs --self-test | tee onaji-self.out
+          sh scripts/ci-yuka.sh onaji-self.out 9
       - name: CI の段を 測った/読めない に割る道具（tools/_bunrui.mjs）が正解表の通りか（自己確認 a/b の行と KEKKA の読み方）
         run: node tests/bunrui.test.mjs
       - name: 割る道具の見張りの自己確認（読む式を5か所壊して全部赤になるか）
@@ -301,6 +367,8 @@ jobs:
   # ── test の job から自己確認の重い段を外して並べる（11-29 測った：test 16.8〜20.0 分のうち keisan の自己確認 529 秒・sw 103・2b 92・sw-reg 32 秒＝20 分の枠で打ち切り 46180126806）──────
   keisan-self:
     runs-on: ubuntu-24.04  # test の job と同じ
+    needs: onaji
+    if: ${{ !cancelled() && needs.onaji.outputs.light != 'true' }}  # PRODLIGHT：本番の木がテスト線の緑の木と同じ時は回さない（onaji が落ちても回す）
     # ★apt を無くす★ WebKit と依存は container に入っている（12-02 測った：--with-deps の apt が 137MB を 78kB/s で 29分＝30分の枠に当たり 4137137 で3回回し直し・WebKit の落としは4秒）
     container:
       image: mcr.microsoft.com/playwright:v1.60.0-noble
@@ -325,6 +393,8 @@ jobs:
 
   mihari-self:
     runs-on: ubuntu-24.04  # test の job と同じ
+    needs: onaji
+    if: ${{ !cancelled() && needs.onaji.outputs.light != 'true' }}  # PRODLIGHT：本番の木がテスト線の緑の木と同じ時は回さない（onaji が落ちても回す）
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -356,6 +426,8 @@ jobs:
   #   壊しの名簿 BREAKS を i % 3 で割る。床は組ごと＝9（27÷3・11-27 v1.4.1 で 21→27）。名簿を減らすとどれかの組が床を割って赤
   sw-self:
     runs-on: ubuntu-24.04  # test の job と同じ（playwright 1.60.0 の WebKit）
+    needs: onaji
+    if: ${{ !cancelled() && needs.onaji.outputs.light != 'true' }}  # PRODLIGHT：本番の木がテスト線の緑の木と同じ時は回さない（onaji が落ちても回す）
     # ★apt を無くす★ WebKit と依存は container に入っている（12-02 測った：--with-deps の apt が 137MB を 78kB/s で 29分＝30分の枠に当たり 4137137 で3回回し直し・WebKit の落としは4秒）
     container:
       image: mcr.microsoft.com/playwright:v1.60.0-noble
@@ -391,6 +463,8 @@ jobs:
   #   自己確認は「壊し n/n 赤」「self: n/n 赤」の行の n が床以上で、赤が全部の時だけ緑
   gamen:
     runs-on: ubuntu-24.04  # test の job と同じ（playwright 1.60.0 の WebKit）
+    needs: onaji
+    if: ${{ !cancelled() && needs.onaji.outputs.light != 'true' }}  # PRODLIGHT：本番の木がテスト線の緑の木と同じ時は回さない（onaji が落ちても回す）
     # ★apt を無くす★ WebKit と依存は container に入っている（12-02 測った：--with-deps の apt が 137MB を 78kB/s で 29分＝30分の枠に当たり 4137137 で3回回し直し・WebKit の落としは4秒）
     container:
       image: mcr.microsoft.com/playwright:v1.60.0-noble
