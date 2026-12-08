@@ -465,11 +465,17 @@ const STATES = [
   { page: 'room', state: '3p-keypad', db: () => { room3('r3k', LONG, { hanchans: 3 }); }, ls: () => lsRooms('r3k'), url: T('?room=r3k'), ready: roomReady, act: async (pg) => { await pg.click('#rAdd'); await pg.waitForSelector('[data-c="0"]'); await pg.click('[data-c="0"]'); await pg.waitForSelector('#eKp:not([hidden])'); } },
   { page: 'room', state: 'league-4p', db: () => leagueRoom('lg4', 4), ls: () => lsRooms('lg4'), url: T('?room=lg4&league=' + LGID), ready: roomReady, sweep: true },
   { page: 'room', state: 'empty-short', db: () => { mkRoom('re', { names: SHORT.slice(0, 4), rules: R4big(), name: '卓' }); }, ls: () => lsRooms('re'), url: T('?room=re'), ready: roomReady },
+  { page: 'room', state: '4p-view', db: () => { room4('r4v', LONG, { tables: 2, hanchans: 8 }); }, ls: () => lsRooms('r4v'), url: T('?room=r4v&view=1'), ready: roomReady, sweep: true }, // AU4：見るだけで開いた対局（戦績の履歴・途中経過から）
   // リーグ
   { page: 'league', state: 'list', db: () => { leagueRoom('lg4', 4); leagueRoom('lg3', 3); }, ls: () => lsRooms('lg4', 'lg3'), url: 'league.html', ready: '#vList:not([hidden]) [data-lg], #vList:not([hidden]) .lg-row', sweep: true },
   { page: 'league', state: 'room-only', db: () => { leagueRoom('lg4', 4); }, ls: () => lsRooms('lg4'), url: 'league.html?room=lg4', ready: '#vList:not([hidden]) [data-lg], #vList:not([hidden]) .lg-row' },
+  // AU4（12-08 MIKIRE-ALL の残り）：リーグを作る・設定を変える・途中経過（見るだけ）・見るだけの対局・戦績の人の頁
+  { page: 'league', state: 'create-form', db: () => { leagueRoom('lg4', 4); }, ls: () => lsRooms('lg4'), url: 'league.html', ready: '#lAdd', act: async (pg) => { await pg.click('#lAdd'); await pg.waitForSelector('#vForm:not([hidden]) input, #vPick:not([hidden]) [data-pick]'); if (await pg.$('#vPick:not([hidden]) [data-pick]')) { await pg.click('#vPick [data-pick]'); await pg.waitForSelector('#vForm:not([hidden]) input'); } await sleep(300); }, sweep: true },
+  { page: 'league', state: 'edit-form', db: () => { leagueRoom('lg4', 4); }, ls: () => lsRooms('lg4'), url: 'league.html', ready: '[data-edit]:not([disabled])', act: async (pg) => { await pg.click('[data-edit]:not([disabled])'); await pg.waitForSelector('#vForm:not([hidden]) input'); await sleep(300); }, sweep: true },
+  { page: 'league', state: 'tochu-view', db: () => leagueRoom('lg4', 4), ls: () => lsRooms('lg4'), url: T('?room=lg4&league=' + LGID + '&view=1&from=list'), ready: roomReady + ', #vRoom .r-white, #vRoom .r-red', sweep: true },
   // 戦績
   { page: 'senseki', state: 'main', db: () => {}, ls: named, url: 'senseki.html', ready: '#sRank, #sEmpty', sweep: true },
+  { page: 'senseki', state: 'person', db: () => {}, ls: named, url: 'senseki.html', ready: '[data-person]', act: async (pg) => { await pg.click('[data-person]'); await pg.waitForSelector('.s-grp, #sPerson, [data-pl]'); await sleep(300); }, sweep: true },
   // 道具（他の席の物も測る）
   { page: 'tensu', state: 'default', db: () => {}, ls: {}, url: 'tensu.html', ready: 'main', sweep: true },
   { page: 'hayami', state: 'default', db: () => {}, ls: {}, url: 'hayami.html', ready: 'main', sweep: true },

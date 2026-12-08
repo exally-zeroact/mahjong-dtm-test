@@ -525,6 +525,8 @@ jobs:
           - { name: mikire-hoka, script: "tests/e2e/mikire-e2e.cjs . ONLY=index,login,invite,namae,taikyoku,league,senseki,tensu,hayami,machi", yuka: 9 }
           - { name: band-room, script: "tests/e2e/mikire-e2e.cjs . --band ONLY=room", yuka: 2 }  # UPDBANNER（12-08 updbanner_sadame v1）＝「新しい版があります」の帯を出して全状態×幅（縦10・横4）で帯に被って押せない物が 0 の時だけ緑
           - { name: band-hoka, script: "tests/e2e/mikire-e2e.cjs . --band ONLY=index,login,invite,namae,taikyoku,league,senseki,tensu,hayami,machi", yuka: 2 }
+          - { name: mikire-room-ch, script: "tests/e2e/mikire-e2e.cjs . --chromium ONLY=room", yuka: 9 }  # AU4（12-08 MIKIRE-ALL の残り）：同じ見切れの測りを Chromium（Android の Chrome）でも＝全状態×幅（縦10・横4）で 0 の時だけ緑
+          - { name: mikire-hoka-ch, script: "tests/e2e/mikire-e2e.cjs . --chromium ONLY=index,login,invite,namae,taikyoku,league,senseki,tensu,hayami,machi", yuka: 9 }
     name: 画面 ${{ matrix.name }}（webkit）
     steps:
       - uses: actions/checkout@v4
@@ -536,7 +538,7 @@ jobs:
       - name: 画面の試験の道具を入れる（playwright 1.60.0・WebKit は container の中）
         run: |
           npm i --no-save playwright@1.60.0
-          npx playwright install webkit  # container の /ms-playwright に在る＝落とさない（版が違えば落とす）
+          npx playwright install webkit chromium  # container の /ms-playwright に在る＝落とさない（版が違えば落とす）・AU4 の mikire-*-ch は Chromium
       - name: 画面の試験（webkit）
         timeout-minutes: 15
         run: node ${{ matrix.script }} .
