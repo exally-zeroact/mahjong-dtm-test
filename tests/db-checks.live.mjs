@@ -176,6 +176,11 @@ const CASES = [
   ['N2 鍵を足した見立て：古い半荘の取消・飛び賞は通る', true, `${ZZ}; update mahjong.hanchans set voided = true, tobi_to = '{}'::jsonb, version = version + 1 where id = :H`],
   ['N2 鍵を足した見立て：古い写しの書き直しは弾く（trigger が新しい mj_rules_ok を見る）', false, `${ZZ}; update mahjong.hanchans set rules_snapshot = jsonb_set(rules_snapshot,'{aka}','2') where id = :H`, 'mj_range:(rules_shape)'],
   ['N2 鍵を足した見立て：rule_sets を mj_rules_ok で埋め直すのは通る', true, `${ZZ}; update mahjong.rule_sets set rules = mahjong_private.mj_rules_ok(rules) where id = :S`],
+  /* 当てる時の確かめ（本番前 taiketsu 12-08 止め1）：rule_sets に字の違う行が在ると apply ごと止める */
+  ['N2 当てる時の確かめ：今の rule_sets は通る', true, `perform mahjong_private.mj_rules_shape_guard()`],
+  ['N2 当てる時の確かめ：鍵を足して rule_sets を埋め直さないと止める', false, `${ZZ}; perform mahjong_private.mj_rules_shape_guard()`, 'mj_schema:(rules_shape)'],
+  ['N2 当てる時の確かめ：鍵を足して全行を埋め直せば通る', true, `${ZZ}; update mahjong.rule_sets set rules = mahjong_private.mj_rules_ok(rules); perform mahjong_private.mj_rules_shape_guard()`],
+  ['N2 当てる時の確かめ：trigger の前から在る 25000.0 の行で止める', false, `alter table mahjong.rule_sets disable trigger mj_rules_shape_upd; update mahjong.rule_sets set rules = jsonb_set(rules,'{start_pts}','25000.0') where id = :S; perform mahjong_private.mj_rules_shape_guard()`, 'mj_schema:(rules_shape)'],
   ['N3 名前の組の名の前後に空白は弾く', false, `insert into mahjong.account_name_groups(user_id,shown_name) values (:U,' 甲')`, 'account_name_groups_trim_ok'],
   ['N3 名前の組の名（前後に空白なし）は通る', true, `insert into mahjong.account_name_groups(user_id,shown_name) values (:U,'甲 乙')`],
   ['N3 kind n の key がそろえた字でない（Ａ）は弾く', false, `with g as (insert into mahjong.account_name_groups(user_id,shown_name) values (:U,'甲') returning group_id) insert into mahjong.account_name_keys(user_id,name_key,group_id,kind) select :U,'Ａ',group_id,'n' from g`, 'account_name_keys_nkey_ok'],

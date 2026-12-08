@@ -2398,6 +2398,15 @@ begin
   return new;
 end $fn$;
 revoke all on function mahjong_private.mj_rules_shape() from public, anon, authenticated;
+-- 字で同じか（mj_rules_ok が例外なら false）＝trigger と当てる時の確かめが同じ物差しを使う
+create or replace function mahjong_private.mj_rules_shape_same(v jsonb) returns boolean
+language plpgsql set search_path = '' as $fn$
+declare n jsonb;
+begin
+  begin n := mahjong_private.mj_rules_ok(v); exception when others then return false; end;
+  return n is not null and n::text = v::text;
+end $fn$;
+revoke all on function mahjong_private.mj_rules_shape_same(jsonb) from public, anon, authenticated;
 drop trigger if exists mj_rules_shape_ins on mahjong.rule_sets;
 create trigger mj_rules_shape_ins before insert on mahjong.rule_sets for each row execute function mahjong_private.mj_rules_shape('rules');
 drop trigger if exists mj_rules_shape_upd on mahjong.rule_sets;
@@ -2413,6 +2422,20 @@ create trigger mj_rules_shape_ins before insert on mahjong.hanchans for each row
 drop trigger if exists mj_rules_shape_upd on mahjong.hanchans;
 create trigger mj_rules_shape_upd before update of rules_snapshot on mahjong.hanchans for each row
   when (new.rules_snapshot::text is distinct from old.rules_snapshot::text) execute function mahjong_private.mj_rules_shape('rules_snapshot');
+-- 当てる時の確かめ（本番前 taiketsu 12-08 止め1）：hanchan_start は rule_sets の行をそのまま写しに入れる＝rule_sets に
+-- 「mj_rules_ok の答えと字で違う」行が1つでも在ると、その卓は新しい半荘を二度と始められない（trigger が 'internal' で止める）。
+-- 当てる度に数え、1行でも在れば当て込みごと止める（apply は1取引＝全部戻る）。鍵を足して埋め直しの update を忘れた日もここで止まる。
+-- account_rules は画面が読んで mj_rules_ok を通して書き戻す・hanchans の古い写しは写し直さない＝数えない（鍵を足す日に古い半荘を止めない）。
+create or replace function mahjong_private.mj_rules_shape_guard() returns void
+language plpgsql set search_path = '' as $fn$
+declare v_n int;
+begin
+  select pg_catalog.count(*) into v_n from mahjong.rule_sets r
+   where mahjong_private.mj_rules_shape_same(r.rules) is not true;
+  if v_n <> 0 then raise exception 'mj_schema:(rules_shape) rule_sets % 行が mj_rules_ok の答えと字で違う（先に埋め直す）', v_n; end if;
+end $fn$;
+revoke all on function mahjong_private.mj_rules_shape_guard() from public, anon, authenticated;
+do $rsg$ begin perform mahjong_private.mj_rules_shape_guard(); end $rsg$;
 
 -- ── 下請け（全部 mahjong_private・客は呼べない） ──
 -- 弾く（返しの jsonb を message に入れて MJ001 を投げる＝塊ごと戻り、外で値に直す）
