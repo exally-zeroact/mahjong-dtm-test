@@ -262,6 +262,14 @@ begin
   ${ROW('sec_after', `(select count(*)::int from mahjong.member_invites i where i.room_id = ra)`)}
   ${ROW('mark', `jsonb_build_object('me', mahjong_private.mj_person_mark(us[1], us[1]), 'a', mahjong_private.mj_person_mark(us[2], us[1]), 'b', mahjong_private.mj_person_mark(us[2], us[3]),
      'nul', mahjong_private.mj_person_mark(null, us[1]), 'uu', us[2]::text)`)}
+  ${ROW('own1', `(select jsonb_object_agg(e ->> 'room_id', e -> 'own') from jsonb_array_elements(public.mj_account('my_stats', '{"v": 2}') -> 'rows') e)`)}
+  ${ROW('nf1', `(select jsonb_object_agg(e ->> 'room_id', e -> 'nf') from jsonb_array_elements(public.mj_account('my_stats', '{"v": 2}') -> 'rows') e)`)}
+  ${ROW('nf1x', `(select jsonb_object_agg(x.id, coalesce((select jsonb_agg(distinct mahjong_private.mj_person_key(d.user_id, us[1], null)) from mahjong.room_link_done d where d.room_id = x.id and d.why = 'unlink'), '[]'::jsonb)) from mahjong.rooms x where x.id in (ra, rb, rc))`)}
+  ${ROW('own1v1', `(select count(*)::int from jsonb_array_elements(coalesce(public.mj_account('my_stats', '{"v": 1}') -> 'rows', '[]')) e where e ? 'own')`)}
+  ${ROW('own_ids', `jsonb_build_object('ra', ra, 'rb', rb, 'rc', rc, 'x', 'a ' || (mahjong_private.mj_person_mark(us[1], us[2]) ->> 'u'))`)}
+  ${asWho(2)}
+  ${ROW('own2', `(select jsonb_object_agg(e ->> 'room_id', e -> 'own') from jsonb_array_elements(public.mj_account('my_stats', '{"v": 2}') -> 'rows') e)`)}
+  ${asWho(1)}
 
   /* ⑧ 権限 */
   ${ROW('acl', `jsonb_build_object(
@@ -344,6 +352,14 @@ function check(o) {
   const m = o.mark || {};
   ok('⑦ my_stats の印：自分＝me・他の人の u は16字で見る人ごとに違う・uuid を出さない・つながっていない＝空', m.me?.me === true && /^[0-9a-f]{16}$/.test(m.a?.u || '') && /^[0-9a-f]{16}$/.test(m.b?.u || '') && m.a.u !== m.b.u
     && !J(m.a).includes(m.uu) && J(m.nul) === '{}', J(m));
+  const oi = o.own_ids || {}, o1 = o.own1 || {}, o2 = o.own2 || {};
+  ok('⑦ DUPSELF my_stats v2 の行の own＝主の人の鍵：持ち主が見る＝m（ra・rb・rc）・入った人（庚）が見る rc＝a＋その人から見た持ち主の印・uuid を出さない・v1 には無い',
+    o1[oi.ra] === 'm ' && o1[oi.rb] === 'm ' && o1[oi.rc] === 'm ' && /^a [0-9a-f]{16}$/.test(oi.x || '') && o2[oi.rc] === oi.x && Object.values(o2).every((v) => v === oi.x) && !J(o2).includes(m.uu || '-') && o.own1v1 === 0,
+    J({ oi, o1, o2, v1: o.own1v1 }));
+  const nf1 = o.nf1 || {}, nfx = o.nf1x || {}, srt = (a) => J([...(a || [])].sort());
+  ok('⑦ DUPSELF my_stats v2 の行の nf＝その部屋で［違う］と外された人の鍵（room_link_done unlink と同じ・1つ以上は在る）・uuid を出さない',
+    [oi.ra, oi.rb, oi.rc].every((id) => srt(nf1[id]) === srt(nfx[id])) && Object.values(nf1).some((a) => a.length > 0) && Object.values(nf1).flat().every((k) => /^(m |a [0-9a-f]{16})$/.test(k)),
+    J({ nf1, nfx }));
   /* ⑧ */
   const a = o.acl || {};
   ok('⑧ 新しい関数は definer・search_path 空・anon と PUBLIC に EXECUTE 無し・authenticated だけ・内側の関数は客から呼べない', a.anon === false && a.auth === true && a.pub === false && a.definer === true && a.priv === false, J(a));

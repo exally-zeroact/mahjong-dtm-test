@@ -5938,7 +5938,7 @@ begin
         end if;
         v_rows := v_rows || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('room_id', r.id, 'kind', r.kind, 'side', v_side,
                     'leagues', v_lg, 'st', v_st)
-                    || case when v_v2 then '{}'::jsonb else pg_catalog.jsonb_build_object('me', pg_catalog.to_jsonb(v_mm)) end
+                    || case when v_v2 then pg_catalog.jsonb_build_object('own', mahjong_private.mj_person_key(r.owner_user_id, v_me, null), 'nf', coalesce((select pg_catalog.jsonb_agg(distinct mahjong_private.mj_person_key(d.user_id, v_me, null)) from mahjong.room_link_done d where d.room_id = r.id and d.why = 'unlink'), '[]'::jsonb)) else pg_catalog.jsonb_build_object('me', pg_catalog.to_jsonb(v_mm)) end   -- DUPSELF（dupself_sadame v1 §1）：v2 は部屋の主の人の鍵 own（'m '／'a '+members.u と同じ印・uuid は出さない）と、その部屋で［違う］で外された人の鍵 nf（寄せない先）
                     || case when r.kind = 'shared' then pg_catalog.jsonb_build_object('name', r.name) else '{}'::jsonb end
                     || case when v_al is not null then pg_catalog.jsonb_build_object('al', v_al) else '{}'::jsonb end);
       end if;

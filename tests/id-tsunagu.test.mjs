@@ -160,7 +160,7 @@ if (!self) {
     [LIB, 'NEWNAME 名の行に卓の時刻を渡さない', "newer(String(s.date ?? ''), tAt(t), K.last.date, K.last.at)", "newer(String(s.date ?? ''), '', K.last.date, K.last.at)"],
     [LIB, 'NEWNAME mergeGroups で時刻を渡さない', " vsName(y, x.name, x.lastDate ?? '', x.lastAt ?? '');", " vsName(y, x.name, x.lastDate ?? '');"],
     [LIB, 'NEWNAME 卓の時刻を読まない', "typeof t.created_at === 'string' ? t.created_at : ''", "false ? t.created_at : ''"],
-    [LIB, '卓の鍵を name_key のまま', "const k = personKey(x.ix.m.get(p.member_id));", "const k = (x.ix.m.get(p.member_id) || {}).name_key;"],
+    [LIB, '卓の鍵を name_key のまま', "const m = x.ix.m.get(p.member_id); const k = personKey(m);", "const m = x.ix.m.get(p.member_id); const k = (m || {}).name_key;"],
     [TLIB, '名前の字数を見ない', 'n < 1 || n > 20 ||', 'n < 1 ||'],
     [TLIB, '招待の字の長さを見ない', "/^#i=([A-Za-z0-9_-]{43})$/", "/^#i=([A-Za-z0-9_+-]+)$/"],
     [TLIB, '招待を管でない人にも出す', 'if (!kan || !m || m.active === false)', 'if (!m || m.active === false)'],
