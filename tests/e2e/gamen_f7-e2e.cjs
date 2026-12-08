@@ -232,8 +232,8 @@ async function run(br, port) {
   const lmsg = async (pg, rid) => (await txt(pg, C(rid) + ' .h-xq-e')) || '';
   const pressLeave = async (pg, rid) => { if (!(await has(pg, X('lgo', rid)))) { await pg.click(X('lask', rid)); await pg.waitForSelector(X('lgo', rid)); } await pg.click(X('lgo', rid)); };
   const LQ = '出ると、この部屋はホームから消えます。あなたの戦績は残ります。';
-  const LOWN = 'あなたは部屋の持ち主（管）ではなくなります。入り直しても戻りません。';
-  const UNSENT = 'この端末の点がまだ送れていません。部屋を開いて送れてから出てください。';
+  const LOWN = 'あなたは部屋の持ち主ではなくなります。入り直しても戻りません。';
+  const UNSENT = 'この端末の点がまだ保存されていません。部屋を開いて、保存されてから出てください。';
   try {
     await step('T1', async () => {
       mkRoomT('r1');
@@ -359,7 +359,7 @@ async function run(br, port) {
       ok('T9 送れていない点が在る＝送らず字', leaveW('T9').length === 0 && (await lmsg(A.pg, 'r9')) === UNSENT && (await lsGet(A.pg, PL('u2', 'r9'))) === null, await lmsg(A.pg, 'r9'));
       await home(A.pg, 'r9c'); // 押した直後の続けての押しは止める（3y の QUIET）＝開き直してから
       await pressLeave(A.pg, 'r9c'); await sleep(300);
-      ok('T9 部屋を終える送りの途中＝送らず字', leaveW('T9').length === 0 && (await lmsg(A.pg, 'r9c')) === '部屋を終える送りの途中です。部屋を開いて送り切ってください。' && (await lsGet(A.pg, PL('u2', 'r9c'))) === null, await lmsg(A.pg, 'r9c'));
+      ok('T9 部屋を終える送りの途中＝送らず字', leaveW('T9').length === 0 && (await lmsg(A.pg, 'r9c')) === '部屋を終える途中です。部屋を開いて終えてください。' && (await lsGet(A.pg, PL('u2', 'r9c'))) === null, await lmsg(A.pg, 'r9c'));
     });
     await step('T10', async () => {
       // 2台：A で出た後、前から開いていた B で［出る］＝gone＝出られたと見てカードを消す
@@ -390,7 +390,7 @@ const MUT = [
   { file: GH, from: 'if (res.ok !== false || !e || KEEP_LEAVE.has(e)) return say(', to: 'if (res.ok !== false || !e || KEEP_LEAVE.has(e)) dropPleave(uid, rid); if (res.ok !== false || !e || KEEP_LEAVE.has(e)) return say(', name: '返りが切れた時に印を消す', only: 'T4' },
   { file: GH, from: "ev.target.closest('a, button') && (ev.target.closest(KEEP_X) || {}).dataset?.rid !== quietRid", to: "ev.target.closest('a, button')", name: '確かめの押し直しも頁全体の捨てで捨てる（HOMEDBL）', only: 'T4' },
   { file: GH, from: 'if (unsent(uid, rid, m)) return UNSENT;', to: '', name: '送れていない点の門を抜く', only: 'T9' },
-  { file: GH, from: "if (pc) return '部屋を終える送りの途中です。", to: "if (false) return '部屋を終える送りの途中です。", name: '部屋を終える途中の門を抜く', only: 'T9' },
+  { file: GH, from: "if (pc) return '部屋を終える途中です。", to: "if (false) return '部屋を終える途中です。", name: '部屋を終える途中の門を抜く', only: 'T9' },
   { file: GH, from: "r.owner === false ? { kan: r.role === 'kan' } : null; // RULEKESU §2：倉庫", to: "(r.owner === false || (lx && lx.not_owner)) ? { kan: r.role === 'kan' } : null; // RULEKESU §2：倉庫", name: '控えの古い not_owner で持ち主に［出る］', only: 'T3' },
 ];
 // --dry：画面を開かず、壊しの字が配る中身（改行は LF に揃えた物）にちょうど1つずつ在るかだけ数える

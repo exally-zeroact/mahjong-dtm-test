@@ -441,13 +441,13 @@ async function run(br, port) {
       LG_HOLD = mkHold();
       await A.pg.click('[data-roster="ra"]');
       await A.pg.waitForSelector('[data-off="m3"]');
-      ok('L5 リーグを読む前は［外す］が押せない', await A.pg.evaluate(() => document.querySelector('[data-off="m3"]').disabled === true));
+      ok('L5 リーグを読む前は［消す］が押せない（AU2：釦の字は［消す］）', await A.pg.evaluate(() => { const b = document.querySelector('[data-off="m3"]'); return b.disabled === true && b.textContent === '消す'; }));
       LG_HOLD.go(); LG_HOLD = null;
       await A.pg.waitForSelector('[data-off="m3"]:not([disabled])');
       ok('L5 リーグを読んでから［外す］が押せる', LOG.some((x) => x.dev === 'A5' && x.fn === 'mj_read' && x.what === 'league' && x.args.league_id === LID));
       await A.pg.click('[data-off="m3"]');
       const t = (await txt(A.pg, '[data-offt]')) || '';
-      ok('L5 確かめに点の回数', t.includes('佐藤さんは半荘 1 回の点があります。外しても点はリーグの順位に残ります'), t);
+      ok('L5 確かめに点の回数（AU2：［消す］に揃えた字・下の［戻す］で戻せます）', t.includes('佐藤さんは半荘 1 回の点があります。消しても点はリーグの順位に残ります') && t.includes('下の［戻す］で戻せます。'), t);
       ok('L5 確かめに今の席の卓', t.includes('今 卓1 の席にいます。その卓の次の半荘は人を選び直します'), t);
       await A.pg.click('[data-edno="ra"]');
       ok('L5 やめるで何も送らない', opsOf('A5', 'member_active').length === 0 && !(await has(A.pg, '[data-offt]')));
@@ -460,7 +460,7 @@ async function run(br, port) {
       await A.pg.waitForSelector('[data-gone="m3"]');
       const oa = opsOf('A5', 'member_active');
       ok('L5 member_active false を送る', oa.length === 1 && oa[0].member_id === 'm3' && oa[0].active === false, oa);
-      ok('L5 外した人の段に出て名簿の数が減る', (await txt(A.pg, '.lg-gone')) === '外した人' && !(await has(A.pg, '[data-mem="m3"]')) && (await txt(A.pg, '[data-nmem]')) === '7');
+      ok('L5 消した人の段に出て名簿の数が減る', (await txt(A.pg, '.lg-gone')) === '消した人' && !(await has(A.pg, '[data-mem="m3"]')) && (await txt(A.pg, '[data-nmem]')) === '7');
       await shot(A.pg, 'roster');
       await A.pg.click('[data-on="m3"]');
       await A.pg.waitForSelector('[data-mem="m3"]');
@@ -601,6 +601,7 @@ async function run(br, port) {
 
 const G = 'js/gamen-league.mjs';
 const MUT = [
+  { file: G, from: "' disabled') + '>消す</button>') + '</span>';", to: "' disabled') + '>外す</button>') + '</span>';", name: 'AU2 名簿の釦を［外す］に戻す（L5）', only: 'L5' },
   { file: G, from: 'if (performance.now() < (x.rosterTo || 0)) return;', to: '', name: '［名簿を見る］の2度押しを捨てない（L5r）', only: 'L5r' },
   { file: 'js/appbar.mjs', from: 'if (performance.now() < backQuietTo) {', to: 'if (false) {', name: '‹戻る の2度押しを捨てない（L1b）', only: 'L1b' },
   { file: G, from: "    const live = leaguesShown(x.read.leagues).filter((l) => !l.voided && !l.ended_at); // ONEBAD N4：形の悪いリーグは一覧に出さない・LEAGUE-SHUURYOU §5：終えたリーグは一覧から消す（戦績には残る）\n    liveAll", to: "    const live = x.read.leagues;\n    liveAll", name: '5x 消したリーグも一覧に出す（L6）', only: 'L6' },

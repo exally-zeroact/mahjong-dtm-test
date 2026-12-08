@@ -118,13 +118,13 @@ export function errText(res, way) {
     if (e === 'bad' && at === 'closed') return 'この部屋はもう終わっています。';
     if (e === 'bad' && at === 'kind') return '部屋なしの対局は終えられません。';
     // full＝H2（h1b_sadame v2.3）の後は op_results の mj_caps 行の欠けだけ（記録の上限は無い・fullji_sadame v1.1 §2）
-    if (e === 'full') return '倉庫で止まりました。今は終えられません。';
+    if (e === 'full') return '保存できませんでした。今は終えられません。';
     if (e === 'mj_reauth') return '部屋を終えるには、パスワードでもう一度ログインしてください。';
     if (e === 'mj_role') return '部屋を終えられるのは部屋の持ち主だけです。';
   }
   // way 'delete'＝［部屋を消す］（a6_sadame v1.3 §1）
   if (way === 'delete') {
-    if (e === 'full') return '倉庫で止まりました。今は消せません。';
+    if (e === 'full') return '保存できませんでした。今は消せません。';
     if (e === 'mj_reauth') return '部屋を消すには、パスワードでもう一度ログインしてください。';
     if (e === 'mj_role') return '部屋を消せるのは部屋の持ち主だけです。';
   }
@@ -133,7 +133,7 @@ export function errText(res, way) {
     const at = res && (res.at || res.what);
     if (e === 'mj_role') return 'リーグを消せるのは作った人だけです。';
     if (e === 'bad' && (at === 'league' || at === 'league_id')) return 'このリーグはもう消えています。';
-    if (e === 'full') return '倉庫で止まりました。今は消せません。';
+    if (e === 'full') return '保存できませんでした。今は消せません。';
     way = 'league';
   }
   // way 'league_end'＝［リーグを終了］（LEAGUE-SHUURYOU §2）：L でない＝作った人だけ・bad at league は消された（終えたは呼ぶ側が読み直して結果の画面）・他は league_delete と同じ字
@@ -141,7 +141,7 @@ export function errText(res, way) {
     const at = res && (res.at || res.what);
     if (e === 'mj_role') return 'リーグを終えられるのは作った人だけです。';
     if (e === 'bad' && (at === 'league' || at === 'league_id')) return 'このリーグは消されました。';
-    if (e === 'full') return '倉庫で止まりました。今は終えられません。';
+    if (e === 'full') return '保存できませんでした。今は終えられません。';
     way = 'league';
   }
   // way 'league'＝リーグの op（league_create・league_save・league_owner_set／d1_sadame v2.1 §1 の表・bad は at か what を見る）。
@@ -152,11 +152,11 @@ export function errText(res, way) {
     if (e === 'dup' && at === 'session') return '';
     if (e === 'mj_role' && res.need === 'L') return '卓と日を足せるのはリーグの L だけです';
     // full＝H2 の後は op_results の mj_caps 行の欠けだけ（leagues・*・history・rule_sets の上限は無い・fullji_sadame v1.1 §2）
-    if (e === 'full') return '倉庫で止まりました。もう一度押しても同じです。';
-    if (e === 'mj_role') return 'この操作は管か持ち主だけです（リーグの設定はそのリーグの L だけ）。';
+    if (e === 'full') return '保存できませんでした。もう一度押しても同じです。';
+    if (e === 'mj_role') return 'この操作は部屋の持ち主だけです（リーグの設定はリーグを作った人だけ）。';
     if (e === 'mj_reauth') return 'パスワードでもう一度ログインしてください。';
     if (e === 'gone') return 'この部屋は消されているか、入れなくなりました。';
-    if (e === 'internal') return '倉庫で止まりました。もう一度押しても同じです。';
+    if (e === 'internal') return '保存できませんでした。もう一度押しても同じです。';
     if (e === 'conflict') return '他の人が先に変えました。新しい中身で開き直しました。';
     if (e === 'bad') {
       if (at === 'closed') return 'この部屋は終わっているのでリーグを作れません。';
@@ -167,7 +167,7 @@ export function errText(res, way) {
       if (at === 'date') return '今日はこのリーグの期間の外です'; // D2：session_add の期間の門
       if (at === 'alt') return 'この日はもう一方の卓を作れません';  // D2：table_add の alt
       if (at === 'alt2') return 'この日はもう一方の卓を作れません'; // LGMIX：table_add の alt2 も同じ字
-      if (at === 'rate') return '倉庫で止まりました。もう一度押しても同じです。'; // D2：リーグの日の rate
+      if (at === 'rate') return '保存できませんでした。もう一度押しても同じです。'; // D2：リーグの日の rate
     }
   }
   switch (e) {
@@ -183,11 +183,11 @@ export function errText(res, way) {
       if (way === 'create') return 'その部屋名は打ち間違いが続いたので、' + hhmm(res.until) + ' まで使えません。';
       return '打ち間違いが続いたので、' + hhmm(res.until) + ' まで入れません。';
     case 'gone': return 'この部屋は消されています。';
-    case 'removed': return 'この部屋からは外されています。部屋の管の人に訊いてください。';
+    case 'removed': return 'この部屋からは外されています。部屋の持ち主に訊いてください。';
     case 'invite_gone': return 'この招待は使えません。部屋の人に新しい招待を頼んでください'; // ID-TSUNAGU §3：切れた・使い済み・消された招待
     case 'need_name': return '先にあなたの名前を決めてください。頁を開き直してください。'; // ID-TSUNAGU §1：名の無い人は何もしない
     // 上限を外した後（caps_sadame v1.1 §3）：full は書きの op_results の mj_caps 行の欠けだけ＝入る・作る・名簿・管・名乗りの「いっぱい」は倉庫がもう返さない
-    case 'full': return '倉庫で止まりました。もう一度押しても同じです。';
+    case 'full': return '保存できませんでした。もう一度押しても同じです。';
     case 'mismatch': case 'mj_op_other_user': return '送り直しが合いませんでした。もう一度最初から押してください。';
     case 'range': { const lb = res.key ? ruleLabel(res.key) : ''; return 'その数は入れられません' + (lb ? '：' + lb : '') + '。範囲の中の数で入れ直してください。'; } // 4o：知らない鍵は出さない
     case 'busy':
@@ -199,8 +199,8 @@ export function errText(res, way) {
       if (w === 'user_day') return '入る試しが多すぎます。' + (untilOk(res.until) ? hhmm(res.until) + ' からもう一度押してください。' : '時間をおいてもう一度押してください。');
       // P6g §5（p6g_sadame v1.1）：書きの窓（write:*）は what で字を分ける＝1日の窓で「1分待って」を出さない・頼める人がいない道もあるので「他の人に」は言わない
       if (typeof w === 'string' && w.startsWith('write:')) {
-        if (['write:un1d', 'write:uk1d', 'write:u1d', 'write:rk1d', 'write:rn1d'].includes(w)) return '24時間に書ける数を越えたので、今は送れません。時間をおいてもう一度押してください。';
-        if (!['write:rn1m', 'write:u1m', 'write:ur1m'].includes(w)) { warnCode(e, w); return '書ける数を越えました。時間をおいてもう一度押してください。'; }
+        if (['write:un1d', 'write:uk1d', 'write:u1d', 'write:rk1d', 'write:rn1d'].includes(w)) return '24時間に入れられる数を越えたので、今は保存できません。時間をおいてもう一度押してください。';
+        if (!['write:rn1m', 'write:u1m', 'write:ur1m'].includes(w)) { warnCode(e, w); return '入れられる数を越えました。時間をおいてもう一度押してください。'; }
       }
       return '混んでいます。1分待ってもう一度押してください。';
     case 'bad':
@@ -209,7 +209,7 @@ export function errText(res, way) {
       if (w === 'kind') return '送り直しが合いませんでした。もう一度最初から押してください。';
       if (w === 'key') return 'URL が途中で切れています。もらった URL をそのまま開いてください。';
       warnCode(e, w); return '入れた物が足りません。画面を開き直して、もう一度入れてください。';
-    case 'server': warnCode(e, res.detail); return '倉庫で止まりました。少し待ってもう一度押してください。';
+    case 'server': warnCode(e, res.detail); return '保存できませんでした。少し待ってもう一度押してください。';
     // 4o（4o_sadame v5.1）：客にコードを見せない＝起きた事＋次の手。コードは console だけ
     case 'conflict': return '他の端末が先に変えました。画面を開き直して、もう一度押してください。';
     case 'unloaded': return 'まだ読み込んでいます。少し待ってもう一度押してください。';

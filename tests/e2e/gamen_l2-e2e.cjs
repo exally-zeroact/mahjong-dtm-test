@@ -733,12 +733,12 @@ async function run(br, port) {
       await A.pg.waitForSelector('#rHeld[data-why="tblgone"]', { timeout: SELF ? 6000 : 10000 });
       return A;
     };
-    const tgHead = '卓2は他の端末で消されました。この端末の点 1 件は送られていません。';
+    const tgHead = '卓2は他の端末で消されました。この端末の点 1 件はまだ保存されていません。';
     if (want('L18')) try { NM = 'L18';
       const A = await tgSetup('l18', 'L18', 'u1');
       const bad0 = writes('L18').filter((w) => w.res && w.res.err === 'bad');
       ok('L18 倉庫は bad at table_id で断った（hanchan_start 卓2）', bad0.length === 1 && bad0[0].res.at === 'table_id' && bad0[0].ops.some((o) => o.op === 'hanchan_start' && o.table_id === T(2)), bad0.map((w) => w.res));
-      ok('L18 帯の字＝「卓2は他の端末で消されました。この端末の点 1 件は送られていません。」', ((await txt(A.pg, '#rHeld b')) || '') === tgHead, await txt(A.pg, '#rHeld'));
+      ok('L18 帯の字＝「卓2は他の端末で消されました。この端末の点 1 件はまだ保存されていません。」', ((await txt(A.pg, '#rHeld b')) || '') === tgHead, await txt(A.pg, '#rHeld'));
       ok('L18 L の帯＝［卓を戻して送る］［捨てる］', (await txt(A.pg, '#rTgBack')) === '卓を戻して送る' && (await has(A.pg, '#rHeld #rDrop')));
       await shot(A.pg, 'l18_band');
       const w0 = writes('L18').length;
@@ -767,11 +767,11 @@ async function run(br, port) {
       await shot(A.pg, 'l18b');
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
-    // L18c TBLGONE v2 §2：L でない人＝「消した人に［戻す］を押してもらうと送れます。」＋［捨てる］（戻す釦なし）
+    // L18c TBLGONE v2 §2：L でない人＝「消した人に［戻す］を押してもらうと保存されます。」＋［捨てる］（戻す釦なし）
     if (want('L18c')) try { NM = 'L18c';
       const A = await tgSetup('l18c', 'L18c', 'u2');
       ok('L18c 帯の字は同じ', ((await txt(A.pg, '#rHeld b')) || '') === tgHead, await txt(A.pg, '#rHeld'));
-      ok('L18c L でない人＝［卓を戻して送る］なし・「消した人に［戻す］を押してもらうと送れます。」＋［捨てる］', !(await has(A.pg, '#rTgBack')) && (await txt(A.pg, '#rTgNote')) === '消した人に［戻す］を押してもらうと送れます。' && (await has(A.pg, '#rHeld #rDrop')), await txt(A.pg, '#rHeld'));
+      ok('L18c L でない人＝［卓を戻して送る］なし・「消した人に［戻す］を押してもらうと保存されます。」＋［捨てる］', !(await has(A.pg, '#rTgBack')) && (await txt(A.pg, '#rTgNote')) === '消した人に［戻す］を押してもらうと保存されます。' && (await has(A.pg, '#rHeld #rDrop')), await txt(A.pg, '#rHeld'));
       const w0 = writes('L18c').length; await A.pg.click('#rDrop'); await waitFor(async () => !(await has(A.pg, '#rHeld')), 5000);
       ok('L18c［捨てる］＝帯が消え・何も送らない・卓2 は消えたまま', !(await has(A.pg, '#rHeld')) && writes('L18c').length === w0 && DB.get('l18c').st.tables.find((t) => t.table_id === T(2)).voided === true);
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }

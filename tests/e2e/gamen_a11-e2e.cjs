@@ -362,6 +362,27 @@ async function run(br, port) {
       ok('S9 続けても終えた控え（settle）は消えない', DB.get('a9').st.settles.length === 1 && snapW('A9').length === 1, [DB.get('a9').st.settles.length, snapW('A9').length]);
     });
 
+    // ── S9d AU3（SIM-ZEN G2_NG 3）：［対局終了］の2度押しの2つ目（同じ所を 0.4秒の内）が、次の頁の同じ所の釦を押さない＝卓の頁の［対局終了］→確かめの［対局終了］を飛ばさない・確かめの［対局終了］→終えた後の［対局を続ける］を押さない ──
+    await step('S9d', async () => {
+      mkRoom('a9d', { extra: [{ op: 'extra_add', table_id: 't1', member_id: 'm1', kind: 'chip', add: 1 }] });
+      const A = await device('A9d', 'u1', seedOf(['a9d']));
+      await openR(A.pg, 'a9d'); await A.pg.waitForSelector('#rEnd'); await sleep(400);
+      await toSeisan(A.pg);
+      const at = async (sel) => { const b = await A.pg.locator(sel).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+      // 2つ目の押しは1つ目の座標で次の頁の釦へ直に送る（釦が同じ所に来るかは画面の高さで変わる＝R10d と同じ測り方）
+      const tapAt = (sel, p) => A.pg.evaluate(({ sel, x, y }) => { const b = document.querySelector(sel); if (!b) return false; b.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y, detail: 1 })); return true; }, { sel, x: p.x, y: p.y });
+      const p0 = await at('#rEnd'); const t0 = Date.now();
+      await A.pg.mouse.click(p0.x, p0.y); await A.pg.waitForSelector('#sClose2'); const sent0 = await tapAt('#sClose2', p0); const ms0 = Date.now() - t0; await sleep(800);
+      ok('S9d 卓の頁の［対局終了］の2度押し＝2つ目（同じ所の確かめの［対局終了］）を捨てて確かめのまま・書かない', sent0 && ms0 < 400 && (await has(A.pg, '#sClose2')) && snapW('A9d').length === 0, { sent0, ms0, w: snapW('A9d').length });
+      const p1 = await at('#sClose2'); const t1 = Date.now();
+      await A.pg.mouse.click(p1.x, p1.y); await A.pg.waitForSelector('#sCont'); const sent1 = await tapAt('#sCont', p1); const ms1 = Date.now() - t1; await sleep(800);
+      ok('S9d 確かめの［対局終了］の2度押し＝2つ目（同じ所の［対局を続ける］）を捨てて結果の画面に残る', sent1 && ms1 < 400 && (await stayView(A.pg)) && !(await has(A.pg, '#rEnd')), { sent1, ms1, url: A.pg.url() });
+      await waitFor(() => DB.get('a9d').st.settles.length === 1, 6000);
+      ok('S9d 終えた控えは1つだけ', DB.get('a9d').st.settles.length === 1 && snapW('A9d').length === 1, [DB.get('a9d').st.settles.length, snapW('A9d').length]);
+      await A.pg.click('#sCont'); await A.pg.waitForSelector('#rEnd', { timeout: 5000 }).catch(() => {});
+      ok('S9d 間を空けた［対局を続ける］は今まで通り卓の頁へ', atRoom(A.pg) && (await has(A.pg, '#rEnd')), A.pg.url());
+    });
+
     // ── S10 offline で［対局終了］→手で / を開く→並びが残る部屋は出る／pending-close・needs_upload の部屋も出る ──
     await step('S10', async () => {
       mkRoom('a10');
@@ -424,6 +445,8 @@ async function run(br, port) {
 // pendingRule の守りと render() 先頭の page 条件は二重の守り。12-04 からホームへ飛ばない（描き直すだけ）ので、page 条件の壊し（S7,S11）は外から見えない＝外した。
 const GR = 'js/gamen-room.mjs', GH = 'js/gamen-home.mjs';
 const MUT = [
+  { file: GR, from: "q('#rEnd').onclick = (ev) => { quietTap(ev, '#sClose, #sClose2, #sLgGo');", to: "q('#rEnd').onclick = (ev) => {", name: 'AU3 卓の頁の［対局終了］の2度押しを捨てない（S9d）', only: 'S9d' },
+  { file: GR, from: "q('#sClose2').onclick = (ev) => { quietTap(ev, END_Q);", to: "q('#sClose2').onclick = (ev) => {", name: 'AU3 確かめの［対局終了］の2度押しを捨てない（S9d）', only: 'S9d' },
   { file: GR, from: "goHome = false; rerender(); return true;", to: "goHome = false; location.assign('/'); return true;", name: '12-04 戻り止め：送り切ったらホームへ飛ぶ（A11 の古い飛び）', only: 'S1,S5,S6,S9' },
   { file: GR, from: "(shut() ? '' : '<button class=\"btn btn-main\" id=\"sCont\">対局を続ける</button>')", to: "''", name: '［対局を続ける］を出さない', only: 'S1,S9' },
   { file: GR, from: "if (q('#sCont')) q('#sCont').onclick = () => toRoom();", to: "if (q('#sCont')) q('#sCont').onclick = () => location.assign('/');", name: '［対局を続ける］でホームへ行く', only: 'S9' },

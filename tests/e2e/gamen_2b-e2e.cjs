@@ -211,7 +211,7 @@ async function run(br) {
       fresh({ body: { mj_write: { ok: false, err: 'mj_reauth', within_min: 10 } } });
       cur = await open({ stored: 'fresh', page: '/__room.html' }); const { pg } = cur;
       const red = await until(pg, async () => !!(await pg.$('#rLogin')), 20000);
-      ok('T6 mj_reauth＝引き直し0回・「ログインし直してから送ります。」', red && S.refreshHits === 0 && (await pg.textContent('#rLogin')).includes('ログインし直してから送ります。'), { hits: S.refreshHits });
+      ok('T6 mj_reauth＝引き直し0回・「ログインし直してから保存します。」', red && S.refreshHits === 0 && (await pg.textContent('#rLogin')).includes('ログインし直してから保存します。'), { hits: S.refreshHits });
       await cur.ctx.close(); cur = null;
       // T6 部屋：読みで1回引き直した後、書きが mj_session を続ける ⇒ 30秒の内なのでもう引き直さずに赤い帯
       fresh({ plan: { mj_read: [{ status: 401, body: { code: 'PGRST301', message: 'JWT expired' } }] }, body: { mj_write: { ok: false, err: 'mj_session' } } });

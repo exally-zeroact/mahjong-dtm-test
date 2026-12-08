@@ -293,25 +293,25 @@ function rosterHtml(rid, x, mem, gone, closed) {
   const busy = !!(ed && ed.busy);
   const R = esc(rid);
   let h = '<div class="lg-roster" data-names="' + R + '">';
-  if (x.mm && x.mm.err) h += '<div class="li li-sub"><span class="err" data-rerrm>リーグの点が読めませんでした。外す前に読み直してください。</span><button class="btn-s" type="button" data-rload="' + R + '">読み直す</button></div>';
+  if (x.mm && x.mm.err) h += '<div class="li li-sub"><span class="err" data-rerrm>リーグの点が読めませんでした。消す前に読み直してください。</span><button class="btn-s" type="button" data-rload="' + R + '">読み直す</button></div>';
   const msg = (m) => (ed && ed.mid === m.member_id && ed.msg ? '<div class="li li-sub"><span class="err" data-redmsg>' + esc(ed.msg) + '</span></div>' : '');
   for (const m of mem) {
     const mid = esc(m.member_id);
     h += '<div class="li li-sub lg-mem" data-mem="' + mid + '"><span class="row-name">' + esc(m.name) + '</span>';
     // 自分につないだ行（me）は外せない（倉庫が tsunagi で断る・部屋の画面にも自分の行の［消す］は無い＝a25r §1-8）。他の人がつないだ行は押せて、断られたら tsunagi の字
-    if (!closed) h += '<span class="lg-btns"><button class="btn-s" type="button" data-rn="' + mid + '" data-r="' + R + '">名前を直す</button>' + (m.me === true ? '' : '<button class="btn-s" type="button" data-off="' + mid + '" data-r="' + R + '"' + (x.mm && x.mm.sts ? '' : ' disabled') + '>外す</button>') + '</span>';
+    if (!closed) h += '<span class="lg-btns"><button class="btn-s" type="button" data-rn="' + mid + '" data-r="' + R + '">名前を直す</button>' + (m.me === true ? '' : '<button class="btn-s" type="button" data-off="' + mid + '" data-r="' + R + '"' + (x.mm && x.mm.sts ? '' : ' disabled') + '>消す</button>') + '</span>';
     h += '</div>';
     if (ed && ed.mid === m.member_id && ed.kind === 'rename') {
       h += '<div class="li li-sub lg-ed" data-ed="rename"><input class="h-in" id="rnIn" maxlength="20" autocomplete="off" value="' + esc(ed.val != null ? ed.val : m.name) + '" aria-label="新しい名前"><span class="lg-btns"><button class="btn-s" type="button" data-rnok="' + mid + '" data-r="' + R + '"' + (busy ? ' disabled' : '') + '>保存</button><button class="btn-s" type="button" data-edno="' + R + '">やめる</button></span></div>';
     }
     if (ed && ed.mid === m.member_id && ed.kind === 'off') {
       const u = memberUse(x.read.st, (x.mm && x.mm.sts) || [], m.member_id, (x.mm && x.mm.ends) || []);
-      h += '<div class="li li-sub lg-ed" data-ed="off"><span class="lg-names" data-offt>' + esc(offText(m.name, u)) + '</span><span class="lg-btns"><button class="btn-s" type="button" data-offok="' + mid + '" data-r="' + R + '"' + (busy ? ' disabled' : '') + '>外す</button><button class="btn-s" type="button" data-edno="' + R + '">やめる</button></span></div>';
+      h += '<div class="li li-sub lg-ed" data-ed="off"><span class="lg-names" data-offt>' + esc(offText(m.name, u, { verb: '消す' })) + '</span><span class="lg-btns"><button class="btn-s" type="button" data-offok="' + mid + '" data-r="' + R + '"' + (busy ? ' disabled' : '') + '>消す</button><button class="btn-s" type="button" data-edno="' + R + '">やめる</button></span></div>';
     }
     h += msg(m);
   }
   if (gone.length) {
-    h += '<h4 class="sec lg-gone">外した人</h4>';
+    h += '<h4 class="sec lg-gone">消した人</h4>';
     for (const m of gone) {
       const mid = esc(m.member_id);
       h += '<div class="li li-sub lg-mem" data-gone="' + mid + '"><span class="row-name">' + esc(m.name) + '</span>' + (!closed ? '<span class="lg-btns"><button class="btn-s" type="button" data-on="' + mid + '" data-r="' + R + '"' + (busy ? ' disabled' : '') + '>戻す</button></span>' : '') + '</div>';

@@ -86,7 +86,7 @@ function xHtml(rid, name, own, lv) {
   let h = '';
   if (lOpen) {
     h += '<p class="setsumei h-xq-t">出ると、この部屋はホームから消えます。あなたの戦績は残ります。</p>' +
-      (lv.kan ? '<p class="setsumei h-xq-k">あなたは部屋の持ち主（管）ではなくなります。入り直しても戻りません。</p>' : '') +
+      (lv.kan ? '<p class="setsumei h-xq-k">あなたは部屋の持ち主ではなくなります。入り直しても戻りません。</p>' : '') +
       '<div class="h-xq-b"><button class="btn btn-aka-line" type="button" data-x="lgo"' + ar + (s.busy ? ' disabled aria-busy="true"' : '') + '>出る</button>' +
       '<button class="btn btn-line" type="button" data-x="lno"' + ar + (s.busy ? ' disabled' : '') + '>やめる</button></div>';
   }
@@ -156,9 +156,9 @@ function leaveGate(uid, rid) {
   let raw = null, synced = null;
   try { raw = localStorage.getItem('mj-room:' + uid + ':' + rid); synced = localStorage.getItem('mj-synced:' + uid + ':' + rid); } catch { return 'この端末に書けないため出られません。'; }
   let pc = null; try { pc = localStorage.getItem('mj-pending-close:' + uid + ':' + rid); } catch { pc = 'x'; }
-  if (pc) return '部屋を終える送りの途中です。部屋を開いて送り切ってください。';
+  if (pc) return '部屋を終える途中です。部屋を開いて終えてください。';
   const m = raw ? copyOf(uid, rid) : null;
-  const UNSENT = 'この端末の点がまだ送れていません。部屋を開いて送れてから出てください。';
+  const UNSENT = 'この端末の点がまだ保存されていません。部屋を開いて、保存されてから出てください。';
   if (raw && (!m || m.gate.mode !== 'ok')) return UNSENT; // 写しが在るのに読めない＝在ると見る
   if (unsent(uid, rid, m)) return UNSENT;
   if (raw && !synced && m && ((m.st.members || []).length || (m.st.sessions || []).length)) return UNSENT; // gamen-room.mjs の 2d の判じと同じ（倉庫から読んだ印が無い写し＝端末だけの物）

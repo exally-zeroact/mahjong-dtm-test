@@ -12,8 +12,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SRC_PATH = join(HERE, '..', 'js', 'gamen-core.mjs');
 const SRC = readFileSync(SRC_PATH, 'utf8');
 
-const CLOSE_FULL = '倉庫で止まりました。今は終えられません。';
-const LEAGUE_FULL = '倉庫で止まりました。もう一度押しても同じです。';
+const CLOSE_FULL = '保存できませんでした。今は終えられません。';
+const LEAGUE_FULL = '保存できませんでした。もう一度押しても同じです。';
 
 async function check(src) {
   const dir = mkdtempSync(join(tmpdir(), 'fullji-'));
@@ -45,7 +45,7 @@ async function check(src) {
   // close・league の他の字は変わらない
   eq('close bad closed', t({ ok: false, err: 'bad', at: 'closed' }, 'close'), 'この部屋はもう終わっています。');
   eq('close mj_role', t({ ok: false, err: 'mj_role' }, 'close'), '部屋を終えられるのは部屋の持ち主だけです。');
-  eq('league internal', t({ ok: false, err: 'internal' }, 'league'), '倉庫で止まりました。もう一度押しても同じです。');
+  eq('league internal', t({ ok: false, err: 'internal' }, 'league'), '保存できませんでした。もう一度押しても同じです。');
   // 死んだ字が残っていない
   for (const dead of ['人数がいっぱい', '倉庫がいっぱい', '名簿がいっぱい', '管の人がいっぱい', '部屋がいっぱい', '作れるリーグは5つ']) ok('gamen-core.mjs に「' + dead + '」が0', !src.includes(dead));
   ok('gamen-core.mjs に「記録がいっぱい」が0', !src.includes('記録がいっぱい'));

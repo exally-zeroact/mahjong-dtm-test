@@ -133,7 +133,7 @@ async function run(br, port) {
       const { pg } = await room('s1', 'S1'); await toPick(pg);
       const before = await pressed(pg);
       await pg.fill('#pNew', ' Ｄ四郎 '); await pg.click('#pAdd'); await pg.waitForSelector('#pBack', { timeout: 8000 });
-      ok('S9 全角・空白の違いでも同じ名＝「前に名簿から外した人です。同じ人ですか？」', /D四郎さんは前に名簿から外した人です。同じ人ですか？/.test(await txt(pg, '#pCand')) && !(await has(pg, '#pCand [data-new]')), await txt(pg, '#pCand'));
+      ok('S9 全角・空白の違いでも同じ名＝「前に名簿から外した人です。同じ人ですか？」', /D四郎さんは前に名簿から消した人です。同じ人ですか？/.test(await txt(pg, '#pCand')) && !(await has(pg, '#pCand [data-new]')), await txt(pg, '#pCand'));
       await pg.click('#pBack');
       ok('S1 戻して席に入る', await waitFor(async () => (await pressed(pg)).includes('m5'), 8000), [before, await pressed(pg)]);
       const w = writes('S1');
@@ -207,7 +207,7 @@ async function run(br, port) {
     if (want('S11')) { // S11 対局前の得点の［＋名前］→ 箱 → 同じ人 → 戻って欄に出る
       const { pg } = await room('s11', 'S11');
       await pg.click('#rMochiTg'); await pg.click('#rMochiAdd'); await pg.fill('#rMochiNm', X); await pg.click('#rMochiNmGo');
-      ok('S11 ［＋名前］で消した人の名＝同じ人か訊く', await waitFor(() => has(pg, '#mBack'), 6000) && /D四郎さんは前に名簿から外した人です。同じ人ですか？/.test(await txt(pg, '#rMochiBack')), await txt(pg, '#rMochi'));
+      ok('S11 ［＋名前］で消した人の名＝同じ人か訊く', await waitFor(() => has(pg, '#mBack'), 6000) && /D四郎さんは前に名簿から消した人です。同じ人ですか？/.test(await txt(pg, '#rMochiBack')), await txt(pg, '#rMochi'));
       await pg.click('#mBack');
       ok('S11 戻すと欄に D四郎 が出る・直送1回・member_add なし', (await waitFor(() => has(pg, '[data-mo="m5"]'), 8000)) && writes('S11').length === 1 && writes('S11')[0].ops[0].op === 'member_active' && sameKeyRows('s11').length === 1, writes('S11').map((w) => w.ops));
       await pg.click('#rMochiAdd'); await pg.fill('#rMochiNm', '田中'); await pg.click('#rMochiNmGo'); await sleep(300);
