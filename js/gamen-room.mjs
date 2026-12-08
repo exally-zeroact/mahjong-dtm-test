@@ -233,7 +233,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   let fixing = null;      // C4 §3b：精算の内訳で［直す］を開いている前の卓の枚 { t, m, kind }
   // TAPDBL（SIM-ZEN G2 NG1・NG2）：頁が替わる釦の2度押しの2つ目が、同じ所に出た次の頁の釦（［人を替える］・人の札）を押していた＝押した直後 0.4秒は★同じ所（30px 以内）★の決めた釦の押しだけを捨てる（場所が違う押し・時間を空けた押しは通す）
   let tapQ = null; // { to, x, y, sel }
-  const quietTap = (ev, sel) => { tapQ = ev && ev.detail > 0 && Number.isFinite(ev.clientX) ? { to: performance.now() + 400, x: ev.clientX, y: ev.clientY, sel } : null; };
+  const quietTap = (ev, sel) => { if (ev && ev.detail > 0 && Number.isFinite(ev.clientX)) tapQ = { to: performance.now() + 400, x: ev.clientX, y: ev.clientY, sel }; }; // AU3 S9d：人の押しの時だけ印を置き直す（［対局終了］の後に画面が自分で押す［対局終了］＝detail 0 で印を消さない＝消すと2度押しの2つ目が確かめの［対局終了］を通していた）
   el.__tapQ = () => tapQ; // 同じ el に組み直しても今の組の印を読む（聞き手は el に1つだけ）
   if (!el.dataset.tapq) { el.dataset.tapq = '1'; el.addEventListener('click', (ev) => { const q = el.__tapQ && el.__tapQ(); if (!q || performance.now() > q.to) return; if (ev.target instanceof Element && ev.target.closest(q.sel) && Math.abs(ev.clientX - q.x) <= 30 && Math.abs(ev.clientY - q.y) <= 30) { ev.preventDefault(); ev.stopImmediatePropagation(); } }, true); }
   const kumiDraft = new Map(); // 12-02 総当たり2 P1：組替えの選ぶ頁で［始める］の前に ‹ で戻った時の選びかけ（卓の id → 席・端末の中だけ）

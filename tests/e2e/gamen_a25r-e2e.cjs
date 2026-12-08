@@ -429,13 +429,13 @@ async function run(br, port) {
       await fill(A.pg, four);
       await A.pg.waitForSelector('#rRePick'); await sleep(300);
       const at = async (sel) => { const b = await A.pg.locator(sel).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
-      const dbl = async (p) => { await A.pg.mouse.click(p.x, p.y); await sleep(150); await A.pg.mouse.click(p.x, p.y); };
-      const under = (p) => A.pg.evaluate(({ x, y }) => { const e = document.elementFromPoint(x, y); const b = e && e.closest('button'); return b ? (b.id || (b.dataset.pick ? 'pick:' + b.dataset.pick : b.textContent)) : null; }, p);
       const p1 = await at('#rRePick');
-      await dbl(p1); await A.pg.waitForSelector('#pGo'); await sleep(600);
-      const u1 = await under(p1), on1 = (await chips(A.pg)).filter((c) => c.on).map((c) => c.m).sort().join();
+      // 選ぶ頁の人の札が［選び直す］と同じ所に来るかは帯の字の長さと画面の高さで変わる（AU1 で帯が伸びて 6px ずれた）＝2つ目の押しは［選び直す］を押した所の座標で、0.3秒の内にその所から 30px 以内に来た人の札へ直に送る（選ぶ頁は出た直後に札が動く）（S9d・下の［人を替える］と同じ測り方）
+      const t1 = Date.now(); await A.pg.mouse.click(p1.x, p1.y); await A.pg.waitForSelector('#pGo');
+      const u1 = await A.pg.evaluate(({ x, y }) => new Promise((ok) => { const end = performance.now() + 300; const go = () => { const b = [...document.querySelectorAll('#pBase [data-pick]')].find((c) => { const r = c.getBoundingClientRect(); return x >= r.left && x <= r.right && Math.abs(r.top + r.height / 2 - y) <= 30; }); if (b) { b.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y, detail: 1 })); ok('pick:' + b.dataset.pick); } else if (performance.now() > end) ok(null); else requestAnimationFrame(go); }; go(); }), { x: p1.x, y: p1.y }).catch(() => null); const ms1 = Date.now() - t1; await sleep(600);
+      const on1 = (await chips(A.pg)).filter((c) => c.on).map((c) => c.m).sort().join();
       ok('R10d［選び直す］の2度押し＝2つ目は同じ所の人の札を押さない（選んだ人は m1,m2,m3 のまま）', on1 === 'm1,m2,m3', { u1, on1 });
-      ok('R10d 測りの前提：［選び直す］の所に次の頁の人の札がある（無いと2度押しを試せていない）', /^pick:/.test(String(u1)), u1);
+      ok('R10d 測りの前提：［選び直す］の所（30px 以内）に次の頁の人の札があり 0.4秒の内に押せた（無いと2度押しを試せていない）', /^pick:/.test(String(u1)) && ms1 < 400, { u1, ms1 });
       const add = (await chips(A.pg)).find((c) => !c.on && c.m !== 'm4');
       await A.pg.click('#pBase [data-pick="' + add.m + '"]'); await sleep(600);
       const p2 = await at('#pGo');
