@@ -8,14 +8,14 @@
  *     ／数え直しと足し引きが同じ値／部屋なしをいくつ作っても R を見ない
  *   組：同じ名前・違うパスで2部屋・それぞれに入る／同じ組は dup／揺れでも同じ／終えた後は同じ組で作れ新しい方に入る／送り直しは ok で数えない
  *     ／名前ごと5回で止め（join・create・room_share から）・当たっても戻らない／room_secret 4回目 busy・塊が戻っても数えは残る・他の部屋と同じパスは dup
- *     ／消した部屋の組（★実装で紙と違えた所＝消した印の7日の部屋も組を持つ・room_undelete は比べない★）／ambiguous は数えない
+ *     ／消した部屋の組（PAIRFREE＝消した部屋は組を持たない・room_undelete は同じ名前の開いた部屋が在れば bad name）／ambiguous は数えない
  *     ／閉じた部屋は入っている人 again closed・他は closed・書きは bad closed／room_share・room_secret の送り直しは今の channel_key
  *   v10-§6（nlock_sadame v6.1）：他の部屋が在る名前は試し1つに1つ数える（create・room_share・room_secret・当たり外れによらず）・n=0 は数えない・塊が戻っても残る
  *     ／入り直し・送り直し・1日3回・url の当たりは数えない・ufail1d 50 で止め・数えていない bf はしない（us 9〜18）
  * B＝同時（1つの取引では並べられない＝ここだけ倉庫に書いて finally で消す）：同じ組で create×create・room_share×create・room_secret×create・
  *   create×room_share・create×room_secret を2本の接続で走らせ、開いた部屋がちょうど1つか（1本目は書いた後 3秒寝てから閉じる・書く側は dup か busy retry）。
  *   v10-§6：外れ12本同時（wrong 5・locked 7）・url の取り合い（2つの順）・掃除の取り合い（送り直しの行が消えても 6' で読み直す）。
- * --waza：壊して狙った試験が赤になるか（1〜7・9〜11・13〜17 は A の塊の初めに壊した関数を当てる＝塊ごと戻る／8・12 は B＝壊した関数を当てて回し finally で当て直す）。
+ * --waza：壊して狙った試験が赤になるか（1〜7・9〜11・13〜19 は A の塊の初めに壊した関数を当てる＝塊ごと戻る／8・12 は B＝壊した関数を当てて回し finally で当て直す）。
  * 使い方: node tests/heya.live.mjs [--waza]
  */
 import fs from 'node:fs';
@@ -306,12 +306,13 @@ begin
     ${ROW('sc_opr', `select result from mahjong.op_results where room_id = ra and op_id = op`)}`)}
   ${undo('ud', `${T('ud_a', C(P('ud'), '2741'))} ra := (r->>'room_id')::uuid;
     ${T('ud_del', WR('ra', OPS('room_delete')))}
-    ${asWho(2)} ${T('ud_dup', C(P('ud'), '2741'))} ${T('ud_jn_del', JN(P('ud'), '2741'))}
+    ${asWho(3)} ${T('ud_jn_del', JN(P('ud'), '2741'))}
+    ${asWho(2)} ${T('ud_dup', C(P('ud'), '2741'))} rb := (r->>'room_id')::uuid;
     ${asWho(1)} ${T('ud_undel', WR('ra', OPS('room_undelete')))}
-    ${asWho(3)} ${T('ud_jn', JN(P('ud'), '2741'))}
-    ${asWho(1)} ${T('ud_del2', WR('ra', OPS('room_delete')))}
-    update mahjong.rooms set deleted_at = now() - interval '8 days' where id = ra;
-    ${asWho(2)} ${T('ud_new', C(P('ud'), '2741'))}`)}
+    ${ROW('ud_row', `select jsonb_build_object('del', deleted_at is not null, 'h', (select count(*) from mahjong.history hh where hh.room_id = ra and hh.op = 'room_undelete')) from mahjong.rooms where id = ra`)}
+    ${asWho(2)} ${T('ud_delb', WR('rb', OPS('room_delete')))}
+    ${asWho(1)} ${T('ud_undel2', WR('ra', OPS('room_undelete')))}
+    ${asWho(3)} ${T('ud_jn', JN(P('ud'), '2741'))}`)}
   ${undo('uc', `${T('uc_a', C(P('uc'), '2741'))} ra := (r->>'room_id')::uuid;
     ${T('uc_close', WR('ra', OPS('room_close')))} ${T('uc_del', WR('ra', OPS('room_delete')))}
     ${asWho(2)} ${T('uc_new', C(P('uc'), '2741'))}
@@ -502,8 +503,9 @@ function checkA(o) {
   ok('room_secret 4回目は busy what secret（3回目まで ok・パスは3回目の物）', o.sc_1?.ok === true && o.sc_2?.ok === true && Number(o.sc_n3) === 3 && isErr(o.sc_4, 'busy', { what: 'secret' }) && o.sc_pass === true, J([o.sc_1, o.sc_2, o.sc_n3, o.sc_4]));
   ok('room_secret の送り直し → ok で今の channel_key（op_results に残さない）', o.sc_again?.ok === true && o.sc_again.results?.[0]?.channel_key === crypto.createHash('md5').update('heya-sc').digest('hex')
     && o.sc_opr && !J(o.sc_opr).includes('channel_key'), J([o.sc_again, o.sc_opr]));
-  ok('★紙と違えた所★ 消した印の7日の部屋も組を持つ＝同じ組は dup・名前の道では引かない', o.ud_del?.ok === true && isErr(o.ud_dup, 'dup', { what: 'name_pass' }) && isErr(o.ud_jn_del, 'wrong'), J([o.ud_del, o.ud_dup, o.ud_jn_del]));
-  ok('★紙と違えた所★ room_undelete は比べずに戻せ、名前で入れる・7日を過ぎた消した部屋は組を持たない', o.ud_undel?.ok === true && o.ud_jn?.ok === true && o.ud_jn.room_id === o.ud_a?.room_id && o.ud_new?.ok === true, J([o.ud_undel, o.ud_jn, o.ud_new]));
+  ok('PAIRFREE 消した部屋は組を持たない＝名前の道では引かず、消した直後に別の人が同じ組で作れる', o.ud_del?.ok === true && isErr(o.ud_jn_del, 'wrong') && o.ud_dup?.ok === true && o.ud_dup.room_id !== o.ud_a?.room_id, J([o.ud_del, o.ud_jn_del, o.ud_dup]));
+  ok('PAIRFREE 同じ名前の開いた部屋が在れば room_undelete は bad name・何も書かない（消したまま・履歴0）', isErr(o.ud_undel, 'bad', { at: 'name' }) && o.ud_row && o.ud_row.del === true && Number(o.ud_row.h) === 0, J([o.ud_undel, o.ud_row]));
+  ok('PAIRFREE 同じ名前の開いた部屋が無くなれば room_undelete は ok・名前で戻した部屋に入れる', o.ud_delb?.ok === true && o.ud_undel2?.ok === true && o.ud_jn?.ok === true && o.ud_jn.room_id === o.ud_a?.room_id, J([o.ud_delb, o.ud_undel2, o.ud_jn]));
   ok('終えて消した部屋の room_undelete は組を比べず、終えたまま（name_key null）', o.uc_new?.ok === true && o.uc_undel?.ok === true && o.uc_row && o.uc_row.closed === true && o.uc_row.del === false && o.uc_row.nk === null, J([o.uc_new, o.uc_undel, o.uc_row]));
   ok('ambiguous（同じ名前とパスが2つ）は数えない', isErr(o.am_j, 'ambiguous') && zero(dl(o.am_c0, o.am_c1), ['uf', 'f1m', 'nf']), J([o.am_j, dl(o.am_c0, o.am_c1)]));
   ok('同じ name_key の開いた部屋が20 → busy what name', isErr(o.bn_c, 'busy', { what: 'name' }), J(o.bn_c));
@@ -670,6 +672,10 @@ const WZ = [
     ["v_pre := mahjong_private.mj_pair_bf(v_nk, v_key, null, '{}'::jsonb, v_me, 'free', null);", "v_pre := mahjong_private.mj_pair_bf(v_nk, v_key, null, '{}'::jsonb, v_me, 'count', null);"],
     ["coalesce(v_pre -> 'seen', '{}'::jsonb), v_me, 'count', null);", "coalesce(v_pre -> 'seen', '{}'::jsonb), v_me, 'free', null);"]]),
     ['v10-§6 create の送り直し']],
+  ['W18 PAIRFREE 消した部屋も組に数える（前の7日に戻す）', () => brk('mahjong_private.mj_pair_bf', [['and r.deleted_at is null and r.id is distinct from p_self', "and (r.deleted_at is null or r.deleted_at >= pg_catalog.now() - interval '7 days') and r.id is distinct from p_self"]]),
+    ['PAIRFREE 消した部屋は組を持たない']],
+  ['W19 PAIRFREE room_undelete の同じ名前の門を外す', () => brk('mahjong_private.mj_w_op', [['and y.closed_at is null and y.id <> p_room) then', 'and y.closed_at is null and y.id <> p_room and false) then']]),
+    ['PAIRFREE 同じ名前の開いた部屋が在れば']],
 ];
 const W8 = () => [brk('public.mj_room_create', [[CREATE_RECHECK, "v_pair := coalesce(v_pre, mahjong_private.mj_pair_bf(v_nk, v_key, null, '{}'::jsonb, v_me, 'count', null));"]]),
   brk('mahjong_private.mj_w_op', [[SHARE_RECHECK, "v_j := coalesce(p_o -> '_pre', mahjong_private.mj_pair_bf(v_rk, v_key, p_room, '{}'::jsonb, p_me, 'counted', true));"],

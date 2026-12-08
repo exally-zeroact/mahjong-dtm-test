@@ -1214,9 +1214,8 @@ revoke all on function mahjong_private.mj_ubf_take(uuid, int) from public, anon,
 --   相手＝同じ name_key の shared で終えていない部屋（自分の部屋 p_self は外す）。返し＝{busy, hit, n, nk, seen:{id:{s,h}}}
 --   busy＝相手が20以上（作ると21＝越える）＝bf しない。p_seen＝押さえる前の下見の seen（s＝pass_hash・deleted_at・closed_at の字が同じなら h を使い、
 --   違う・下見に無い部屋だけ bf する）＝押さえた後の引き直しはこの関数をもう一度呼ぶ（★引き直し★の行）。
---   ★実装で紙と違えた所（v10.3 で叩く）★：相手に「消した印の7日の shared」も入れる＝消した部屋と同じ組は7日の間作れない。
---     訳＝room_undelete は平文のパスを持たない（塩つき bf どうしは比べられない）＝紙 §3 の「room_undelete の比べ」は作れない。
---     消した部屋の組を空けないでおけば、戻した時に同じ組が2つ開く事が起きない（room_undelete は比べずに通す）。
+--   PAIRFREE（12-08・司さん 11-21「終わったら同じ名前とパスで入れる」）：消した部屋（deleted_at あり）は相手に数えない＝消せばすぐ同じ組で作れる。
+--     戻す側（mj_write の room_undelete）は平文のパスを持たない＝組を比べられないので、同じ name_key の開いた shared が在れば名前で止める（bad name）。
 --   v10-§6（nlock_sadame v6.1）p_mode：'free'＝数えない（下見）／'count'＝相手が居れば（n>0）bf の前に名前の止め＋1人の外れ24時間50 を1つ足す（mj_room_create の引き直し）
 --     ／'counted'＝呼んだ側が塊の外で数えた時（p_counted）だけ bf・数えていなくて相手が居れば bf も ubf の数えもせず busy retry（もう一度押す＝その時は数える）
 drop function if exists mahjong_private.mj_pair_bf(text, text, uuid, jsonb);
@@ -1229,7 +1228,7 @@ begin
   if p_mode is null or p_mode not in ('free', 'count', 'counted') then raise exception 'mj_pair_bf mode %', p_mode; end if;
   select pg_catalog.count(*) into v_n from mahjong.rooms r
    where r.name_key = p_nk and r.kind = 'shared' and r.closed_at is null
-     and (r.deleted_at is null or r.deleted_at >= pg_catalog.now() - interval '7 days') and r.id is distinct from p_self;
+     and r.deleted_at is null and r.id is distinct from p_self;
   if v_n >= 20 then
     return pg_catalog.jsonb_build_object('busy', true, 'what', 'name', 'hit', false, 'n', v_n, 'nk', p_nk, 'seen', '{}'::jsonb);
   end if;
@@ -1239,7 +1238,7 @@ begin
   -- P3 [S3] bf の前に数える＝下見で bf していない・変わった部屋の数（p_me が null＝数えない）
   select pg_catalog.count(*) into v_need from mahjong.rooms r
    where r.name_key = p_nk and r.kind = 'shared' and r.closed_at is null
-     and (r.deleted_at is null or r.deleted_at >= pg_catalog.now() - interval '7 days') and r.id is distinct from p_self
+     and r.deleted_at is null and r.id is distinct from p_self
      and (coalesce(p_seen, '{}'::jsonb) -> (r.id::text) ->> 's') is distinct from (r.pass_hash || '|' || coalesce(r.deleted_at::text, '') || '|' || coalesce(r.closed_at::text, ''));
   if not mahjong_private.mj_ubf_take(p_me, v_need) then
     return pg_catalog.jsonb_build_object('busy', true, 'what', 'user_min', 'hit', false, 'n', v_n, 'nk', p_nk, 'seen', '{}'::jsonb);
@@ -1250,7 +1249,7 @@ begin
   end if;
   for x in select r.id, r.pass_hash, r.deleted_at, r.closed_at from mahjong.rooms r
             where r.name_key = p_nk and r.kind = 'shared' and r.closed_at is null
-              and (r.deleted_at is null or r.deleted_at >= pg_catalog.now() - interval '7 days') and r.id is distinct from p_self
+              and r.deleted_at is null and r.id is distinct from p_self
             order by r.created_at, r.id loop
     v_s := x.pass_hash || '|' || coalesce(x.deleted_at::text, '') || '|' || coalesce(x.closed_at::text, '');
     v_old := coalesce(p_seen, '{}'::jsonb) -> (x.id::text);
@@ -4424,9 +4423,17 @@ begin
 
   elsif v_op = 'room_undelete' then
     -- 7日より前は ② が gone・消していない部屋は書かない
-    -- 段C：組を比べない（平文のパスを持たない＝比べられない）。消した印の7日の shared も組を持つ（mj_pair_bf）ので戻しても同じ組が2つ開かない
-    select x.deleted_at into s from mahjong.rooms x where x.id = p_room;
+    -- PAIRFREE：消した部屋は組を持たない（mj_pair_bf）＝戻す時、同じ name_key の開いた shared が在れば何も書かず bad name
+    --   （平文のパスを持たない＝組は比べられない・名前だけで止める＝違うパスでも止める）。押さえは作る側と同じ totals の1行（部屋の行 → totals・room_close と同じ順）
+    select x.deleted_at, x.kind, x.name_key into s from mahjong.rooms x where x.id = p_room;
     if s.deleted_at is null then return pg_catalog.jsonb_build_object('r', pg_catalog.jsonb_build_object('i', p_i), 'made', 0, 'hist', 0); end if;
+    if s.kind = 'shared' and s.name_key is not null then
+      perform 1 from mahjong.totals tt where tt.id = 1 for update;
+      if exists (select 1 from mahjong.rooms y where y.name_key = s.name_key and y.kind = 'shared' and y.deleted_at is null
+                   and y.closed_at is null and y.id <> p_room) then
+        perform mahjong_private.mj_w_bad(p_i, 'name');
+      end if;
+    end if;
     update mahjong.rooms x set deleted_at = null where x.id = p_room;
     perform mahjong_private.mj_w_hist(p_room, p_gid, v_op, p_me, p_role, 'rooms', pg_catalog.jsonb_build_object('id', p_room), 'deleted_at',
       pg_catalog.to_jsonb(s.deleted_at), null, null);
