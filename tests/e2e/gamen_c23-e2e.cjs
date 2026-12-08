@@ -110,14 +110,14 @@ async function run(br, port) {
   const ok = (name, c, info) => { if (c) pass++; else { fail++; bad.push(name + (info !== undefined ? '  ' + JSON.stringify(info).slice(0, 300) : '')); } };
   LOG.length = 0; for (const k of Object.keys(CTL)) delete CTL[k];
   const ctxs = [];
-  const open = async (dev, pages, force) => {
+  const open = async (dev, pages, force, at) => {
     const c = ctl(dev); c.pages = pages; c.force = force || {};
     const ctx = await br.newContext({ viewport: { width: 390, height: 844 } }); ctxs.push(ctx);
     await ctx.addInitScript(([d]) => { window.__dev = d; window.__uid = 'u-' + d; }, [dev]);
     const pg = await ctx.newPage(); pg.setDefaultTimeout(SELF ? 6000 : 15000);
     if (process.env.DBG) pg.on('console', (m) => console.log('C', dev, m.text().slice(0, 200)));
     pg.on('pageerror', (e) => bad.push('頁の例外 ' + dev + ': ' + String(e.message || e).slice(0, 200)));
-    await pg.goto(`http://127.0.0.1:${port}/senseki.html`);
+    await pg.goto(`http://127.0.0.1:${port}` + (at || '/senseki.html'));
     await pg.waitForFunction(() => { const v = document.getElementById('vStats'); return (v && !v.hidden && !document.getElementById('sLoading')) || window.__login; });
     return pg;
   };
@@ -300,14 +300,42 @@ async function run(br, port) {
       const c = await cnts(pg2, '#sRank');
       ok('T16 1つの卓だけやきとりのルール＝表の全部の行に「やきとり 0」だけ（回が0でも出す）', c.length === 5 && c.every((x) => x.endsWith('=やきとり 0')), c);
     });
+    // T10（HISTVIEW §3・§7・12-08 司さん「対局画面みたいなんを見せるんやなかったん？」）履歴の行＝その卓を見るだけで開く URL（リーグ・リーグでない部屋・1人で入力）・行のどこを押しても行く・開いて1行は出さない
     await step('T10', async () => {
-      const pg = await open('T10', [FX.ra]);
-      await toPerson(pg);
-      await pg.click('details[data-acc="hist"] summary');
-      await pg.click('.s-hist [data-hist]:has-text("卓1")');
-      const d = (await pg.evaluate(() => [...document.querySelectorAll('.s-hist .s-open .s-dt')].map((e) => e.textContent.replace(/\s+/g, ' ').trim()))).join('・');
-      ok('T10 履歴を押すと半荘ごと＝2回目 1位 40,000 +50.0・3回目 2位 30,000 +10.0', d === '2回目 1位 40,000 +50.0・3回目 2位 30,000 +10.0', d);
-      ok('T10 押した後も履歴の見出しは開いたまま', (await accs(pg)).includes('hist:open'), await accs(pg));
+      const row0 = FX.ra.rows[0], t1 = row0.st.tables.find((t) => t.label === '卓1');
+      const LA = '00000000-0000-4000-8000-00000000a001';
+      const want = (lg) => '/taikyoku.html?room=' + row0.room_id + (lg ? '&league=' + lg : '') + '&view=1&sid=' + t1.session_id + '&tid=' + t1.table_id + '&from=hist&sk=m%20'; // 手で組んだ形（MEK＝'m '）
+      const goOf = (pg) => pg.evaluate(() => { const tr = [...document.querySelectorAll('.s-hist [data-hist]')].find((x) => x.textContent.includes('卓1')); return tr ? [tr.dataset.go, tr.querySelector('a').getAttribute('href'), tr.querySelector('a').textContent] : null; });
+      const solo = clone(FX.ra); solo.rows[0].name = null; solo.rows[0].kind = 'solo'; // 1人で入力の部屋＝名なし
+      const lg = clone(FX.ra), lrow = lg.rows[0];
+      lrow.name = '金曜会'; for (const s of lrow.st.sessions) if (s.session_id === t1.session_id) s.league_id = LA;
+      lrow.leagues = [{ league_id: LA, name: '金曜リーグ', date_from: null, date_to: null, created_at: '2026-11-20T01:05:00Z' }];
+      for (const [nm, d, lgId, word] of [['1人で入力', solo, null, '1人で入力'], ['リーグでない部屋', FX.ra, null, row0.name], ['リーグ', lg, LA, '金曜会']]) {
+        const pg = await open('T10' + word, [d]);
+        await toPerson(pg);
+        await pg.click('details[data-acc="hist"] summary');
+        const g = await goOf(pg);
+        ok('T10 ' + nm + '＝行と字の <a> が卓を見るだけの URL', !!g && g[0] === want(lgId) && g[1] === want(lgId) && g[2].includes(word) && g[2].includes('卓1'), [g, want(lgId)]);
+        ok('T10 ' + nm + '＝押して開く1行（.s-open）は無い', !(await has(pg, '.s-hist .s-open')));
+        if (nm === 'リーグ') continue;
+        await pg.route('**/taikyoku.html*', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<p>t</p>' }));
+        await pg.click('.s-hist [data-hist]:has-text("卓1") td:nth-child(2)'); // 字の <a> でない所を押す
+        await pg.waitForURL('**/taikyoku.html*', { timeout: 5000 }).catch(() => {});
+        const u = await pg.evaluate(() => location.pathname + location.search);
+        ok('T10 ' + nm + '＝行の <a> でない所を押しても卓を見るだけで開く', u === want(null), u);
+      }
+    });
+    // T10b（HISTVIEW §5）卓の ‹ から /senseki.html?sk=<人の鍵>＝その人の頁・URL は /senseki.html・‹（戻る）で一覧／居ない鍵＝一覧
+    await step('T10b', async () => {
+      const pg = await open('T10b', [FX.ra], null, '/senseki.html?sk=m%20');
+      await pg.waitForSelector('.s-grp, #sEmpty');
+      ok('T10b ?sk= で開く＝その人の頁（‹ 戦績・山田）', canon(await bar(pg)) === canon(['‹ 戦績', '山田']), await bar(pg));
+      ok('T10b URL は /senseki.html に戻る', (await pg.evaluate(() => location.pathname + location.search)) === '/senseki.html', await pg.evaluate(() => location.href));
+      await pg.goBack();
+      await pg.waitForSelector('#sRank').catch(() => {});
+      ok('T10b 戻る＝一覧（‹ ホーム・戦績）', canon(await bar(pg)) === canon(['‹ ホーム', '戦績']) && (await has(pg, '#sRank')), await bar(pg));
+      const pg2 = await open('T10c', [FX.ra], null, '/senseki.html?sk=zz');
+      ok('T10b 居ない鍵＝一覧・URL は /senseki.html', canon(await bar(pg2)) === canon(['‹ ホーム', '戦績']) && (await has(pg2, '#sRank')) && (await pg2.evaluate(() => location.pathname + location.search)) === '/senseki.html', [await bar(pg2), await pg2.evaluate(() => location.href)]);
     });
     // T12（3s・12-01 司さん「日付と時間で管理できるやろ」）同じ名のリーグ2つ＝札は名＋作った日時（端末の時刻 M/D H:MM）で別・絞りは league_id ごと（2つの半荘を足すと全部の6）・作った日時が無い／読めない時は名だけ
     await step('T12', async () => {
@@ -443,7 +471,10 @@ const MUT = [
   { file: GS, from: "rows.some((y) => onOf(y.g, k))", to: "rows.every((y) => cntOf(y.g, k) !== 0)", name: '0の人がいると数の項目を落とす（5s）', only: 'T1' },
   { file: GS, from: "const sgn = (n) => (n > 0 ? '+' : n < 0 ? minus : '') + Math.abs(n);", to: "const sgn = (n) => String(Math.abs(n));", name: '枚の±を落とす（5s）', only: 'T1' },
   { file: GS, from: "f.from = filt.period + '-01';", to: "f.from = '2099-01-01';", name: '期間の始めを違える', only: 'T9' },
-  { file: GS, from: "openHist.has(k) ? openHist.delete(k) : openHist.add(k);", to: '', name: '履歴を開けない', only: 'T10' },
+  { file: GS, from: "'&view=1&sid=' + e(r.session_id) + '&tid='", to: "'&view=1&tid='", name: 'HISTVIEW 履歴の URL に sid を入れない', only: 'T10' },
+  { file: GS, from: "(r.league_id ? '&league=' + e(r.league_id) : '')", to: "''", name: 'HISTVIEW リーグの行に league を付けない', only: 'T10' },
+  { file: GS, from: "location.href = tr.dataset.go; };", to: "};", name: 'HISTVIEW 行を押しても行かない', only: 'T10' },
+  { file: GS, from: "if (SK0 !== null) {", to: "if (false) {", name: 'HISTVIEW ?sk= を読まない', only: 'T10b' },
   { file: GS, from: "failHtml(res.err === 'newer')", to: 'failHtml(false)', name: 'newer を読めないと同じに', only: 'T11' },
   { file: GS, from: "if (res && res.err === 'mj_session') { showLogin(() => loadAll()); return; }", to: '', name: 'mj_session でログインを出さない', only: 'T8' },
   { file: GS, from: "(val(a, sort.col) - val(b, sort.col)) * sort.dir", to: "(val(b, sort.col) - val(a, sort.col)) * sort.dir", name: '順位表を逆の向きに並べる（見せ方 v1）', only: 'T1' },

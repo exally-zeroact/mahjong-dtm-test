@@ -145,20 +145,23 @@ export function closeErrText(r) {
   return errText(r || {});
 }
 const SETTLED_T = 'この日は終わっています。卓は消せません'; // L §1 A25：締めたリーグの日の卓（err settled・l_sadame v1.3）
-export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, relogin, note, closedObi, reopen, league, view, fromList }) {
+export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, relogin, note, closedObi, reopen, league, view, fromList, sid: vSid, tid: vTid, fromHist, sk }) {
   leaveRoom();
   const uid = me.id, rid = room.room_id;
   // D2：リーグの対局は写し・並びを部屋と別の鍵に置く（部屋の写しとリーグの日を混ぜない）
   const LG = league && typeof league.league_id === 'string' && league.league_id ? league.league_id : null;
   // 5v（5v_sadame_v2 §2）：戦績の［内容］＝リーグの対局を★見るだけ★で開く（リーグの時だけ）。shut()＝終えた部屋と同じく何も作らない・書かない・入れる釦を出さない
-  const VIEW = view === true && !!LG;
+  const VIEW = view === true; // HISTVIEW §3：リーグでない部屋・solo も見るだけで開く（LG を要らなくした）
   const FROM_LIST = VIEW && fromList === true; // LGFIX v4 F2：一覧の［途中経過］から＝‹ は2段ともリーグ一覧
   const LASTT = LG ? 'mj_lglast:' + me.id + ':' + LG : null;
   const toList = () => { location.href = '/league.html?room=' + encodeURIComponent(room.room_id); };
   // LEAGUE-SHUURYOU v7.1：lgEnded() の元は1つ＝最後の読みの league.ended_at（saveLeagueInfo が LINFO に置いた物）。LG・lgInfo が無い時は false（ふつうの部屋は変わらない）
   const lgEnded = () => !!(LG && lgInfo && lgInfo.league && lgInfo.league.ended_at);
   const shut = () => !!room.closed || VIEW || lgEnded(); // v10.1：終えたリーグも閉じた部屋と同じく何も作らない・書かない
-  let viewSid = null; // 5v §3：見るだけの時に選んだ日（null＝一番新しい日）
+  let viewSid = VIEW && typeof vSid === 'string' && vSid ? vSid : null; // 5v §3：見るだけの時に選んだ日（null＝一番新しい日）・HISTVIEW：戦績の行の開催
+  const viewTid = VIEW && typeof vTid === 'string' && vTid ? vTid : null; // HISTVIEW 任意3：戦績の行の卓（その開催に在り取り消していなければ先に引く）
+  const FROM_HIST = VIEW && fromHist === true; // HISTVIEW §5：戦績の［対局の履歴］から＝‹ は戦績のその人の頁
+  const toHist = () => { location.href = '/senseki.html' + (typeof sk === 'string' && sk ? '?sk=' + encodeURIComponent(sk) : ''); };
   const KEYR = LG ? 'mj-league:' + uid + ':' + LG : KEY(uid, rid);
   const OUTR = LG ? 'mj-league-out:' + uid + ':' + LG : OUT(uid, rid);
   const keep = (k, v) => { if (!VIEW) save(k, v); }; // 5v S2：見るだけは並び（OUTR）・写し（KEYR）を端末に保存しない（読んだ物はこの頁の中だけ）
@@ -238,10 +241,10 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   const toRoom = () => { if (picking && picking.reK === 'new' && picking.tid) kumiDraft.set(picking.tid, picking.seats.slice()); else if (picking && !picking.only && !picking.nx && picking.tid && tOf(picking.tid) && !lgDay(tOf(picking.tid)) && picking.seats.length) seatDraft.set(picking.tid, { seats: picking.seats.slice(), han: chainHan(picking.tid) }); if (entry && !entry.hanchan_id && entry.picked && tOf(entry.tid) && !lgDay(tOf(entry.tid))) seatDraft.set(entry.tid, { seats: entry.seats.slice(), han: chainHan(entry.tid) }); tKai = null; takuDel = null; endAsk = false; lgAsk = false; lgOk = false; page = 'room'; entry = null; picking = null; viewSnap = false; confirming = false; closeErr = null; pmErr = null; fixing = null; ruleCtl = null; ruleMsg = null; ruleMem = null; ruleMemSeq++; ruleMemo = false; hist = null; histSeq++; histMsg = null; histWait = null; render(); };
 
   if (!room.rules) {
-    bar({ back: 'ホーム', title: '対局' });
+    bar(FROM_HIST ? { back: '戦績', onBack: toHist, title: '対局' } : { back: 'ホーム', title: '対局' });
     el.innerHTML = '<p class="setsumei">この部屋のルールはまだこの端末に届いていません（倉庫の読み口ができたら出ます）。</p>' +
-      (showShare ? '<button class="btn" id="rShare">部屋名と URL</button>' : '');
-    if (showShare) el.querySelector('#rShare').onclick = showShare;
+      (showShare && !VIEW ? '<button class="btn" id="rShare">部屋名と URL</button>' : '');
+    if (showShare && !VIEW) el.querySelector('#rShare').onclick = showShare;
     return;
   }
   const g2 = roomGate(st, room.rules); // room.rules が入った後に部屋の rules も見る
@@ -250,7 +253,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   st.rules = room.rules; // 卓を作る時のルール（op では送らない＝倉庫は開催日のルールを使う・§3 table_add）
   const shared = room.kind !== 'solo'; // 古い控えは kind 無し＝shared
   // ★2d より前の写しと並び（v1.1 naoshi の止め）★：印が無く、写しに人か開催が在るか並びが空でない＝端末だけの物＝needs_upload（送らない・置き換えない・2e で上げる）
-  if (WRITE_READY && !LG && !localStorage.getItem(SYNCED(uid, rid)) && !st.needs_upload && (st.members.length || st.sessions.length || outbox.length)) {
+  if (WRITE_READY && !LG && !VIEW && !localStorage.getItem(SYNCED(uid, rid)) && !st.needs_upload && (st.members.length || st.sessions.length || outbox.length)) {
     st.needs_upload = true; keep(KEYR, st);
   }
 
@@ -269,6 +272,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   let gateNote = null;     // 読んだ st が newer・rules_bad の時の帯（置き換えない）
   // P5 §3・§4：並びの当て直しで unloaded が出た開催（次の読みで sessions に足す）・その置き換えで読み直した回数（1回まで）・読めない間の帯
   const want = new Set();
+  if (VIEW && viewSid) want.add(viewSid); // HISTVIEW 任意4：'room' v3 は最後の3開催だけ＝見る開催を必ず頼む（:closedTable で最後の開催へ黙って落ちない）
   let unTry = 0;
   let loadNote = false;
   let startMsg = null;     // 開催を始められなかった時の字
@@ -382,8 +386,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   }
   function loginStop(err) { homeOff(); stopped = 'login'; loginErr = err || 'mj_session'; clearTimeout(retryTimer); rerender(); }
   function goneStop() {
-    if (delOn()) { delDone(); return; } // A6：消す印が在る＝消した（前の返りが切れた）＝片付けてホームへ
-    if (leaveOn()) { leaveDone(); return; } // F7 v4 M1：出る印が在る＝出るは通った（返りが切れた後の gone）＝片付けてホームへ
+    if (!VIEW && delOn()) { delDone(); return; } // HISTVIEW 任意3：見るだけは片付けない（今の gone の字を出す）・A6：消す印が在る＝消した（前の返りが切れた）＝片付けてホームへ
+    if (!VIEW && leaveOn()) { leaveDone(); return; } // F7 v4 M1：出る印が在る＝出るは通った（返りが切れた後の gone）＝片付けてホームへ
     homeOff(); stopped = 'gone'; clearTimeout(retryTimer); leaveChan();
     // A6 §1：この端末で消した部屋（deleted_at）は gone を足さない（戻す帯が残る）。他の人・持ち主の別の端末＝gone:true（ホームのカードに出さない・持ち主の別の端末の帯は倉庫の消した一覧から出る＝v1.4.3）
     const row = myRooms(uid).find((x) => x.room_id === rid);
@@ -605,7 +609,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     since = typeof d.read_ver === 'number' ? d.read_ver : null;
     lastIn = Date.now();
     if (Array.isArray(st.loaded)) for (const x of [...want]) if (st.loaded.includes(x) || (Array.isArray(st.absent) && st.absent.includes(x))) want.delete(x); // P5：読めた開催は頼み終わり（並びが触る間は readArgs が頼み続ける）
-    if (!LG) markSynced(uid, rid);
+    if (!LG && !VIEW) markSynced(uid, rid); // HISTVIEW §4-2：見るだけは端末に印を書かない
     repick();
     return 'ok';
   }
@@ -860,6 +864,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const ss = st.sessions.filter((s) => !s.voided);
     const last = (VIEW && viewSid && ss.find((s) => s.session_id === viewSid)) || ss[ss.length - 1];
     if (!last) return null;
+    const vt = viewTid ? st.tables.find((t) => t.table_id === viewTid && t.session_id === last.session_id && !t.voided) : null; // HISTVIEW 任意3
+    if (vt) return vt;
     const ts = st.tables.filter((t) => t.session_id === last.session_id);
     return ts.find((t) => !t.voided) || ts[0] || null;
   }
@@ -1183,7 +1189,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const lgName = LG && lgInfo && lgInfo.league && typeof lgInfo.league.name === 'string' && lgInfo.league.name ? lgInfo.league.name : ROOM_DEFAULT; // 名が無い・まだ読めていない時＝do the math（11-27 司さん）
     const tHead = table ? st.tables.find((x) => x.table_id === tableChain(st, table.table_id)[0]) || table : null;
     const tDate = table ? (st.sessions.find((x) => x.session_id === table.session_id) || {}).date : null;
-    bar({ back: FROM_LIST ? lgName : VIEW ? '戦績' : LG ? lgName : 'ホーム', onBack: FROM_LIST ? toList : VIEW ? () => { location.href = '/senseki.html'; } : LG ? () => { location.href = '/league.html?room=' + encodeURIComponent(rid); } : undefined,
+    bar({ back: FROM_LIST ? lgName : VIEW ? '戦績' : LG ? lgName : 'ホーム', onBack: FROM_LIST ? toList : FROM_HIST ? toHist : VIEW ? () => { location.href = '/senseki.html'; } : LG ? () => { location.href = '/league.html?room=' + encodeURIComponent(rid); } : undefined,
       title: LG && tHead ? md(tDate) + ' ' + (tHead.label || '卓') : '対局', right: 'ルール', onRight: () => { page = 'rules'; render(); }, ten });
     // 卓がまだ無い（shared で開催を倉庫で決める前）＝部屋のルールで空の表だけ出す（最初の点で startShared）
     const noteHtml = note ? '<p class="r-check bad" id="rCloseNote">' + esc(note) + '</p>' : '';
@@ -1416,7 +1422,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   /* ── D2：［卓1］［卓2］…（何卓でも横に流す）・L にだけ［＋卓］ ── */
   /* 5v §3：見るだけの時の日を選ぶ（取り消していない開催が2つ以上・新しい順・選ぶ＝その日の closedTable） */
   function viewDayHtml() {
-    if (!VIEW) return '';
+    if (!VIEW || !LG) return ''; // HISTVIEW 止め3：日を選ぶのはリーグだけ（リーグでない部屋は戦績の行の開催だけ）
     const ss = st.sessions.filter((s) => !s.voided);
     if (ss.length < 2) return '';
     const cur = table ? table.session_id : null;
@@ -1874,7 +1880,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       (edit ? '<div class="obi obi-warn" id="rMemo"' + (ruleMemo ? '' : ' hidden') + '>前のルールが読めないので、いつものルールで出しています。</div>' : '') + '<div id="rRules"></div>' +
       (edit ? '<p class="err" id="rRuleErr"></p><button class="btn btn-main" id="rRuleGo"' + (ruleBusy || closingOn() ? ' disabled' : '') + ' aria-busy="' + (ruleBusy ? 'true' : 'false') + '">このルールにする</button>' : '') +
       (qOpen ? (closeUi.open && canClose() ? close : leaveHtml()) : // SETSUMEI v3 N2（v3.1 止め1）：描かれた窓が在る間は、その窓1つだけ（旗でなく canX と組で）
-      (showShare ? '<button class="btn btn-line" id="rShare">部屋名と URL</button>' : '') + (canHist() ? '<button class="btn btn-s btn-sub" id="rHistGo">変更履歴</button>' : '') + close); // RULEKESU（12-06 司さん「ルールにいちいち消すも出るもいらんやろが」）：［部屋を消す］［この部屋を出る］はルールの頁に出さない＝消すはホームのカード・出るはホームのカード（持ち主でない人）
+      (showShare && !VIEW ? '<button class="btn btn-line" id="rShare">部屋名と URL</button>' : '') + (canHist() ? '<button class="btn btn-s btn-sub" id="rHistGo">変更履歴</button>' : '') + close); // RULEKESU（12-06 司さん「ルールにいちいち消すも出るもいらんやろが」）：［部屋を消す］［この部屋を出る］はルールの頁に出さない＝消すはホームのカード・出るはホームのカード（持ち主でない人）
     el.insertAdjacentHTML('beforeend', '<div class="kp-sp" id="rKpSp" hidden></div>'); // KPSP：鍵盤の下の空きは釦（［部屋を消す］まで）より下
     const onBad = () => { ruleMemo = true; const b = el.querySelector('#rMemo'); if (b) b.hidden = false; }; // A14g と同じ帯（黙らない）
     ruleCtl = mountRules(el.querySelector('#rRules'), { rules: draft, readOnly: !edit, lockPlayers: !memOk, midGame: true, memory: lgR ? lgDayMem() : memOk ? ruleMem.memory : undefined, onBad, sp: el.querySelector('#rKpSp') });
@@ -1959,7 +1965,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
 
   // ── ［部屋を終える］（B3b-1 §0〜§2）──
   // 出すのは shared で終えていない部屋の kan か owner（持ち主かは倉庫が決める）・mj_role を受けた端末（not_owner）には出さない
-  const canClose = () => shared && !LG && !room.closed && !room.not_owner && (room.role === 'kan' || room.owner === true);
+  const canClose = () => shared && !LG && !VIEW && !room.closed && !room.not_owner && (room.role === 'kan' || room.owner === true);
   /* 未送信0 の門＝★数える前に必ず flushMerge(true)★（1秒まとめは1秒後まで並びに入らない＝数えずに終えると黙って欠ける・止め2）。null＝送ってよい */
   function closeGate() {
     flushMerge(true);
@@ -2180,7 +2186,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
 
   // ── F7（f7_sadame v4）［この部屋を出る］＝op room_leave を直に1つだけ。押すたびに新しい op_id（出た後の送りは倉庫が必ず gone＝schema mj_write の門が op_id の引きより前）──
   let leaveUi = { open: leaveOn(), msg: null }, leaveBusy = false; // RULEKESU §1：出たかもの印が在る端末だけ窓を開いたまま（押し直せる）
-  const canLeave = () => shared && !LG && stopped !== 'deleted' && (stopped !== 'gone' || leaveOn());
+  const canLeave = () => shared && !LG && !VIEW && stopped !== 'deleted' && (stopped !== 'gone' || leaveOn());
   const LEAVE_ALONE = 'ほかに入っている人がいないので出られません。［部屋を消す］を使ってください。';
   function leaveHtml() {
     const msg = leaveUi.msg ? '<p class="err" id="rLeaveMsg">' + esc(leaveUi.msg) + '</p>' : '';
