@@ -761,7 +761,7 @@ async function run(br, port) {
 
     // L18b TBLGONE v2 S2：消した後にその日を締めた＝［卓を戻して送る］を出さない・「この日は締めたので送れません。」＋［捨てる］
     if (want('L18b')) try { NM = 'L18b';
-      const A = await tgSetup('l18b', 'L18b', 'u1', [{ op: 'settle_snap', session_id: S1, rev: 1, content: {}, used: {}, missing: [] }]);
+      const A = await tgSetup('l18b', 'L18b', 'u1', [{ op: 'settle_snap', session_id: S1, rev: 1, content: { ten: {}, pay: [] }, used: {}, missing: [] }]);
       ok('L18b 帯の字は同じ', ((await txt(A.pg, '#rHeld b')) || '') === tgHead, await txt(A.pg, '#rHeld'));
       ok('L18b 締めた日＝［卓を戻して送る］なし・「この日は締めたので送れません。」＋［捨てる］', !(await has(A.pg, '#rTgBack')) && (await txt(A.pg, '#rTgNote')) === 'この日は締めたので送れません。' && (await has(A.pg, '#rHeld #rDrop')), await txt(A.pg, '#rHeld'));
       await shot(A.pg, 'l18b');

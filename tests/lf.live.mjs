@@ -72,7 +72,7 @@ const BASE = [
   { op: 'session_add', session_id: S2, date: '2026-11-21', rate: 100 },
   { op: 'table_add', table_id: T3, session_id: S2, label: '卓1' },
 ];
-const SNAP = (sid) => ({ op: 'settle_snap', session_id: sid, rev: 1, content: { ten: {} }, used: {}, missing: [] });
+const SNAP = (sid) => ({ op: 'settle_snap', session_id: sid, rev: 1, content: { ten: {}, pay: [] }, used: {}, missing: [] });
 const te = (tid, o) => ({ op: 'table_edit', table_id: tid, ...o });
 const tv = (tid) => `select t.voided from mahjong.tables t where t.id = '${tid}'`;
 const nl = (name) => `select count(*)::int from mahjong.leagues x where x.room_id = ra and x.name = ${lit(name)}`;

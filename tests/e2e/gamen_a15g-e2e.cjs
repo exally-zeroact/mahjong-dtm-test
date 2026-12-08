@@ -47,7 +47,7 @@ const sleep = (ms) => new Promise((s) => setTimeout(s, ms));
 const U = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const NAMES = ['山田', '鈴木', '佐藤', '高橋'];
 const M = ['m1', 'm2', 'm3', 'm4'];
-const SNAP = (sid) => ({ op: 'settle_snap', session_id: sid, rev: 1, content: {}, used: {}, missing: [] });
+const SNAP = (sid) => ({ op: 'settle_snap', session_id: sid, rev: 1, content: { ten: {}, pay: [] }, used: {}, missing: [] });
 
 /* 部屋＝開催1つ（s1・卓 t1・半荘1回・m1〜m4）＋extra */
 function stOf(extra = []) {
@@ -185,7 +185,7 @@ async function run(br, port) {
       ok('H2 送っていない部屋が頭・倉庫に在る部屋は1枚', ids(c) === 'lx,ly,db1', ids(c));
     });
     await step('H3', async () => {
-      mkRoom('fa', { kind: 'shared' }); mkRoom('fb', { kind: 'shared', extra: [{ op: 'settle_snap', session_id: 's1', rev: 1, content: {}, used: {}, missing: [] }] });
+      mkRoom('fa', { kind: 'shared' }); mkRoom('fb', { kind: 'shared', extra: [{ op: 'settle_snap', session_id: 's1', rev: 1, content: { ten: {}, pay: [] }, used: {}, missing: [] }] });
       MY.set('u1', [row('zz', { name: '倉庫の会' })]);
       const A = await device('H3', 'u1', seedOf([ctlRoom('fb', 200), ctlRoom('fa', 100)]));
       ctl('H3').myForce = [{ __http: 0 }];

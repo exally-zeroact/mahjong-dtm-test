@@ -107,7 +107,7 @@ begin
     ${W('ys', [{ op: 'yaki_set', hanchan_id: HS, yaki_r: [1], base_version: 1 }])}
     ${W('ys2', [{ op: 'yaki_set', hanchan_id: HS, yaki_r: [1], base_version: 2 }])}
     -- shared の部屋は締めの無い開催があると次の開催を作れない（c22 と同じ）＝S0 を締めてからリーグの開催
-    ${W('st0', [{ op: 'settle_snap', session_id: S0, rev: 1, content: {}, used: {}, missing: [] }])}
+    ${W('st0', [{ op: 'settle_snap', session_id: S0, rev: 1, content: { ten: {}, pay: [] }, used: {}, missing: [] }])}
     ${W('b', BASE)}
     ${W('lys', [{ op: 'yaki_set', hanchan_id: LS, yaki_r: [1], base_version: 1 }])}
     ${W('la', [{ op: 'member_link', member_id: M[0] }])}

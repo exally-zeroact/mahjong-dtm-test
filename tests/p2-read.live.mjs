@@ -108,11 +108,11 @@ const DSTEPS = [
   ['hanchan_seats', [{ op: 'hanchan_seats', hanchan_id: HA1, seats: [M[4], M[1], M[2], M[3]] }]],
   ['table_edit', [{ op: 'table_edit', table_id: TA, rate_mode: 'num', rate: 30 }]],
   ['session_edit', [{ op: 'session_edit', session_id: DA, place: '雀荘 東' }]],
-  ['締め rev1', [{ op: 'settle_snap', session_id: DA, rev: 1, content: { ten: { [M[0]]: 12, [M[1]]: -12 } }, used: { chip: true }, missing: [] }]],
+  ['締め rev1', [{ op: 'settle_snap', session_id: DA, rev: 1, content: { ten: { [M[0]]: 12, [M[1]]: -12 }, pay: [] }, used: { chip: true }, missing: [] }]],
   ['次の日の開催・卓・半荘', [{ op: 'session_add', session_id: DB, date: '2026-11-21', rate: null, league_id: L1 }, { op: 'table_add', table_id: TB, session_id: DB, label: '卓1' },
     { op: 'hanchan_start', hanchan_id: HB1, table_id: TB, seats: S4, cells: [25000, 25000, 25000, 25000] }]],
-  ['締め rev2', [{ op: 'settle_snap', session_id: DA, rev: 2, content: { ten: { [M[0]]: 10, [M[1]]: -10 } }, used: { chip: true }, missing: [] }]],
-  ['次の日の締め', [{ op: 'settle_snap', session_id: DB, rev: 1, content: { ten: {} }, used: {}, missing: [] }]],
+  ['締め rev2', [{ op: 'settle_snap', session_id: DA, rev: 2, content: { ten: { [M[0]]: 10, [M[1]]: -10 }, pay: [] }, used: { chip: true }, missing: [] }]],
+  ['次の日の締め', [{ op: 'settle_snap', session_id: DB, rev: 1, content: { ten: {}, pay: [] }, used: {}, missing: [] }]],
   ['3つ目の日', [{ op: 'session_add', session_id: DC, date: '2026-11-22', rate: null, league_id: L1 }]],
   ['人の op（日は動かない）', [{ op: 'member_add', member_id: M[5], name: 'P2の6' }, { op: 'member_rename', member_id: M[4], name: 'P2の5改' }]],
   ['league_save（日は動かない）', [{ op: 'league_save', league_id: L1, base_version: 1, rules: { ...FR, rate: 200 } }]],
@@ -233,7 +233,7 @@ begin
       from mahjong.hanchans h join mahjong.tables t on t.id = h.table_id, generate_series(0, 3) k where t.session_id = ${lit(DP)}::uuid;
     analyze mahjong.hanchans; analyze mahjong.cells;
     v0 := (select read_ver from mahjong.rooms where id = rg);
-    ${RS} ${T('bg_z', WR('rg', [{ op: 'settle_snap', session_id: DP, rev: 1, content: { ten: {} }, used: {}, missing: [] }]))}
+    ${RS} ${T('bg_z', WR('rg', [{ op: 'settle_snap', session_id: DP, rev: 1, content: { ten: {}, pay: [] }, used: {}, missing: [] }]))}
     ${RSR} ${PSUM('bg_all', LARGS())}
     ${RSR} ${PSUM('bg_since', LARGS(`'since', v0`))}`)}
 

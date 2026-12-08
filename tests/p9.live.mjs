@@ -76,8 +76,8 @@ const CALL = `perform mahjong_private.mj_wwatch();`;
 
 const R4 = (() => { const x = rulesOk({ ...defaultRules(4), rate: 100 }); if (!x.ok) throw new Error('ルール ' + J(x)); return x.rules; })();
 const M0 = U(), M1 = U(), S1 = U();
-const PADN = 32768 - 13;   // content {"p": "x…"} の字の長さ＝N＋9・used {}＝2・missing []＝2 → 和 32,768＝締めの門のちょうど上限
-const BIG = { op: 'settle_snap', session_id: S1, rev: 1, content: { p: 'x'.repeat(PADN) }, used: {}, missing: [] };
+const PADN = 32768 - 13 - 22;   // YOMERU：ten {}・pay [] の 22 字を引く。content {"p": "x…"} の字の長さ＝N＋9・used {}＝2・missing []＝2 → 和 32,768＝締めの門のちょうど上限
+const BIG = { op: 'settle_snap', session_id: S1, rev: 1, content: { ten: {}, pay: [], p: 'x'.repeat(PADN) }, used: {}, missing: [] };
 
 const mkSql = (prefix = '') => `do ${q('p9')} declare res jsonb := '{}'; r jsonb; cx jsonb; ra uuid; i int;
   us uuid[] := '{}'; ss uuid[] := '{}'; v_mx0 bigint; v_mx1 bigint; v_lc bigint; v_t timestamptz; v_def text;

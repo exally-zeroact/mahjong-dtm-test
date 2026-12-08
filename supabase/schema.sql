@@ -2993,6 +2993,7 @@ declare d date;
 begin
   if a -> k is null or a -> k = 'null'::jsonb then return null; end if;
   if pg_catalog.jsonb_typeof(a -> k) <> 'string' then perform mahjong_private.mj_w_bad(p_i, k); end if;
+  if (a ->> k) !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then perform mahjong_private.mj_w_bad(p_i, k); end if;   -- YOMERU-ALL §4：5桁の年は残さない（session_add と同じ）
   begin
     d := (a ->> k)::date;
   exception when others then
@@ -3672,6 +3673,19 @@ begin
     if pg_catalog.octet_length((p_o -> 'content')::text) + pg_catalog.octet_length((p_o -> 'used')::text)
        + pg_catalog.octet_length((p_o -> 'missing')::text) > 32768 then
       perform mahjong_private.mj_w_bad(p_i, 'size', 'range');
+    end if;
+    -- YOMERU-ALL §2：読めない中身は残さない（写し snapContentOk と同じ）＝ten は数の object・pay は {from,to,ten} の配列・pt10／pt10NoRate は在れば数の object
+    if pg_catalog.jsonb_typeof(p_o -> 'content' -> 'ten') is distinct from 'object'
+       or pg_catalog.jsonb_typeof(p_o -> 'content' -> 'pay') is distinct from 'array'
+       or exists (select 1 from pg_catalog.jsonb_each(p_o -> 'content' -> 'ten') e where pg_catalog.jsonb_typeof(e.value) <> 'number')
+       or exists (select 1 from pg_catalog.jsonb_array_elements(p_o -> 'content' -> 'pay') q
+                   where pg_catalog.jsonb_typeof(q) <> 'object' or pg_catalog.jsonb_typeof(q -> 'from') is distinct from 'string'
+                      or pg_catalog.jsonb_typeof(q -> 'to') is distinct from 'string' or pg_catalog.jsonb_typeof(q -> 'ten') is distinct from 'number')
+       or exists (select 1 from (values ('pt10'), ('pt10NoRate')) k(k)
+                   where p_o -> 'content' ? k.k
+                     and (pg_catalog.jsonb_typeof(p_o -> 'content' -> k.k) <> 'object'
+                          or exists (select 1 from pg_catalog.jsonb_each(p_o -> 'content' -> k.k) e where pg_catalog.jsonb_typeof(e.value) <> 'number'))) then
+      perform mahjong_private.mj_w_bad(p_i, 'content');
     end if;
     select coalesce(pg_catalog.max(x.rev), 0) into v_n from mahjong.settle_snaps x where x.session_id = v_id;
     select x.content, x.used, x.missing into c from mahjong.settle_snaps x where x.session_id = v_id and x.rev = v_x;

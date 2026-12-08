@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import {
   emptyState, applyOp, applyOps, tableView, hanchanView, tobiShapeOk, sessionSeisan, checkEntry, pickSession, sessionSig,
   migrateState, tobiSetOp, roomGate, tableRate, tenChanged, sessionBreakdown, canon, NEWER_TEXT, gateText, OP_NAMES, OPS_MAX, CELL_MAX, LOST_MAX, EXTRA_MAX,
-  kindOf, yakiUsed, tobiUsed, readArgs, sessionOfRef, tableChain, followT, chainView, PERSON_OPS, LEAGUE_OPS, WHO, WHO_LEAGUE, ROLE_AT_GATE, RE, needOf, reauthOk, REAUTH_SEC, KEYS_OF, sameKey,
+  kindOf, yakiUsed, tobiUsed, readArgs, sessionOfRef, tableChain, followT, chainView, PERSON_OPS, LEAGUE_OPS, WHO, WHO_LEAGUE, ROLE_AT_GATE, RE, needOf, reauthOk, REAUTH_SEC, KEYS_OF, sameKey, snapContentOk,
 } from '../lib/room-state.mjs';
 import { readOps } from './mj-ops.test.mjs';
 import { hanchanPt } from '../lib/hanchan-pt.mjs';
@@ -384,11 +384,18 @@ console.log('■ 締め（settle_snap＝content・used・missing・at は opts.n
   const old = clone(b); delete old.settles;
   const r5 = applyOps(old, [snap(1)]);
   ok('settles の無い古い写しにも当たる', r5.ok && r5.state.settles.length === 1, J(r5));
-  const r6 = applyOps(b, [snap(1, { big: 'x'.repeat(33000) })]);
+  const r6 = applyOps(b, [snap(1, { ...content, big: 'x'.repeat(33000) })]);
   ok('3つ合わせて 32KB 超えは range', !r6.ok && r6.res.err === 'range', J(r6.res));
-  const r7 = applyOps(b, [snap(1, { big: 'あ'.repeat(11000) })]);
+  const r7 = applyOps(b, [snap(1, { ...content, big: 'あ'.repeat(11000) })]);
   ok('32KB は UTF-8 のバイトで数える（あ 11,000字＝33,000 バイト）', !r7.ok && r7.res.err === 'range', J(r7.res));
-  ok('あ 10,000字（30,000 バイト）は通る', applyOps(b, [snap(1, { big: 'あ'.repeat(10000) })]).ok);
+  ok('あ 10,000字（30,000 バイト）は通る', applyOps(b, [snap(1, { ...content, big: 'あ'.repeat(10000) })]).ok);
+  // YOMERU-ALL §2：読めない中身は写しでも残さない（倉庫と同じ門・大きさの後）
+  const badC = [['{}', {}], ['ten 無し', { pay: [] }], ['pay 無し', { ten: {} }], ['ten の値が字', { ten: { m1: '5' }, pay: [] }], ['ten が配列', { ten: [], pay: [] }],
+    ['pay が object', { ten: {}, pay: {} }], ['pay の要素に ten 無し', { ten: {}, pay: [{ from: 'm1', to: 'm2' }] }], ['pay の from が数', { ten: {}, pay: [{ from: 1, to: 'm2', ten: 5 }] }],
+    ['pay の要素が配列', { ten: {}, pay: [[]] }], ['pt10 が字', { ten: {}, pay: [], pt10: 'x' }], ['pt10NoRate の値が null', { ten: {}, pay: [], pt10NoRate: { m1: null } }]];
+  for (const [k, c] of badC) { const r = applyOps(b, [snap(1, c)]); ok('YOMERU 中身 ' + k + ' は bad at content', !r.ok && r.res.err === 'bad' && r.res.at === 'content' && !snapContentOk(c), J(r.res)); }
+  ok('YOMERU 画面の送る形（ten・pt10・pt10NoRate・pay・sig）は通る', snapContentOk({ ten: { m1: 1500, m2: -1500 }, pt10: { m1: 15, m2: -15 }, pt10NoRate: {}, pay: [{ from: 'm2', to: 'm1', ten: 1500 }], sig: 's' }) && applyOps(b, [snap(1, { ten: { m1: 1500, m2: -1500 }, pt10: { m1: 15, m2: -15 }, pt10NoRate: {}, pay: [{ from: 'm2', to: 'm1', ten: 1500 }], sig: 's' })]).ok);
+  ok('YOMERU 半荘0（ten {}・pay []）・pt10NoRate の無い古い形も通る', snapContentOk({ ten: {}, pay: [] }) && snapContentOk({ ten: { m1: 0.5 }, pay: [], pt10: {} }));
 }
 
 console.log('■ 続ける開催（pickSession＝［対局終了］を押した時だけ区切る・時間や日付で決めない・司さん 11-20 19時）');
@@ -580,7 +587,7 @@ console.log('■ 古い形の写しを直す（migrateState＝形だけ・値は
   ok('空の古い写しは直すが needs_upload なし', (() => { const e = migrateState({ members: [], sessions: [] }); return e.migrated && e.st.needs_upload === false && Array.isArray(e.st.hanchans); })());
   ok('物でない写しは空の新しい形', (() => { const e = migrateState(null); return !e.migrated && e.st.v === 2 && e.st.members.length === 0; })());
   m.st.rules = rules;
-  const r = applyOps(m.st, [{ op: 'cell_set', hanchan_id: 'h1', seat: 1, value: 35500, base_version: 1 }, { op: 'extra_add', table_id: 't1', member_id: 'm1', kind: 'chip', add: -1 }, { op: 'settle_snap', session_id: 's1', rev: 2, content: {}, used: {}, missing: [] }]);
+  const r = applyOps(m.st, [{ op: 'cell_set', hanchan_id: 'h1', seat: 1, value: 35500, base_version: 1 }, { op: 'extra_add', table_id: 't1', member_id: 'm1', kind: 'chip', add: -1 }, { op: 'settle_snap', session_id: 's1', rev: 2, content: { ten: {}, pay: [] }, used: {}, missing: [] }]);
   ok('直した写しに新しい形の op が当たる（版1・0に近づく extra・rev 2）', r.ok, J(r.res));
 }
 
@@ -1388,7 +1395,7 @@ console.log('■ P5 分けた読み（p5_sadame v1.3 §3＝loaded・unloaded・r
   ok('P5 v2 の写しは loaded を足さない（全部読み済み）・並びを捨てない（migrated 偽）', (() => { const m = migrateState(clone(full), rules); return !m.migrated && !('loaded' in m.st) && m.st.v === 2; })());
   const u1 = applyOps(P, [{ op: 'table_add', table_id: 't9', session_id: 's0', label: '卓2' }]);
   ok('P5 読んでいない開催への table_add → unloaded@session_id:s0・写しは変わらない', ER(u1) === 'unloaded@session_id:s0' && u1.state === P, ER(u1));
-  ok('P5 読んでいない開催の settle_snap → unloaded@session_id:s0', ER(applyOps(P, [{ op: 'settle_snap', session_id: 's0', rev: 1, content: {}, used: {}, missing: [] }])) === 'unloaded@session_id:s0');
+  ok('P5 読んでいない開催の settle_snap → unloaded@session_id:s0', ER(applyOps(P, [{ op: 'settle_snap', session_id: 's0', rev: 1, content: { ten: {}, pay: [] }, used: {}, missing: [] }])) === 'unloaded@session_id:s0');
   ok('P5 写しに無い卓の hanchan_start・extra_add・table_seats → unloaded@table_id', ER(applyOps(P, [hs('h9', [40000, 30000, 20000, 10000], { table_id: 't0' })])) === 'unloaded@table_id:t0'
     && ER(applyOps(P, [{ op: 'extra_add', table_id: 't0', member_id: 'm1', kind: 'chip', add: 1 }])) === 'unloaded@table_id:t0'
     && ER(applyOps(P, [{ op: 'table_seats', table_id: 't0', seats: SEATS }])) === 'unloaded@table_id:t0');

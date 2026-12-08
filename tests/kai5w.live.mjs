@@ -103,7 +103,7 @@ const BASE_A = [
   { op: 'table_add', table_id: TS, session_id: SS, label: '卓締' },
   { op: 'table_seats', table_id: TS, seats: F1 },
   hs(H[9], TS, F1),
-  { op: 'settle_snap', session_id: SS, rev: 1, content: { ten: {} }, used: {}, missing: [] },
+  { op: 'settle_snap', session_id: SS, rev: 1, content: { ten: {}, pay: [] }, used: {}, missing: [] },
   { op: 'session_add', session_id: S1, date: '2026-11-20', rate: null, league_id: L1 },
   { op: 'table_add', table_id: T1, session_id: S1, label: '卓1' },
   { op: 'table_seats', table_id: T1, seats: F1 },
@@ -195,7 +195,7 @@ opsB.push({ op: 'league_create', league_id: L2, name: 'L 埋', date_from: '2026-
 opsB.push({ op: 'session_add', session_id: BC, date: '2026-11-21', rate: null, league_id: L2 });
 // c13 締めた日・席替えあり・未打ち＝＋1 しない
 addT('c13', BC); addH('c13a', 'c13', G1); opsB.push({ op: 'table_seats', table_id: tb('c13'), seats: G2 });
-opsB.push({ op: 'settle_snap', session_id: BC, rev: 1, content: { ten: {} }, used: {}, missing: [] });
+opsB.push({ op: 'settle_snap', session_id: BC, rev: 1, content: { ten: {}, pay: [] }, used: {}, missing: [] });
 opsB.push({ op: 'session_add', session_id: B1, date: '2026-11-22', rate: null, league_id: L2 });
 opsB.push({ op: 'session_add', session_id: BP, date: '2026-11-24', rate: 100 });
 // c1 同じ4人3半荘

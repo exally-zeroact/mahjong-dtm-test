@@ -79,7 +79,7 @@ const BASE = [
   ...ta(T5, S1, '卓5', [1, 0, 2, 3]), hs(H7, T5, [1, 0, 2, 3]),
   ...ta(T6, S1, '卓6', [1, 0, 2, 3]), hs(H8, T6, [1, 0, 2, 3]),
   // shared の部屋は S1 に締めが無いと S2 を作れない（dup what session の門）＝S1 を締めてから S2
-  { op: 'settle_snap', session_id: S1, rev: 1, content: {}, used: {}, missing: [] },
+  { op: 'settle_snap', session_id: S1, rev: 1, content: { ten: {}, pay: [] }, used: {}, missing: [] },
   { op: 'session_add', session_id: S2, date: '2026-11-21', rate: 100 },
   ...ta(T4, S2, '卓4', [0, 1, 2, 3]), hs(H5, T4, [0, 1, 2, 3]),
 ];

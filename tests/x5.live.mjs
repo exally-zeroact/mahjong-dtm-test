@@ -90,7 +90,7 @@ begin
     insert into mahjong.room_accounts (room_id, user_id, role, joined_via) values (ra, us[2], 'nyu', 'name'), (ra, us[3], 'kan', 'name');
     ${W('bm', M.map((id, k) => ({ op: 'member_add', member_id: id, name: NAMES[k] })))}
     ${W('lk', [{ op: 'member_link', member_id: M[0] }])}
-    ${W('ca', [lc(LA, 'リA')])} ${W('cb', [lc(LB, 'リB')])} ${W('cc', [lc(LC, 'リC', { date_from: '2026-11-01', date_to: '2026-11-30' })])}
+    ${W('ca', [lc(LA, 'リA')])} ${W('cb', [lc(LB, 'リB')])} ${W('cc', [lc(LC, 'リC', { date_from: '2026-11-01', date_to: '2026-11-30' })])} ${W('c5y', [lc(U(), 'リY', { date_from: '10000-01-01' })])} ${W('c5z', [lc(U(), 'リZ', { date_to: '10000-01-01' })])}
     ${W('d0', day(S0, T0, H0, null))} ${W('da', day(SA, TA, HA, LA))} ${W('db', day(SB, TB, HB, LB))}
     -- 1つの塊の中では now() が塊の始め・開催の created_at は clock_timestamp()＝読みの at（now()）より後になる（c22 と同じ）＝開催を1時間前へ
     update mahjong.sessions x set created_at = x.created_at - interval '1 hour' where x.room_id = ra;
@@ -142,6 +142,8 @@ function check(o) {
   const ra = o.made?.room_id;
   ok('台：部屋・名簿・つなぎ・リーグ3つ・日3つ', ra && ['bm', 'lk', 'ca', 'cb', 'cc', 'd0', 'da', 'db'].every((k) => o[k]?.ok === true), J(['bm', 'lk', 'ca', 'cb', 'cc', 'd0', 'da', 'db'].map((k) => o[k])).slice(0, 600));
   ok('戦績 消す前：H0 HA HB（部屋の日・2つのリーグの日）', o.st0?.ok === true && sortJ(hOf(o.st0, ra)) === sortJ([H0, HA, HB]), J(hOf(o.st0, ra)));
+  ok('YOMERU-ALL §4 5桁の年の date_from → bad at date_from', o.c5y?.ok === false && o.c5y?.err === 'bad' && atOf(o.c5y) === 'date_from', J(o.c5y));
+  ok('YOMERU-ALL §4 5桁の年の date_to → bad at date_to', o.c5z?.ok === false && o.c5z?.err === 'bad' && atOf(o.c5z) === 'date_to', J(o.c5z));
   ok('① 入の league_delete → mj_role need L（何も書かない）', isErr(o.x_nyu, 'mj_role', { need: 'L' }), J(o.x_nyu));
   ok('① 管（L でない）の league_delete → mj_role need L', isErr(o.x_kan, 'mj_role', { need: 'L' }), J(o.x_kan));
   ok('① 断られた後は voided false・版1 のまま', o.v_mid?.voided === false && o.v_mid?.v === 1, J(o.v_mid));

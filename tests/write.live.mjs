@@ -135,12 +135,12 @@ const TON4 = [MA[1], MA[0], MA[3], MA[2]];
 const OPQ1 = '00000000-0000-4000-8000-000000000001', OPQ2 = 'ffffffff-ffff-4fff-bfff-fffffffffffe', OPQ3 = U();
 const BIG = 'x'.repeat(33000);
 /* 32KB ちょうど：content {"big": "x…"} は n+11 字・used {} と missing [] は2字ずつ＝n+15 = 32768（倉庫で re5_len を数えて確かめる） */
-const EDGE = 'x'.repeat(32768 - 15);
+const EDGE = 'x'.repeat(32768 - 15 - 22);   // YOMERU：中身に ten {}・pay [] の 22 字
 /* N7（write2_sekkei.md）鍵の多い中身＝鍵 500 個（k000〜k499・値「あ」3バイト）＋ p に x の詰め。倉庫の jsonb::text は「: 」「, 」に空白が入る＝
  * 鍵 500 個で 2 + 500×13 + 499×2 = 7,500・p の行は n+7 と区切り2・used と missing で 4 → 7,513 + n = 32,768 で n = 25,255（倉庫で many_len を数えて確かめる）。
  * 写し（JSON.stringify の UTF-8）は空白が無い＝同じ中身を 1,000 バイトほど短く数える＝写しが通しても倉庫は range を返す（写しの注の向き）。 */
-const MANY = (n) => Object.fromEntries([['p', 'x'.repeat(n)], ...Array.from({ length: 500 }, (_, i) => ['k' + String(i).padStart(3, '0'), 'あ'])]);
-const MANY_N = 25255;
+const MANY = (n) => Object.fromEntries([['ten', {}], ['pay', []], ['p', 'x'.repeat(n)], ...Array.from({ length: 500 }, (_, i) => ['k' + String(i).padStart(3, '0'), 'あ'])]);
+const MANY_N = 25255 - 22;   // YOMERU：ten {}・pay [] の 22 字
 /* ⑪ 2c-2a2：人 K1・K2（部屋 A に足す）・卓 [卓, 半荘]（開催日 SA・席は MA[0..3]）・KN は合計が合わない卓（そろっていない） */
 const C4D = [40000, 30000, 20000, 10000];   // 同点の無い素点（並びが要らない＝そろう）
 const K1 = U(), K2 = U(), KT = [U(), U()], KV = [U(), U()], KN = [U(), U()], KS = [U(), U()], KX = [U(), U()], KW = [U(), U()];
@@ -321,7 +321,7 @@ const body = `
   ${ROW('x1_row', TR(TA))}
   ${W('x2', 2, 'ra', A(O('extra_add', { table_id: TA, member_id: MA[1], kind: 'chip', add: -2 })))}
   ${ROW('x2_row', TR(TA))}
-  ${W('ss1', 2, 'ra', A(O('settle_snap', { session_id: SA, rev: 1, content: { a: 1 }, used: { h: {} }, missing: [] })))}
+  ${W('ss1', 2, 'ra', A(O('settle_snap', { session_id: SA, rev: 1, content: { ten: {}, pay: [], a: 1 }, used: { h: {} }, missing: [] })))}
   ${ROW('hist1', `select jsonb_agg(jsonb_build_object('op', op, 'tbl', tbl, 'role', actor_role, 'who', actor_user_id) order by id) from mahjong.history where room_id = ra and op = 'cell_set'`)}
 
   /* ①' 並び（hanchan_start の ton_order・hanchan_order）＋席にいない人の extra_add */
@@ -390,8 +390,8 @@ const body = `
   ${W('rl2', 2, 'ra', A(O('table_add', { table_id: U(), session_id: SA, label: 'あ'.repeat(21) })))}
   ${W('rn1', 2, 'ra', A(ma(U(), 'あ'.repeat(21))))}
   ${W('rn2', 2, 'ra', A(ma(U(), ' 　 ')))}
-  ${W('rs0', 2, 'ra', A(O('settle_snap', { session_id: SA, rev: 0, content: {}, used: {}, missing: [] })))}
-  ${W('rsz', 2, 'ra', A(O('settle_snap', { session_id: SA, rev: 2, content: { big: BIG }, used: {}, missing: [] })))}
+  ${W('rs0', 2, 'ra', A(O('settle_snap', { session_id: SA, rev: 0, content: { ten: {}, pay: [] }, used: {}, missing: [] })))}
+  ${W('rsz', 2, 'ra', A(O('settle_snap', { session_id: SA, rev: 2, content: { ten: {}, pay: [], big: BIG }, used: {}, missing: [] })))}
   /* ③ 通る端（11-20 叩き直し 注意2＝厳しくしすぎても緑のままにしない・塊の中で書いて戻す） */
   /* 2d：開催の重なりの門（shared で締めの無い開催が在ると dup）＝re2 は re1 と別の塊（同じ塊だと re1 の開催が締め無しで残って dup） */
   ${undo('re2b', `${RS}
@@ -400,9 +400,9 @@ const body = `
     ${W('re1', 2, 'ra', A(O('session_add', { session_id: U(), date: '2026-11-20', rate: 10 })))}
     ${W('re3', 2, 'ra', A(O('table_add', { table_id: U(), session_id: SA, label: 'あ'.repeat(20) })))}
     ${W('re4', 2, 'ra', A(ma(U(), 'い'.repeat(20))))}
-    res := res || jsonb_build_object('re5_len', octet_length(jsonb_build_object('big', '${EDGE}')::text) + octet_length('{}'::jsonb::text) + octet_length('[]'::jsonb::text));
-    ${W('re5', 2, 'ra', A(O('settle_snap', { session_id: SA, rev: SNAPREV, content: { big: EDGE }, used: {}, missing: [] })))}
-    ${W('re6', 2, 'ra', A(O('settle_snap', { session_id: SA, rev: SNAPREV, content: { big: EDGE + 'x' }, used: {}, missing: [] })))}`)}
+    res := res || jsonb_build_object('re5_len', octet_length(jsonb_build_object('big', '${EDGE}', 'ten', '{}'::jsonb, 'pay', '[]'::jsonb)::text) + octet_length('{}'::jsonb::text) + octet_length('[]'::jsonb::text));
+    ${W('re5', 2, 'ra', A(O('settle_snap', { session_id: SA, rev: SNAPREV, content: { ten: {}, pay: [], big: EDGE }, used: {}, missing: [] })))}
+    ${W('re6', 2, 'ra', A(O('settle_snap', { session_id: SA, rev: SNAPREV, content: { ten: {}, pay: [], big: EDGE + 'x' }, used: {}, missing: [] })))}`)}
   ${undo('rm', `${RS}
     res := res || jsonb_build_object('many_len', octet_length(${V(MANY(MANY_N))}::text) + octet_length('{}'::jsonb::text) + octet_length('[]'::jsonb::text));
     ${W('rm1', 2, 'ra', A(O('settle_snap', { session_id: SA, rev: SNAPREV, content: MANY(MANY_N), used: {}, missing: [] })))}
@@ -419,7 +419,7 @@ const body = `
     ${W('lg1', 2, 'ra', A(O('table_add', { table_id: U(), session_id: SA, label: 'リーグ' })))}
     ${W('lg2', 2, 'ra', A(cs(HA1, 0, 39000)))}
     ${W('lg3', 2, 'ra', A(O('extra_add', { table_id: TA, member_id: MA[0], kind: 'chip', add: 1 })))}
-    ${W('lg4', 2, 'ra', A(O('settle_snap', { session_id: SA, rev: 2, content: {}, used: {}, missing: [] })))}
+    ${W('lg4', 2, 'ra', A(O('settle_snap', { session_id: SA, rev: 2, content: { ten: {}, pay: [] }, used: {}, missing: [] })))}
     ${W('lg5', 1, 'ra', A(O('table_add', { table_id: U(), session_id: SA, label: 'リーグL' })))}`)}
 
   /* ④ 版 */
@@ -428,10 +428,10 @@ const body = `
   ${undo('vv', `${W('v2', 6, 'rb', A(O('hanchan_void', { hanchan_id: HB })))}
     ${W('v3', 6, 'rb', A(O('kyotaku_set', { hanchan_id: HB, value: 2000, base_version: 2 })))}`)}
   ${W('v4', 2, 'ra', A(cs(HA1, 0, 40000)))}
-  ${W('v5', 2, 'ra', A(O('settle_snap', { session_id: SA, rev: 1, content: { a: 1 }, used: { h: {} }, missing: [] })))}
-  ${W('v6', 2, 'ra', A(O('settle_snap', { session_id: SA, rev: 1, content: { a: 2 }, used: { h: {} }, missing: [] })))}
-  ${W('v7', 2, 'ra', A(O('settle_snap', { session_id: SA, rev: 3, content: { a: 3 }, used: {}, missing: [] })))}
-  ${W('v8', 2, 'ra', A(O('settle_snap', { session_id: SA, rev: 2, content: { a: 3 }, used: {}, missing: [{ table: 1, no: 2, why: 'sum' }] })))}
+  ${W('v5', 2, 'ra', A(O('settle_snap', { session_id: SA, rev: 1, content: { ten: {}, pay: [], a: 1 }, used: { h: {} }, missing: [] })))}
+  ${W('v6', 2, 'ra', A(O('settle_snap', { session_id: SA, rev: 1, content: { ten: {}, pay: [], a: 2 }, used: { h: {} }, missing: [] })))}
+  ${W('v7', 2, 'ra', A(O('settle_snap', { session_id: SA, rev: 3, content: { ten: {}, pay: [], a: 3 }, used: {}, missing: [] })))}
+  ${W('v8', 2, 'ra', A(O('settle_snap', { session_id: SA, rev: 2, content: { ten: {}, pay: [], a: 3 }, used: {}, missing: [{ table: 1, no: 2, why: 'sum' }] })))}
 
   /* ⑤ 飛び賞（A＝tobi true・busted・tobi_zero） */
   ${RS}

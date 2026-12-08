@@ -566,7 +566,7 @@ async function run(br, port) {
       seed('r12s', [day(SN), tb(T(2), SN, '卓1'), seats(T(2), M.slice(0, 4))]);
       const C = await device('C12', 'u2', seedOf('u2', 'r12s'));
       await openL(C.pg, 'r12s'); await C.pg.click('#barR'); await C.pg.waitForSelector('#rRuleGo');
-      seedAs('r12s', 'u2', [{ op: 'settle_snap', session_id: SN, rev: 1, content: { ten: {} }, used: {}, missing: [] }]);
+      seedAs('r12s', 'u2', [{ op: 'settle_snap', session_id: SN, rev: 1, content: { ten: {}, pay: [] }, used: {}, missing: [] }]);
       await C.pg.click('#rRules [data-open="uma"]'); await C.pg.waitForSelector('[data-uma="0"]');
       for (const [i, v] of [[0, '30'], [1, '10'], [2, '−10'], [3, '−30']]) await kpPut(C.pg, '[data-uma="' + i + '"]', v);
       await C.pg.click('#rRuleGo');
@@ -613,7 +613,7 @@ async function run(br, port) {
       const S15a = U(1510), S15b = U(1511);
       mkRoom('r15'); mkLeague('r15', { league_id: LID, rules: LR4 });
       seed('r15', [day(S15a, '2026-11-20'), tb(T(51), S15a, '卓1'), seats(T(51), M.slice(0, 4)), H(U(1501), T(51), M.slice(0, 4), [40000, 30000, 20000, 10000]),
-        { op: 'settle_snap', session_id: S15a, rev: 1, content: { ten: {} }, used: {}, missing: [] },
+        { op: 'settle_snap', session_id: S15a, rev: 1, content: { ten: {}, pay: [] }, used: {}, missing: [] },
         day(S15b), tb(T(52), S15b, '卓1'), tb(T(53), S15b, '卓2'), seats(T(52), M.slice(0, 4)), H(U(1502), T(52), M.slice(0, 4), [35000, 30000, 25000, 10000])]);
       const n0 = () => { const s = DB.get('r15').st; return s.sessions.length + '/' + s.tables.length + '/' + s.hanchans.length + '/' + s.extras.length; };
       const before = n0();
@@ -705,7 +705,7 @@ async function run(br, port) {
       // リーグ（from=hist）＝sid の日・tid の卓・日を選べる・‹ 戦績?sk
       const LS = [U(1631), U(1632)];
       mkRoom('r16l'); mkLeague('r16l', { league_id: LID, rules: LR4 });
-      seed('r16l', [day(LS[0], '2026-11-20'), tb(T(71), LS[0], '卓1'), tb(T(72), LS[0], '卓2'), seats(T(72), M.slice(0, 4)), H(U(1633), T(72), M.slice(0, 4), [43000, 30000, 20000, 7000]), { op: 'settle_snap', session_id: LS[0], rev: 1, content: { ten: {} }, used: {}, missing: [] }, day(LS[1]), tb(T(73), LS[1], '卓1')]);
+      seed('r16l', [day(LS[0], '2026-11-20'), tb(T(71), LS[0], '卓1'), tb(T(72), LS[0], '卓2'), seats(T(72), M.slice(0, 4)), H(U(1633), T(72), M.slice(0, 4), [43000, 30000, 20000, 7000]), { op: 'settle_snap', session_id: LS[0], rev: 1, content: { ten: {}, pay: [] }, used: {}, missing: [] }, day(LS[1]), tb(T(73), LS[1], '卓1')]);
       const L = await device('L16', 'u1', {});
       await L.pg.goto(url('r16l', LS[0], T(72), LID));
       await L.pg.waitForSelector('#rTaku [data-tk]'); await sleep(600);

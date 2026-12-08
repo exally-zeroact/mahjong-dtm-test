@@ -31,7 +31,7 @@
  *   入力・人を選ぶは開いた時の table_id に結ぶ（保存はその卓へ）・± のまとめの鍵は 卓|人|種（流す時もその卓へ）。
  * L でない入の1回目（§3 止め1）：リーグの日で L でない人は、半荘0本の卓でも table_seats を送らない（席は hanchan_start の seats だけ）。
  */
-import { emptyState, applyOps, tableView, chainView, tableChain, needOf, WHO, sessionSeisan, sessionBreakdown, leagueSeisan, leagueBreakdown, tenChanged, tableRate, rateModeOf, checkEntry, pickSession, sessionSig, migrateState, readArgs, sessionOfRef, roomGate, gateText, orderIdx, canon, tobiUsed, yakiUsed, yakiR, yakiV, OPS_MAX, CELL_MAX, LOST_MAX, sameKey } from '../lib/room-state.mjs';
+import { snapContentOk, emptyState, applyOps, tableView, chainView, tableChain, needOf, WHO, sessionSeisan, sessionBreakdown, leagueSeisan, leagueBreakdown, tenChanged, tableRate, rateModeOf, checkEntry, pickSession, sessionSig, migrateState, readArgs, sessionOfRef, roomGate, gateText, orderIdx, canon, tobiUsed, yakiUsed, yakiR, yakiV, OPS_MAX, CELL_MAX, LOST_MAX, sameKey } from '../lib/room-state.mjs';
 import { heldInfo, outboxStep, retryDelay, holdHead, dropHead, canSend, heldClosed, aizuSendV, aizuReadV, AIZU_GAP_MS, unholdBusy, heldAny, stripOldHuman } from '../lib/outbox.mjs';
 import { fromMarks, marksFromOrder, sameTie, tapMark, labels } from '../lib/kamicha.mjs';
 import { poolMap, seatBusy } from '../lib/read-pool.mjs'; // 4l：倉庫の読みの席（人ごとに同時4本）を踏まない並べ読み
@@ -3047,7 +3047,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (closedHold()) { el.innerHTML = top + '<div class="r-red" id="sClosedNo"><b>この端末の点の一部が' + (ended ? 'リーグ' : '部屋') + 'に入っていないので、精算の額は出しません。</b></div>' + post; fin(); return; }
     const settles = st.settles.filter((x) => x.session_id === d.sid);
     const snap = settles[settles.length - 1];
-    const last = ended || R_ ? null : snap; // v6 止め1：終えたリーグの日は控えが無いものとして描く（部分も s.missing だけ）
+    const last = ended || R_ || !(snap && snapContentOk(snap.content)) ? null : snap; // v6 止め1：終えたリーグの日は控えが無いものとして描く（部分も s.missing だけ）・YOMERU-ALL §3：中身の読めない控え（古い写しの {} 等）も控え無しと同じ
+    if (!last) viewSnap = false; // YOMERU-ALL §3：控えの無い時は終えた時の額を見る道も無い（viewSnap のまま last.content を読まない）
     const lastMissing = last ? (last.missing || []) : [];
     const partial = lastMissing.length > 0 || s.missing.length > 0;
     if (partial) viewSnap = false; // 終えた時の額を見る道も無い（N2）
@@ -3070,7 +3071,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       ? '<button class="btn btn-line" id="sBack">戻って入れる</button><p class="r-check bad" id="sCloseQ">このまま終えると、この対局の精算は出ません。</p><button class="btn btn-main" id="sClose2"' + cz + bz + '>' + endW(d.sid, '対局終了') + '</button>'
       : '<button class="btn btn-main" id="sClose"' + cz + bz + '>' + endW(d.sid, label) + '</button>');
     let h = top;
-    if (ended && snap && snap.content && snap.content.sig !== sessionSig(st, d.sid)) h += '<div class="r-white" id="sAfterStop">終えた後に変わりました。今の数が最後の精算です</div>'; // v5.1 stop1
+    if (ended && snap && snapContentOk(snap.content) && snap.content.sig !== sessionSig(st, d.sid)) h += '<div class="r-white" id="sAfterStop">終えた後に変わりました。今の数が最後の精算です</div>'; // v5.1 stop1
     if (last) {
       const endAt = ' に対局終了'; // WORDS §2：中断の字は出さない（リーグの日の精算は結果の画面だけ＝ここに来ない）
       if (lastMissing.length) h += '<div class="r-red"><b>' + hm(last.at) + endAt + '（精算できない所が残ったまま・精算なし）</b></div>';

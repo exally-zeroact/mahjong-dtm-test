@@ -74,7 +74,7 @@ const BASE = [
   { op: 'table_seats', table_id: T3, seats: M },
 ];
 const tr = (tid, nid, rules) => ({ op: 'table_rules', table_id: tid, new_table_id: nid, rules });
-const SNAP = { op: 'settle_snap', session_id: S1, rev: 1, content: { ten: {} }, used: {}, missing: [] };
+const SNAP = { op: 'settle_snap', session_id: S1, rev: 1, content: { ten: {}, pay: [] }, used: {}, missing: [] };
 const AR = (i) => `select count(*)::int from mahjong.account_rules a where a.user_id = us[${i}]`;
 const TB = (tid) => `select jsonb_build_object('next', t.next_table_id, 'players', t.players, 'seats', t.seats, 'uma', r.rules -> 'uma') from mahjong.tables t join mahjong.rule_sets r on r.id = t.rule_set_id and r.version = t.rule_version where t.id = '${tid}'`;
 const LV = `select g.rule_version from mahjong.leagues g where g.id = '${L1}'`;
@@ -115,7 +115,7 @@ const C6A = [
 const C6B = [
   { op: 'session_add', session_id: S5, date: '2026-11-19', rate: null, league_id: L2 },
   { op: 'table_add', table_id: T10, session_id: S5, label: '卓締' },
-  { op: 'settle_snap', session_id: S5, rev: 1, content: { ten: {} }, used: {}, missing: [] },
+  { op: 'settle_snap', session_id: S5, rev: 1, content: { ten: {}, pay: [] }, used: {}, missing: [] },
 ];
 const C6C = [
   { op: 'session_add', session_id: S6, date: '2026-11-20', rate: null, league_id: L2 },

@@ -167,7 +167,7 @@ const FLOW_STEPS = [
   ['開催を直す', () => [{ op: 'session_edit', session_id: S1, rate: 50, place: '雀荘 西' }]],
   ['卓2（レート別）', () => [{ op: 'table_add', table_id: T2, session_id: S1, label: '卓2' }, { op: 'table_edit', table_id: T2, rate_mode: 'num', rate: 30 }]],
   ['卓2 レートなし→取り消し', () => [{ op: 'table_edit', table_id: T2, rate_mode: 'none', rate: null }, { op: 'table_edit', table_id: T2, voided: true }]],
-  ['締め', () => [{ op: 'settle_snap', session_id: S1, rev: 1, content: { ten: { [M[0]]: 12, [M[1]]: -12 }, yen: [1, 2] }, used: { chip: true }, missing: [] }]],
+  ['締め', () => [{ op: 'settle_snap', session_id: S1, rev: 1, content: { ten: { [M[0]]: 12, [M[1]]: -12 }, pay: [], yen: [1, 2] }, used: { chip: true }, missing: [] }]],
   ['締めの後の次の開催', () => [{ op: 'session_add', session_id: S2, date: '2026-11-23', rate: null }, { op: 'table_add', table_id: T3, session_id: S2, label: '卓1' }]],
   ['次の開催の半荘', () => [{ op: 'hanchan_start', hanchan_id: H3, table_id: T3, seats: SEAT4, cells: [25000, 25000, 25000, 25000], ton_order: SEAT4 }]],
 ];
@@ -289,7 +289,7 @@ begin
     ${T('dl_r1', RDL(L1))}
     ${T('dl_r0', RD('rg'))}
     ${T('dl_same', `public.mj_read(rg, 'league', jsonb_build_object('league_id', ${lit(L1)}, 'since', (select read_ver from mahjong.rooms where id = rg)))`)}
-    ${RS} ${T('dl_st', WR('rg', [{ op: 'settle_snap', session_id: DS1, rev: 1, content: { ten: {} }, used: {}, missing: [] }]))} /* A35 §6：開いている日は新しい版へ移る＝前の版が残るのは締めた日 */
+    ${RS} ${T('dl_st', WR('rg', [{ op: 'settle_snap', session_id: DS1, rev: 1, content: { ten: {}, pay: [] }, used: {}, missing: [] }]))} /* A35 §6：開いている日は新しい版へ移る＝前の版が残るのは締めた日 */
     ${RS} ${T('dl_sv', WR('rg', [{ op: 'league_save', league_id: L1, base_version: 1, rules: { players: 4, rate: 200 }, rules_alt: { players: 3, rate: 300 } }]))}
     ${T('dl_r2', RDL(L1))}
     update mahjong.leagues set voided = true where id = ${lit(L2)}::uuid;

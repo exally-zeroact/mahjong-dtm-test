@@ -41,6 +41,7 @@ else {
     : ed === 'cell' ? [{ op: 'cell_set', hanchan_id: 'h0', seat: 0, value: 42000, base_version: h0.cell_ver[0] }, { op: 'cell_set', hanchan_id: 'h0', seat: 3, value: 8000, base_version: h0.cell_ver[3] }] : [];
   if (r.ok && after.length) r = applyOps(r.state, after, { roomRules: R });
   if (!r.ok) die(r.res);
+  else if (p.get('bad') === '1') r.state.settles[0].content = {}; // YOMERU-ALL §3：古い写し（migrateState の content {}）＝門を通らない控え
 }
 localStorage.clear();
 if (r.ok) { for (const t of r.state.tables) t.seats = seats.slice(); localStorage.setItem('mj-room:u1:r1', JSON.stringify(r.state)); localStorage.setItem('mj-synced:u1:r1', '1'); }
@@ -116,6 +117,13 @@ async function run(br, port) {
     ok('W8 帯（4人）', (await band() || '').startsWith(BAND + '（4人）'), await reds());
     rw = await rows();
     ok('W8 行は pt だけ（高橋 −40.0pt → 0.0pt）', rw.length === 4 && rw.every((x) => String(x[2]).endsWith('pt')) && rw.some((x) => x[0] === '高橋' && x[1] === '−40.0pt →' && x[2] === '0.0pt'), rw);
+    // W9 YOMERU-ALL §3：中身の読めない控え（{}）⇒ 控え無しと同じ＝帯なし・「終えた時 → 今」の行なし・［終えた時のまま見る］なし・「に対局終了」の行なし・額は今の数
+    await open('rate=100&ed=chip&bad=1');
+    ok('W9 帯なし', (await band()) === null, await reds());
+    ok('W9 「終えた時 → 今」の行なし', (await rows()).length === 0, await rows());
+    ok('W9 ［終えた時のまま見る］なし', (await pg.$('#sSnap')) === null);
+    ok('W9 「に対局終了」の行なし', !((await pg.$$eval('.r-white', (xs) => xs.map((x) => x.textContent).join('|'))) || '').includes('に対局終了'));
+    ok('W9 今の額（山田 +5,500）は出る', ((await pg.textContent('#app')) || '').includes('+5,500'));
     // W5 直さない ⇒ 帯なし・対局終了の行
     await open('rate=null&ed=none');
     ok('W5 帯なし', (await band()) === null, await reds());
@@ -138,6 +146,7 @@ async function run(br, port) {
     ['pt を比べない', 'js/gamen-room.mjs', 'const ptCh = last && !partial ? tenChanged(', 'const ptCh = false ? tenChanged('],
     ['changed に pt を入れない', 'js/gamen-room.mjs', ': chWho.length > 0);', ': tenCh.length > 0);'],
     ['終えた時のまま見るで今の pt を出す', 'js/gamen-room.mjs', '(viewSnap ? last.content.pt10NoRate : s.pt10NoRate)', '(s.pt10NoRate)'],
+    ['読めない控えを控えとして描く（YOMERU-ALL §3）', 'js/gamen-room.mjs', 'const last = ended || R_ || !(snap && snapContentOk(snap.content)) ? null : snap;', 'const last = ended || R_ ? null : snap;'],
     ['人を重ねて数える', 'js/gamen-room.mjs', 'tenCh.concat(ptCh.filter((m) => !tenCh.includes(m)))', 'tenCh.concat(ptCh)'],
   ];
   let red = 0;

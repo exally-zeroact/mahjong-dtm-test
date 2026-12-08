@@ -54,7 +54,7 @@ const sleep = (ms) => new Promise((s) => setTimeout(s, ms));
 const U = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const NAMES = ['山田', '鈴木', '佐藤', '高橋'];
 const M = ['m1', 'm2', 'm3', 'm4'];
-const SNAP = (sid) => ({ op: 'settle_snap', session_id: sid, rev: 1, content: {}, used: {}, missing: [] });
+const SNAP = (sid) => ({ op: 'settle_snap', session_id: sid, rev: 1, content: { ten: {}, pay: [] }, used: {}, missing: [] });
 
 /* 部屋＝開催1つ（s1・卓 t1・半荘1回・m1〜m4）＋extra */
 function stOf(extra = []) {

@@ -82,7 +82,7 @@ const AFTER = (lid, sid, tid, hid) => [
   ['ta', [{ op: 'table_add', table_id: U(), session_id: sid, label: '卓2' }]],
   ['hs', [{ op: 'hanchan_start', hanchan_id: U(), table_id: tid, seats: M, cells: C4 }]],
   ['cs', [{ op: 'cell_set', hanchan_id: hid, seat: 0, value: 41000, base_version: 1 }]],
-  ['sn', [{ op: 'settle_snap', session_id: sid, rev: 1, content: {}, used: {}, missing: [] }]],
+  ['sn', [{ op: 'settle_snap', session_id: sid, rev: 1, content: { ten: {}, pay: [] }, used: {}, missing: [] }]],
   ['ls', [{ op: 'league_save', league_id: lid, base_version: 1, name: '改名' }]],
 ];
 const AF_A = AFTER(LA, SA, TA, HA), AF_B = AFTER(LB, SB, TB, HB);
