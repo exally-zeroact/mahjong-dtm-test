@@ -82,7 +82,7 @@ async function loadAll() {
   if (SK0 !== null) { // HISTVIEW §5：URL を /senseki.html に戻し、その人が一覧に居れば pushState して人の頁（‹＝今の popstate で一覧）・居なければ一覧
     const k = SK0; SK0 = null;
     history.replaceState(null, '', '/senseki.html');
-    const r = stats({ filter: filterObj(baseF()), mode: 'pt', players });
+    const r = stats({ players, mode: 'pt', filter: filterObj(baseF()) }); // 字は下の draw と変える（c23 T13 の壊しが先にここへ当たらない）
     if (r.ok && r.names.some((x) => x.key === k && gOf(x.groups) && gOf(x.groups).n > 0)) { person = k; history.pushState({ sk: k }, ''); }
   }
   draw({});
