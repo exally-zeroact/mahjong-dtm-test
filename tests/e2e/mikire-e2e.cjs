@@ -384,7 +384,7 @@ function CLICKABLES() {
   const sig = (e) => { if (e.id) return '#' + e.id; let s = e.tagName.toLowerCase(); const c = [...e.classList].slice(0, 3); if (c.length) s += '.' + c.join('.'); const d = [...e.attributes].filter((a) => a.name.startsWith('data-')).map((a) => '[' + a.name + ']').join(''); return s + d; };
   const seen = new Map(), out = [];
   for (const e of document.querySelectorAll('button, [role="button"], summary, a[href^="#"], a:not([href]), input[readonly], input[data-c], .r-nm, select')) {
-    if (!vis(e) || e.disabled || e.closest('.kp') || e.closest('#loginOv')) continue;
+    if (!vis(e) || e.disabled || e.closest('.kp') || e.closest('#loginOv') || e.closest('.mj-swband')) continue; // 帯の釦は押す先にしない（押すと帯が閉じる＝その先の画面は帯なしで測ってしまう・12-08 CI 赤 294/574）
     const s = sig(e); const i = seen.get(s) || 0; seen.set(s, i + 1);
     if (i === 0) out.push({ sig: s, idx: 0, text: (e.innerText || e.getAttribute('aria-label') || '').trim().slice(0, 16) });
   }
