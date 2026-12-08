@@ -140,7 +140,7 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .r-er { display: grid; grid-template-columns: minmax(0, 1fr) auto 118px; align-items: center; gap: 6px; min-height: 52px; padding: 0 12px; font-size: 16px; border-bottom: 1px solid var(--c-sen); }
 .r-er:last-child { border-bottom: 0; }
 .r-er-n { min-width: 0; font-weight: 700; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; word-break: break-all; }
-.r-er-v { justify-self: stretch; width: 100%; min-width: 0; min-height: 40px; padding: 0 12px; font-family: inherit; color: var(--c-ji); background: var(--c-men); text-align: right; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; border: 1.5px solid var(--c-sen); border-radius: 10px; }
+.r-er-v { justify-self: stretch; width: 100%; min-width: 0; min-height: 44px; /* SIZE44：17〜18px の字の欄は高さ44（司さん 11-19 の決まり・SIM-ZEN G2 NG6） */ padding: 0 12px; font-family: inherit; color: var(--c-ji); background: var(--c-men); text-align: right; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; border: 1.5px solid var(--c-sen); border-radius: 10px; }
 .r-er-v:focus { border-color: var(--c-kin); background: var(--c-man); outline: 0; }
 /* アプリの数字鍵盤（司さん 11-21 夜・定め gamen_kenban_sadame.md）＝字 24px・鍵 60px（2.5）・間 6px・下は安全域 */
 .kp { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); background: var(--c-seg); border-top: 1px solid var(--c-sen); touch-action: manipulation; -webkit-user-select: none; user-select: none; }
@@ -261,7 +261,7 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .h-kyk .btn { min-height: 36px; font-size: 14px; }
 /* 表の見出しは表の箱の中の sticky＝js/env-badge.js がテストの帯の分を足す top を当てない（当てると1回目の行に被る） */
 .r-hyou thead th[data-envbar-top] { top: 0 !important; }
-.r-in input { min-height: 36px; padding: 0; border: 0; background: transparent; }
+.r-in input { min-height: 44px; /* SIZE44：17px の字の欄は高さ44 */ padding: 0; border: 0; background: transparent; }
 .r-in input:focus { outline: 0; }
 .view .btn { width: 100%; }
 .h-kyk .btn { width: auto; }
