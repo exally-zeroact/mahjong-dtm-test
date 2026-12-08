@@ -455,6 +455,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   function startConflict(head, s) {
     const at = s.at;
     const so = head.ops.find((o) => o.op === 'hanchan_start');
+    if (at && typeof at === 'object' && at.what === 'kai_old' && Number.isInteger(at.kai)) return kaiOldDrop(head, at, so); // STALEPT §5d：open/new より先に別の枝
     if (!so || !at || typeof at !== 'object' || (at.what !== 'open' && at.what !== 'new') || typeof at.hanchan_id !== 'string') return false;
     const gone = so.hanchan_id;
     // 消す op の中の数（始めの点＋後から同じ回へ打った cell_set・tobi_set）を全部拾う＝見ないまま捨てない
@@ -467,10 +468,35 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     refreshTag(); sync();
     return true;
   }
+  // STALEPT §2(2)(3)：倉庫が kai_old（前の回戦の頁から送った始め・前の回戦の点が足りない半荘の戻し）＝その op の組を丸ごと消す（table_seats・tobi・yaki も）＋並びの後ろの同じ半荘の op も消す・帯に打った点・読み直す（prefill しない）
+  function kaiOldDrop(head, at, so) {
+    const uv = head.ops.find((o) => o.op === 'hanchan_unvoid' && o.hanchan_id === at.hanchan_id);
+    if (!so && !uv) return false;
+    const gone = so ? so.hanchan_id : uv.hanchan_id;
+    let note;
+    if (so) {
+      const cells = so.cells.slice();
+      for (const it of outbox.slice(1)) for (const o of it.ops) if (o.hanchan_id === gone && o.op === 'cell_set' && Number.isInteger(o.seat) && o.seat >= 0 && o.seat < cells.length) cells[o.seat] = o.value;
+      note = at.kai + '回戦の点は入れていません（他の端末が［次の対局へ］を押しました）。打った点：' + typedText(so.seats, cells);
+    } else note = kaiOldUnvoidT(at.kai);
+    outbox = outbox.slice(1).map((it) => { const ops = it.ops.filter((o) => o.hanchan_id !== gone); return ops.length === it.ops.length ? it : { op_id: uuid(), ops }; }).filter((it) => it.ops.length);
+    keep(OUTR, outbox);
+    staleAdd(note);
+    pendingStart = null; startMsg = null; since = null;
+    rerender(); sync();
+    return true;
+  }
   // 4n：手元の写しで始めがぶつかった（他の端末の回が先に届いた）＝倉庫の conflict（startConflict）と同じに開く・何も送らない（並びに積んでいない）
   //   L A23 の人の替え（table_seats）が入った組は合わせられない＝打ちかけをそのまま残して字で知らせる（替えた人と点を消さない）
   function localConflict(ops, r) {
     const at = r.at, so = ops[0];
+    if (so && so.op === 'hanchan_start' && at && typeof at === 'object' && at.what === 'kai_old' && Number.isInteger(at.kai)) { // STALEPT §2(1)：送らない・頁に残る・打った点は消さない・［対局に戻る］で今の回戦へ（打った点は帯に1回）
+      const x = eErrSay(); x.textContent = kaiOldT(at.kai);
+      const b = document.createElement('button'); b.className = 'btn btn-line'; b.id = 'eKaiOld'; b.textContent = '対局に戻る';
+      const note = at.kai + '回戦の点は入れていません（他の端末が［次の対局へ］を押しました）。打った点：' + typedText(so.seats, so.cells);
+      b.onclick = () => { staleAdd(note); toRoom(); };
+      x.appendChild(b); return true;
+    }
     if (!so || so.op !== 'hanchan_start' || !at || typeof at !== 'object' || (at.what !== 'open' && at.what !== 'new') || typeof at.hanchan_id !== 'string') return false;
     if (ops.some((o) => o.op === 'table_seats')) { const xr = chainView(st, so.table_id).rows.find((y) => y.hanchan_id === at.hanchan_id); eErrSay().textContent = '他の端末が先に ' + ((xr && hanText(so.table_id, at.hanchan_id, xr.no)) || '次の回') + (at.what === 'new' ? 'を入れました' : 'を始めました') + '。人を替えた回は合わせられないので、‹ で戻って開き直し、もう一度入れてください。'; return true; }
     prefill = { target: at.hanchan_id, seats: so.seats.slice(), cells: so.cells.slice(), tobiR: so.tobi_to && Array.isArray(so.tobi_to.r) ? so.tobi_to.r.slice() : [], yakiR: Array.isArray(so.yaki_r) ? so.yaki_r.slice() : [], seen: Number.isInteger(so.seen_n) ? so.seen_n : null };
@@ -655,6 +681,13 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   // D2：卓がまだ無い時のルール＝リーグの対局はリーグの主のルール（人数の列）・ふつうは部屋のルール
   const baseRules = () => (LG && lgInfo && lgInfo.league && lgInfo.league.rules && typeof lgInfo.league.rules === 'object' ? lgInfo.league.rules : room.rules);
   let table = null, R = baseRules(), n = R.players, kieru = false;
+  // STALEPT §2：前の回戦の点を入れなかった帯（部屋ごとの並び・✕ で閉じるまで・開き直し・読み直しでも消さない＝見ないまま捨てない）
+  const STALEK = 'mj-stale:' + OUTR;
+  let staleNotes = (() => { const v = load(STALEK, []); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; })();
+  const staleAdd = (t) => { staleNotes = [...staleNotes, t].slice(-5); keep(STALEK, staleNotes); };
+  const kaiOldT = (k) => '他の端末が［次の対局へ］を押したので、' + k + '回戦の点はもう入れられません。この点は入れていません。';
+  const kaiOldUnvoidT = (k) => k + '回戦の点が足りない半荘は、次の対局へ進んだ後は戻せません';
+  const typedText = (seats, cells) => seats.map((m, i) => (Number.isInteger(cells[i]) ? nameOf(m) + ' ' + boxNum(cells[i]) + '点' : null)).filter(Boolean).join('・') || 'なし';
   let dupNote = null;    // DUPVOID §1 (a)：他の端末が先に同じ点で入れた帯（次に書くか点の頁を開くまで出す）
   let takuNote = null;   // D2 §3 止め2：開いていた卓が消えた・取り消されたので1つ目へ移った帯（卓を選ぶか書くまで出す）
   let takuMsg = null;    // D2：［＋卓］が通らなかった字（errText way 'league'）
@@ -1070,6 +1103,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (ruleNote && page === 'room') h += '<div class="r-red" id="rRuleNote"><b>' + esc(ruleNote) + '</b></div>';
     if (takuNote && page === 'room') h += '<div class="r-red" id="rTakuNote"><b>' + esc(takuNote) + '</b></div>';
     if (dupNote && page === 'room') h += '<div class="r-red" id="rDupNote"><b>' + esc(dupNote) + '</b></div>'; // DUPVOID §1 (a)
+    if (page === 'room') staleNotes.forEach((t, i) => { h += '<div class="r-red" data-stale="' + i + '"><b>' + esc(t) + '</b><button class="btn btn-line" data-stx="' + i + '" aria-label="閉じる">✕</button></div>'; }); // STALEPT §2(2)(c)
     if (takuMsg && page === 'room') h += '<div class="r-red" id="rTakuMsg"><b>' + esc(takuMsg) + '</b></div>';
     if (lgGone()) h += '<div class="r-red" id="rLgGone"><b>このリーグは消されました。</b>' + (outbox.length ? lgDropHtml() : '') + '</div>'; // 5x §6／LEAGUE-SHUURYOU §5：消したリーグに並びが残る＝捨てる道を出す
     else if (lgEnded() && !closedHold()) h += '<div class="r-white" id="rLgEnded">このリーグは終わりました</div>'; // LEAGUE-SHUURYOU §5
@@ -1147,6 +1181,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       outbox = [{ ...rest, op_id: uuid(), ops: g.ops.map((o) => (o.op === 'member_add' && o.member_id === mA ? { ...o, name: c.name } : o)) }, ...outbox.slice(1)];
       keep(OUTR, outbox); ndDraft = null; ndErr = null; retryN = 0; rerender(); sendOutbox();
     };
+    el.querySelectorAll('[data-stx]').forEach((b) => { b.onclick = () => { const i = Number(b.dataset.stx); staleNotes = staleNotes.filter((_, j) => j !== i); keep(STALEK, staleNotes); rerender(); }; }); // STALEPT：✕ で閉じるまで出す
     if (q('#rNdDrop')) q('#rNdDrop').onclick = () => { if (ndAt() !== 0 || heldInfo(outbox)) return; ndDraft = null; ndErr = null; dropAllAsk = false; outbox = dropHead(outbox); keep(OUTR, outbox); since = null; rerender(); sync(); }; // 外すのは印の組（＝先頭）だけ
     if (q('#rResend')) q('#rResend').onclick = () => { dropAllAsk = false; outbox = unholdBusy(outbox); keep(OUTR, outbox); retryN = 0; rerender(); sendOutbox(); };
     if (q('#rTgBack')) q('#rTgBack').onclick = () => { if (!tblGone()) return; tgAsk = true; rerender(); };
@@ -3351,7 +3386,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (q('#eKp')) wireKeypad(el, { boxes: () => [...el.querySelectorAll('[data-c]'), ...(q('#eLost') ? [q('#eLost')] : [])], spec: () => KP_SPEC, onChange: liveUpdate });
     if (q('#ePeople')) q('#ePeople').onclick = () => { readCells(); if (!tOf(entry.tid)) return; reNPick(); picking.reN = false; render(); }; // A20 §3：人を替えても打った点は人ごとに残す
     if (q('#eAlt')) q('#eAlt').onclick = () => { const a = entry && entry.alt; if (!a) return; toRoom(); prefill = a; openPrefill(); }; // DUPVOID §1 (b)
-    if (q('#eVoid')) q('#eVoid').onclick = () => { const r = commit([{ op: entry.voided ? 'hanchan_unvoid' : 'hanchan_void', hanchan_id: entry.hanchan_id }]); if (r && r.msg) { eErrSay().textContent = r.msg; return; } toRoom(); }; // P6g §4：門で止めたら部屋へ戻らず字
+    if (q('#eVoid')) q('#eVoid').onclick = () => { const r = commit([{ op: entry.voided ? 'hanchan_unvoid' : 'hanchan_void', hanchan_id: entry.hanchan_id }]); if (r && r.err === 'conflict' && r.at && r.at.what === 'kai_old') { eErrSay().textContent = kaiOldUnvoidT(r.at.kai); return; } /* STALEPT §5b */ if (r && r.msg) { eErrSay().textContent = r.msg; return; } toRoom(); }; // P6g §4：門で止めたら部屋へ戻らず字
     // E1［飛び賞］：押せばもらう印・もう1回で外す（何人でも）。鍵盤は閉じない（［上家］と同じ）
     // A29［焼鳥］：押せばやきとりの印・もう1回で外す（何人でも）。［飛び賞］と同じ（鍵盤は閉じない）
     for (const b of el.querySelectorAll('[data-yaki]')) {

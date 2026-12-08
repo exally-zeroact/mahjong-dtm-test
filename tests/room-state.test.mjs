@@ -1565,8 +1565,26 @@ console.log('■ 5w 回戦 kai（5w_sadame v3.6 §1＝倉庫と同じ答え）')
     const r = applyOps(st, ops, { now: '2026-12-04T21:00:00+09:00', ...(o || {}) });
     ok(name, E(r) === want && !r.ok && r.state === st && J(st) === keep, E(r));
   }
-  const k2b = go(k2, [hs('h2', [40000, 30000, 20000, 10000]), hs('h3', [10000, 20000, 30000, 40000], { kai: 1 }), hs('h4', [10000, 20000, 30000, 40000], { kai: null })]);
-  ok('5w kai 無し＝鎖の最後の卓の kai（2）・遅れて届いた kai 1 は回戦1（鍵なし）・null も今の kai', H(k2b, 'h2').kai === 2 && !Object.hasOwn(H(k2b, 'h3'), 'kai') && H(k2b, 'h4').kai === 2, J(k2b.hanchans.map((h) => [h.hanchan_id, h.kai])));
+  const k2b = go(k2, [hs('h2', [40000, 30000, 20000, 10000]), hs('h4', [10000, 20000, 30000, 40000], { kai: null })]);
+  ok('5w kai 無し＝鎖の最後の卓の kai（2）・null も今の kai', H(k2b, 'h2').kai === 2 && H(k2b, 'h4').kai === 2, J(k2b.hanchans.map((h) => [h.hanchan_id, h.kai])));
+  // STALEPT §1(A)（5w v3.6 止め1 を置き換え）：前の回戦の頁から送った始め（kai < kt）は揃っていても足りなくても何も書かず conflict kai_old・open/new の門より先
+  const KO = (kai, cur, hid) => 'conflict@' + J(hid ? { what: 'kai_old', hanchan_id: hid, kai, cur_kai: cur } : { what: 'kai_old', kai, cur_kai: cur });
+  const k3o = go(go(k2b, [tn(3)]), [hs('h7', [40000, null, 20000, 10000])]);   // 3回戦に開いた半荘
+  const k3f = go(go(k2b, [tn(3)]), [hs('h7', [40000, 30000, 20000, 10000])]);   // 3回戦に埋まった半荘
+  for (const [name, x, op, want] of [
+    ['STALEPT kai 1（今 2）点が揃った始め → conflict kai_old・書かない', k2b, hs('h3', [10000, 20000, 30000, 40000], { kai: 1 }), KO(1, 2)],
+    ['STALEPT kai 1（今 2）点が足りない始め → conflict kai_old・書かない', k2b, hs('h3', [10000, null, null, null], { kai: 1 }), KO(1, 2)],
+    ['STALEPT kai 2（今 3）3回戦に開いた半荘が在っても kai_old が先（open にしない）', k3o, hs('h8', [10000, null, null, null], { kai: 2 }), KO(2, 3)],
+    ['STALEPT kai 2（今 3）3回戦に埋まった半荘・seen_n 古くても kai_old が先（new にしない）', k3f, hs('h8', [10000, 20000, 30000, 40000], { kai: 2, seen_n: 0 }), KO(2, 3)],
+    ['STALEPT kai 2（今 3）table_seats を含む組も丸ごと書かない', k3f, [hs('h8', [10000, 20000, 30000, 40000], { kai: 2 }), { op: 'table_seats', table_id: 't1', seats: ['m1', 'm2', 'm3', 'm4'] }], KO(2, 3)],
+  ]) { const keep = J(x); const r = applyOps(x, Array.isArray(op) ? op : [op], { now: '2026-12-04T21:00:00+09:00' }); ok(name, E(r) === want && J(x) === keep, E(r)); }
+  ok('STALEPT kai＝今（2）の始めは今まで通り入る', H(go(k2b, [hs('h3', [10000, null, null, null], { kai: 2 })]), 'h3').kai === 2);
+  ok('STALEPT kai を付けない古い端末は今の回戦（3）に入る（今まで通り）', H(go(k3f, [hs('h8', [10000, 20000, 30000, 40000])]), 'h8').kai === 3);
+  // STALEPT §1(B)：戻す半荘の kai < kt かつ点が足りない＝conflict kai_old（書かない）・揃った半荘の戻しは今まで通り
+  const kv = go(go(k2b, [hs('h9', [10000, null, null, null]), { op: 'hanchan_void', hanchan_id: 'h9' }, { op: 'hanchan_void', hanchan_id: 'h2' }]), [tn(3)]);
+  { const keep = J(kv); const r = applyOps(kv, [{ op: 'hanchan_unvoid', hanchan_id: 'h9' }]); ok('STALEPT 2回戦の点が足りない半荘を 3回戦の後に戻す → conflict kai_old {hanchan_id,kai 2,cur 3}・書かない', E(r) === KO(2, 3, 'h9') && J(kv) === keep, E(r)); }
+  ok('STALEPT 2回戦の点が揃った半荘を 3回戦の後に戻す → 今まで通り戻る', H(go(kv, [{ op: 'hanchan_unvoid', hanchan_id: 'h2' }]), 'h2').voided === false);
+  ok('STALEPT 今の回戦（2）の点が足りない半荘の戻しは今まで通り', H(go(go(k2b, [hs('h9', [10000, null, null, null]), { op: 'hanchan_void', hanchan_id: 'h9' }]), [{ op: 'hanchan_unvoid', hanchan_id: 'h9' }]), 'h9').voided === false);
   ok('5w kai 2 の半荘が在れば table_next kai 3 → ok', T(go(k2b, [tn(3)])).kai === 3);
   const kr = go(k2b, [{ op: 'table_rules', table_id: 't1', new_table_id: NT, rules: { ...rules, uma: [30, 10, -10, -30] } }], { direct: true, role: 'kan' });
   ok('5w table_rules（区切り）で新しい卓も kai 2 を運ぶ', T(kr, NT).kai === 2 && T(kr).kai === 2);
