@@ -321,7 +321,10 @@ async function run(br, port) {
       await shot(A.pg, 'e2_ask');
       await A.pg.click('#rLgEndNo'); await A.pg.waitForSelector('#rLgEnd'); await sleep(300);
       ok('E2［やめる］＝何も送らない', endW('E2').length === 0 && !(await has(A.pg, '#rLgEndAsk')));
+      const tkBefore = (await A.pg.evaluate(() => { const b = document.querySelector('.r-tk[aria-pressed="true"]'); return b ? b.textContent : null; }));
       await A.pg.click('#rLgEnd'); await A.pg.waitForSelector('#rLgEndBack'); await A.pg.click('#rLgEndBack'); await A.pg.waitForSelector('#rLgEnd'); await sleep(300);
+      const tkAfter = (await A.pg.evaluate(() => { const b = document.querySelector('.r-tk[aria-pressed="true"]'); return b ? b.textContent : null; }));
+      ok('E2b［戻って入れる］＝点がまだの回のある卓2 へ移る（今の卓1 のまま開かない・LGENDBACK SIM-ZEN G3 行53）', tkBefore === '卓1' && tkAfter === '卓2', { tkBefore, tkAfter });
       ok('E2［戻って入れる］＝卓の頁に戻る（リーグの途中は精算の頁へ入らない・LGFIX v4 F5）', (await has(A.pg, '#rAdd')) && !(await has(A.pg, '#sClose')) && !(await has(A.pg, '#sGo')) && (await title(A.pg)) !== '精算' && endW('E2').length === 0, await title(A.pg));
       await A.pg.click('#rLgEnd'); await A.pg.waitForSelector('#rLgEndGo'); await A.pg.click('#rLgEndGo');
       await waitFor(() => endW('E2').length > 0, 8000);
@@ -727,6 +730,7 @@ const MUT = [
   { file: G, from: "if (LG && isL() && !shut() && !lgGone()) h += lgEndHtml('r');", to: '', name: '部屋の頁に［リーグを終了］を出さない（E1b）', only: 'E1b' },
   { file: G, from: "if (LG && isL() && !shut() && !lgGone()) h += lgEndHtml('r');", to: "if (LG && !shut() && !lgGone()) h += lgEndHtml('r');", name: 'L でない人にも［リーグを終了］（E3）', only: 'E3' },
   { file: G, from: "if (page === 'seisan') { if (result) return renderSeisan(dOf(), 'result');", to: "if (page === 'seisan') { if (false) return renderSeisan(dOf(), 'result');", name: '結果の印を見ない（E1b）', only: 'E1b' },
+  { file: G, from: 'if (t0 && !t0.voided) setTable(t0);', to: '', name: '［戻って入れる］で点がまだの卓へ移らない（E2）', only: 'E2' },
   { file: G, from: "if (!M.length) return h + goNo + msg;", to: "if (true) return h + goNo + msg;", name: '精算できない所があっても［戻って入れる］なしで終える（E2）', only: 'E2' },
   { file: G, from: '(M.some((m) => m.sid === cur) ?', to: '(false ?', name: '今の日でも［戻って入れる］を出さない（E2）', only: 'E2' },
   { file: G, from: '(M.some((m) => m.sid === cur) ?', to: '(true ?', name: '前の日にも［戻って入れる］（E3a）', only: 'E3a' },

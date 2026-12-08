@@ -749,7 +749,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       const preB = x.date ? md(x.date) + ' ' : '', tail = (sid !== cur ? '（前の日・ここからは直せません）' : '') + '。'; // SETSUMEI v3 N1：窓の文（bun）
       if (!sv.ok || bd.bigNg) { out.push({ sid, text: pre + '精算を計算できません' + (sid !== cur ? '（前の日・ここからは直せません）' : ''), bun: (x.date ? md(x.date) + ' の' : '') + '精算を計算できません' + tail }); return; }
       const many = chainHeads(sid).length > 1;
-      for (const m of sv.missing) out.push({ sid, text: pre + missingText(m, many, sid) + (sid !== cur ? '（前の日・ここからは直せません）' : ''), bun: preB + missingText(m, many, sid, true) + tail });
+      for (const m of sv.missing) out.push({ sid, tno: m.table || null, text: pre + missingText(m, many, sid) + (sid !== cur ? '（前の日・ここからは直せません）' : ''), bun: preB + missingText(m, many, sid, true) + tail });
     });
     return out;
   }
@@ -787,7 +787,11 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (q('LgEnd')) q('LgEnd').onclick = () => { if (outbox.length || st.needs_upload) return; lgEndQ = { op_id: (lgEndQ && lgEndQ.op_id) || uuid(), open: true, busy: false, msg: null }; render(); };
     if (q('LgEndNo')) q('LgEndNo').onclick = () => { if (lgEndQ && lgEndQ.busy) return; lgEndQ = null; render(); };
     if (q('LgEndAgain')) q('LgEndAgain').onclick = () => { since = null; sync(); };
-    if (q('LgEndBack')) q('LgEndBack').onclick = () => { if (lgEndQ && lgEndQ.busy) return; lgEndQ = null; result = false; page = 'seisan'; render(); };
+    if (q('LgEndBack')) q('LgEndBack').onclick = () => { if (lgEndQ && lgEndQ.busy) return; lgEndQ = null; result = false; page = 'seisan';
+      // LGENDBACK（SIM-ZEN G3 行53）：まだの所がある今の日の1つ目の卓へ移る（卓1 のまま開かない）＝m.table は日の卓の順（goMissing と同じ引き方）・卓が引けない時は今の卓のまま
+      const cur = table ? table.session_id : null, m0 = lgMissing().find((m) => m.sid === cur && m.tno), t0 = m0 ? st.tables.filter((x) => x.session_id === cur)[m0.tno - 1] : null;
+      if (t0 && !t0.voided) setTable(t0);
+      render(); };
     if (q('LgEndGo')) q('LgEndGo').onclick = () => sendLgEnd();
   }
   async function sendLgEnd() {
