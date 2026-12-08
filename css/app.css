@@ -131,6 +131,9 @@ details.card > summary { min-height: 44px; display: flex; align-items: center; f
 .mj-swband > span { flex: 1; }
 .mj-swband-btn { min-height: 44px; padding: 0 16px; font: inherit; font-size: 16px; font-weight: 600; border: 0; border-radius: 8px; background: var(--c-kin); color: var(--c-kon); }
 .mj-swband-btn[hidden] { display: none; }
+/* UPDBANNER（12-08）：下の帯が出ている間は帯の分を空ける（js/sw-reg.js room() が html.mj-swband-on と --mj-swband-h を付ける）＝頁の一番下の釦・ログインの窓が帯の上まで動かせる */
+html.mj-swband-on body { padding-bottom: calc(var(--mj-swband-h) + env(safe-area-inset-bottom)); }
+html.mj-swband-on .login-ov { padding-bottom: calc(var(--mj-swband-h) + env(safe-area-inset-bottom)); }
 /* 取り込み中の札（swupd v1.1 §3）＝右上の小さな札・押せない（下の鍵盤と［対局終了］を隠さない・指は下へ通す） */
 /* 取り込み中の札＝浮かせない（並びの中・body の頭・右寄せ）。浮かせると帯の無い本番で見出しの釦に被る（11-29 本番 CI u5 #btnIn）。下の物は札の高さだけ下がるが、何にも被さらない */
 .mj-swband.is-busy { position: static; display: block; width: fit-content; margin: calc(4px + env(safe-area-inset-top)) 16px 4px auto; padding: 4px 12px; font-size: 14px; pointer-events: none; }

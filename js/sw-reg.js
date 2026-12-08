@@ -12,6 +12,8 @@
  */
 (function () {
   'use strict';
+  // 試験の口（mikire-e2e BAND=1）：SW 無しの試験の台でも帯を出す（押すと消える）。show／hide／room は関数の宣言＝ここからも呼べる
+  window.MJ_SWBAND_TEST = function (text, label) { show(text || '新しい版があります', label === undefined ? '入れ替える' : label, hide); };
   if (!('serviceWorker' in navigator)) return;
   var sw = navigator.serviceWorker;
   var hadCtl = !!sw.controller;
@@ -69,12 +71,28 @@
     if (busy && document.body.firstChild !== band) document.body.insertBefore(band, document.body.firstChild);
     if (!busy && busyTimer) { clearTimeout(busyTimer); busyTimer = null; }
     band.hidden = false;
+    room();
+  }
+  // UPDBANNER（12-08 updbanner_sadame v1）：下の帯が出ている間は帯の高さ分を空ける（html.mj-swband-on・--mj-swband-h）＝鍵盤・頁の一番下の釦・窓が帯の上へ上がる（帯に被って押せない物を作らない）。
+  // 取り込み中の札（is-busy・頭の並びの中）は空けない。高さは帯の字の折り返し・向きで変わる＝ResizeObserver で追う
+  var ro = null;
+  function room() {
+    var de = document.documentElement;
+    if (!de || !de.classList) return; // 試験の偽の document（sw-reg.test）
+    var on = !!band && !band.hidden && !band.classList.contains('is-busy');
+    de.classList.toggle('mj-swband-on', on);
+    if (!on) { de.style.removeProperty('--mj-swband-h'); return; }
+    if (!band.getBoundingClientRect) return;
+    de.style.setProperty('--mj-swband-h', Math.ceil(band.getBoundingClientRect().height) + 16 + 'px');
+    if (!ro && window.ResizeObserver) { ro = new ResizeObserver(function () { if (band && !band.hidden) room(); }); ro.observe(band); }
   }
   // 隠す時は is-busy も外す（.is-busy は display:block＝付いたまま hidden にすると札が画面の頭に残る・11-29 本番前 naoshi S1）
   function hide() {
     if (busyTimer) { clearTimeout(busyTimer); busyTimer = null; }
     if (band) { band.classList.toggle('is-busy', false); band.hidden = true; }
+    room();
   }
+
   var isBusy = function () { return !!band && !band.hidden && band.classList.contains('is-busy'); };
   // 取り込めなかった＝1つの画面で1回だけ言う。次に見えた時の reg.update() で取り込み直す（仮の控えの続きから）。2回目からは取り込み中の札を消すだけ（黙って残さない）
   function failBand() {

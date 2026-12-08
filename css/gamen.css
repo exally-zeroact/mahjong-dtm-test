@@ -151,6 +151,10 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 .kp .kp-do { color: var(--c-kon-ji); background: var(--c-kon); border-color: var(--c-kon); }
 .kp .kp-ok { grid-column: span 2; }
 .kp-sp { height: calc(284px + env(safe-area-inset-bottom)); }
+/* UPDBANNER（12-08）：帯が出ている間は鍵盤を帯の上へ（［0］［入れる］が帯に被らない）・下の空きと名前の窓も帯の分だけ増やす */
+html.mj-swband-on .kp { bottom: calc(var(--mj-swband-h) + env(safe-area-inset-bottom)); }
+html.mj-swband-on .kp-sp { height: calc(284px + var(--mj-swband-h) + env(safe-area-inset-bottom)); }
+html.mj-swband-on .nm-gate { padding-bottom: calc(16px + var(--mj-swband-h)); }
 /* ［上家］＝字 14px→高さ 36・押す所 44（見えない ::after）・押したら色だけ変わる（字はいつも 上家） */
 .r-kam { position: relative; height: 36px; min-width: 64px; padding: 0 12px; font: inherit; font-size: 14px; border: 1px solid var(--c-sen); border-radius: 18px; background: var(--c-men); color: var(--c-ji); }
 .r-kam::after { content: ""; position: absolute; inset: -4px 0; }

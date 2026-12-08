@@ -8,10 +8,10 @@
  * ★install は続きの置き場を作らない★（swupd_sadame v1.3.1 §1：WebKit は落ちた install だけが触った控えを中身ごと捨て、名前だけ残して以後の put を黙って捨てる＝11-27 測った）。
  * 入れ替え：install で skipWaiting しない。画面の［入れ替える］で SKIP_WAITING が来た時だけ（js/sw-reg.js）。
  */
-const VER = 'c94a0dbd4739';
+const VER = '46c7986195f0';
 const ASSETS = /*ASSETS-BEGIN*/[
-  ['/css/app.css', 'a7b13a02740d957cceb4248dfcbbe9ff84da1059291a0bc6af5f440fe97b6f45'],
-  ['/css/gamen.css', 'b9d3ae262615a970f3c7f8040edd5a29677174c431bda9adeff3c0e41ea06343'],
+  ['/css/app.css', '7d00e8d9f4ea61f655eefe374df3a62ea870c7faf7a5abc06f01bda164df9876'],
+  ['/css/gamen.css', '3727623e80ca8c1e1d959d591500edc7cc43ceec3f01d7260bde8af7f5c20c8f'],
   ['/hayami.html', 'c7bc810ac6db0b854f1c390ed4eeaba37c95f4c4685d4ad8f50db8f36d598cc4'],
   ['/icons/apple-touch-icon.png', '21c5521d6542c0ba80efacadf3821ee9a56c499a008619075f75f6c6d9f56ff0'],
   ['/icons/icon-192.png', '5857277bafb6ddcbfa834336110ec15859121db6bc7371f4bab8021fc5b6dc6a'],
@@ -34,7 +34,7 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/js/kenban.mjs', 'acd0412940f56a91c1062d5728333fa6b7eda02c3adc1bccbbdc2f74f24c1961'],
   ['/js/machi.js', '4f67b69bf283207cfa0a92ff5eccc56f23d6e5f6b608b1bfdf7308190234c9c7'],
   ['/js/rules-memory.mjs', '8a7f3c888b261ac50a8c89fddbba678f265ee6bfae7b539272bded877c0abfbb'],
-  ['/js/sw-reg.js', '0fa0a16efa215c185ec6e84c8ef70518d97f7ba174f68b8d15b63a8a876a69af'],
+  ['/js/sw-reg.js', 'dc9469d46d4f7503572b7b8dee18e0a08411131fe9e752202f31eb8f0898be45'],
   ['/js/tensu.js', 'fa4e1ea1e61b71a2f701b1e0e364b0d13af616f6c4c43baafa69f8294fa3f802'],
   ['/js/tile-svg.mjs', '215a0635d07aadc3e93122a5dfcf35326a223775eef70cbe6e668e05d069d7ef'],
   ['/league.html', '3aa27f7560e4391e2371d05b7e424970eec756f0ba2177ff3981871c0de886ee'],

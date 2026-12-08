@@ -13,6 +13,8 @@ const pw = require(require.resolve('playwright', { paths: [process.cwd(), path.r
 const ROOT = path.resolve(process.argv[2] || '.');
 const ARGV = process.argv.slice(3);
 const SELF = ARGV.includes('--self');
+// UPDBANNER（12-08）：BAND=1／--band＝各状態で「新しい版があります」の帯を出し、見えている押せる物が全部、どこかへ動かせば帯に被らず押せるかを数える（赤＝kind band）
+const BAND = ARGV.includes('--band') || process.env.BAND === '1';
 const ENGINES = ARGV.includes('--both') ? ['webkit', 'chromium'] : ARGV.includes('--chromium') ? ['chromium'] : ['webkit'];
 const argOf = (k) => { const a = ARGV.find((x) => x.startsWith(k + '=')); return a ? a.slice(k.length + 1) : process.env[k] || ''; };
 const ONLY = argOf('ONLY').split(',').filter(Boolean);
@@ -198,7 +200,7 @@ const srv = http.createServer(async (q, r) => {
   if (u === '/js/gamen-core.mjs') { r.writeHead(200, { 'content-type': MT['.mjs'] }); r.end(STUB); return; }
   if (u === '/js/__core_real.mjs') u = '/js/gamen-core.mjs';
   if (u === '/js/supa-config.js') { r.writeHead(200, { 'content-type': MT['.js'] }); r.end(`window.SUPA = { url: 'http://127.0.0.1:${PORT}', key: 'fake-anon-key-mikire', env: 'test' };`); return; }
-  if (u === '/js/sw-reg.js') { r.writeHead(200, { 'content-type': MT['.js'] }); r.end('/* 試験では端末の控えを使わない */'); return; }
+  if (u === '/js/sw-reg.js' && !BAND) { /* BAND＝本物を配る（SW は block で navigator に無い＝登録はせず帯の口だけ） */ r.writeHead(200, { 'content-type': MT['.js'] }); r.end('/* 試験では端末の控えを使わない */'); return; }
   if (u === '/') u = '/index.html';
   if (/^\/r(\/[^/]*)?$/.test(u)) u = '/taikyoku.html'; // vercel.json の rewrites と同じ（招待・URL で入る）
   const f = path.join(ROOT, u.replace(/^\/+/, ''));
@@ -343,6 +345,40 @@ function MEASURE(fitSel) {
   return out;
 }
 // 見えている押せる物の印（押して新しい画面を探す）
+// 帯を出した時に押せない物（帯に被る）を数える。押せる物を1つずつ真ん中へ動かし、真ん中の点に帯が来たら赤（動かせない固定の物もそのまま見る）
+function TAP() {
+  const band = document.querySelector('.mj-swband:not([hidden])');
+  if (!band) return [{ kind: 'band', sel: '(帯なし)', detail: '帯が出ていない' }];
+  const vis = (e) => { if (e.checkVisibility && !e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false; const b = e.getBoundingClientRect(); return b.width > 1 && b.height > 1; };
+  const sig = (e) => { if (e.id) return '#' + e.id; let s = e.tagName.toLowerCase(); const c = [...e.classList].slice(0, 3); if (c.length) s += '.' + c.join('.'); const d = [...e.attributes].filter((a) => a.name.startsWith('data-')).map((a) => '[' + a.name + (a.name === 'data-kp' ? '=' + a.value : '') + ']').join(''); return s + d; };
+  const modal = [...document.querySelectorAll('dialog[open]')].find((d) => { try { return d.matches(':modal'); } catch (_) { return false; } });
+  const sx = scrollX, sy = scrollY, out = [], seen = new Set();
+  const all = [...document.querySelectorAll('button, [role="button"], summary, a[href], input:not([type="hidden"]), select, textarea')];
+  for (const e of all) {
+    if (!vis(e) || e.disabled) continue;
+    if (modal && !modal.contains(e)) continue; // 窓の外は押せない（帯も窓の下）
+    if (e.closest('[inert]')) continue;
+    e.scrollIntoView({ block: 'center', inline: 'nearest' });
+    const r = e.getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue; // 画面の外（横の流れの奥など）は見切れの数え（MEASURE）の物
+    const hit = document.elementFromPoint(x, y);
+    if (band.contains(e)) { if (!hit || !e.contains(hit)) out.push({ kind: 'band', sel: sig(e), detail: '帯の釦が押せない' }); continue; }
+    if (hit && band.contains(hit)) { const k = sig(e); if (seen.has(k)) continue; seen.add(k); out.push({ kind: 'band', sel: k, detail: ((e.innerText || e.value || e.getAttribute('aria-label') || '').trim().slice(0, 12)) + ' 帯に被る y=' + Math.round(y) + '/' + innerHeight }); }
+  }
+  scrollTo(sx, sy);
+  return out;
+}
+// 帯を出す（直した後は sw-reg.js の試験の口・無い版＝直す前は同じ形の帯を手で置く＝直す前の赤を数えられる）
+async function bandOn(pg) {
+  await pg.evaluate(() => {
+    if (window.MJ_SWBAND_TEST) { window.MJ_SWBAND_TEST(); return; }
+    const b = document.createElement('div'); b.className = 'mj-swband'; b.setAttribute('role', 'status');
+    const m = document.createElement('span'); m.textContent = '新しい版があります'; const k = document.createElement('button'); k.type = 'button'; k.className = 'mj-swband-btn'; k.textContent = '入れ替える';
+    b.appendChild(m); b.appendChild(k); document.body.appendChild(b);
+  });
+  await sleep(60);
+}
 function CLICKABLES() {
   const vis = (e) => { if (e.checkVisibility && !e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false; const b = e.getBoundingClientRect(); return b.width > 1 && b.height > 1; };
   const sig = (e) => { if (e.id) return '#' + e.id; let s = e.tagName.toLowerCase(); const c = [...e.classList].slice(0, 3); if (c.length) s += '.' + c.join('.'); const d = [...e.attributes].filter((a) => a.name.startsWith('data-')).map((a) => '[' + a.name + ']').join(''); return s + d; };
@@ -464,6 +500,7 @@ async function prep(br, st, size, pathClicks, extra) {
   await pg.waitForSelector(st.ready, { timeout: 15000 });
   await settle(pg);
   if (st.act) { try { await st.act(pg); } catch (e) { const t = await pg.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(-240)).catch(() => ''); await ctx.close(); throw new Error(String(e.message).split('\n')[0] + ' 画面「' + t + '」' + errs.join(' ')); } await settle(pg); }
+  if (BAND) await bandOn(pg);
   for (const c of pathClicks || []) { await clickSig(pg, c); await settle(pg); }
   if (extra) await extra(pg);
   return { ctx, pg, errs };
@@ -504,7 +541,7 @@ async function measureAll(br, engine, st, name, pathClicks, base) {
       await pg.evaluate(() => window.dispatchEvent(new Event('resize'))).catch(() => {});
       await refit(pg);
       await settle(pg);
-      res.set(sz.tag, await pg.evaluate(MEASURE, FITSTR));
+      res.set(sz.tag, await pg.evaluate(BAND ? TAP : MEASURE, FITSTR));
       if (SHOT_ALL && !(pathClicks && pathClicks.length)) { fs.mkdirSync(path.join(OUT, 'shots'), { recursive: true }); await pg.screenshot({ path: path.join(OUT, 'shots', st.page + '-' + st.state + '-' + sz.tag + '-' + engine + '.png'), fullPage: true }).catch(() => {}); } // SHOT=1＝赤が無くても各状態×幅の本物の絵を残す（司さんに見せる絵）
     }
     for (const e of errs) ERRS.push(name + ' ' + e);
@@ -517,7 +554,7 @@ async function measureAll(br, engine, st, name, pathClicks, base) {
     let p2 = null;
     try {
       p2 = await prep(br, st, sz, pathClicks);
-      const again = await p2.pg.evaluate(MEASURE, FITSTR);
+      const again = await p2.pg.evaluate(BAND ? TAP : MEASURE, FITSTR);
       res.set(sz.tag, again);
       if (again.length) await shotIf(p2.pg, st.page, engine, again.length, name + ' @' + sz.tag);
     } catch (e) { ERRS.push(name + ' @' + sz.tag + ' 作り直せない ' + String(e.message).split('\n')[0]); }
@@ -533,7 +570,7 @@ async function shotIf(pg, page, engine, n, label) {
   if ((WORST.get(k) || { n: 0 }).n >= n) return;
   WORST.set(k, { n, label });
   fs.mkdirSync(path.join(OUT, 'shots'), { recursive: true });
-  await pg.evaluate((M) => { const rs = (0, eval)('(' + M[0] + ')')(M[1]); for (const r of rs) { if (r.sel === 'html') continue; try { for (const e of document.querySelectorAll(r.sel)) e.style.outline = '3px solid #ff00ff'; } catch (_) { /* 印の付かない形 */ } } }, [MEASURE.toString(), FITSTR]).catch(() => {});
+  await pg.evaluate((M) => { const rs = (0, eval)('(' + M[0] + ')')(M[1]); for (const r of rs) { if (r.sel === 'html') continue; try { for (const e of document.querySelectorAll(r.sel)) e.style.outline = '3px solid #ff00ff'; } catch (_) { /* 印の付かない形 */ } } }, [(BAND ? TAP : MEASURE).toString(), FITSTR]).catch(() => {});
   await pg.screenshot({ path: path.join(OUT, 'shots', page + '_' + engine + '.png'), fullPage: true }).catch(() => {});
   fs.writeFileSync(path.join(OUT, 'shots', page + '_' + engine + '.txt'), label + '  ' + n + '件\n');
 }
@@ -609,23 +646,28 @@ const BREAKS = [
   ['表の升の数が途中で折れる（break-all）', ['numsplit'], `const t = document.createElement('table'); t.innerHTML = '<tr><td style="width:40px;max-width:40px"><small style="display:block;font-size:11px;word-break:break-all">1位 −99,900</small></td></tr>'; document.querySelector('main').appendChild(t);`],
   ['画面より高い fixed の窓（流せない）', ['fixed-v'], `const o = document.createElement('div'); o.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.3)'; const c = document.createElement('div'); c.style.cssText = 'height:2000px;background:#fff'; const b = document.createElement('button'); b.textContent = '決める'; c.appendChild(b); const b2 = document.createElement('button'); b2.textContent = '下の釦'; b2.style.cssText = 'position:absolute;top:1900px'; c.style.position = 'relative'; c.appendChild(b2); o.appendChild(c); document.body.appendChild(o);`],
 ];
+// BAND の壊し：帯の下へ固定した釦／帯の分の空きを外して頁の一番下の釦を帯の下へ
+const BAND_BREAKS = [
+  ['帯の高さに固定した釦（空きを取っても被る）', ['band'], `const b = document.createElement('button'); b.textContent = '下の釦'; b.style.cssText = 'position:fixed;left:24px;bottom:14px;z-index:5;height:36px'; document.body.appendChild(b);`],
+  ['帯の分の空きを外す（頁の一番下の釦が帯の下）', ['band'], `const de = document.documentElement; de.classList.remove('mj-swband-on'); de.style.removeProperty('--mj-swband-h'); const m = document.querySelector('main'); const d = document.createElement('div'); d.style.height = '1600px'; m.appendChild(d); const b = document.createElement('button'); b.textContent = '一番下'; b.style.cssText = 'display:block;height:36px;margin:0'; m.appendChild(b); document.body.style.paddingBottom = '0';`],
+];
 async function selfRun(br, engine) {
   // 壊さない元（hayami）＝0 が正。壊しは1つずつ足して、その形の赤が出るか
   const st = STATES.find((s) => s.page === 'hayami');
   const sz = { w: 375, h: 788 };
   let red = 0;
   const base = await prep(br, st, sz, []);
-  const b0 = await base.pg.evaluate(MEASURE, FITSTR); await base.ctx.close();
+  const b0 = await base.pg.evaluate(BAND ? TAP : MEASURE, FITSTR); await base.ctx.close();
   console.log((b0.length ? '✗ 壊さない元で ' + b0.length + ' 件（' + b0.map((r) => r.kind + ' ' + r.sel).join('・').slice(0, 300) + '）' : '✓ 壊さない元（hayami 375）は 0 件'));
-  for (const [nm, kinds, js] of BREAKS) {
+  for (const [nm, kinds, js] of (BAND ? BAND_BREAKS : BREAKS)) {
     const p = await prep(br, st, sz, [], (pg) => pg.evaluate(js));
     await settle(p.pg);
-    const rs = await p.pg.evaluate(MEASURE, FITSTR); await p.ctx.close();
+    const rs = await p.pg.evaluate(BAND ? TAP : MEASURE, FITSTR); await p.ctx.close();
     const got = kinds.every((k) => rs.some((r) => r.kind === k));
     console.log((got ? '✓ 赤 ' : '✗ 緑のまま ') + nm + '（' + rs.map((r) => r.kind).join(',') + '）');
     if (got) red++;
   }
-  return { red, n: BREAKS.length, clean: b0.length === 0 };
+  return { red, n: (BAND ? BAND_BREAKS : BREAKS).length, clean: b0.length === 0 };
 }
 
 (async () => {
@@ -648,8 +690,9 @@ async function selfRun(br, engine) {
     if (!okExt) console.log('✗ 外へ出た呼び ' + EXT.length + '  ' + EXT.slice(0, 3).join(' '));
     // 壊さない元が 0 でない・外へ出た＝自分の確かめは赤（数を床に届かせない）
     const red = clean && okExt ? allRed / ENGINES.length : 0;
-    console.log(`mikire-e2e self: ${red}/${BREAKS.length} 赤`);
-    srv.close(); process.exit(red === BREAKS.length ? 0 : 1);
+    const NB = (BAND ? BAND_BREAKS : BREAKS).length;
+    console.log(`mikire-e2e${BAND ? ' band' : ''} self: ${red}/${NB} 赤`);
+    srv.close(); process.exit(red === NB ? 0 : 1);
   }
   const t0 = Date.now();
   for (const eng of ENGINES) {
@@ -675,7 +718,7 @@ async function selfRun(br, engine) {
   const okExt = EXT.length === 0;
   console.log((okExt ? '✓' : '✗') + ' 外へ出た呼び ' + EXT.length + (okExt ? '' : '  ' + EXT.slice(0, 3).join(' ')));
   const made = STATS.length;
-  console.log(`mikire-e2e ${ENGINES.join('+')}: 見切れ ${ROWS.length} 件（測った画面 ${made}・幅 ${SIZES.length}）  ${Math.round((Date.now() - t0) / 1000)}s  出し ${path.join(OUT, 'result.tsv')}`);
+  console.log(`mikire-e2e${BAND ? ' band' : ''} ${ENGINES.join('+')}: ${BAND ? '帯に被る' : '見切れ'} ${ROWS.length} 件（測った画面 ${made}・幅 ${SIZES.length}）  ${Math.round((Date.now() - t0) / 1000)}s  出し ${path.join(OUT, 'result.tsv')}`);
   srv.close();
   const broke = [...new Set(ERRS.filter((e) => / 作れない | 作り直せない /.test(e)))].length;
   if (broke) console.log('✗ 作れなかった状態 ' + broke + '（測れていない＝赤）');
