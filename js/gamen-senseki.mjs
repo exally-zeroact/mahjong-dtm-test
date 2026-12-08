@@ -36,7 +36,7 @@ const stats = (o) => myNameStats(pages, { ...o, groups: names ? names.groups : [
 let readSeq = 0;
 let players = 'all';  // 組（'all'＝全体｜4｜3｜'4y'）・5t §1：開いた時は全体（組を足した数＝lib mergeGroups）
 const filt = { league: undefined, rate: undefined, period: undefined }; // undefined＝絞らない・null＝「無し」
-const openHist = new Set(); // 名の key＋卓の鍵
+let SK0 = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('sk') : null; // HISTVIEW §5：卓の見るだけの ‹ から＝その人の頁を出す（最初の読みで1回だけ）
 
 /* ── 字の形 ── */
 const minus = '−';
@@ -79,6 +79,12 @@ async function loadAll() {
   const c = myComplete(got);
   if (!c.ok) { draw({ fail: true }); return; }
   pages = got; names = nm;
+  if (SK0 !== null) { // HISTVIEW §5：URL を /senseki.html に戻し、その人が一覧に居れば pushState して人の頁（‹＝今の popstate で一覧）・居なければ一覧
+    const k = SK0; SK0 = null;
+    history.replaceState(null, '', '/senseki.html');
+    const r = stats({ filter: filterObj(baseF()), mode: 'pt', players });
+    if (r.ok && r.names.some((x) => x.key === k && gOf(x.groups) && gOf(x.groups).n > 0)) { person = k; history.pushState({ sk: k }, ''); }
+  }
   draw({});
 }
 /* 組だけ読み直す（書いた後・stale・group_gone）＝読めなければ一覧も出さない（null） */
@@ -349,18 +355,18 @@ function vsHtml(g) {
   return h + '</table>';
 }
 // 総当たり2 4h：卓の行の計は今まで通り（半荘の pt＋枚）・開いた中は半荘の pt だけ＋枚は「チップ・祝儀」の1行・枚だけの卓も出す（行の和＝合計）
+// HISTVIEW §3：行＝その卓を見るだけで開く（リーグでない部屋・solo も）。値は全部 encodeURIComponent（任意1）
+function histUrl(r, key) {
+  const e = encodeURIComponent;
+  return '/taikyoku.html?room=' + e(r.room_id) + (r.league_id ? '&league=' + e(r.league_id) : '') + '&view=1&sid=' + e(r.session_id) + '&tid=' + e(r.table_id) + '&from=hist&sk=' + e(key);
+}
 function histHtml(gs, key) {
   const list = histTables(gs, key);
   if (!list.length) return '';
   let h = '<table class="s-tb s-hist">';
   for (const r of list) {
     const k = r.k;
-    h += '<tr class="s-tap" data-hist="' + esc(k) + '"><td>' + md(r.date) + ' ' + esc(roomName(r.room)) + (r.label ? '・' + esc(r.label) : '') + '</td><td>' + (r.n ? r.n + '回' : 'チップ・祝儀だけ') + '</td><td class="' + cls(r.v) + '">' + fmtV(r.v) + ' ›</td></tr>';
-    if (openHist.has(k)) {
-      const d = r.games.sort((a, b) => a.no - b.no).map((x) => '<div class="s-dt">' + x.no + '回目　' + (x.rank + 1) + '位 ' + num(Number(x.cell)) + '<span class="' + cls(x.v) + '"> ' + fmtV(x.v) + '</span></div>').join('')
-        + (r.ex !== 0 ? '<div class="s-dt" data-ex="1">チップ・祝儀<span class="' + cls(r.ex) + '"> ' + fmtV(r.ex) + '</span></div>' : '');
-      h += '<tr class="s-open"><td colspan="3">' + d + '</td></tr>';
-    }
+    h += '<tr class="s-tap" data-hist="' + esc(k) + '" data-go="' + esc(histUrl(r, key)) + '"><td><a class="s-hl" href="' + esc(histUrl(r, key)) + '">' + md(r.date) + ' ' + esc(roomName(r.room)) + (r.label ? '・' + esc(r.label) : '') + '</a></td><td>' + (r.n ? r.n + '回' : 'チップ・祝儀だけ') + '</td><td class="' + cls(r.v) + '">' + fmtV(r.v) + ' ›</td></tr>';
   }
   return h + '</table>';
 }
@@ -376,11 +382,11 @@ function wire(ch) {
     draw({});
   };
   for (const tr of document.querySelectorAll('[data-person]')) tr.onclick = () => {
-    mainScroll = window.scrollY; person = tr.dataset.person; openAcc.clear(); openHist.clear(); pnl = null; msg = '';
+    mainScroll = window.scrollY; person = tr.dataset.person; openAcc.clear(); pnl = null; msg = '';
     history.pushState({ sk: person }, ''); draw({}); window.scrollTo(0, 0);
   };
   for (const d of document.querySelectorAll('[data-acc]')) d.addEventListener('toggle', () => { if (d.open) openAcc.add(d.dataset.acc); else openAcc.delete(d.dataset.acc); });
-  for (const tr of document.querySelectorAll('[data-hist]')) tr.onclick = () => { const k = tr.dataset.hist; openHist.has(k) ? openHist.delete(k) : openHist.add(k); draw({}); };
+  for (const tr of document.querySelectorAll('[data-hist]')) tr.onclick = (e) => { if (e.target.closest('a')) return; location.href = tr.dataset.go; }; // HISTVIEW §3：行のどこを押しても卓を見るだけで開く（字は <a>）
 }
 /* ── MEIBO-merge §4（v2.3）：一覧の［名前を統一］・人の頁の［名前を変える］［元の名前に分ける］（自分の戦績の見え方だけ） ── */
 const NAME_ERR = '名前は1〜20字です';

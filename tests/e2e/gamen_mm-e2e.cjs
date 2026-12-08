@@ -402,7 +402,7 @@ const MUT = [
   { file: GS, from: "if (res && res.err === 'mj_session') { pnl = null; draw({}); showLogin(() => loadAll()); return; }", to: '', name: '書きの mj_session でログインを出さない', only: 'M8' },
   { file: GS, from: "if (res && res.err === 'key_unknown') { pnl = null; loadAll(); return; }", to: '', name: 'key_unknown で読み直さない', only: 'M8' },
   { file: GS, from: "if (sending || !names) return;", to: 'if (!names) return;', also: [["for (const b of document.querySelectorAll('.s-pnl button')) { b.disabled = true; b.setAttribute('aria-busy', 'true'); }", '']], name: '送っている間の2度押しを止めない', only: 'M9' },
-  { file: GS, from: "pnl = null; msg = ''; person = null; draw({});", to: "msg = ''; person = null; draw({});", also: [["openHist.clear(); pnl = null; msg = '';", "openHist.clear(); msg = '';"]], name: '戻っても窓を閉じない', only: 'M9' },
+  { file: GS, from: "pnl = null; msg = ''; person = null; draw({});", to: "msg = ''; person = null; draw({});", also: [["openAcc.clear(); pnl = null; msg = '';", "openAcc.clear(); msg = '';"]], name: '戻っても窓を閉じない', only: 'M9' },
   { file: LG, from: 'return n >= 1 && n <= NAME_MAX ? t : null;', to: 'return n >= 1 ? t : null;', name: '21字を止めない（lib）', only: 'M9' },
   { file: LS, from: 'countTable(K, me, { ...x, mode, seqRef, vsMap });', to: 'countTable(K, me, { ...x, mode, seqRef });', name: '相手に組の写しを通さない（lib）', only: 'M1' },
   { file: GS, from: "keys: [...new Set(cs.flatMap((y) => y.keys))]", to: 'keys: [...cs[0].keys]', name: 'まとめに選んだ名前の key を送らない', only: 'M1' },

@@ -275,7 +275,10 @@ async function urlJoin(token) {
 
 /* ── 部屋の中 ── */
 let fromList = false; // LGFIX v4 F2：リーグ一覧の［途中経過］から来た（view=1 の時だけ）＝途中経過で開き ‹ は一覧へ
-let viewQ = false; // 5v：URL の view=1（league と一緒の時だけ）＝リーグの対局を見るだけで開く
+let viewQ = false; // 5v：URL の view=1＝見るだけで開く（HISTVIEW：league が無くても）
+let fromHist = false; // HISTVIEW §5：戦績の［対局の履歴］から（view=1 の時だけ）＝‹ は戦績のその人の頁
+let viewArg = { sid: '', tid: '', sk: '' }; // HISTVIEW §3：戦績の行の開催・卓・人の鍵（URL に残す）
+const toHist = () => { location.href = '/senseki.html' + (viewArg.sk ? '?sk=' + encodeURIComponent(viewArg.sk) : ''); };
 let openSeq = 0; // 開き直したら前の「ルールを読む」の続きを捨てる
 const CLOSED_OBI = 'この部屋は終わりました。見ることはできます。';
 /* note＝［部屋を終える］の返しの字（もう終わっていた時など・開き直した部屋の中に出す）
@@ -287,13 +290,14 @@ async function openRoom(roomId, note, lid) {
   if (!room && lid) room = { room_id: roomId, kind: 'shared', name: '', role: null };
   // A15g §3.1：控えに無い部屋（ホームの倉庫の行・別の端末で入った）も断らない＝入っているかは mj_read が決める（ok なら控えに足す・gone なら足さない）
   if (!room) room = { room_id: roomId, kind: 'shared', name: '', role: null, fromDb: true };
-  history.replaceState(null, '', '/taikyoku.html?room=' + encodeURIComponent(roomId) + (lid ? '&league=' + encodeURIComponent(lid) + (viewQ ? '&view=1' + (fromList ? '&from=list' : '') : '') : ''));
+  const vq = (k) => (viewArg[k] ? '&' + k + '=' + encodeURIComponent(viewArg[k]) : '');
+  history.replaceState(null, '', '/taikyoku.html?room=' + encodeURIComponent(roomId) + (lid ? '&league=' + encodeURIComponent(lid) : '') + (viewQ ? '&view=1' + (fromList ? '&from=list' : fromHist ? '&from=hist' : '') + vq('sid') + vq('tid') + vq('sk') : '')); // HISTVIEW 止め1：読み直し・［点数］から戻っても見るだけのまま
   obi('');
   // 終えた部屋の帯は mountRoom の前（ルールが届いていない端末・gateOnly の道でも出る・B3b-1 §3 止め2）。足し①の帯が出る時は mountRoom が外す（帯は1枚）
   if (room.closed === true) obi(CLOSED_OBI, 'warn');
   show('vRoom');
   // 部屋なしは URL で入れない（倉庫が潰す）＝［部屋名と URL］を出さない（B3b で［みんなで見る部屋にする］に替わる）
-  const share = room.kind !== 'solo' && !room.fromDb ? () => showMade(room, null, '共有') : null; // SHARETITLE（SIM-ZEN G2 NG5）：在る部屋の［部屋名と URL］は題「共有」（「部屋ができた」は作った時だけ） // 倉庫から開く部屋は kind が分かってから（§3.2）
+  const share = !viewQ && room.kind !== 'solo' && !room.fromDb ? () => showMade(room, null, '共有') : null; // HISTVIEW 任意4：見るだけは［部屋名と URL］を出さない // SHARETITLE（SIM-ZEN G2 NG5）：在る部屋の［部屋名と URL］は題「共有」（「部屋ができた」は作った時だけ） // 倉庫から開く部屋は kind が分かってから（§3.2）
   const seq = ++openSeq;
   if (!room.rules || (lid && !hasLeagueInfo(me.id, lid))) { readRules(roomId, share, seq, lid, room); return; }
   mountRoom($('vRoom'), roomOpts(room, share, note, lid));
@@ -302,7 +306,8 @@ async function openRoom(roomId, note, lid) {
 function roomOpts(room, share, note, lid) {
   const rid = room.room_id;
   const onShare = room.kind === 'solo' ? (room.owner === true ? () => doShare(room) : null) : share ? () => showMade(room, null, '共有') : null; // SHARE v2.1 §2-1
-  return { me, room, showShare: share, onShare, bar, relogin, note, ...(lid ? { league: { league_id: lid }, view: viewQ, ...(viewQ && fromList ? { fromList: true, page: 'tochu' } : {}) } : {}),
+  return { me, room, showShare: share, onShare, bar, relogin, note, ...(lid ? { league: { league_id: lid } } : {}), view: viewQ, ...(viewQ && fromList && lid ? { fromList: true, page: 'tochu' } : {}),
+    ...(viewQ ? { sid: viewArg.sid, tid: viewArg.tid, fromHist, sk: viewArg.sk } : {}), // HISTVIEW §3
     closedObi: (on) => { if (on) obi(CLOSED_OBI, 'warn'); else if ($('obi').textContent === CLOSED_OBI) obi(''); },
     reopen: (n) => openRoom(rid, n, lid) };
 }
@@ -311,7 +316,7 @@ function roomOpts(room, share, note, lid) {
  * rules と closed は控えの行だけを書き換える（ホームの並びと at を変えない＝rememberRoom を通さない・約束⑦） */
 function readRules(roomId, share0, seq, lid, room0) {
   let share = share0;
-  bar({ back: 'ホーム', title: '対局' });
+  bar(fromHist ? { back: '戦績', onBack: toHist, title: '対局' } : { back: 'ホーム', title: '対局' }); // HISTVIEW 任意5
   $('vRoom').innerHTML = '<p class="setsumei" id="rReading">部屋のルールを読んでいます</p><p class="err" id="rReadErr"></p><button class="btn btn-line" id="rReadAgain">もう一度</button>' +
     (share ? '<button class="btn" id="rShare">部屋名と URL</button>' : '');
   if (share) $('rShare').onclick = share;
@@ -333,6 +338,9 @@ function readRules(roomId, share0, seq, lid, room0) {
       let room = patchRoom(me.id, roomId, patch);
       if (!room && lid && room0) { // 控えに無い部屋（リーグの一覧から）＝控えに足さずに今だけの形
         room = Object.assign(room0, patch, { name: d.room.name || '', role: d.room.role ?? null, owner: d.room.owner === true, ...(typeof d.room.channel_key === 'string' ? { channel_key: d.room.channel_key } : {}) });
+      }
+      if (!room && room0 && room0.fromDb && viewQ) { // HISTVIEW §4-3：見るだけは控えに足さない（ホームの一覧に出さない）＝今だけの形・kind は倉庫の物を写す（任意1）
+        room = Object.assign(room0, patch, { kind: d.room.kind === 'solo' ? 'solo' : 'shared', name: d.room.name || '', role: d.room.role ?? null, owner: d.room.owner === true, ...(typeof d.room.channel_key === 'string' ? { channel_key: d.room.channel_key } : {}) });
       }
       if (!room && room0 && room0.fromDb) { // A15g §3.2：倉庫から開いた部屋＝読めたので控えに足す（token は無い）
         rememberRoom(me.id, { room_id: roomId, kind: d.room.kind === 'solo' ? 'solo' : 'shared', name: d.room.name || '', role: d.room.role ?? null, owner: d.room.owner === true,
@@ -396,8 +404,10 @@ function start(user) {
   if (ent.kind === 'token') { urlJoin(ent.token); return; }
   if (ent.kind === 'broken') { urlBroken(); return; } // URLBROKEN：切れた URL を作る／入るの画面へ黙って落とさない
   const q = new URLSearchParams(location.search);
-  viewQ = !!q.get('league') && q.get('view') === '1';
-  fromList = viewQ && q.get('from') === 'list';
+  viewQ = q.get('view') === '1'; // HISTVIEW：league が無くても見るだけ
+  fromList = viewQ && !!q.get('league') && q.get('from') === 'list';
+  fromHist = viewQ && q.get('from') === 'hist'; // HISTVIEW 任意2：fromList とは別
+  viewArg = viewQ ? { sid: q.get('sid') || '', tid: q.get('tid') || '', sk: q.get('sk') || '' } : { sid: '', tid: '', sk: '' };
   if (q.get('room')) { openRoom(q.get('room'), undefined, q.get('league') || undefined); return; }
   show('vChoose'); // A28 §3：消した部屋を戻す所は出さない
 }
