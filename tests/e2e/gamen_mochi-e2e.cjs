@@ -1,4 +1,4 @@
-// mochi 画面の自己確認（mochi_sadame v4.7 §4・§6・§9-1＝対局前の得点の［▾］・欄・入れた後の3か所／4k sw2_4k_mochichip_sadame §1-6・§1-7・§2＝対局前のチップ C1〜C6・§3 C7〜C10）。node gamen_mochi-e2e.cjs <作業木> [--self] [--chromium]
+// mochi 画面の自己確認（MOCHIDASH D1〜D5＝打ちかけ「−」「0.」・チップ「−」・1枚 pt「1.」は止める／mochi_sadame v4.7 §4・§6・§9-1＝対局前の得点の［▾］・欄・入れた後の3か所／4k sw2_4k_mochichip_sadame §1-6・§1-7・§2＝対局前のチップ C1〜C6・§3 C7〜C10）。node gamen_mochi-e2e.cjs <作業木> [--self] [--chromium]
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path');
 const pw = require('playwright');
@@ -236,6 +236,44 @@ async function run(br, port) {
     ok('C10 窓の大きい数は半荘の pt だけ（0）', ((await big('山田')) || '').startsWith('0'), await big('山田'));
     const c10 = await outOps();
     ok('C10 mochi_rate は書かず mochi_chip 20 は書く', !c10.some((o) => o.op === 'mochi_rate') && c10.some((o) => o.op === 'mochi_chip' && o.pt10 === 20), c10);
+    // D1〜D5 MOCHIDASH（MOCHIDASH_sadame v2.1 §3）：打ちかけの「−」だけ・「0.」は読めない＝止めて送らない・空は 0（今まで通り）
+    await open('rate=50&pre=1'); // 佐藤 +5.0・山田 −5.0 が入っている
+    await pg.click('#rMochiTg');
+    await type('[data-mo="m3"]', ['neg', '3', 'bs']); // 鍵盤の − は符号を替える＝−3 を打って ⌫ で「−」だけ
+    await pg.click('#rMochiGo');
+    ok('D1 「−」だけ＝読めないの字', ((await txt('#rMochiErr')) || '').includes('佐藤の得点が読めません'), await txt('#rMochiErr'));
+    ok('D1 何も送らない', (await outOps()).length === 0, await outOps());
+    ok('D1 欄は打った字のまま', ['−', '-'].includes(await val('[data-mo="m3"]')), await val('[data-mo="m3"]'));
+    await type('[data-mo="m3"]', ['0', 'dot']);
+    await pg.click('#rMochiGo');
+    ok('D2 「0.」＝読めないの字', ((await txt('#rMochiErr')) || '').includes('佐藤の得点が読めません'), await txt('#rMochiErr'));
+    ok('D2 何も送らない', (await outOps()).length === 0, await outOps());
+    ok('D2 欄は打った字のまま', (await val('[data-mo="m3"]')) === '0.', await val('[data-mo="m3"]'));
+    await type('[data-mo="m3"]', ['bs', 'bs', 'bs', 'bs']);
+    await type('[data-mo="m1"]', ['bs', 'bs', 'bs', 'bs', 'bs']);
+    ok('D3 欄が空', (await val('[data-mo="m3"]')) === '' && (await val('[data-mo="m1"]')) === '', [await val('[data-mo="m3"]'), await val('[data-mo="m1"]')]);
+    await pg.click('#rMochiGo');
+    const d3 = await outOps();
+    ok('D3 空は 0 で送る（佐藤・山田）', d3.some((o) => o.op === 'extra_set' && o.kind === 'mochi' && o.member_id === 'm3' && o.value === 0) && d3.some((o) => o.op === 'extra_set' && o.kind === 'mochi' && o.member_id === 'm1' && o.value === 0), d3);
+    // D4 チップの枚：前に −3 → 「−」で［入れる］＝止まる・送らない
+    await open('rate=50&chip=20');
+    await pg.click('#rMochiTg');
+    await type('[data-mc="m1"]', ['3']);
+    await type('[data-mc="m2"]', ['neg', '3']);
+    await pg.click('#rMochiGo');
+    const d4n = (await outOps()).length;
+    await pg.click('#rMochiTg');
+    await type('[data-mc="m2"]', ['bs']); // −3 → ⌫ で「−」だけ
+    await pg.click('#rMochiGo');
+    ok('D4 チップ「−」だけ＝読めないの字', ((await txt('#rMochiErr')) || '').includes('鈴木のチップが読めません'), await txt('#rMochiErr'));
+    ok('D4 何も足して送らない', d4n > 0 && (await outOps()).length === d4n, [d4n, (await outOps()).length]);
+    // D5 1枚 pt「1.」＝読めない（範囲の字にしない）・送らない
+    await open('rate=50&chip=20');
+    await pg.click('#rMochiTg');
+    await type('#mChipV', ['1', 'dot']);
+    await pg.click('#rMochiGo');
+    ok('D5 「1.」＝チップ1枚の pt が読めません', (await txt('#rMochiErr')) === 'チップ1枚の pt が読めません（小数1桁まで）。', await txt('#rMochiErr'));
+    ok('D5 何も送らない', (await outOps()).length === 0, await outOps());
   } catch (e) { fail++; bad.push('例外 ' + String(e.message).split('\n')[0]); }
   await ctx.close();
   return { pass, fail, bad };
@@ -270,6 +308,10 @@ async function run(br, port) {
     ['4k チップの合計違いを出さない', F, 'v.mochiChipSum !== 0) bad.push', 'v.mochiChipSum !== 0 && false) bad.push'],
     ['4g 大きい数を縮めない', F, 'fitNums(el, ', 'void (el, '],
     ['4k 1枚 pt の既定をルールから取らない', F, '[lt.mochi_chip_pt10, R0.chip_pt10, R0.shugi_pt10]', '[lt.mochi_chip_pt10]'],
+    ['MOCHIDASH 「-」だけを 0 に戻す', F, "    if (x === '') return 0;\n    const mm =", "    if (x === '' || x === '-') return 0;\n    const mm ="],
+    ['MOCHIDASH 末尾の「.」を通す', F, '(?:\\.(\\d))?$/', '(?:\\.(\\d)?)?$/'],
+    ['MOCHIDASH チップの「-」だけを 0 に戻す', F, "    if (x === '') return 0;\n    if (!/^-?", "    if (x === '' || x === '-') return 0;\n    if (!/^-?"],
+    ['MOCHIDASH 1枚 pt の字を範囲の字に戻す', F, "Number.isNaN(mochiPt10In(cvT)) ? 'チップ1枚の pt が読めません（小数1桁まで）。' : ", ''],
   ];
   let red = 0;
   for (const [nm, file, from, to] of W) {

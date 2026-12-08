@@ -1535,11 +1535,11 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       .filter(({ m, row, cRow }) => m.active !== false || (row && row.value !== 0) || (cRow && cRow.value !== 0))
       .map(({ m, row, cRow }) => ({ member_id: m.member_id, name: m.name, active: m.active !== false, value: row ? row.value : 0, row, chip: cRow ? cRow.value : 0, cRow }));
   }
-  // pt の字（鍵盤の字＝− と 3桁の , を含む）→ pt10・空は 0・読めない／±20億の外は NaN
+  // pt の字（鍵盤の字＝− と 3桁の , を含む）→ pt10・空は 0・読めない（「-」だけ・末尾が「.」＝MOCHIDASH）／±20億の外は NaN
   const mochiPt10In = (t) => {
     const x = String(t ?? '').replace(/[,，\s]/g, '').replace(/[−－ー]/g, '-');
-    if (x === '' || x === '-') return 0;
-    const mm = /^(-?)(\d+)(?:\.(\d)?)?$/.exec(x);
+    if (x === '') return 0;
+    const mm = /^(-?)(\d+)(?:\.(\d))?$/.exec(x);
     if (!mm) return NaN;
     const n = Number(mm[2]) * 10 + Number(mm[3] || 0);
     if (!Number.isSafeInteger(n) || n > 2000000000) return NaN;
@@ -1547,10 +1547,10 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   };
   // 4k §1-2：チップ・祝儀の鍵（mochi_chip_pt10・mochi_chip_version）の無い卓（古い写し）にはチップの欄を出さない
   const chipKeys = (lt) => Object.prototype.hasOwnProperty.call(lt, 'mochi_chip_pt10') && Object.prototype.hasOwnProperty.call(lt, 'mochi_chip_version');
-  // 枚の字 → 整数（空は 0・小数と ±20億の外は NaN）
+  // 枚の字 → 整数（空は 0・「-」だけ（MOCHIDASH）と小数と ±20億の外は NaN）
   const chipIn = (t) => {
     const x = String(t ?? '').replace(/[,，\s]/g, '').replace(/[−－ー]/g, '-');
-    if (x === '' || x === '-') return 0;
+    if (x === '') return 0;
     if (!/^-?\d+$/.test(x)) return NaN;
     const n = Number(x);
     return Number.isSafeInteger(n) && Math.abs(n) <= 2000000000 ? n : NaN;
@@ -1672,7 +1672,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     }
     if (chipKeys(lt)) { // 4k §1-6：チップ・祝儀の枚（変わった人だけ）＋1枚の pt（持っている値と違う時だけ）
       const cv = chipValIn(cvT);
-      if (Number.isNaN(cv)) { mochiMsg = 'チップ1枚の pt は 0.1〜999.9 です。'; render(); return; }
+      if (Number.isNaN(cv)) { mochiMsg = Number.isNaN(mochiPt10In(cvT)) ? 'チップ1枚の pt が読めません（小数1桁まで）。' : 'チップ1枚の pt は 0.1〜999.9 です。'; render(); return; } // MOCHIDASH §2-5：読めない字と範囲の外で字を分ける
       let cAny = false;
       for (const p of mochiPeople(lt)) {
         if (!Object.prototype.hasOwnProperty.call(chips, p.member_id)) continue;
