@@ -108,6 +108,7 @@ const srv = http.createServer(async (q, r) => {
       if (c.share[0] === 'net' && ((args || {}).p_ops || []).some((o) => o.op === 'room_share')) { c.share.shift(); e.res = 'net'; r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify({ data: null, error: { message: 'Failed to fetch' }, status: 0 })); return; }
       e.res = mjWrite(uid, args, c); send(e.res); return;
     }
+    if (fn === 'mj_room_join') { const R = [...DB.entries()].find(([, x]) => args.p_way === 'url' && x.url_token === args.p_key); if (!R) { send({ ok: false, err: 'gone' }); return; } R[1].roles[uid] = 'nyu'; send({ ok: true, room_id: R[0], name: R[1].name, role: 'nyu', channel_key: R[1].channel_key }); return; } // SHARELG S12
     if (fn === 'mj_my_rooms') { send({ ok: true, rooms: [] }); return; }
     if (fn === 'mj_my_rules') { send({ ok: true, rules: [] }); return; }
     send({ ok: false, err: 'stub' }); return;
@@ -116,6 +117,7 @@ const srv = http.createServer(async (q, r) => {
   if (u === '/js/__core_real.mjs') u = '/js/gamen-core.mjs';
   if (u === '/js/sw-reg.js') { r.writeHead(200, { 'content-type': MT['.js'] }); r.end(''); return; }
   if (u === '/') u = '/index.html';
+  if (u.startsWith('/r/') && u.length === 35) u = '/taikyoku.html'; // vercel.json の /r/:token（S12）
   const f = path.join(ROOT, u.replace(/^\/+/, ''));
   if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); r.end(); return; }
   const ext = path.extname(f);
@@ -359,7 +361,7 @@ async function run(br, port) {
         await waitFor(async () => ((await lsRow(A.pg, uid, 'k1')) || {}).token === TD, 4000);
         await A.pg.click('#rShareTop');
         await A.pg.waitForSelector('#vMade:not([hidden])');
-        ok('S10 リーグの［共有］（' + dev + '）＝倉庫の url_token の URL・書かない', URLOK(await txt(A.pg, '#mUrl'), TD) && writes(dev).length === 0, await txt(A.pg, '#mUrl'));
+        ok('S10 リーグの［共有］（' + dev + '）＝倉庫の url_token の URL＋?league=（SHARELG）・書かない', URLOK(await txt(A.pg, '#mUrl'), TD + '?league=L1') && writes(dev).length === 0, await txt(A.pg, '#mUrl'));
       }
     });
     // S11 SHARETITLE（SIM-ZEN G2 NG5）：在る部屋の［部屋名と URL］＝題「共有」（「部屋ができた」と出さない）
@@ -370,6 +372,20 @@ async function run(br, port) {
       await A.pg.click('#rShare'); await A.pg.waitForSelector('#vMade:not([hidden])');
       ok('S11［部屋名と URL］の題＝「共有」', (await txt(A.pg, '#title')) === '共有', await txt(A.pg, '#title'));
     });
+    // S12 SHARELG：リーグの卓の URL（/r/<token>?league=）で入った人＝リーグの卓の頁（URL は ?room=&league=・リーグを読む）／?league の無い URL はリーグにしない
+    await step('S12', async () => {
+      const TD = HEX('k2-db'), TE = HEX('k3-db');
+      mkRoom('k2', { table: true, url_token: TD }); mkRoom('k3', { table: true, url_token: TE });
+      const A = await device('S12', 'u3', 'zz', {}, { url: `http://127.0.0.1:${port}/r/${TD}?league=L1` });
+      await open(A.pg, '#vRoom .r-top');
+      const w = await waitFor(async () => calls('S12', 'mj_read').some((x) => x.args.p_room_id === 'k2' && x.args.p_what === 'league' && (x.args.p_args || {}).league_id === 'L1'), 4000);
+      const u = await A.pg.evaluate(() => location.pathname + location.search);
+      ok('S12 リーグの URL で入る＝入って（url）リーグを読む・URL は ?room=k2&league=L1', calls('S12', 'mj_room_join').length === 1 && w >= 0 && u === '/taikyoku.html?room=k2&league=L1', { u, w });
+      const B = await device('S12b', 'u3', 'zz', {}, { url: `http://127.0.0.1:${port}/r/${TE}` });
+      await open(B.pg, '#vRoom .r-top');
+      const ub = await B.pg.evaluate(() => location.pathname + location.search);
+      ok('S12b ?league の無い URL＝リーグにしない（URL は ?room=k3 だけ・リーグを読まない）', ub === '/taikyoku.html?room=k3' && !calls('S12b', 'mj_read').some((x) => x.args.p_what === 'league'), ub);
+    });
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 6).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
   return { pass, fail, bad };
@@ -377,7 +393,7 @@ async function run(br, port) {
 
 const GR = 'js/gamen-room.mjs', GT = 'js/gamen-taikyoku.mjs';
 const MUT = [
-  { file: GT, from: "const share = !viewQ && room.kind !== 'solo' && !room.fromDb ? () => showMade(room, null, '共有') : null;", to: "const share = !viewQ && room.kind !== 'solo' && !room.fromDb ? () => showMade(room, null) : null;", name: '在る部屋の［部屋名と URL］を「部屋ができた」（S11）', only: 'S11' },
+  { file: GT, from: "const share = !viewQ && room.kind !== 'solo' && !room.fromDb ? () => showMade(room, null, '共有', lid) : null;", to: "const share = !viewQ && room.kind !== 'solo' && !room.fromDb ? () => showMade(room, null, undefined, lid) : null;", name: '在る部屋の［部屋名と URL］を「部屋ができた」（S11）', only: 'S11' },
   { file: GR, from: "const shareOk = !!onShare && !shut() && ", to: "const shareOk = !!onShare && ", name: '終えた部屋・見るだけにも［共有］', only: 'S1' },
   { file: GR, from: "(room.owner !== true || st.needs_upload)", to: "(room.owner !== true)", name: '端末だけの写しにも［共有］', only: 'S1' },
   { file: 'css/gamen.css', from: '.r-tochu-top { display: flex; justify-content: flex-end; gap: 8px;', to: '.r-tochu-top { display: flex; gap: 8px;', name: '［共有］を右に寄せない', only: 'S1' },
@@ -400,6 +416,10 @@ const MUT = [
   { file: GR, from: "if (flip && reopen && !SHARE_REOPENED.has(uid + ':' + rid)) { SHARE_REOPENED.add(uid + ':' + rid); reopen(); return; }", to: "", name: 'solo→shared で開き直さない', only: 'S8' },
   { file: GR, from: "    if (flip) patch.kind = 'shared';\n", to: '', name: 'solo→shared の kind を写さない', only: 'S8,S6' },
   { file: GR, from: "const shareOk = !!onShare && !shut() && ", to: "const shareOk = !!onShare && !LG && !shut() && ", name: 'リーグの卓の頁に［共有］を出さない', only: 'S10' },
+  { file: GT, from: "roomUrl(room.token) + (lid ? '?league=' + encodeURIComponent(lid) : '')", to: "roomUrl(room.token)", name: 'リーグの［共有］の URL にリーグを付けない（SHARELG）', only: 'S10' },
+  { file: GT, from: ": share ? () => showMade(room, null, '共有', lid) : null; // SHARE v2.1 §2-1", to: ": share ? () => showMade(room, null, '共有') : null; // SHARE v2.1 §2-1", name: '頁の上の［共有］にリーグを渡さない（SHARELG）', only: 'S10' },
+  { file: GT, from: "urlJoin(ent.token, new URLSearchParams(location.search).get('league') || undefined)", to: "urlJoin(ent.token)", name: 'URL のリーグを読まない（SHARELG）', only: 'S12' },
+  { file: GT, from: "  openRoom(res.room_id, undefined, lid);\n}", to: "  openRoom(res.room_id);\n}", name: '入った後にリーグで開かない（SHARELG）', only: 'S12' },
   { file: GR, from: "&& r.url_token !== room.token) patch.token = r.url_token;", to: "&& !room.token) patch.token = r.url_token;", name: '控えの token を倉庫の字より先にする', only: 'S9' },
 ];
 
