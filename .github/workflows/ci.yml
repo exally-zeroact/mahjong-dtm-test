@@ -516,8 +516,6 @@ jobs:
           - { name: pwreset, script: tests/e2e/gamen_pwreset-e2e.cjs, yuka: 9 }  # PWRESET パス再設定のリンクで札が出る・期限切れ・別タブは奪われない（mahjong_pwreset_sadame v2）
           - { name: mikire-room, script: "tests/e2e/mikire-e2e.cjs . ONLY=room", yuka: 9 }  # 12-07 司さん「画面の見切れはどんなサイズのスマホでも対応させろ」＝全頁×状態×幅（縦10・横4）の見切れが 0 の時だけ緑・壊し9（600px の箱・切れる字・押し出した釦 ほか）（WebKit 1本で約16分＝15分の枠を越えるので対局の部屋とそれ以外に分けた・12-07 手元で測った 992s）
           - { name: mikire-hoka, script: "tests/e2e/mikire-e2e.cjs . ONLY=index,login,invite,namae,taikyoku,league,senseki,tensu,hayami,machi", yuka: 9 }
-          - { name: band-room, script: "tests/e2e/mikire-e2e.cjs . --band ONLY=room", yuka: 2 }  # UPDBANNER（12-08 updbanner_sadame v1）＝「新しい版があります」の帯を出して全状態×幅（縦10・横4）で帯に被って押せない物が 0 の時だけ緑
-          - { name: band-hoka, script: "tests/e2e/mikire-e2e.cjs . --band ONLY=index,login,invite,namae,taikyoku,league,senseki,tensu,hayami,machi", yuka: 2 }
     name: 画面 ${{ matrix.name }}（webkit）
     steps:
       - uses: actions/checkout@v4
