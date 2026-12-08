@@ -33,6 +33,9 @@ const LEA = `insert into mahjong.leagues(room_id,name,rule_set_id,rule_version,o
 
 /* [名前, 通るべきか, SQL, 弾く決まり（名か sqlstate）]。前置きで仮の人 U・U2（auth.users）・部屋 R（持ち主 U）・
    ルール S（4人・トップ取り）・S3（3人・消える）・開催日 D・卓 T・半荘 H・人 M を作る */
+const RK4 = `mahjong_private.mj_rules_ok('{"players":4}')`;
+/* N2 鍵を1つ足した見立て（case の savepoint で戻る）：mj_rule_keys に鍵 zz_new（bool・既定 false）を足す＝鍵を足す日と同じ形（mj_rules_ok が既定を埋める） */
+const ZZ = `insert into mahjong.mj_rule_keys(key,kind,nullable,def4,def3,need) values ('zz_new','bool',false,'false','false',false)`;
 const CASES = [
   ['cells.value 2000000000（A18 の線 M）は通る', true, `insert into mahjong.cells(hanchan_id,seat,value) values (:H,0,2000000000)`],
   ['cells.value -2000000000 は通る', true, `insert into mahjong.cells(hanchan_id,seat,value) values (:H,2,-2000000000)`],
@@ -55,23 +58,23 @@ const CASES = [
   ['tables は rate_mode=num で rate 無しは弾く', false, `insert into mahjong.tables(room_id,session_id,label,players,rule_set_id,rule_version,rate_mode) values (:R,:D,'卓9',4,:S,1,'num')`],
   ['tables は rate_mode=session で rate 在りは弾く', false, `insert into mahjong.tables(room_id,session_id,label,players,rule_set_id,rule_version,rate_mode,rate) values (:R,:D,'卓9',4,:S,1,'session',100)`],
   ['tables.players 5 は弾く', false, `insert into mahjong.tables(room_id,session_id,label,players,rule_set_id,rule_version) values (:R,:D,'卓9',5,:S,1)`],
-  ['hanchans.players と写しの players が違うと弾く', false, `insert into mahjong.hanchans(id,room_id,table_id,players,seats,rule_set_id,rule_version,rules_snapshot) values (gen_random_uuid(),:R,:T,3,'{}',:S,1,'{"players":4}')`],
+  ['hanchans.players と写しの players が違うと弾く', false, `insert into mahjong.hanchans(id,room_id,table_id,players,seats,rule_set_id,rule_version,rules_snapshot) values (gen_random_uuid(),:R,:T,3,'{}',:S,1,mahjong_private.mj_rules_ok('{"players":4}'))`],
   ['hanchans の写しに players が無いと弾く', false, `insert into mahjong.hanchans(id,room_id,table_id,players,seats,rule_set_id,rule_version,rules_snapshot) values (gen_random_uuid(),:R,:T,4,'{}',:S,1,'{}')`],
-  ['トップ取りの半荘に消えた供託 1000 は弾く', false, `insert into mahjong.hanchans(id,room_id,table_id,players,seats,rule_set_id,rule_version,rules_snapshot,lost_kyotaku) values (gen_random_uuid(),:R,:T,4,'{}',:S,1,'{"players":4,"kyotaku_end":"top"}',1000)`],
-  ['写しに kyotaku_end が無い半荘に 1000 は弾く', false, `insert into mahjong.hanchans(id,room_id,table_id,players,seats,rule_set_id,rule_version,rules_snapshot,lost_kyotaku) values (gen_random_uuid(),:R,:T,4,'{}',:S,1,'{"players":4}',1000)`],
-  ['消える半荘に 2000000000 は通る', true, `insert into mahjong.hanchans(id,room_id,table_id,players,seats,rule_set_id,rule_version,rules_snapshot,lost_kyotaku) values (gen_random_uuid(),:R,:T,3,'{}',:S3,1,'{"players":3,"kyotaku_end":"kieru"}',2000000000)`],
-  ['消える半荘に 2000001000 は弾く', false, `insert into mahjong.hanchans(id,room_id,table_id,players,seats,rule_set_id,rule_version,rules_snapshot,lost_kyotaku) values (gen_random_uuid(),:R,:T,3,'{}',:S3,1,'{"players":3,"kyotaku_end":"kieru"}',2000001000)`],
-  ['消える半荘に 1500 は弾く（1000 の倍数でない）', false, `insert into mahjong.hanchans(id,room_id,table_id,players,seats,rule_set_id,rule_version,rules_snapshot,lost_kyotaku) values (gen_random_uuid(),:R,:T,3,'{}',:S3,1,'{"players":3,"kyotaku_end":"kieru"}',1500)`],
-  ['ton_order が人数と違う長さは弾く', false, `insert into mahjong.hanchans(id,room_id,table_id,players,seats,rule_set_id,rule_version,rules_snapshot,ton_order) values (gen_random_uuid(),:R,:T,4,'{}',:S,1,'{"players":4}','["a","b","c"]')`],
+  ['トップ取りの半荘に消えた供託 1000 は弾く', false, `insert into mahjong.hanchans(id,room_id,table_id,players,seats,rule_set_id,rule_version,rules_snapshot,lost_kyotaku) values (gen_random_uuid(),:R,:T,4,'{}',:S,1,mahjong_private.mj_rules_ok('{"players":4,"kyotaku_end":"top"}'),1000)`],
+  ['写しに kyotaku_end が無い半荘に 1000 は弾く', false, `insert into mahjong.hanchans(id,room_id,table_id,players,seats,rule_set_id,rule_version,rules_snapshot,lost_kyotaku) values (gen_random_uuid(),:R,:T,4,'{}',:S,1,mahjong_private.mj_rules_ok('{"players":4}'),1000)`],
+  ['消える半荘に 2000000000 は通る', true, `insert into mahjong.hanchans(id,room_id,table_id,players,seats,rule_set_id,rule_version,rules_snapshot,lost_kyotaku) values (gen_random_uuid(),:R,:T,3,'{}',:S3,1,mahjong_private.mj_rules_ok('{"players":3,"kyotaku_end":"kieru"}'),2000000000)`],
+  ['消える半荘に 2000001000 は弾く', false, `insert into mahjong.hanchans(id,room_id,table_id,players,seats,rule_set_id,rule_version,rules_snapshot,lost_kyotaku) values (gen_random_uuid(),:R,:T,3,'{}',:S3,1,mahjong_private.mj_rules_ok('{"players":3,"kyotaku_end":"kieru"}'),2000001000)`],
+  ['消える半荘に 1500 は弾く（1000 の倍数でない）', false, `insert into mahjong.hanchans(id,room_id,table_id,players,seats,rule_set_id,rule_version,rules_snapshot,lost_kyotaku) values (gen_random_uuid(),:R,:T,3,'{}',:S3,1,mahjong_private.mj_rules_ok('{"players":3,"kyotaku_end":"kieru"}'),1500)`],
+  ['ton_order が人数と違う長さは弾く', false, `insert into mahjong.hanchans(id,room_id,table_id,players,seats,rule_set_id,rule_version,rules_snapshot,ton_order) values (gen_random_uuid(),:R,:T,4,'{}',:S,1,mahjong_private.mj_rules_ok('{"players":4}'),'["a","b","c"]')`],
   ['rule_sets の players 5 は弾く', false, `insert into mahjong.rule_sets(id,version,room_id,rules) values (gen_random_uuid(),1,:R,'{"players":5}')`],
   ['rule_sets の players 無しは弾く', false, `insert into mahjong.rule_sets(id,version,room_id,rules) values (gen_random_uuid(),1,:R,'{}')`],
   ['rule_sets の kyotaku_end x は弾く', false, `insert into mahjong.rule_sets(id,version,room_id,rules) values (gen_random_uuid(),1,:R,'{"players":4,"kyotaku_end":"x"}')`],
   ['rule_sets の rate 15 は弾く', false, `insert into mahjong.rule_sets(id,version,room_id,rules) values (gen_random_uuid(),1,:R,'{"players":4,"rate":15}')`],
   ['rule_sets の rate が字 "100" は弾く', false, `insert into mahjong.rule_sets(id,version,room_id,rules) values (gen_random_uuid(),1,:R,'{"players":4,"rate":"100"}')`],
-  ['rule_sets の rate 2000000000 は通る', true, `insert into mahjong.rule_sets(id,version,room_id,rules) values (gen_random_uuid(),1,:R,'{"players":4,"rate":2000000000}')`],
+  ['rule_sets の rate 2000000000 は通る', true, `insert into mahjong.rule_sets(id,version,room_id,rules) values (gen_random_uuid(),1,:R,mahjong_private.mj_rules_ok('{"players":4,"rate":2000000000}'))`],
   ['rule_sets の rate 2000000010 は弾く', false, `insert into mahjong.rule_sets(id,version,room_id,rules) values (gen_random_uuid(),1,:R,'{"players":4,"rate":2000000010}')`],
   ['rule_sets の rate 9 は弾く', false, `insert into mahjong.rule_sets(id,version,room_id,rules) values (gen_random_uuid(),1,:R,'{"players":4,"rate":9}')`],
-  ['rule_sets の rate null は通る', true, `insert into mahjong.rule_sets(id,version,room_id,rules) values (gen_random_uuid(),1,:R,'{"players":4,"rate":null}')`],
+  ['rule_sets の rate null は通る', true, `insert into mahjong.rule_sets(id,version,room_id,rules) values (gen_random_uuid(),1,:R,mahjong_private.mj_rules_ok('{"players":4,"rate":null}'))`],
   ['A18 rule_sets の rate の check は1本（無名の古い物が残らない）', true, `perform 1/(select case when count(*) = 1 then 1 else 0 end from pg_constraint where conrelid = 'mahjong.rule_sets'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%rate%')`],
   ['A18 sessions の rate の check は1本', true, `perform 1/(select case when count(*) = 1 then 1 else 0 end from pg_constraint where conrelid = 'mahjong.sessions'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%rate >= 10%')`],
   ['A18 tables の rate の範囲の check は1本（mochi_rate の check は外して数える）', true, `perform 1/(select case when count(*) = 1 then 1 else 0 end from pg_constraint where conrelid = 'mahjong.tables'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%rate >= 10%' and pg_get_constraintdef(oid) not like '%mochi_rate%')`],
@@ -84,7 +87,7 @@ const CASES = [
   /* 2c-3c' やきとりは extras の種 'yaki'（チップと同じ ±・write6_yaki_sadame.md v1.1）＝半荘の列 yakitori・yakitori_version と mj_yaki_ok は落とした */
   ["extras.kind 'yaki' は通る（2c-3c'）", true, `insert into mahjong.extras(table_id,member_id,kind,value) values (:T,:M,'yaki',-3)`],
   ["extras.kind 'yakix' は弾く", false, `insert into mahjong.extras(table_id,member_id,kind,value) values (:T,:M,'yakix',1)`, 'extras_kind_ok'],
-  ['hanchans の列 yakitori・yakitori_version と mj_yaki_ok が無い（在れば 0 で割って弾く）', true, `insert into mahjong.hanchans(id,room_id,table_id,players,seats,rule_set_id,rule_version,rules_snapshot) select gen_random_uuid(),:R,:T,4,'{}',:S,1,'{"players":4}' where 1 / (case when not exists (select 1 from information_schema.columns where table_schema = 'mahjong' and table_name = 'hanchans' and column_name in ('yakitori', 'yakitori_version')) and not exists (select 1 from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace where n.nspname = 'mahjong_private' and p.proname = 'mj_yaki_ok') then 1 else 0 end) = 1`],
+  ['hanchans の列 yakitori・yakitori_version と mj_yaki_ok が無い（在れば 0 で割って弾く）', true, `insert into mahjong.hanchans(id,room_id,table_id,players,seats,rule_set_id,rule_version,rules_snapshot) select gen_random_uuid(),:R,:T,4,'{}',:S,1,mahjong_private.mj_rules_ok('{"players":4}') where 1 / (case when not exists (select 1 from information_schema.columns where table_schema = 'mahjong' and table_name = 'hanchans' and column_name in ('yakitori', 'yakitori_version')) and not exists (select 1 from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace where n.nspname = 'mahjong_private' and p.proname = 'mj_yaki_ok') then 1 else 0 end) = 1`],
   ['飛び賞の受け取りが飛んだ席と同じは弾く', false, `insert into mahjong.tobi(hanchan_id,busted_seat,receiver) values (:H,2,2)`],
   ['飛び賞の「全員から」(-1) は通る', true, `insert into mahjong.tobi(hanchan_id,busted_seat,receiver) values (:H,3,-1)`],
   ['totals の2行目は弾く', false, `insert into mahjong.totals(id) values (2)`],
@@ -128,7 +131,7 @@ const CASES = [
   ['マスに端末を書いたら弾く', false, `insert into mahjong.cells(hanchan_id,seat,value,updated_by_device) values (:H,2,0,gen_random_uuid())`, 'cells_no_device'],
   ['マスに人を書くのは通る', true, `insert into mahjong.cells(hanchan_id,seat,value,updated_by_user) values (:H,2,0,:U)`],
   ['チップに端末を書いたら弾く', false, `insert into mahjong.extras(table_id,member_id,kind,value,updated_by_device) values (:T,:M,'chip',1,gen_random_uuid())`, 'extras_no_device'],
-  ['半荘に端末を書いたら弾く', false, `insert into mahjong.hanchans(id,room_id,table_id,players,seats,rule_set_id,rule_version,rules_snapshot,created_by_device) values (gen_random_uuid(),:R,:T,4,'{}',:S,1,'{"players":4}',gen_random_uuid())`, 'hanchans_no_device'],
+  ['半荘に端末を書いたら弾く', false, `insert into mahjong.hanchans(id,room_id,table_id,players,seats,rule_set_id,rule_version,rules_snapshot,created_by_device) values (gen_random_uuid(),:R,:T,4,'{}',:S,1,mahjong_private.mj_rules_ok('{"players":4}'),gen_random_uuid())`, 'hanchans_no_device'],
   ['精算の締めに端末を書いたら弾く', false, `insert into mahjong.settle_snaps(room_id,session_id,rev,content,used,missing,made_by_device) values (:R,:D,1,'{}','{}','{}',gen_random_uuid())`, 'settle_snaps_no_device'],
   /* ── v18：履歴の押した人 ── */
   ['履歴の行は押した人と役で通る', true, `${HIS},actor_user_id,actor_role) values (:R,gen_random_uuid(),'cell_set','cells',:U,'nyu')`],
@@ -149,6 +152,34 @@ const CASES = [
   ['mj_ops の re 抜けは弾く（既定なし）', false, `insert into mahjong.mj_ops(name,who_plain,who_league,on_deleted,writes_history,revert,versioned) values ('zz_check','nyu','same',false,true,'none',false)`, '23502'],
   ['mj_ops の on_deleted 抜けは弾く（既定なし）', false, `insert into mahjong.mj_ops(name,who_plain,who_league,writes_history,revert,versioned,re) values ('zz_check','nyu','same',true,'none',false,'no')`, '23502'],
   ['mj_ops の versioned 抜けは弾く（既定なし）', false, `insert into mahjong.mj_ops(name,who_plain,who_league,on_deleted,writes_history,revert,re) values ('zz_check','nyu','same',false,true,'none','no')`, '23502'],
+  /* ── ONEBAD N2/N3（onebad_n23_sadame v7 §3(c)(d)・§4）：読めないルールの行・名前の組を倉庫に生まない ──
+     3表は「mj_rules_ok の答えと字（::text）で同じ」だけ入る（jsonb の = は 100.0＝100 にする＝text で比べる）。
+     rules を字で変えない update は trigger が走らない（鍵を足す日に古い半荘の取消・飛び賞が止まらない）。 */
+  ...['rule_sets', 'account_rules', 'hanchans'].flatMap((tb) => {
+    const ins = (r) => tb === 'rule_sets' ? `insert into mahjong.rule_sets(id,version,room_id,rules) values (gen_random_uuid(),1,:R,${r})`
+      : tb === 'account_rules' ? `insert into mahjong.account_rules(user_id,players,rules) values (:U2,4,${r})`
+      : `insert into mahjong.hanchans(id,room_id,table_id,players,seats,rule_set_id,rule_version,rules_snapshot) values (gen_random_uuid(),:R,:T,4,'{}',:S,1,${r})`;
+    return [
+      [`N2 ${tb}：mj_rules_ok の形（rate 100）は通る`, true, ins(`mahjong_private.mj_rules_ok('{"players":4,"rate":100}')`)],
+      [`N2 ${tb}：rate 100.0 は弾く（= では同じ・字で違う）`, false, ins(`jsonb_set(mahjong_private.mj_rules_ok('{"players":4,"rate":100}'),'{rate}','100.0')`), 'mj_range:(rules_shape)'],
+      [`N2 ${tb}：start_pts 25000.0 は弾く`, false, ins(`jsonb_set(${RK4},'{start_pts}','25000.0')`), 'mj_range:(rules_shape)'],
+      [`N2 ${tb}：鍵の欠け（aka 無し）は弾く`, false, ins(`${RK4} - 'aka'`), 'mj_range:(rules_shape)'],
+      [`N2 ${tb}：mj_rules_ok が例外の形（players 5）は弾く`, false, ins(`'{"players":5}'::jsonb`)],
+    ];
+  }),
+  ['N2 rule_sets の rules を 25000.0 に書き直すのは弾く', false, `update mahjong.rule_sets set rules = jsonb_set(rules,'{start_pts}','25000.0') where id = :S`, 'mj_range:(rules_shape)'],
+  ['N2 hanchans の写しを字の違う形に書き直すのは弾く', false, `update mahjong.hanchans set rules_snapshot = rules_snapshot - 'aka' where id = :H`, 'mj_range:(rules_shape)'],
+  ['N2 rules を変えない update（取消・飛び賞・やき鳥）は通る', true, `update mahjong.hanchans set voided = true, tobi_to = '{}'::jsonb, yaki_r = '[]'::jsonb, version = version + 1 where id = :H`],
+  ['N2 rules に同じ値を入れ直す update は通る（WHEN で走らない）', true, `update mahjong.rule_sets set rules = rules where id = :S`],
+  /* 鍵を1つ足した見立て：mj_rule_keys に1行足す（この case の savepoint で戻る）。古い半荘（zz_new 無し）の rules を変えない update は通り、
+     写しを書き直すと新しい形で比べて弾く＝trigger は差し替えた mj_rules_ok を見ている。rule_sets を mj_rules_ok で埋め直す update は通る（811 の注の順） */
+  ['N2 鍵を足した見立て：古い半荘の取消・飛び賞は通る', true, `${ZZ}; update mahjong.hanchans set voided = true, tobi_to = '{}'::jsonb, version = version + 1 where id = :H`],
+  ['N2 鍵を足した見立て：古い写しの書き直しは弾く（trigger が新しい mj_rules_ok を見る）', false, `${ZZ}; update mahjong.hanchans set rules_snapshot = jsonb_set(rules_snapshot,'{aka}','2') where id = :H`, 'mj_range:(rules_shape)'],
+  ['N2 鍵を足した見立て：rule_sets を mj_rules_ok で埋め直すのは通る', true, `${ZZ}; update mahjong.rule_sets set rules = mahjong_private.mj_rules_ok(rules) where id = :S`],
+  ['N3 名前の組の名の前後に空白は弾く', false, `insert into mahjong.account_name_groups(user_id,shown_name) values (:U,' 甲')`, 'account_name_groups_trim_ok'],
+  ['N3 名前の組の名（前後に空白なし）は通る', true, `insert into mahjong.account_name_groups(user_id,shown_name) values (:U,'甲 乙')`],
+  ['N3 kind n の key がそろえた字でない（Ａ）は弾く', false, `with g as (insert into mahjong.account_name_groups(user_id,shown_name) values (:U,'甲') returning group_id) insert into mahjong.account_name_keys(user_id,name_key,group_id,kind) select :U,'Ａ',group_id,'n' from g`, 'account_name_keys_nkey_ok'],
+  ['N3 kind n の key がそろえた字（mj_name_key の答え）は通る', true, `with g as (insert into mahjong.account_name_groups(user_id,shown_name) values (:U,'甲') returning group_id) insert into mahjong.account_name_keys(user_id,name_key,group_id,kind) select :U,mahjong_private.mj_name_key('Ａ'),group_id,'n' from g`],
 ];
 
 /* ★全部を1つの do の塊で走らせ、最後にわざと例外で結果を返す★
@@ -171,12 +202,12 @@ begin
     (v_u2, v_u2::text || '@${MAIL}', 'authenticated', 'authenticated', false);
   insert into mahjong.rooms(id,name,room_no,pass_hash,url_token_hash,owner_user_id,channel_key)
     values (v_r,'試験の部屋',lpad((floor(random()*1e8))::bigint::text,8,'0'),'p',md5(random()::text),v_u,md5(random()::text));
-  insert into mahjong.rule_sets(id,version,room_id,rules) values (v_s,1,v_r,'{"players":4,"kyotaku_end":"top"}');
-  insert into mahjong.rule_sets(id,version,room_id,rules) values (v_s3,1,v_r,'{"players":3,"kyotaku_end":"kieru"}');
+  insert into mahjong.rule_sets(id,version,room_id,rules) values (v_s,1,v_r,mahjong_private.mj_rules_ok('{"players":4,"kyotaku_end":"top"}'));
+  insert into mahjong.rule_sets(id,version,room_id,rules) values (v_s3,1,v_r,mahjong_private.mj_rules_ok('{"players":3,"kyotaku_end":"kieru"}'));
   update mahjong.rooms set rule_set_id=v_s, rule_version=1 where id=v_r;
   insert into mahjong.sessions(id,room_id,date,rule_set_id,rule_version) values (v_d,v_r,current_date,v_s,1);
   insert into mahjong.tables(id,room_id,session_id,label,players,rule_set_id,rule_version) values (v_t,v_r,v_d,'卓1',4,v_s,1);
-  insert into mahjong.hanchans(id,room_id,table_id,players,seats,rule_set_id,rule_version,rules_snapshot) values (v_h,v_r,v_t,4,'{}',v_s,1,'{"players":4}');
+  insert into mahjong.hanchans(id,room_id,table_id,players,seats,rule_set_id,rule_version,rules_snapshot) values (v_h,v_r,v_t,4,'{}',v_s,1,mahjong_private.mj_rules_ok('{"players":4}'));
   insert into mahjong.members(id,room_id,name,name_key) values (v_m,v_r,'甲','こう');
 ${cases.join(String.fromCharCode(10))}
   raise exception 'MJRESULT%', res::text;
@@ -288,7 +319,7 @@ end $m$;`;
     insert into auth.users(id,email,aud,role,is_anonymous) values (v_u, v_u::text || '@${MAIL}', 'authenticated', 'authenticated', false);
     insert into mahjong.rooms(id,name,room_no,pass_hash,url_token_hash,owner_user_id,channel_key)
       values (v_r,'試験の部屋',lpad((floor(random()*1e8))::bigint::text,8,'0'),'p',md5(random()::text),v_u,md5(random()::text));
-    insert into mahjong.rule_sets(id,version,room_id,rules) values (v_s,1,v_r,'{"players":4}');
+    insert into mahjong.rule_sets(id,version,room_id,rules) values (v_s,1,v_r,mahjong_private.mj_rules_ok('{"players":4}'));
     update mahjong.rooms set rule_set_id=v_s, rule_version=1 where id=v_r;
     insert into mahjong.sessions(id,room_id,date,rule_set_id,rule_version) values (v_d,v_r,current_date,v_s,1);
     insert into mahjong.tables(id,room_id,session_id,label,players,rule_set_id,rule_version,chain_head,chain_no) values

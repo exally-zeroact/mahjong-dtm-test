@@ -64,7 +64,7 @@ const mkRoom = (v, rs, o, m, extra = {}) => `
   insert into mahjong.rooms (id, name, room_no, pass_hash, url_token_hash, owner_user_id, channel_key, created_at, last_write_at, closed_at, deleted_at)
     values (${v}, '${NB}' || left(${v}::text, 8), lpad((floor(random() * 100000000))::bigint::text, 8, '0'), 'x', md5(random()::text) || md5(random()::text),
             us[${o}], md5(random()::text), now() - interval '1 day', now() - make_interval(mins => ${m}), ${extra.closed || 'null'}, ${extra.deleted || 'null'});
-  insert into mahjong.rule_sets (id, version, room_id, rules) values (${rs}, 1, ${v}, '{"players":4}');
+  insert into mahjong.rule_sets (id, version, room_id, rules) values (${rs}, 1, ${v}, mahjong_private.mj_rules_ok('{"players":4}'));
   update mahjong.rooms set rule_set_id = ${rs}, rule_version = 1 where id = ${v};
   insert into mahjong.room_accounts (room_id, user_id, role, joined_via) values (${v}, us[${o}], 'kan', 'create');`;
 /* 開催（s）を日 dt で・voided sv／卓（t）voided tv／半荘 n（voided は nv 個） */
@@ -74,7 +74,7 @@ const mkDay = (v, rs, dt, sv, tabs) => `
   ${tabs.map(([tv, n, nv]) => `t := gen_random_uuid();
   insert into mahjong.tables (id, room_id, session_id, label, players, voided, rule_set_id, rule_version, created_at) values (t, ${v}, s, 'A', 4, ${tv}, ${rs}, 1, clock_timestamp());
   insert into mahjong.hanchans (id, room_id, table_id, players, seats, rule_set_id, rule_version, rules_snapshot, voided)
-    select gen_random_uuid(), ${v}, t, 4, '{}'::jsonb, ${rs}, 1, '{"players":4}'::jsonb, k <= ${nv} from generate_series(1, ${n}) k;`).join('\n  ')}`;
+    select gen_random_uuid(), ${v}, t, 4, '{}'::jsonb, ${rs}, 1, mahjong_private.mj_rules_ok('{"players":4}'), k <= ${nv} from generate_series(1, ${n}) k;`).join('\n  ')}`;
 
 /* 表の組 c を人1 の部屋（id は JS で決める）にする。並び＝配列の順（created_at は clock_timestamp）。鎖の印（chain_head・chain_no）は next から付ける */
 const U = () => crypto.randomUUID();
@@ -86,7 +86,7 @@ function mkCase(c, i) {
   out.push(`insert into mahjong.rooms (id, name, room_no, pass_hash, url_token_hash, owner_user_id, channel_key, created_at, last_write_at)
     values ('${v}', '${NB}' || 'c${i}', lpad((floor(random() * 100000000))::bigint::text, 8, '0'), 'x', md5(random()::text) || md5(random()::text),
             us[1], md5(random()::text), now() - interval '1 day', now() - make_interval(mins => ${100 + i}));
-  insert into mahjong.rule_sets (id, version, room_id, rules) values ('${g}', 1, '${v}', '{"players":4}'), ('${g}', 2, '${v}', '{"players":3}');
+  insert into mahjong.rule_sets (id, version, room_id, rules) values ('${g}', 1, '${v}', mahjong_private.mj_rules_ok('{"players":4}')), ('${g}', 2, '${v}', mahjong_private.mj_rules_ok('{"players":3}'));
   update mahjong.rooms set rule_set_id = '${g}', rule_version = 1 where id = '${v}';
   insert into mahjong.room_accounts (room_id, user_id, role, joined_via) values ('${v}', us[1], 'kan', 'create');`);
   if (mid.length) out.push(`insert into mahjong.members (id, room_id, name, name_key) values ${mid.map((m, k) => `('${m}', '${v}', 'm${k + 1}', 'm${k + 1}')`).join(', ')};`);
@@ -109,7 +109,7 @@ function mkCase(c, i) {
       for (const hc of t.hanchans) {
         const seats = Object.fromEntries((hc.seats || Array.from({ length: p }, (_, k) => 'm' + (k + 1))).map((nm, k) => [String(k), M(nm)]));
         out.push(`insert into mahjong.hanchans (id, room_id, table_id, players, seats, rule_set_id, rule_version, rules_snapshot, voided, created_at)
-    select gen_random_uuid(), '${v}', '${tid[t.key]}', ${p}, ${L(JSON.stringify(seats))}::jsonb, '${g}', ${p === 3 ? 2 : 1}, '{"players":${p}}'::jsonb, ${!!hc.voided}, clock_timestamp()
+    select gen_random_uuid(), '${v}', '${tid[t.key]}', ${p}, ${L(JSON.stringify(seats))}::jsonb, '${g}', ${p === 3 ? 2 : 1}, mahjong_private.mj_rules_ok('{"players":${p}}'), ${!!hc.voided}, clock_timestamp()
       from generate_series(1, ${hc.n});`);
       }
     }
@@ -235,7 +235,7 @@ begin
         insert into mahjong.hanchans (id, room_id, table_id, players, seats, rule_set_id, rule_version, rules_snapshot)
         select gen_random_uuid(), vb, t, 4,
                jsonb_build_object('0', 'p' || (j % 5), '1', 'p' || ((j + 1) % 5), '2', 'p' || ((j + 2) % 5), '3', 'p' || ((j + 3) % 5)),
-               gb, 1, '{"players":4}'::jsonb from generate_series(1, 80) j;
+               gb, 1, mahjong_private.mj_rules_ok('{"players":4}') from generate_series(1, 80) j;
       end loop;
     else
       s := gen_random_uuid();
@@ -246,7 +246,7 @@ begin
         insert into mahjong.hanchans (id, room_id, table_id, players, seats, rule_set_id, rule_version, rules_snapshot)
         select gen_random_uuid(), vb, t, 4,
                jsonb_build_object('0', 'p' || (j % 5), '1', 'p' || ((j + 1) % 5), '2', 'p' || ((j + 2) % 5), '3', 'p' || ((j + 3) % 5)),
-               gb, 1, '{"players":4}'::jsonb from generate_series(1, 20) j;
+               gb, 1, mahjong_private.mj_rules_ok('{"players":4}') from generate_series(1, 20) j;
       end loop;
     end if;
   end loop;
@@ -267,10 +267,14 @@ begin
         select gen_random_uuid(), vbig, s, 'A', 4, gbig, 1, t, c from generate_series(1, 29999) c;
   create temp table _ch on commit drop as select x.id, x.chain_no from mahjong.tables x where x.id = t or x.chain_head = t;
   create index on _ch(chain_no); analyze _ch;
+  /* N2/N3：3万行の作りだけ rules の形の trigger を外す（行ごとに mj_rules_ok を回すと statement timeout）。
+     入れる写しは1回だけ mj_rules_ok を通した物＝形は同じ。塊ごと戻すので trigger も元のまま */
+  alter table mahjong.hanchans disable trigger mj_rules_shape_ins;
   insert into mahjong.hanchans (id, room_id, table_id, players, seats, rule_set_id, rule_version, rules_snapshot)
         select gen_random_uuid(), vbig, _ch.id, 4,
                jsonb_build_object('0', 'p' || (j % 20), '1', 'q' || ((j / 20) % 20), '2', 'r' || ((j / 400) % 20), '3', 's' || (j % 17)),
-               gb, 1, '{"players":4}'::jsonb from generate_series(1, 30000) j join _ch on _ch.chain_no = j - 1;
+               gb, 1, (select mahjong_private.mj_rules_ok('{"players":4}')) from generate_series(1, 30000) j join _ch on _ch.chain_no = j - 1;
+  alter table mahjong.hanchans enable trigger mj_rules_shape_ins;
   analyze mahjong.hanchans;
   ms := '{}';
   for i in 1..5 loop t0 := clock_timestamp(); begin r := ${MY('null', 'null', 50, 'true')}; exception when others then r := jsonb_build_object('raised', sqlerrm, 'rooms', '[]'::jsonb); end; ms := ms || (extract(epoch from clock_timestamp() - t0) * 1000)::float8; end loop;
@@ -297,7 +301,7 @@ begin
     insert into mahjong.hanchans (id, room_id, table_id, players, seats, rule_set_id, rule_version, rules_snapshot)
         select gen_random_uuid(), vb, t, 4,
                jsonb_build_object('0', 'p' || (j % 5), '1', 'p' || ((j + 1) % 5), '2', 'p' || ((j + 2) % 5), '3', 'p' || ((j + 3) % 5)),
-               gb, 1, '{"players":4}'::jsonb from generate_series(1, 8) j;
+               gb, 1, mahjong_private.mj_rules_ok('{"players":4}') from generate_series(1, 8) j;
     if rk % 61 <> 0 then
       insert into mahjong.settle_snaps (room_id, session_id, rev, content, used, missing) values (vb, s, 1, '{}', '{}', '[]');
     end if;

@@ -809,6 +809,9 @@ end $ncdo$;
 
 -- ── ルールの鍵の表（★正本★・種は下の rk 札で囲んだ jsonb の字1本＝lib/rules.mjs の RULE_KEYS と同じ・tests/rules-keys.test.mjs が CI で比べる）──
 -- ★鍵を後から足す日は、新しい鍵の既定を「足す前の振る舞い」と同じ値に限る（古い rules_snapshot の pt を変えない）★
+-- ★鍵を足す日は、同じ apply の中で先に3表（rule_sets・account_rules・hanchans.rules_snapshot）の今の行を mj_rules_ok で埋め直す update を置く
+--   （下の mj_rules_shape の trigger は「rules が mj_rules_ok の答えと字で同じ」を見る＝埋めないと鍵の無い古い行の rules の書き直しが止まる）★
+-- ★写し（rules_snapshot）に在る鍵の範囲は狭めない・鍵も行も消さない（狭めると古い写しが mj_rules_ok を通らず、消すと過去の精算が黙って変わる）★
 -- ★在る鍵の既定を替える日（S2 hakoshita false→true）は、新しく作るルールにだけ効く（保存した rules と写しは鍵を全部持つ＝mj_rules_ok が埋める）★
 create table if not exists mahjong.mj_rule_keys (
   key      text primary key check (key ~ '^[a-z][a-z0-9_]*$'),
@@ -2378,6 +2381,38 @@ begin
   update mahjong.hanchans h set rules_snapshot = h.rules_snapshot - 'yakitori_top_tie' where h.rules_snapshot ? 'yakitori_top_tie';
   update mahjong.account_rules a set rules = a.rules - 'yakitori_top_tie' where a.rules ? 'yakitori_top_tie';
 end $ysp$;
+
+-- ── ONEBAD N2/N3（onebad_n23_sadame v7 §3(d)・司さん 12-08「そんなことが起きんようにしろ」）：読めないルールの行を倉庫に生まない ──
+--   3表（rule_sets.rules・account_rules.rules・hanchans.rules_snapshot）の行は「mj_rules_ok の答えと字（::text）で同じ」だけ入る
+--   （jsonb の = は 25000.0＝25000 にするので使わない・鍵の欠けも止まる＝画面の rulesOk と倉庫の数え（tobi・start_pts）が割れない）。
+--   書く道は全部 mj_rules_ok／mj_w_rules の出口を入れる＝客の書きは落ちない（12-08 数え：TEST 198／19／269・PROD 10／3／19 行が全部同じ）。
+--   update は rules の列を字で変えた時だけ走る（取消・飛び賞・やき鳥・記録の update では走らない＝鍵を足す日に古い半荘が止まらない）。
+--   置く所＝mj_rules_ok（上）と A29 の当て（上の $ysp$）の後。鍵を足す日・狭める日は上の mj_rule_keys の注。
+create or replace function mahjong_private.mj_rules_shape() returns trigger
+language plpgsql set search_path = '' as $fn$
+declare v jsonb; n jsonb;
+begin
+  v := pg_catalog.to_jsonb(new) -> tg_argv[0];
+  begin n := mahjong_private.mj_rules_ok(v); exception when others then n := null; end;
+  if n is null or n::text is distinct from v::text then raise exception 'mj_range:(rules_shape) %', tg_table_name; end if;
+  return new;
+end $fn$;
+revoke all on function mahjong_private.mj_rules_shape() from public, anon, authenticated;
+drop trigger if exists mj_rules_shape_ins on mahjong.rule_sets;
+create trigger mj_rules_shape_ins before insert on mahjong.rule_sets for each row execute function mahjong_private.mj_rules_shape('rules');
+drop trigger if exists mj_rules_shape_upd on mahjong.rule_sets;
+create trigger mj_rules_shape_upd before update of rules on mahjong.rule_sets for each row
+  when (new.rules::text is distinct from old.rules::text) execute function mahjong_private.mj_rules_shape('rules');
+drop trigger if exists mj_rules_shape_ins on mahjong.account_rules;
+create trigger mj_rules_shape_ins before insert on mahjong.account_rules for each row execute function mahjong_private.mj_rules_shape('rules');
+drop trigger if exists mj_rules_shape_upd on mahjong.account_rules;
+create trigger mj_rules_shape_upd before update of rules on mahjong.account_rules for each row
+  when (new.rules::text is distinct from old.rules::text) execute function mahjong_private.mj_rules_shape('rules');
+drop trigger if exists mj_rules_shape_ins on mahjong.hanchans;
+create trigger mj_rules_shape_ins before insert on mahjong.hanchans for each row execute function mahjong_private.mj_rules_shape('rules_snapshot');
+drop trigger if exists mj_rules_shape_upd on mahjong.hanchans;
+create trigger mj_rules_shape_upd before update of rules_snapshot on mahjong.hanchans for each row
+  when (new.rules_snapshot::text is distinct from old.rules_snapshot::text) execute function mahjong_private.mj_rules_shape('rules_snapshot');
 
 -- ── 下請け（全部 mahjong_private・客は呼べない） ──
 -- 弾く（返しの jsonb を message に入れて MJ001 を投げる＝塊ごと戻り、外で値に直す）
@@ -6158,6 +6193,28 @@ begin
 end $fn$;
 revoke all on function public.mj_name_group(bigint, jsonb) from public, anon, authenticated;
 grant execute on function public.mj_name_group(bigint, jsonb) to authenticated;
+
+-- ── ONEBAD N2/N3（onebad_n23_sadame v7 §3(c)）：読めない名前の組を倉庫に生まない＝書く口（mj_name_group）と同じ確かめを表に ──
+--   名＝c_trim の5字で前後を落とした形のまま・kind 'n' の key＝mj_name_key を通しても変わらない字。not valid で足し、今の行を数えて 0 なら validate
+--   （0 でなければ validate しない＝notice の数をコンサルへ・黙って直さない）。apply のたびに付け直す。
+alter table mahjong.account_name_groups drop constraint if exists account_name_groups_trim_ok;
+alter table mahjong.account_name_groups add constraint account_name_groups_trim_ok
+  check (shown_name = pg_catalog.btrim(shown_name, ' ' || chr(9) || chr(10) || chr(13) || chr(12288))) not valid;
+alter table mahjong.account_name_keys drop constraint if exists account_name_keys_nkey_ok;
+alter table mahjong.account_name_keys add constraint account_name_keys_nkey_ok
+  check (kind <> 'n' or mahjong_private.mj_name_key(name_key) = name_key) not valid;
+do $n23$
+declare v_g bigint; v_k bigint;
+begin
+  select pg_catalog.count(*) into v_g from mahjong.account_name_groups g
+   where g.shown_name is distinct from pg_catalog.btrim(g.shown_name, ' ' || chr(9) || chr(10) || chr(13) || chr(12288));
+  select pg_catalog.count(*) into v_k from mahjong.account_name_keys k
+   where k.kind = 'n' and mahjong_private.mj_name_key(k.name_key) is distinct from k.name_key;
+  if v_g = 0 then alter table mahjong.account_name_groups validate constraint account_name_groups_trim_ok;
+  else raise notice 'N2/N3: account_name_groups の名の前後に空白 % 行（validate しない・コンサルへ）', v_g; end if;
+  if v_k = 0 then alter table mahjong.account_name_keys validate constraint account_name_keys_nkey_ok;
+  else raise notice 'N2/N3: account_name_keys の kind n の key がそろえた字でない % 行（validate しない・コンサルへ）', v_k; end if;
+end $n23$;
 
 -- ══ ID-TSUNAGU（memory/mahjong_tataki_2026-11-20/id_tsunagu_sadame_v1.md v4.1）：人はアドレスで持つ ══════════════════════════════
 --   §1 登録の後に名前（accounts.display_name・name_key＝今まで使っていなかった列）＝書くのは mj_my_name だけ。

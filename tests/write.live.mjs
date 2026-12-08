@@ -530,7 +530,10 @@ const body = `
   ${['ra', 'rc', 're', 'rf'].map((rm) => (CASES.some((c) => c[1] === rm && c[6].length) ? W('kx_' + rm, 1, rm, extraOps(rm)) : '')).join('\n  ')}
   ${CASES.map((c, i) => ROW('case' + i, TR(c[4]))).join('\n  ')}
   ${ROW('hc_all', HR(HC_ALL))}
-  ${undo('kf', `update mahjong.rule_sets set rules = rules - 'chip_pt10' where id = (select rule_set_id from mahjong.rooms where id = rf);
+  ${/* N2/N3 の後は鍵の欠けた rules を倉庫が生まない（mj_rules_shape）＝使う側の守りを試すため、この塊の中だけ trigger を外して作る（undo で戻る） */ ''}
+  ${undo('kf', `alter table mahjong.rule_sets disable trigger mj_rules_shape_upd;
+    update mahjong.rule_sets set rules = rules - 'chip_pt10' where id = (select rule_set_id from mahjong.rooms where id = rf);
+    alter table mahjong.rule_sets enable trigger mj_rules_shape_upd;
     ${W('kf1', 1, 'rf', A(O('extra_add', { table_id: CASES[9][4], member_id: MF[0], kind: 'chip', add: 1 })))}
     ${ROW('kf1_row', TR(CASES[9][4]))}`)}
   ${ROW('c7_x', `select count(*) from mahjong.extras where table_id = '${CASES[10][4]}'`)}
@@ -1176,7 +1179,7 @@ const body = `
     ${ROW('g2a_n', `select count(*) from mahjong.leagues where room_id = ra`)}`)}
   ${RS}
   ${undo('g3', `insert into mahjong.rule_sets (id, version, room_id, rules)
-      select gen_random_uuid(), 1, ra, '{"players":4}'::jsonb from generate_series(1, 500 - (select count(*) from mahjong.rule_sets where room_id = ra)::int) k;
+      select gen_random_uuid(), 1, ra, mahjong_private.mj_rules_ok('{"players":4}') from generate_series(1, 500 - (select count(*) from mahjong.rule_sets where room_id = ra)::int) k;
     ${W('g3a', 1, 'ra', A(lc(GB)))}
     ${ROW('g3a_n', `select count(*) from mahjong.rule_sets where room_id = ra`)}
     ${W('g3b', 1, 'ra', A(lc(GC)))}

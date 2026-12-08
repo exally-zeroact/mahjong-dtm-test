@@ -60,7 +60,7 @@ const mkRoom = (v, rs, { created = OLD, deleted = 'null', seen = OLD } = {}) => 
   insert into mahjong.rooms (id, name, room_no, pass_hash, url_token_hash, owner_user_id, channel_key, rule_set_id, rule_version, created_at, deleted_at)
     values (${v}, 'sweep', lpad((floor(random() * 100000000))::bigint::text, 8, '0'), 'x', md5(random()::text) || md5(random()::text),
             us[1], md5(random()::text), null, null, ${created}, ${deleted});
-  insert into mahjong.rule_sets (id, version, room_id, rules) values (${rs}, 1, ${v}, '{"players":4}');
+  insert into mahjong.rule_sets (id, version, room_id, rules) values (${rs}, 1, ${v}, mahjong_private.mj_rules_ok('{"players":4}'));
   update mahjong.rooms set rule_set_id = ${rs}, rule_version = 1 where id = ${v};   -- 外部キーを先送りに頼らない（set constraints は塊を戻しても戻らない）
   insert into mahjong.room_accounts (room_id, user_id, role, joined_via, joined_at, last_seen) values (${v}, us[1], 'kan', 'create', ${created}, ${seen});
   update mahjong.totals set rooms_all = rooms_all + 1 where id = 1;`;
@@ -70,11 +70,11 @@ const mkPlay = (v, rs, ver, s, t, n, league = 'null') => `
   insert into mahjong.sessions (id, room_id, league_id, date, rule_set_id, rule_version) values (${s}, ${v}, ${league}, current_date, ${rs}, ${ver});
   insert into mahjong.tables (id, room_id, session_id, label, players, rule_set_id, rule_version) values (${t}, ${v}, ${s}, 'A', 4, ${rs}, ${ver});
   insert into mahjong.hanchans (id, room_id, table_id, players, seats, rule_set_id, rule_version, rules_snapshot)
-    select gen_random_uuid(), ${v}, ${t}, 4, '{}'::jsonb, ${rs}, ${ver}, '{"players":4}'::jsonb from generate_series(1, ${n});
+    select gen_random_uuid(), ${v}, ${t}, 4, '{}'::jsonb, ${rs}, ${ver}, mahjong_private.mj_rules_ok('{"players":4}') from generate_series(1, ${n});
   insert into mahjong.cells (hanchan_id, seat, value) select h.id, k, 0 from mahjong.hanchans h, generate_series(0, 3) k where h.table_id = ${t};`;
 /* 大きい部屋の子（④・⑧） */
 const bigKids = (v, rs) => `
-  insert into mahjong.rule_sets (id, version, room_id, rules) values (${rs}, 2, ${v}, '{"players":4}'), (${rs}, 3, ${v}, '{"players":4}');
+  insert into mahjong.rule_sets (id, version, room_id, rules) values (${rs}, 2, ${v}, mahjong_private.mj_rules_ok('{"players":4}')), (${rs}, 3, ${v}, mahjong_private.mj_rules_ok('{"players":4}'));
   lg := gen_random_uuid();
   insert into mahjong.leagues (id, room_id, name, rule_set_id, rule_version, owner_user_id) values (lg, ${v}, 'L', ${rs}, 2, us[1]);
   ${mkPlay(v, rs, 1, 's1', 't1', 15)}
@@ -141,7 +141,7 @@ begin
     from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'mahjong_private' and p.proname in ('mj_sweep_room', 'mj_sweep_tail', 'mj_sweep_tick', 'mj_sweep_tailbad')));
   /* 部屋 R0（人 1 が作る＝今の部屋・掃除の対象でない） */
   ${asWho(1)}
-  r := public.mj_room_create(gen_random_uuid(), ${lit('掃除の試験')}, ${lit(PASS)}, '{"players":4}'::jsonb, jsonb_build_object('url_token_hash', ${lit(TOKH)}));
+  r := public.mj_room_create(gen_random_uuid(), ${lit('掃除の試験')}, ${lit(PASS)}, mahjong_private.mj_rules_ok('{"players":4}'), jsonb_build_object('url_token_hash', ${lit(TOKH)}));
   res := res || jsonb_build_object('made', r);
   r0 := (r->>'room_id')::uuid;
   /* 古い行を入れる */
@@ -150,7 +150,7 @@ begin
   insert into mahjong.op_results (room_id, op_id, result, user_id, at) values (r0, '${OPS.o8}', '{}', us[1], now() - interval '8 days'), (r0, '${OPS.o6}', '{}', us[1], now() - interval '6 days');
   res := res || jsonb_build_object('old0', ${OLDC});
   /* ⑦ ok でない返し */
-  r := public.mj_room_create(null, ${lit('甲')}, ${lit(PASS)}, '{"players":4}'::jsonb, jsonb_build_object('url_token_hash', md5('a') || md5('b')));
+  r := public.mj_room_create(null, ${lit('甲')}, ${lit(PASS)}, mahjong_private.mj_rules_ok('{"players":4}'), jsonb_build_object('url_token_hash', md5('a') || md5('b')));
   res := res || jsonb_build_object('n_bad', r);
   ${asWho(2)}
   r := public.mj_room_join('url', null, ${lit(newToken())}, null); res := res || jsonb_build_object('n_wrong', r);
@@ -195,7 +195,7 @@ begin
     ${mkRoom('v2', 'rs2', { deleted: "now() - interval '8 days'" })}
     insert into mahjong.limits (kind, key, window_start, count) values ('create:1m', 'test:b', now() - interval '1 hour', 1);
     ${asWho(6)}
-    r := public.mj_room_create(gen_random_uuid(), ${lit('乙')}, ${lit(PASS)}, '{"players":3}'::jsonb, jsonb_build_object('url_token_hash', md5('c') || md5(random()::text)));
+    r := public.mj_room_create(gen_random_uuid(), ${lit('乙')}, ${lit(PASS)}, mahjong_private.mj_rules_ok('{"players":3}'), jsonb_build_object('url_token_hash', md5('c') || md5(random()::text)));
     res := res || jsonb_build_object('bad', jsonb_build_object('ret', r, 'room', exists (select 1 from mahjong.rooms where id = v),
       'mark', exists (select 1 from mahjong.limits where kind = 'sweep:bad' and key = v::text and window_start = date_trunc('day', now())),
       'step3', exists (select 1 from mahjong.limits where key = 'test:b'), 'v2_1', exists (select 1 from mahjong.rooms where id = v2)));
@@ -205,7 +205,7 @@ begin
   ${undo('stk', `create function mahjong_private.mj_test_skip() returns trigger language plpgsql as ${q('sk')} begin return null; end ${q('sk')};
     create trigger mj_test_skip before delete on mahjong.rule_sets for each row execute function mahjong_private.mj_test_skip();
     ${mkRoom('v', 'rs', { deleted: "now() - interval '8 days'" })}
-    insert into mahjong.rule_sets (id, version, room_id, rules) select rs, k, v, '{"players":4}' from generate_series(2, 105) k;
+    insert into mahjong.rule_sets (id, version, room_id, rules) select rs, k, v, mahjong_private.mj_rules_ok('{"players":4}') from generate_series(2, 105) k;
     ${SW(100)}
     res := res || jsonb_build_object('stk1', jsonb_build_object('mark', exists (select 1 from mahjong.limits where kind = 'sweep:bad' and key = v::text and window_start = date_trunc('day', now())),
       'ra', (select count(*) from mahjong.room_accounts where room_id = v)));
@@ -215,13 +215,13 @@ begin
   /* ④-2 ルールを指さない（rule_set_id null）消した部屋に版 105＝5回の内に消える（not null の穴・taiketsu-naoshi 直し） */
   ${undo('rvn', `${mkRoom('v', 'rs', { deleted: "now() - interval '8 days'" })}
     update mahjong.rooms set rule_set_id = null, rule_version = null where id = v;
-    insert into mahjong.rule_sets (id, version, room_id, rules) select rs, k, v, '{"players":4}' from generate_series(2, 105) k;
+    insert into mahjong.rule_sets (id, version, room_id, rules) select rs, k, v, mahjong_private.mj_rules_ok('{"players":4}') from generate_series(2, 105) k;
     a0 := ${ALL}; for i in 1..5 loop ${SW(100)} end loop;
     res := res || jsonb_build_object('rvn', jsonb_build_object('room', exists (select 1 from mahjong.rooms where id = v), 'all', ${ALL} - a0,
       'bad', exists (select 1 from mahjong.limits where kind = 'sweep:bad' and key = v::text)));`)}
   /* ④-1 ルールの版が p_max を超える消した部屋（taiketsu 止め S1）＝p_max 100 固定で 5回の内に消えるか・詰まれば sweep:bad */
   ${undo('rv', `${mkRoom('v', 'rs', { deleted: "now() - interval '8 days'" })}
-    insert into mahjong.rule_sets (id, version, room_id, rules) select rs, k, v, '{"players":4}' from generate_series(2, 105) k;
+    insert into mahjong.rule_sets (id, version, room_id, rules) select rs, k, v, mahjong_private.mj_rules_ok('{"players":4}') from generate_series(2, 105) k;
     a0 := ${ALL}; n := (select count(*) from mahjong.rule_sets where room_id = v); ${SW(100)}
     kc := n - (select count(*) from mahjong.rule_sets where room_id = v);
     for i in 2..5 loop ${SW(100)} end loop;
@@ -229,7 +229,7 @@ begin
       'bad', exists (select 1 from mahjong.limits where kind = 'sweep:bad' and key = v::text)));`)}
   /* ④-0 小さい消した部屋（2版を sessions・tables・hanchans が指す） */
   ${undo('s0', `${mkRoom('v', 'rs', { deleted: "now() - interval '8 days'" })}
-    insert into mahjong.rule_sets (id, version, room_id, rules) values (rs, 2, v, '{"players":4}');
+    insert into mahjong.rule_sets (id, version, room_id, rules) values (rs, 2, v, mahjong_private.mj_rules_ok('{"players":4}'));
     ${mkPlay('v', 'rs', 1, 's1', 't1', 2)} ${mkPlay('v', 'rs', 2, 's2', 't2', 2)}
     insert into mahjong.members (id, room_id, name, name_key) values (gen_random_uuid(), v, 'c', 'c');
     insert into mahjong.member_claims (room_id, member_id, user_id) select v, m.id, us[2] from mahjong.members m where m.room_id = v;   -- 名乗り1行（2c-2b N1 の 1-a）
