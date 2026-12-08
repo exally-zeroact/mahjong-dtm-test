@@ -135,12 +135,12 @@ async function doCreate() {
 /* 部屋なし＝作った画面を出さずにそのまま対局へ／部屋＝部屋ができた画面 */
 function made(room, pass) { if (room.kind === 'solo') openRoom(room.room_id); else showMade(room, pass); }
 /* pass あり＝作った直後（‹ ルール設定・［この設定で対局を始める］）／pass なし＝対局の［ルール］の下から（‹ 対局・［対局に戻る］）。title＝SHARE §2-3 の［共有］から（題「共有」） */
-function showMade(room, pass, title) {
+function showMade(room, pass, title, lid) {
   leaveRoom(); // SHARE v2.1：部屋の頁から［共有］で来た時、部屋の頁の読み・描き直しを止める（止めないと題が「対局」に戻る）。［対局に戻る］で openRoom が開き直す
   $('mName').textContent = room.name || '';
   $('mPass').textContent = pass ? 'パス ' + '●'.repeat(Math.min(pass.length, 12)) + '（作った時に打った物）' : 'パスは作った時に打った物';
   $('mPass').hidden = room.from_share === true; // SHARE §2-3：［共有］で shared にした部屋は誰もパスを打っていない＝パスの行を出さない
-  const url = room.token ? roomUrl(room.token) : '';
+  const url = room.token ? roomUrl(room.token) + (lid ? '?league=' + encodeURIComponent(lid) : '') : ''; // SHARELG（12-08）：リーグの卓の［共有］は URL にリーグを付ける（無いと URL で入った人の頁がリーグの卓にならない＝名前・リーグの点が出ない）
   $('mUrl').textContent = url || 'URL と QR は部屋を作った端末で出せます'; // SHARE §2-3：URL の元が無い（古い部屋を別の端末で）＝1行
   $('mQr').innerHTML = url ? qrSvg(url) : '';
   $('mQr').hidden = !url;
@@ -221,14 +221,14 @@ async function doJoin() {
   }
   joined(res, null);
 }
-function joined(res, token) {
+function joined(res, token, lid) { // lid＝SHARELG：リーグの卓の URL で入った（openRoom が ?room=&league= にする）
   const old = myRooms(me.id).find((x) => x.room_id === res.room_id);
   // 入れるのは shared だけ（部屋なしは倉庫が潰す）＝kind 'shared'。番号は控えに持たない
   // 終えた部屋に入っていた人＝{ok:true, again:true, closed:true}＝控えに closed を足して読み専で開く（B3b-1 §3）・ID-TSUNAGU §3：招待で終えた部屋に入った人も again:false・closed:true
   const closed = res.closed === true ? { closed: true } : {};
   try { localStorage.removeItem('mj-pending-leave:' + me.id + ':' + res.room_id); } catch { /* 残っても後の gone をホームへ倒すだけ */ } // F7 v4 M1：入り直した＝前の出るの印は要らない
   rememberRoom(me.id, { room_id: res.room_id, kind: 'shared', name: res.name, role: res.role, channel_key: res.channel_key, token: token || (old && old.token) || undefined, ...closed });
-  openRoom(res.room_id);
+  openRoom(res.room_id, undefined, lid);
 }
 
 /* ── ID-TSUNAGU §3：名前ごとの招待で入る（/r/#i=<token>・部屋の token は入れない）── */
@@ -257,20 +257,20 @@ function urlBroken() {
 }
 
 /* ── URL で入る（/r/<token>） ── */
-async function urlJoin(token) {
+async function urlJoin(token, lid) {
   show('vUrlJoin');
   $('uErr').textContent = '';
   $('btnUrlRetry').hidden = true;
   const res = await rpc('mj_room_join', { p_way: 'url', p_room_no: null, p_key: token, p_pass: null, p_name: null });
   if (!res.ok) {
-    if (res.err === 'mj_session') { relogin(() => urlJoin(token)); return; }
+    if (res.err === 'mj_session') { relogin(() => urlJoin(token, lid)); return; }
     $('uMsg').textContent = '入れませんでした。';
     $('uErr').textContent = errText(res, 'url');
     $('btnUrlRetry').hidden = !['net', 'offline', 'busy', 'server'].includes(res.err);
-    $('btnUrlRetry').onclick = () => urlJoin(token);
+    $('btnUrlRetry').onclick = () => urlJoin(token, lid);
     return;
   }
-  joined(res, token);
+  joined(res, token, lid);
 }
 
 /* ── 部屋の中 ── */
@@ -297,7 +297,7 @@ async function openRoom(roomId, note, lid) {
   if (room.closed === true) obi(CLOSED_OBI, 'warn');
   show('vRoom');
   // 部屋なしは URL で入れない（倉庫が潰す）＝［部屋名と URL］を出さない（B3b で［みんなで見る部屋にする］に替わる）
-  const share = !viewQ && room.kind !== 'solo' && !room.fromDb ? () => showMade(room, null, '共有') : null; // HISTVIEW 任意4：見るだけは［部屋名と URL］を出さない // SHARETITLE（SIM-ZEN G2 NG5）：在る部屋の［部屋名と URL］は題「共有」（「部屋ができた」は作った時だけ） // 倉庫から開く部屋は kind が分かってから（§3.2）
+  const share = !viewQ && room.kind !== 'solo' && !room.fromDb ? () => showMade(room, null, '共有', lid) : null; // HISTVIEW 任意4：見るだけは［部屋名と URL］を出さない // SHARETITLE（SIM-ZEN G2 NG5）：在る部屋の［部屋名と URL］は題「共有」（「部屋ができた」は作った時だけ） // 倉庫から開く部屋は kind が分かってから（§3.2）
   const seq = ++openSeq;
   if (!room.rules || (lid && !hasLeagueInfo(me.id, lid))) { readRules(roomId, share, seq, lid, room); return; }
   mountRoom($('vRoom'), roomOpts(room, share, note, lid));
@@ -305,7 +305,7 @@ async function openRoom(roomId, note, lid) {
 /* 部屋の中へ渡す物。closedObi(on)＝終えた部屋の帯（on＝出す・false＝外す）・reopen(note)＝終えた後に読み専で開き直す */
 function roomOpts(room, share, note, lid) {
   const rid = room.room_id;
-  const onShare = room.kind === 'solo' ? (room.owner === true ? () => doShare(room) : null) : share ? () => showMade(room, null, '共有') : null; // SHARE v2.1 §2-1
+  const onShare = room.kind === 'solo' ? (room.owner === true ? () => doShare(room) : null) : share ? () => showMade(room, null, '共有', lid) : null; // SHARE v2.1 §2-1
   return { me, room, showShare: share, onShare, bar, relogin, note, ...(lid ? { league: { league_id: lid } } : {}), view: viewQ, ...(viewQ && fromList && lid ? { fromList: true, page: 'tochu' } : {}),
     ...(viewQ ? { sid: viewArg.sid, tid: viewArg.tid, fromHist, sk: viewArg.sk } : {}), // HISTVIEW §3
     closedObi: (on) => { if (on) obi(CLOSED_OBI, 'warn'); else if ($('obi').textContent === CLOSED_OBI) obi(''); },
@@ -346,7 +346,7 @@ function readRules(roomId, share0, seq, lid, room0) {
         rememberRoom(me.id, { room_id: roomId, kind: d.room.kind === 'solo' ? 'solo' : 'shared', name: d.room.name || '', role: d.room.role ?? null, owner: d.room.owner === true,
           ...(typeof d.room.channel_key === 'string' ? { channel_key: d.room.channel_key } : {}), ...patch });
         room = myRooms(me.id).find((x) => x.room_id === roomId) || null;
-        if (room) share = room.kind !== 'solo' ? () => showMade(room, null, '共有') : null; // SHARETITLE
+        if (room) share = room.kind !== 'solo' ? () => showMade(room, null, '共有', lid) : null; // SHARETITLE
       }
       if (!room) { openRoom(roomId, undefined, lid); return; }
       if (lid) saveLeagueInfo(me.id, lid, d, roomId);
@@ -401,7 +401,7 @@ function start(user) {
   obi('');
   const ent = urlEntry(location.pathname, location.hash, location.search);
   if (ent.kind === 'invite') { inviteJoin(ent.token); return; } // ID-TSUNAGU §3：/r/#i=（入った後は openRoom が URL を ?room= に替える＝ハッシュは残らない）
-  if (ent.kind === 'token') { urlJoin(ent.token); return; }
+  if (ent.kind === 'token') { urlJoin(ent.token, new URLSearchParams(location.search).get('league') || undefined); return; } // SHARELG：/r/<token>?league=<id>＝リーグの卓へ
   if (ent.kind === 'broken') { urlBroken(); return; } // URLBROKEN：切れた URL を作る／入るの画面へ黙って落とさない
   const q = new URLSearchParams(location.search);
   viewQ = q.get('view') === '1'; // HISTVIEW：league が無くても見るだけ
