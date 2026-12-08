@@ -111,6 +111,9 @@ async function run(br, port) {
     ok('J 供託0で 10,000', (await ph())[3] === '10,000', await ph());
     await put('#eLost', '1000');
     ok('J 供託1,000で 9,000', (await ph())[3] === '9,000' && (await sum()).includes('残り 9,000'), { ph: await ph(), s: await sum() });
+    // SIZE44（SIM-ZEN G2 NG6）：17〜18px の字の欄（素点の箱 [data-c]・.r-in の欄＝消えた供託・#pNew・#rAskName と同じ CSS）は高さ44
+    const h44 = await pg.evaluate(() => [...document.querySelectorAll('[data-c]'), document.getElementById('eLost')].map((x) => Math.round(x.getBoundingClientRect().height)));
+    ok('J SIZE44 素点の箱4つと消えた供託の欄が高さ44以上', h44.length === 5 && h44.every((h) => h >= 44), h44);
     // K 3人打ち
     await open('n=3&seats=n3'); await pg.click('#rAdd');
     await put(0, '40000'); await put(1, '40000');
@@ -218,6 +221,8 @@ async function run(br, port) {
     ['下の空きを作らない', 'js/kenban.mjs', 'kp.hidden = false; if (sp) sp.hidden = false;', 'kp.hidden = false;'],
     ['机の鍵盤が効かない', 'js/kenban.mjs', 'ev.preventDefault(); press(k);', 'return;'],
     ['鍵の高さ 50', 'css/gamen.css', '.kp button { height: 60px;', '.kp button { height: 50px;'],
+    ['SIZE44 素点の箱の高さ 40 に戻す', 'css/gamen.css', 'min-height: 44px; /* SIZE44：17〜18px', 'min-height: 40px; /* 17〜18px'],
+    ['SIZE44 .r-in の欄の高さ 36 に戻す', 'css/gamen.css', '.r-in input { min-height: 44px;', '.r-in input { min-height: 36px;'],
     ['対局の押しに＋を戻す', 'js/gamen-room.mjs', "'>' + addText(v) + '</button>'", "'>＋ ' + addText(v) + '</button>'"],
     ['差に＋を付ける', 'js/gamen-room.mjs', "const diffText = (d) => Math.abs(d).toLocaleString('ja-JP')", 'const diffText = (d) => fmt(d)'],
   ];

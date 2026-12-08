@@ -490,7 +490,7 @@ jobs:
           - { name: tobi, script: tests/e2e/gamen_tobi-e2e.cjs, yuka: 10 }
           - { name: b1, script: tests/e2e/gamen_b1-e2e.cjs, yuka: 10 }
           - { name: tblppl, script: tests/e2e/gamen_tblppl-e2e.cjs, yuka: 3 }  # TBLPPL 3人→4人3打ちで足した人の列（表）と計の「—」
-          - { name: kenban, script: tests/e2e/gamen_kenban-e2e.cjs, yuka: 8 }
+          - { name: kenban, script: tests/e2e/gamen_kenban-e2e.cjs, yuka: 10 }  # SIZE44 壊し +2
           - { name: c4, script: tests/e2e/gamen_c4-e2e.cjs, yuka: 28 }  # 3l F1 +1 / 3v +1・LOSTUPD C9-C11 +6
           - { name: d2, script: tests/e2e/gamen_d2-e2e.cjs, yuka: 44 }  # 3p T12 +4・3r T13 +2・LGMIX §4 T7 +6 −1（全 44）
           - { name: e2, script: tests/e2e/gamen_e2-e2e.cjs, yuka: 17 }  # 3m F6 +1・4o T10L +1
