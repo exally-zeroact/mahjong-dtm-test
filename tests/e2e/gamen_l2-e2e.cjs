@@ -582,8 +582,9 @@ async function run(br, port) {
       }
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
-    // L13 5w §1 止め1・v3.6：入れる人（L でない）が点の頁を開いている間に L が［次の対局へ］→ 保存＝前の回戦（開いた時の kai 1）に入る・新しい回戦は空のまま
-    //   卓1＝そのまま保存／卓2＝合図で読み直してから［人を替える］（ePeople）を挟んで保存（kai0 を選ぶ頁へ運ぶ）
+    // L13 STALEPT（5w v3.6 止め1 を置き換え）：入れる人（L でない）が点の頁を開いている間に L が［次の対局へ］→ 保存＝前の回戦の点はどこにも入れず止めて知らせる
+    //   卓1＝写しが古いまま保存→倉庫が kai_old→組ごと消えて部屋の帯に打った点（2回戦に開いた半荘が在っても入らない＝止め1）／
+    //   卓2＝合図で読み直してから［人を替える］を挟んで保存→押す前に止まる・字・頁に残る・［対局に戻る］で帯・帯は開き直しても残り ✕ で閉じる
     if (want('L13')) try { NM = 'L13';
       const P = M.slice(0, 4), Q = M.slice(4, 8);
       mkRoom('l13'); mkLeague('l13', { league_id: LID, rules: LR4 });
@@ -601,17 +602,27 @@ async function run(br, port) {
         await waitFor(() => dbKai('l13', tid) === 2, 5000);
       }
       ok('L13 L が卓1・卓2 とも［次の対局へ］（倉庫 kai 2）', dbKai('l13', T(1)) === 2 && dbKai('l13', T(2)) === 2);
+      seed('l13', [{ ...H(U(433), T(1), P, [40000, null, null, null]), kai: 2 }]);   // 2回戦の卓1 に開いた半荘（止め1：前の回戦の始めがここへ回らない）
       await fill(B.pg, four);
-      await waitFor(() => opsOf('L13b', 'hanchan_start').length > 0, 5000);
-      const h1 = opsOf('L13b', 'hanchan_start')[0];
-      ok('L13 卓1：開いたままの点の頁で保存＝kai 1（前の回戦）に入る・新しい回戦は空', !!h1 && h1.kai === 1 && hKai('l13', h1.hanchan_id) === 1 && !DB.get('l13').st.hanchans.some((h) => h.kai === 2), h1);
+      await waitFor(() => writes('L13b').some((w) => w.res && w.res.err === 'conflict'), 5000);
+      const w1 = writes('L13b').find((w) => w.ops.some((o) => o.op === 'hanchan_start'));
+      const h433 = DB.get('l13').st.hanchans.find((h) => h.hanchan_id === U(433));
+      ok('L13 卓1：写しが古いまま保存＝倉庫は conflict kai_old{kai 1,cur 2}・倉庫に新しい半荘なし・2回戦の開いた半荘の点は変わらない', !!w1 && w1.res && w1.res.err === 'conflict' && JSON.stringify(w1.res.at) === JSON.stringify({ what: 'kai_old', kai: 1, cur_kai: 2 }) && DB.get('l13').st.hanchans.length === 3 && JSON.stringify(h433.cells) === JSON.stringify([40000, null, null, null]), w1 && w1.res);
+      await waitFor(async () => /1回戦の点は入れていません/.test((await txt(B.pg, '[data-stale="0"]')) || ''), 5000);
+      const n1 = await txt(B.pg, '[data-stale="0"]');
+      ok('L13 卓1：部屋の帯に「1回戦の点は入れていません」と打った点・並びは空（止まらない）', /1回戦の点は入れていません（他の端末が［次の対局へ］を押しました）。打った点：.+40,000点/.test(n1 || '') && ((await ls(B.pg, 'mj-league-out:u2:' + LID)) || []).length === 0, n1);
       await aizu(B2.pg, 'l13'); await sleep(600);
       await B2.pg.click('#ePeople'); await B2.pg.waitForSelector('#pGo'); await B2.pg.click('#pGo'); await B2.pg.waitForSelector('[data-c="0"]');
       ok('L13 卓2：［人を替える］を挟んでも題は前の回戦（読み直した後なので「1回戦 2回目の点を入れる」）', (await title(B2.pg)) === '1回戦 2回目の点を入れる', await title(B2.pg));
       await fill(B2.pg, four);
-      await waitFor(() => opsOf('L13c', 'hanchan_start').length > 0, 5000);
-      const h2 = opsOf('L13c', 'hanchan_start')[0];
-      ok('L13 卓2：［人を替える］を挟んで保存＝kai 1 に入る・新しい回戦は空', !!h2 && h2.kai === 1 && hKai('l13', h2.hanchan_id) === 1 && !DB.get('l13').st.hanchans.some((h) => h.kai === 2), h2);
+      await waitFor(() => has(B2.pg, '#eKaiOld'), 5000);
+      ok('L13 卓2：写しが新しい＝押す前に止まる・送らない・頁に残る・字', opsOf('L13c', 'hanchan_start').length === 0 && (await has(B2.pg, '[data-c="0"]')) && /他の端末が［次の対局へ］を押したので、1回戦の点はもう入れられません。この点は入れていません。/.test((await txt(B2.pg, '#eErr')) || ''), await txt(B2.pg, '#eErr'));
+      await B2.pg.click('#eKaiOld'); await B2.pg.waitForSelector('#vRoom [data-stale="0"]');
+      ok('L13 卓2：［対局に戻る］＝今の回戦（2回戦 1回目）・帯に打った点', (await txt(B2.pg, '#rAdd')) === '2回戦 1回目の点を入れる' && /1回戦の点は入れていません.*打った点：.+10,000点/.test((await txt(B2.pg, '[data-stale="0"]')) || ''), [await txt(B2.pg, '#rAdd'), await txt(B2.pg, '[data-stale="0"]')]);
+      await openL(B2.pg, 'l13'); await B2.pg.waitForSelector('[data-stale="0"]', { timeout: 4000 }).catch(() => {});
+      ok('L13 帯は開き直しても残る', await has(B2.pg, '[data-stale="0"]'));
+      await B2.pg.click('[data-stx="0"]'); await sleep(200);
+      ok('L13 ✕ で閉じる・開き直しても出ない', !(await has(B2.pg, '[data-stale]')) && ((await ls(B2.pg, 'mj-stale:mj-league-out:u2:' + LID)) || []).length === 0);
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
     // L14 5w v3.4 止め1：kai の鍵の無い卓（5w を当てる前の倉庫）＝［次の対局へ］を出さない・hanchan_start に kai を付けない（付けると倉庫が bad で並びが止まる）
@@ -819,6 +830,10 @@ const MUT = [
   { file: G, from: "if (cn(t.seats || []) !== cn(seats)) ops.push(", to: 'ops.push(', name: '人を替えなくても table_seats を送る（L12）', only: 'L12' },
   { file: G, from: "if (hasKai(st, e.tid)) { const lk = tOf(e.tid).kai;", to: 'if (true) { const lk = tOf(e.tid).kai || 1;', name: 'kai の鍵の無い卓にも kai を送る（L14）', only: 'L14' },
   { file: G, from: "op.kai = Number.isInteger(e.kai0) && e.kai0 >= 1 && e.kai0 <= lk ? e.kai0 : lk;", to: 'op.kai = lk;', name: '開いた時の回戦でなく今の回戦へ入れる（L13）', only: 'L13' },
+  { file: G, from: "if (at && typeof at === 'object' && at.what === 'kai_old' && Number.isInteger(at.kai)) return kaiOldDrop(head, at, so);", to: '', name: 'STALEPT 倉庫の kai_old で組を消さない（L13 卓1）', only: 'L13' },
+  { file: G, from: "if (so && so.op === 'hanchan_start' && at && typeof at === 'object' && at.what === 'kai_old'", to: "if (false && so && so.op === 'hanchan_start' && at && typeof at === 'object' && at.what === 'kai_old'", name: 'STALEPT 押す前の kai_old で止めない（L13 卓2）', only: 'L13' },
+  { file: G, from: "if (page === 'room') staleNotes.forEach(", to: "if (false) staleNotes.forEach(", name: 'STALEPT 帯を出さない（L13）', only: 'L13' },
+  { file: G, from: "staleNotes = [...staleNotes, t].slice(-5); keep(STALEK, staleNotes);", to: 'staleNotes = [...staleNotes, t].slice(-5);', name: 'STALEPT 帯を端末に残さない（開き直しで消える・L13）', only: 'L13' },
   { file: G, from: "kai0 = Number.isInteger(picking.kai0) ? picking.kai0 : curKai(st, t.table_id);", to: 'kai0 = curKai(st, t.table_id);', name: '［人を替える］の後に開いた時の回戦を落とす（L13）', only: 'L13' },
   { file: G, from: "if (s.kind === 'conflict') { since = null; sync(); H.lost = true; return false; }", to: "if (s.kind === 'conflict') { H.lost = true; return false; }", name: 'conflict の後に読み直さない（L12）', only: 'L12' },
   { file: G, from: "offline: '電波がつながってから、もう一度［始める］を押してください。' }", to: "x: '' }", name: 'NEXTOFF ［次の対局へ］の電波の字を外す（L12o i・ii）', only: 'L12o' },
