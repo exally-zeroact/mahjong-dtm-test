@@ -362,6 +362,14 @@ async function run(br, port) {
         ok('S10 リーグの［共有］（' + dev + '）＝倉庫の url_token の URL・書かない', URLOK(await txt(A.pg, '#mUrl'), TD) && writes(dev).length === 0, await txt(A.pg, '#mUrl'));
       }
     });
+    // S11 SHARETITLE（SIM-ZEN G2 NG5）：在る部屋の［部屋名と URL］＝題「共有」（「部屋ができた」と出さない）
+    await step('S11', async () => {
+      mkRoom('m1');
+      const A = await device('S11', 'u1', 'm1');
+      await open(A.pg, '#vRoom .r-top'); await A.pg.click('#barR'); await A.pg.waitForSelector('#rShare');
+      await A.pg.click('#rShare'); await A.pg.waitForSelector('#vMade:not([hidden])');
+      ok('S11［部屋名と URL］の題＝「共有」', (await txt(A.pg, '#title')) === '共有', await txt(A.pg, '#title'));
+    });
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 6).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
   return { pass, fail, bad };
@@ -369,6 +377,7 @@ async function run(br, port) {
 
 const GR = 'js/gamen-room.mjs', GT = 'js/gamen-taikyoku.mjs';
 const MUT = [
+  { file: GT, from: "const share = room.kind !== 'solo' && !room.fromDb ? () => showMade(room, null, '共有') : null;", to: "const share = room.kind !== 'solo' && !room.fromDb ? () => showMade(room, null) : null;", name: '在る部屋の［部屋名と URL］を「部屋ができた」（S11）', only: 'S11' },
   { file: GR, from: "const shareOk = !!onShare && !shut() && ", to: "const shareOk = !!onShare && ", name: '終えた部屋・見るだけにも［共有］', only: 'S1' },
   { file: GR, from: "(room.owner !== true || st.needs_upload)", to: "(room.owner !== true)", name: '端末だけの写しにも［共有］', only: 'S1' },
   { file: 'css/gamen.css', from: '.r-tochu-top { display: flex; justify-content: flex-end; gap: 8px;', to: '.r-tochu-top { display: flex; gap: 8px;', name: '［共有］を右に寄せない', only: 'S1' },

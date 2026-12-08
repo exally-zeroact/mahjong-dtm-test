@@ -293,7 +293,7 @@ async function openRoom(roomId, note, lid) {
   if (room.closed === true) obi(CLOSED_OBI, 'warn');
   show('vRoom');
   // 部屋なしは URL で入れない（倉庫が潰す）＝［部屋名と URL］を出さない（B3b で［みんなで見る部屋にする］に替わる）
-  const share = room.kind !== 'solo' && !room.fromDb ? () => showMade(room, null) : null; // 倉庫から開く部屋は kind が分かってから（§3.2）
+  const share = room.kind !== 'solo' && !room.fromDb ? () => showMade(room, null, '共有') : null; // SHARETITLE（SIM-ZEN G2 NG5）：在る部屋の［部屋名と URL］は題「共有」（「部屋ができた」は作った時だけ） // 倉庫から開く部屋は kind が分かってから（§3.2）
   const seq = ++openSeq;
   if (!room.rules || (lid && !hasLeagueInfo(me.id, lid))) { readRules(roomId, share, seq, lid, room); return; }
   mountRoom($('vRoom'), roomOpts(room, share, note, lid));
@@ -338,7 +338,7 @@ function readRules(roomId, share0, seq, lid, room0) {
         rememberRoom(me.id, { room_id: roomId, kind: d.room.kind === 'solo' ? 'solo' : 'shared', name: d.room.name || '', role: d.room.role ?? null, owner: d.room.owner === true,
           ...(typeof d.room.channel_key === 'string' ? { channel_key: d.room.channel_key } : {}), ...patch });
         room = myRooms(me.id).find((x) => x.room_id === roomId) || null;
-        if (room) share = room.kind !== 'solo' ? () => showMade(room, null) : null;
+        if (room) share = room.kind !== 'solo' ? () => showMade(room, null, '共有') : null; // SHARETITLE
       }
       if (!room) { openRoom(roomId, undefined, lid); return; }
       if (lid) saveLeagueInfo(me.id, lid, d, roomId);
