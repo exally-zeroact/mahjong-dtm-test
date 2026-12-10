@@ -182,6 +182,12 @@ async function run(L, quiet) {
     const Aft = L.myNameStats(v2p([R(sh, 'rS', 'm '), R(so, 'rA', 'm '), R(so2, 'rP', 'm ')]), { mode: 'pt' });
     const cnt = (r) => r.ok && r.names.filter((x) => x.name === 'たかお' || x.key === 'a ' + U1).length;
     ok('DS18 ②③つなぐ前（名前だけ2部屋）＝1行 n2 → つないだ後（共有の部屋で U1）＝1行 n3（分かれない・増えない）', cnt(Bef) === 1 && nm(Bef, 'たかお')?.n === 2 && cnt(Aft) === 1 && nm(Aft, 'a ' + U1)?.n === 3, J([Bef.ok && Bef.names.map((x) => x.key + ':' + x.n), Aft.ok && Aft.names.map((x) => x.key + ':' + x.n)]));
+    const ot2 = mk({ y1: 'たかお', y2: 'Z1', y3: 'Z2', y4: 'Z3' }, 'sy', 100, W, { y1: { u: U2 } });
+    const G4 = L.myNameStats(v2p([R(sh, 'rS', 'm '), R(ot2, 'rY', OTH)]), { mode: 'pt', groups: [{ group_id: 'g4', shown_name: 'たかお', keys: ['たかお', 'z9'] }] });
+    ok('DS19 S1 別の主の部屋で同じ字のたかおが別の人（U2）につながる時、組 {たかお} は誰にも使わない＝U1 と U2 は別の行 n1 ずつ・組の行に足されない', nm(G4, 'a ' + U1)?.n === 1 && nm(G4, 'a ' + U2)?.n === 1 && !(G4.ok && G4.names.some((x) => x.group_id === 'g4' && x.n > 0)), J(G4.ok && G4.names.map((x) => x.key + ':' + x.n)));
+    const rl = mk({ o1: 'たかお', o2: 'Q1', o3: 'Q2', o4: 'Q3', o5: 'たか2' }, 'sl', 100, W, { o5: { u: U1 } });
+    const RL = L.myNameStats(v2p([R(sh, 'rS', 'm '), R(rl, 'rL', 'm ')]), { mode: 'pt' });
+    ok('DS20 S2 その部屋で U1 が別の名（たか2）につながっていれば、その部屋のゲストのたかおは U1 へ寄せない（［違う］の後に別の名へつなぎ直して nf が消えた形）＝U1 n1・たかお n1', nm(RL, 'a ' + U1)?.n === 1 && nm(RL, 'たかお')?.n === 1, J(RL.ok && RL.names.map((x) => x.key + ':' + x.n)));
     const MB = L.mergeBlocks(v2p(rowsBase), [['a ' + U1], ['q1']]);
     ok('DS12 mergeBlocks も寄せた鍵で止める（U1 と Q1 が rA の卓で同席）', MB.ok && MB.blocks.some((b) => b.room_id === 'rA'), J(MB));
   }
@@ -211,9 +217,10 @@ if (!self) {
     ['L2 leagues を見ない', "  if (f.leagues !== undefined && !f.leagues.includes(s.league_id)) return false;", ''],
     ['L2 leagues の形を見ない', "if (f.leagues !== undefined && !(Array.isArray(f.leagues) && f.leagues.length > 0 && f.leagues.every(isStr))) return false;", ''],
     ['L2 leagues を最初の1つだけ見る', '!f.leagues.includes(s.league_id)', 'f.leagues[0] !== s.league_id'],
+    ['S1 組へ寄る A の数を見ない', 'if (gs.size === 1 && gA.get(g).size === 1) out.set(a, g);', 'if (gs.size === 1) out.set(a, g);'],
+    ['S2 部屋でつながる人へも寄せる', ' && !linked.has([...t][0])) want.set', ') want.set'],
     ['DUPSELF 寄せない', "const { keys, key, orig } = tableKeys(x, F);", "const { keys, key, orig } = tableKeys(x, null);"],
     ['DUPSELF 2人でも寄せる', "if (t && t.size === 1 && ", "if (t && t.size >= 1 && "],
-    ['DUPSELF 同じ卓でも寄せる', "if (!raw.has(a) && byA.get(a) === 1)", "if (byA.get(a) === 1)"],
     ['DUPSELF 主を見ない', "const fk = o + '\\u0000' + m.name_key;", "const fk = 'm \\u0000' + m.name_key;"],
     ['DUPSELF nf を見ない', "&& !nf.has([...t][0])", ""],
     ['DUPSELF ① アカウントの名の組を引かない', "const gOf = (k) => gi.get(k) || ag.get(k) || ", "const gOf = (k) => gi.get(k) || "],
