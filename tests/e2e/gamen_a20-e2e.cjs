@@ -191,7 +191,7 @@ async function run(br, port) {
       ok('A 印（字は出さない）「今の回から3人です。打つ人を選んでください。」', (await rn(A.pg)) === 'new:3人', await rn(A.pg));
       const pk = await A.pg.evaluate(() => [...document.querySelectorAll('#pBase [data-pick][aria-pressed="true"]')].map((b) => b.dataset.pick));
       ok('A(4d) 開いた時に押されているのは3人（前の4人の席の順で先の3人）・［始める］が押せる', JSON.stringify(pk) === JSON.stringify(['m1', 'm2', 'm3']) && (await disabled(A.pg, '#pGo')) === false, pk);
-      await A.pg.click('#pGo'); await A.pg.waitForSelector('[data-c="0"]');
+      await A.pg.click('#pGo'); await A.pg.waitForSelector('#vRoom .r-top'); ok('A NINZUU-START ルール替えの後の［始める］は卓の頁（点の頁を開かない）', (await A.pg.locator('[data-c]').count()) === 0); await sleep(500); await A.pg.click('#rAdd'); await A.pg.waitForSelector('[data-c="0"]');
       ok('A 点の箱は3つ', (await A.pg.locator('[data-c]').count()) === 3);
       await put(A.pg, 0, '45000'); await put(A.pg, 1, '30000'); await put(A.pg, 2, '15000'); await kpk(A.pg, 'ok');
       await A.pg.click('#eOk'); await A.pg.waitForSelector('#vRoom .r-top');
@@ -239,7 +239,7 @@ async function run(br, port) {
       ok('C 印（字は出さない）「今の回から4人です。打つ人を選んでください。」', (await rn(A.pg)) === 'new:4人', await rn(A.pg));
       ok('C 3人のままでは押せない', (await disabled(A.pg, '#pGo')) === true);
       await A.pg.click('#pBase [data-pick="m4"]');
-      await A.pg.click('#pGo'); await A.pg.waitForSelector('[data-c="3"]');
+      await A.pg.click('#pGo'); await A.pg.waitForSelector('#vRoom .r-top'); ok('C NINZUU-START ルール替えの後の［始める］は卓の頁（点の頁を開かない）', (await A.pg.locator('[data-c]').count()) === 0); await sleep(500); await A.pg.click('#rAdd'); await A.pg.waitForSelector('[data-c="3"]');
       await waitFor(() => opsOf('A3', 'table_seats').length >= 1, 8000);
       const nt = DB.get('c1').st.tables.find((t) => t.table_id === 't1').next_table_id;
       const ts = opsOf('A3', 'table_seats');
@@ -322,10 +322,23 @@ async function run(br, port) {
       ok('N1 前の4人が押されている', JSON.stringify(await pressed(pg)) === JSON.stringify(M4), await pressed(pg));
       const tr = opsOf('N1', 'table_rules')[0];
       ok('N1 table_rules は4人3打ち', tr && tr.rules.players === 4 && tr.rules.yon3 === true, tr);
-      await pg.click('#pGo'); await pg.waitForSelector('[data-c="3"]');
+      await pg.click('#pGo'); await pg.waitForSelector('#vRoom .r-top'); // NINZUU-START（12-11 司さん「入力画面から始まるバグ」）
+      ok('N1 ［始める］で卓の頁（点の頁を開かない・半荘を送らない）', (await pg.locator('[data-c]').count()) === 0 && opsOf('N1', 'hanchan_start').length === 0);
+      await sleep(500); await pg.click('#rAdd'); await pg.waitForSelector('[data-c="3"]'); // 2度押しの守り（400ms）の外＝人が押し直す間合い
+      ok('N1 ［点を入れる］で選んだ人のまま点の頁（選ぶ頁を2度通さない）', !(await has(pg, '#pGo')));
       ok('N1 点の箱は4つ', (await pg.locator('[data-c]').count()) === 4);
       const h1 = DB.get('n1').st.hanchans.find((h) => h.hanchan_id === 'h1');
       ok('N1(E6) 前の半荘の点・席・卓は替わらない', h1 && h1.table_id === 't1' && JSON.stringify(h1.seats) === JSON.stringify(M4) && JSON.stringify(h1.cells) === JSON.stringify(H1.cells) && !DB.get('n1').st.tables.find((t) => t.table_id === 't1').rules.yon3, h1);
+      { // NINZUU-START 2度押し：［始める］の同じ所をすぐもう一度押しても、卓の頁の釦（［点を入れる］等）を押さない＝点の頁を開かない
+        const p2 = await room('n1t', [...base(RULES), H1], RULES, 'N1t');
+        await toY4(p2); await p2.waitForSelector('#pGo', { timeout: 8000 });
+        const bx = await p2.locator('#pGo').boundingBox(), cx = bx.x + bx.width / 2, cy = bx.y + bx.height / 2;
+        await p2.mouse.click(cx, cy); await p2.waitForSelector('#vRoom .r-top'); await sleep(60);
+        const hit = await p2.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); const b = e && e.closest('button, a'); return b ? (b.id || b.textContent.trim()) : ''; }, [cx, cy]);
+        await p2.mouse.click(cx, cy); await sleep(800);
+        ok('N1t 2度押しの2つ目で点の頁を開かない（卓の頁のまま・半荘を送らない）', (await p2.locator('[data-c]').count()) === 0 && !!(await p2.$('#vRoom .r-top')) && opsOf('N1t', 'hanchan_start').length === 0, hit);
+        ok('N1t 2つ目の押しの所に卓の頁の釦が在る（試しが効く形）', hit !== '', hit);
+      }
       // E2 4人3打ち→3：3人そろうまで押せない
       pg = await room('n2', [...base(R4y), H1], R4y, 'N2');
       await rulesGo(pg, 3);
@@ -353,7 +366,9 @@ async function run(br, port) {
       ok('N3 保存の直後に選ぶ頁（印（字は出さない）「今の回から4人3打ちです。…」）', (await waitFor(() => has(pg, '#pReN'), 8000)) >= 0 && (await rn(pg)) === NEW('4人3打ち'), await rn(pg));
       ok('N3 3人では押せない', (await disabled(pg, '#pGo')) === true);
       await pg.click('#pBase [data-pick="m4"]');
-      await pg.click('#pGo'); await pg.waitForSelector('[data-c="3"]');
+      await pg.click('#pGo'); await pg.waitForSelector('#vRoom .r-top'); // NINZUU-START：ルール替えの後の［始める］は卓の頁
+      ok('N3 ［始める］で卓の頁（点の頁を開かない）', (await pg.locator('[data-c]').count()) === 0 && opsOf('N3', 'hanchan_start').length === 0);
+      await sleep(500); await pg.click('#rAdd'); await pg.waitForSelector('[data-c="3"]');
       ok('N3 点の箱は4つ', (await pg.locator('[data-c]').count()) === 4);
       // E4 他の端末が替えた後の［点を入れる］＝席の数が合っていても選ぶ頁・戻ればまた選ぶ頁・［始める］の後は点の頁へ直に
       pg = await room('n4', [...base(RULES), H1, split(R4y)], RULES, 'N4');
@@ -499,8 +514,10 @@ const MUT = [
   { file: G, from: "  function needPick(t) { if (!t ||", to: '  function needPick(t) { return false; if (!t ||', name: 'NINZUU：組が替わっても選ぶ頁を出さない（N）', only: 'N' },
   { file: G, from: "if (liveIn(ch[j])) return st.tables", to: 'return st.tables', name: 'NINZUU 止め1：P を1つ前の卓にする（N9）', only: 'N' },
   { file: G, from: " && needPick(table) && !chainOpen(table)) {", to: ' && needPick(table)) {', name: 'NINZUU 止め2：開いている回が在っても選ぶ頁へ（N10）', only: 'N' },
-  { file: G, from: "!chainOpen(table)) { kumiPick(table); return; }", to: '!chainOpen(table)) { }', name: 'NINZUU §2：保存の直後に選ぶ頁を出さない（N1）', only: 'N' },
+  { file: G, from: "!chainOpen(table)) { kumiPick(table, { fromRule: true }); return; }", to: '!chainOpen(table)) { }', name: 'NINZUU §2：保存の直後に選ぶ頁を出さない（N1）', only: 'N' },
   { file: G, from: "if (!lgT && needPick(table) && !pickedK.has(table.table_id)) { kumiPick(table); return; }", to: '', name: 'NINZUU §3：［点を入れる］の門が無い（N4・N9）', only: 'N' },
+  { file: G, from: "quietTap(ev, '#ePeople, #vRoom button, #vRoom a');", to: "quietTap(ev, '#ePeople');", name: 'NINZUU-START：［始める］の2度押しの2つ目が卓の頁の釦を押す（N1t）', only: 'N' },
+  { file: G, from: "if (only || fromRule) { toRoom(); return; }", to: 'if (only) { toRoom(); return; }', name: 'NINZUU-START：ルール替えの後の［始める］で点の頁を開く（N1・A・C）', only: 'N' },
   { file: G, from: "      pickedK.add(t.table_id);", to: '      ', name: 'NINZUU §3：［始める］の印を付けない（N4）', only: 'N' },
   { file: G, from: " || (entry.K && comboOf(t.rules) !== entry.K)", to: '', name: 'NINZUU §4：入力中に組が替わっても選び直さない（N5・N11）', only: 'N' },
   { file: GR, from: "if (midGame) { const x = swapPlayers(r, n, m);", to: 'if (midGame && false) { const x = swapPlayers(r, n, m);', name: 'mountRules が midGame を見ない（A）', only: 'A' },

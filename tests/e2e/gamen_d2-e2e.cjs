@@ -438,6 +438,23 @@ async function run(br, port) {
       ok('LGMIX T7 リーグの日に途中で4人3打ちへ替えると持ち点はその日の rules_alt2（35,000）', sp.replace(/[^0-9]/g, '') === '35000', sp);
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
+    // T7b NINZUU-START（12-11 コンサル）：リーグの日の卓で途中に人数の組を替えても、点の頁も選ぶ頁も自分では開かない（卓の頁のまま）・点の頁は［点を入れる］を押した時だけ
+    if (want('T7b')) try { NM = 'T7b';
+      mkRoom('r7b'); mkLeague('r7b', { league_id: LID, rules: LR4, rules_alt: LR3, rules_alt2: LR4Y });
+      seed('r7b', [day(S1), tb(T(1), S1, '卓1'), seats(T(1), M.slice(0, 4)), H(U(1701), T(1), M.slice(0, 4), [40000, 30000, 20000, 10000])]);
+      const A = await device('A7b', 'u1', seedOf('u1', 'r7b'));
+      await openL(A.pg, 'r7b'); await A.pg.waitForSelector('#rTaku [data-tk]');
+      await A.pg.click('#barR'); await A.pg.waitForSelector('#rRules');
+      await A.pg.click('#rRules [data-players=\'"4y"\']'); await A.pg.click('#rRuleGo');
+      await waitFor(() => opsOf('A7b', 'table_rules').length >= 1, 8000);
+      const tr = opsOf('A7b', 'table_rules')[0];
+      ok('T7b table_rules は4人3打ち', !!tr && tr.rules.players === 4 && tr.rules.yon3 === true, tr);
+      await A.pg.waitForSelector('#vRoom .r-top', { timeout: 8000 }); await sleep(600);
+      ok('T7b 組を替えた後は卓の頁（点の頁も選ぶ頁も開かない・半荘を送らない）', (await A.pg.locator('[data-c]').count()) === 0 && !(await has(A.pg, '#pGo')) && opsOf('A7b', 'hanchan_start').length === 0);
+      await A.pg.click('#rAdd'); await A.pg.waitForSelector('[data-c], #pGo', { timeout: 8000 });
+      ok('T7b ［点を入れる］で初めて点の頁か選ぶ頁', (await A.pg.locator('[data-c]').count()) > 0 || (await has(A.pg, '#pGo')));
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
+
     // T8 選んだ卓が取り消された／消えた時だけ1つ目へ・帯（止め2）
     if (want('T8')) try { NM = 'T8';
       mkRoom('r8'); mkLeague('r8', { league_id: LID, rules: LR4 });
@@ -771,6 +788,7 @@ const MUT = [
   { file: G, from: '  const canClose = () => shared && !LG && !VIEW &&', to: '  const canClose = () => shared && !LG &&', name: 'HISTVIEW canClose の !VIEW を外す（T16）', only: 'T16' },
   { file: G, from: '  const canLeave = () => shared && !LG && !VIEW &&', to: '  const canLeave = () => shared && !LG &&', name: 'HISTVIEW canLeave の !VIEW を外す（T16）', only: 'T16' },
   { file: G, from: 'onBack: FROM_LIST ? toList : FROM_HIST ? toHist :', to: 'onBack: FROM_LIST ? toList :', name: 'HISTVIEW ‹ を ?sk に戻さない（T16）', only: 'T16' },
+  { file: 'js/gamen-room.mjs', from: "if (table.table_id !== was && !lgDay(table) && needPick(table)", to: 'if (table.table_id !== was && needPick(table)', name: 'NINZUU-START：リーグの日も組替えの直後に選ぶ頁を開く（T7b）', only: 'T7b' },
   { file: 'js/gamen-taikyoku.mjs', from: '      if (!room && room0 && room0.fromDb && viewQ) {', to: '      if (false) {', name: 'HISTVIEW 見るだけでも控えに足す（rememberRoom・T16）', only: 'T16' },
   { file: 'js/gamen-taikyoku.mjs', from: "(viewQ ? '&view=1' + (fromList", to: "(viewQ && lid ? '&view=1' + (fromList", name: 'HISTVIEW replaceState で view を落とす（T16）', only: 'T16' },
   { file: 'js/gamen-taikyoku.mjs', from: "  bar(fromHist ? { back: '戦績', onBack: toHist, title: '対局' } : { back: 'ホーム', title: '対局' });", to: "  bar({ back: 'ホーム', title: '対局' });", name: 'HISTVIEW 読む間・gone の ‹ をホームに（T16）', only: 'T16' },
