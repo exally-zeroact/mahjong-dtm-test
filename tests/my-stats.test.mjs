@@ -133,6 +133,16 @@ async function run(L, quiet) {
   ok('out は vs（相性）を作らない・in は作る', S('pt', {}, P2).groups[4].vs.length === 0 && pt.groups[4].vs.length > 0);
   ok('相性：m2 と5回・自分の rankSum 7', (() => { const x = pt.groups[4].vs.find((v) => v.member_id === 'm2'); return x && x.n === 5 && x.rankSum === 7 && x.name === '鈴木'; })(), J(pt.groups[4].vs));
   ok('出た部屋の数 outRooms', S('pt', {}, P2).outRooms === 1 && pt.outRooms === 0);
+  if (!quiet) console.log('■ RATEMONEY（12-11）rate＝半荘ごとに pt×レート・枚は入れない・レート無しは数えて 0');
+  const ra = S('rate');
+  // 4人：h1 150×10＋h3 −50×5＋h4 30×5＋h5 250×5＋h6 60×5＝1500−250+150+1250+300＝2950（チップ +40・+20 は入れない）
+  ok('rate 4人＝n5 rated5 v2950（枚を入れない）', ra.ok && ra.groups[4].n === 5 && ra.groups[4].rated === 5 && ra.groups[4].v === 2950, J(ra.ok && ra.groups[4] && [ra.groups[4].n, ra.groups[4].rated, ra.groups[4].v]));
+  ok('rate 3人（レート無し）＝n1・rated0・v0・順位は入る・noRate1', ra.groups[3] && ra.groups[3].n === 1 && ra.groups[3].rated === 0 && ra.groups[3].v === 0 && ra.groups[3].rankSum === 1 && ra.noRate === 1, J(ra.groups[3] && [ra.groups[3].n, ra.groups[3].rated, ra.groups[3].v]));
+  ok('rate の推移の最後＝v・月の和＝v', (() => { const g = ra.groups[4]; const mv = Object.values(g.months).reduce((a, x) => a + x.v, 0); return g.trend[g.trend.length - 1].sum === 2950 && mv === 2950; })());
+  ok('rate 相手 m2 の myV＝2950・myPt10＝440', (() => { const x = ra.groups[4].vs.find((v) => v.member_id === 'm2'); return x && x.myV === 2950 && x.myPt10 === 440; })(), J(ra.groups[4].vs));
+  ok('rate 全体（mergeGroups）＝n6 rated5 v2950・相手 m2 の myV＝2950（3人の m2 は v0）', (() => { const g = L.mergeGroups(ra.groups); const x = g.vs.find((v) => v.member_id === 'm2'); return g.n === 6 && g.rated === 5 && g.v === 2950 && x && x.myV === 2950; })());
+  ok('rate の絞り rate:50＝h3 h4 h5 h6＝1450・rate:null＝3人だけ v0 rated0', (() => { const a = S('rate', { filter: { rate: 50 } }), b = S('rate', { filter: { rate: null } }); return a.groups[4].v === 1450 && a.groups[4].n === 4 && !a.groups[3] && b.groups[3].n === 1 && b.groups[3].rated === 0 && !b.groups[4]; })());
+  ok('pt でも rated を数える（4人 5・3人 0）', pt.groups[4].rated === 5 && pt.groups[3].rated === 0);
   if (!quiet) console.log('■ 5t §1 全体（mergeGroups）・§3 on（項目のルール）');
   const ALL5 = L.mergeGroups(ex.groups);
   ok('全体：4人+3人＝n6・v は組の和（お金の見せ方）・rankSum 和・last 和', ALL5.key === 'all' && ALL5.n === ex.groups[4].n + ex.groups[3].n && ALL5.n === 6 && ALL5.v === ex.groups[4].v + ex.groups[3].v && ALL5.rankSum === ex.groups[4].rankSum + ex.groups[3].rankSum && ALL5.last === ex.groups[4].last + ex.groups[3].last, J(ALL5 && { n: ALL5.n, v: ALL5.v }));
@@ -266,7 +276,14 @@ if (!self) {
     ['5s 半荘のやきとりを数えない', 'if (b.yaki) g.extras.yaki++;', ''],
     ['5s inLeague に何でも通す', "if (f.inLeague !== undefined && f.inLeague !== true) return false;", ''],
     ['2頁目からも unlinked を求める', 'if (i === 0 && !v2 && !(isObj(d.unlinked)', 'if (!v2 && !(isObj(d.unlinked)'],
-    ['5t 全体の v を足さない', 'mg.n += g.n; mg.v = addS(mg.v, g.v);', 'mg.n += g.n;'],
+    ['5t 全体の v を足さない', 'mg.n += g.n; mg.rated += g.rated || 0; mg.v = addS(mg.v, g.v);', 'mg.n += g.n; mg.rated += g.rated || 0;'],
+    ['RATEMONEY rate に枚を足す', "const useEx = mode !== 'pt' && mode !== 'rate';", "const useEx = mode !== 'pt';"],
+    ['RATEMONEY rate を pt のまま', "mode === 'rate' ? (v.rate === null ? 0 : mulS(pt10, v.rate / 10)) : pt10", "mode === 'rate' ? pt10 : pt10"],
+    ['RATEMONEY レート無しに pt を入れる', '(v.rate === null ? 0 : mulS', '(v.rate === null ? pt10 : mulS'],
+    ['RATEMONEY rated を数えない', 'if (v.rate !== null) g.rated++;', ''],
+    ['RATEMONEY 全体の rated を足さない', 'mg.rated += g.rated || 0;', ''],
+    ['RATEMONEY 相手の myV を足さない', 'x.myV = addS(x.myV, val);', ''],
+    ['RATEMONEY 全体の相手の myV を足さない', 'y.myV = addS(y.myV ?? 0, x.myV ?? 0);', ''],
     ['5t on を OR しない', 'if (g.on && g.on[k]) mg.on[k] = true;', 'if (false) mg.on[k] = true;'],
   ];
   let p = 0, f = 0;

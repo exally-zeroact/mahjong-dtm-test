@@ -36,6 +36,9 @@ const stats = (o) => myNameStats(pages, { ...o, groups: names ? names.groups : [
 let readSeq = 0;
 let players = 'all';  // 組（'all'＝全体｜4｜3｜'4y'）・5t §1：開いた時は全体（組を足した数＝lib mergeGroups）
 const filt = { league: undefined, rate: undefined, period: undefined }; // undefined＝絞らない・null＝「無し」
+/* RATEMONEY（12-11 司さん「ポイント×レートにせないかん」・定め C:/Users/zeroa/mahjong-ratemoney-sadame.md v1.2）：
+ * 本画面の表は1つ＝題［全レート ▾］で選ぶ（undefined＝全レート｜数＝そのレート｜null＝レート無し）。filterObj には入れない＝［リーグ］には効かない（12-04 リーグはレートで分けない） */
+let ratePick = undefined;
 let SK0 = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('sk') : null; // HISTVIEW §5：卓の見るだけの ‹ から＝その人の頁を出す（最初の読みで1回だけ）
 
 /* ── 字の形 ── */
@@ -53,6 +56,12 @@ const avg = (sum, n) => (n ? (sum / n).toFixed(2) : '—');
 const md = (d) => (typeof d === 'string' && d.length >= 10 ? Number(d.slice(5, 7)) + '/' + d.slice(8, 10) : '');
 const roomName = (r) => (r == null || r === '' ? '1人で入力' : r);
 const rateText = (r) => (r === null ? 'レート無し' : '1pt＝' + r);
+/* RATEMONEY：お金（mode 'rate'＝pt×レート）は精算の窓の大きい数と同じ字（符号・全角の −・3桁区切り・字なし）。pt は fmtV。null は渡さない（先に箱へ） */
+export const fmtMoney = (v) => (v > 0 ? '+' : v < 0 ? minus : '') + Math.abs(v).toLocaleString('ja-JP');
+const fmtU = (v, mode) => (mode === 'rate' ? fmtMoney(v) : fmtV(v));
+const unitOf = (mode) => (mode === 'rate' ? '' : 'pt');
+const BIG_TEXT = '数が大きすぎて計算できません'; // 精算 A18 と同じ字
+const bigBox = () => '<div class="r-red" id="sBig"><b>' + BIG_TEXT + '</b></div>';
 
 /* ── 読み（頁を全部） ── */
 async function loadAll() {
@@ -82,8 +91,8 @@ async function loadAll() {
   if (SK0 !== null) { // HISTVIEW §5：URL を /senseki.html に戻し、その人が一覧に居れば pushState して人の頁（‹＝今の popstate で一覧）・居なければ一覧
     const k = SK0; SK0 = null;
     history.replaceState(null, '', '/senseki.html');
-    const r = stats({ players, mode: 'pt', filter: filterObj(baseF()) }); // 字は下の draw と変える（c23 T13 の壊しが先にここへ当たらない）
-    if (r.ok && r.names.some((x) => x.key === k && gOf(x.groups) && gOf(x.groups).n > 0)) { person = k; history.pushState({ sk: k }, ''); }
+    const r = view(mainF()); // RATEMONEY：draw と同じ絞り（ratePick）・同じ mode
+    if (r.ok && r.rows.some((y) => y.x.key === k)) { person = k; history.pushState({ sk: k }, ''); }
   }
   draw({});
 }
@@ -184,7 +193,7 @@ const pickF = (v) => (isMg(v) ? { leagues: (curLg.find(([id]) => id === v) || [0
 const baseF = () => (lgView ? (lgPick === undefined ? { inLeague: true } : pickF(lgPick)) : {});
 /* 組ごとの半荘の数（組の札と、開いた時の組＝半荘の多い組・同じなら 4人・4人3打ち・3人の順） */
 function groupNs() {
-  const all = stats({ filter: filterObj(baseF()), mode: 'pt', players: 'all' });
+  const all = stats({ filter: filterObj(mainF()), mode: 'rate', players: 'all' }); // RATEMONEY：draw と同じ絞り（ratePick）
   const o = { 4: 0, '4y': 0, 3: 0 };
   if (all.ok) for (const x of all.names) for (const k of Object.keys(o)) o[k] += (x.groups[k] && x.groups[k].n) || 0;
   return o;
@@ -196,7 +205,24 @@ const onOf = (g, k) => !!(g.on && g.on[k]) || cntOf(g, k) !== 0; // 5t §3：ル
 const sgn = (n) => (n > 0 ? '+' : n < 0 ? minus : '') + Math.abs(n);
 const cntText = (g, keys) => keys.map(([k, lb, sg]) => '<span class="s-ci">' + lb + ' ' + (sg ? sgn(cntOf(g, k)) : cntOf(g, k)) + '</span>').join('・'); // 5t：項目の中で折り返さない（「や/きとり」）・項目の間でだけ折る
 const gOf = (groups) => (players === 'all' ? mergeGroups(groups) : groups[players]); // 5t §1
-const rowsOf = (f) => { const r = stats({ filter: filterObj(f), mode: 'pt', players }); return r.ok ? r.names.map((x) => ({ x, g: gOf(x.groups) })).filter((y) => y.g && y.g.n > 0) : []; };
+const rowsOf = (f, mode = 'rate') => { const r = stats({ filter: filterObj(f), mode, players }); return r.ok ? r.names.map((x) => ({ x, g: gOf(x.groups) })).filter((y) => y.g && y.g.n > 0) : []; };
+/* RATEMONEY v1.2 §2 単位の決め：同じ範囲を 'rate' で引き、出た行の rated の和が 1 以上なら点（'rate'）・0 なら pt（'pt' で引き直す） */
+function view(f) {
+  const r = stats({ filter: filterObj(f), mode: 'rate', players });
+  if (!r.ok) return { ok: false, err: r.err };
+  const of = (x) => x.names.map((n) => ({ x: n, g: gOf(n.groups) })).filter((y) => y.g && y.g.n > 0);
+  let rows = of(r), mode = 'rate';
+  if (rows.reduce((a, y) => a + (y.g.rated || 0), 0) === 0) {
+    const p = stats({ filter: filterObj(f), mode: 'pt', players });
+    if (!p.ok) return { ok: false, err: p.err };
+    rows = of(p); mode = 'pt';
+  }
+  return { ok: true, mode, rows };
+}
+/* 本画面の絞り＝baseF＋ratePick（［リーグ］の時は ratePick を使わない） */
+const mainF = () => (lgView || ratePick === undefined ? baseF() : { ...baseF(), rate: ratePick });
+/* ［全レート ▾］の候補＝今の期間・人数の札で行が出るレートだけ（大きい順・レート無しは最後） */
+const rateCands = (ch) => ch.rate.filter(([r]) => rowsOf({ ...baseF(), rate: r }).length > 0);
 function setBar(pname) {
   const a = document.querySelector('.appbar .back'), t = document.querySelector('.appbar h1');
   if (t) t.textContent = person === null ? '戦績' : pname || '戦績';
@@ -214,28 +240,31 @@ function draw(o) {
   const ch = choices();
   curLg = ch.league;
   if (lgPick !== undefined && !ch.league.some(([id]) => id === lgPick)) lgPick = undefined;
+  // RATEMONEY v1.2 の順：① 選んだレートが今の期間・人数の札に無ければ全レートへ ② 人数の札（ratePick の絞りで数える）③ 札が全体へ戻っても ratePick は残る（狭い範囲で在れば全体にも在る）
+  if (lgView) ratePick = undefined;
+  else if (ratePick !== undefined && !rateCands(ch).some(([r]) => r === ratePick)) ratePick = undefined;
   const ns = groupNs();
   const have = [4, '4y', 3].filter((k) => ns[k] > 0);
   if (lgView || (players !== 'all' && !have.includes(players))) players = 'all'; // 5t §1：選んだ組がこの絞りに無ければ全体へ・5v：リーグは人数で分けない＝全体
-  const res = stats({ filter: filterObj(baseF()), mode: 'pt', players });
+  const res = view(mainF());
   if (!res.ok) {
     main.innerHTML = failHtml(res.err === 'newer');
     const b = $('sRetry'); if (b) b.onclick = () => loadAll();
     return;
   }
-  const unit = 'pt';
+  const mode = res.mode;
   const K = players;
-  const rows = res.names.map((x) => ({ x, g: gOf(x.groups) })).filter((y) => y.g && y.g.n > 0);
+  const rows = res.rows;
   const P = person === null ? null : rows.find((y) => y.x.key === person) || null;
-  const pname = person === null ? '' : P ? P.x.name : (res.names.find((x) => x.key === person) || { name: '' }).name;
+  const pname = person === null ? '' : P ? P.x.name : (() => { const a = stats({ mode: 'pt', players: 'all' }); return ((a.ok ? a.names : []).find((x) => x.key === person) || { name: '' }).name; })();
   setBar(pname);
   let h = ctlHtml(ch); // 5s：人の頁でも上の1行（期間・リーグ）で見方を変える
   if (msg) h = '<p class="s-msg" id="sMsg" role="status">' + esc(msg) + '</p>' + h; // MEIBO-merge：別の端末で変わりました
   if (person === null) {
     if (have.length >= 2 && !lgView) h += '<div class="seg s-pl" id="sPl">' + PL_CHOICE.filter(([v]) => v === 'all' || have.includes(v)).map(([v, lb]) => '<button type="button" data-v="' + v + '" aria-pressed="' + (String(v) === String(K)) + '">' + esc(lb) + '</button>').join('') + '</div>';
-    h += lgView ? leagueBody(ch, unit) : section({}, ch, unit) || emptyP();
+    h += lgView ? leagueBody(ch) : section(ch, res) || emptyP();
   } else if (!P) h += '<p class="empty" id="sEmpty">この絞りでは半荘がありません</p>';
-  else h += personHtml(P.x, P.g, unit, ch);
+  else h += personHtml(P.x, P.g, mode, ch);
   main.innerHTML = h;
   fitNums(main, '.s-big b'); // 4g
   wire(ch);
@@ -253,41 +282,42 @@ function ctlHtml(ch) {
   return h;
 }
 /* 5s：全レートの表＋打ったレートごとの表（大きい順・レート無しは最後・2つ以上の時だけ） */
-function section(extra, ch, unit) {
-  const top = rowsOf(extra);
-  if (!top.length) return '';
-  let h = cardHtml('全レート', top, unit, 'sRank', undefined, undefined, true); // v2.3：題の右に［名前を統一］
-  const rs = ch.rate.map(([r, lb]) => [r, lb, rowsOf({ ...extra, rate: r })]).filter((x) => x[2].length);
-  if (rs.length >= 2) for (const [r, lb, rows] of rs) h += cardHtml(lb, rows, unit, null, r);
-  return h;
+/* RATEMONEY：表は1つ＝題が［全レート ▾］（打ったレートが2つ以上・またはレート無しが在る時だけ選べる・1つなら字だけ） */
+function section(ch, res) {
+  if (!res.rows.length) return '';
+  const cs = rateCands(ch);
+  const sel = cs.length >= 2 ? '<select class="s-sel s-rsel" id="sRate" aria-label="レートを選ぶ"><option value=""' + (ratePick === undefined ? ' selected' : '') + '>全レート</option>' +
+    cs.map(([r, lb]) => '<option value="' + (r === null ? 'none' : r) + '"' + (ratePick === r ? ' selected' : '') + '>' + esc(lb) + '</option>').join('') + '</select>' : null;
+  return cardHtml('全レート', res.rows, res.mode, 'sRank', ratePick, undefined, true, sel); // v2.3：題の右に［名前を統一］
 }
-function leagueBody(ch, unit) {
+const lgCard = (title, f, id, lg) => { const v = view(f); return v.ok && v.rows.length ? cardHtml(title, v.rows, v.mode, id, undefined, lg) : ''; }; // RATEMONEY：表ごとに単位を決める
+function leagueBody(ch) {
   const ls = ch.league.filter(([id]) => id !== null);
   if (!ls.length) return '<p class="empty" id="sEmpty">リーグの対局はまだありません</p>';
   if (lgPick !== undefined && isMg(lgPick)) { // L2：まとめ＝足した順位表（［内容］は無い）＋その名の各リーグを新しい順（各［内容］）
     const g = ls.find(([id]) => id === lgPick) || [0, '', []];
-    const rows = rowsOf({ leagues: g[2] });
-    if (!rows.length) return emptyP();
-    let h = cardHtml(g[1], rows, unit, 'sRank');
-    for (const id of g[2]) { const rs = rowsOf({ league: id }); if (rs.length) h += cardHtml((ls.find(([x]) => x === id) || [0, ''])[1], rs, unit, null, undefined, id); }
+    let h = lgCard(g[1], { leagues: g[2] }, 'sRank');
+    if (!h) return emptyP();
+    for (const id of g[2]) h += lgCard((ls.find(([x]) => x === id) || [0, ''])[1], { league: id }, null, id);
     return h;
   }
-  if (lgPick !== undefined) { const rows = rowsOf({ league: lgPick }); return rows.length ? cardHtml((ls.find(([id]) => id === lgPick) || [0, ''])[1], rows, unit, 'sRank', undefined, lgPick) : emptyP(); } // 5t §2：リーグはレートで分けない
-  const top = rowsOf({ inLeague: true });
-  if (!top.length) return emptyP();
-  let h = cardHtml('リーグ全体', top, unit, 'sRank');
-  for (const [id, lb] of ls) { if (isMg(id)) continue; const rows = rowsOf({ league: id }); if (rows.length) h += cardHtml(lb, rows, unit, null, undefined, id); }
+  if (lgPick !== undefined) return lgCard((ls.find(([id]) => id === lgPick) || [0, ''])[1], { league: lgPick }, 'sRank', lgPick) || emptyP(); // 5t §2：リーグはレートで分けない
+  let h = lgCard('リーグ全体', { inLeague: true }, 'sRank');
+  if (!h) return emptyP();
+  for (const [id, lb] of ls) { if (isMg(id)) continue; h += lgCard(lb, { league: id }, null, id); }
   return h;
 }
-function cardHtml(title, rows, unit, id, rate, lg, mg) {
+function cardHtml(title, rows, mode, id, rate, lg, mg, sel) {
   const rid = lg !== undefined ? lgRoom.get(lg) : undefined; // 5v：リーグの表の題の右に［内容］＝そのリーグの対局の画面を見るだけで開く
   const mgOn = mg && mgCands().length >= 2; // v2.3：まとめる候補が2つ未満なら［名前を統一］を出さない
   const go = rid ? '<a class="btn-s s-naiyou" data-naiyou="' + esc(lg) + '" href="taikyoku.html?room=' + encodeURIComponent(rid) + '&amp;league=' + encodeURIComponent(lg) + '&amp;view=1">内容</a>'
     : mgOn ? '<button type="button" class="btn-s s-naiyou" id="sMgOpen" aria-expanded="' + (pnl?.k === 'mg') + '">名前を変更・統一</button>' : '';
-  return '<div class="card s-rank"' + (rate !== undefined ? ' data-rate="' + (rate === null ? 'none' : rate) + '"' : '') + (lg !== undefined ? ' data-lg="' + esc(lg) + '"' : '') + '><p class="s-ttl' + (go ? ' s-ttl-go' : '') + '"><span>' + esc(title) + '</span>' + go + '</p>' + (mgOn ? mgHtml() : '') + rankHtml(rows, unit, id) + '</div>';
+  const big = rows.some((y) => y.g.v === null); // RATEMONEY §2：1行でも null なら表を出さず箱（字の関数・並べ替えに null を渡さない）
+  return '<div class="card s-rank" data-unit="' + mode + '"' + (rate !== undefined ? ' data-rate="' + (rate === null ? 'none' : rate) + '"' : '') + (lg !== undefined ? ' data-lg="' + esc(lg) + '"' : '') + '><p class="s-ttl' + (go || sel ? ' s-ttl-go' : '') + '">' + (sel ? '<span>' + sel + '</span>' : '<span>' + esc(title) + '</span>') + go + '</p>' + (mgOn ? mgHtml() : '') + (big ? bigBox() : rankHtml(rows, mode, id)) + '</div>';
 }
 
-function rankHtml(rows, unit, id) {
+function rankHtml(rows, mode, id) {
+  const unit = unitOf(mode);
   const val = (y, c) => (c === 'v' ? y.g.v : c === 'avg' ? y.g.rankSum / y.g.n : c === 'n' ? y.g.n : 0);
   const list = rows.slice().sort((a, b) => (sort.col === 'name' ? nameCmp(a.x, b.x) * sort.dir : (val(a, sort.col) - val(b, sort.col)) * sort.dir) || nameCmp(a.x, b.x));
   const keys = CNT.filter(([k]) => rows.some((y) => onOf(y.g, k))); // 5t §3：表の範囲の卓にその項目のルールが在れば（または数≠0）出す・出す時は 0 の人も 0
@@ -299,14 +329,17 @@ function rankHtml(rows, unit, id) {
     const k = sort.col === 'name' ? i : val(y, sort.col);
     if (i === 0 || k !== prev) rk = i + 1;
     prev = k;
-    h += '<tr class="s-tap s-row" data-person="' + esc(y.x.key) + '"><td>' + rk + '</td><td class="s-nmc">' + esc(y.x.name) + (keys.length ? '<small class="s-cnt">' + cntText(y.g, keys) + '</small>' : '') + '</td><td class="' + cls(y.g.v) + '">' + fmtV(y.g.v) + '</td><td>' + avg(y.g.rankSum, y.g.n) + '</td><td>' + y.g.n + '</td></tr>';
+    h += '<tr class="s-tap s-row" data-person="' + esc(y.x.key) + '"><td>' + rk + '</td><td class="s-nmc">' + esc(y.x.name) + (keys.length ? '<small class="s-cnt">' + cntText(y.g, keys) + '</small>' : '') + '</td><td class="' + cls(y.g.v) + '">' + fmtU(y.g.v, mode) + '</td><td>' + avg(y.g.rankSum, y.g.n) + '</td><td>' + y.g.n + '</td></tr>';
   });
   return h + '</tbody></table>';
 }
 
-function personHtml(x, g, unit, ch) {
-  const PN = g.players;
-  let h = nameActHtml(x) + '<div class="card s-grp" data-pl="' + g.key + '"><div class="s-big"><div><b class="' + cls(g.v) + '">' + fmtV(g.v) + '</b><small>合計' + unit + '</small></div>' +
+function personHtml(x, g, mode, ch) {
+  const PN = g.players, unit = unitOf(mode);
+  const rate = rateHtml(x.key, g.key, ch), hl = histTables([g], x.key);
+  // RATEMONEY §2：見せる数（大きい数・推移の sum・相手ごと・履歴・［レート別］）のどれか1つでも null なら頁の数は出さず箱
+  if (g.v === null || g.trend.some((t) => t.sum === null) || g.vs.some((v) => v.myV === null) || hl.some((r) => r.v === null) || rate === null) return nameActHtml(x) + '<div class="card s-grp" data-pl="' + g.key + '">' + bigBox() + '</div>';
+  let h = nameActHtml(x) + '<div class="card s-grp" data-pl="' + g.key + '"><div class="s-big"><div><b class="' + cls(g.v) + '">' + fmtU(g.v, mode) + '</b><small>合計' + unit + '</small></div>' +
     '<div><b>' + avg(g.rankSum, g.n) + '</b><small>平均順位</small></div><div><b>' + g.n + '</b><small>半荘</small></div></div>';
   h += '<p class="s-rate2">トップ率 <b>' + pct(g.top, g.n) + '</b>　ラス率 <b>' + pct(g.last, g.n) + '</b></p>';
   const pk = CNT.filter(([k]) => onOf(g, k)); // 5t §3
@@ -314,8 +347,8 @@ function personHtml(x, g, unit, ch) {
   h += '<p class="sec-h s-sub">順位の分布</p><div class="s-dist">';
   g.rankCounts.forEach((c, i) => { if (c > 0) h += '<span class="s-r' + (i === PN - 1 ? 'L' : i) + '" style="flex:' + c + '">' + (i + 1) + '位 ' + c + '</span>'; });
   h += '</div></div>';
-  h += trendHtml(g, unit);
-  const rate = rateHtml(x.key, g.key, unit, ch), vs = vsHtml(g), hist = histHtml([g], x.key);
+  h += trendHtml(g, mode);
+  const vs = vsHtml(g, mode), hist = histHtml([g], x.key, mode);
   if (rate) h += accHtml('rate', 'レート別', rate);
   if (vs) h += accHtml('vs', '相手ごと', vs);
   if (hist) h += accHtml('hist', '対局の履歴', hist);
@@ -323,35 +356,39 @@ function personHtml(x, g, unit, ch) {
 }
 const accHtml = (k, lb, body) => '<details class="card s-acc" data-acc="' + k + '"' + (openAcc.has(k) ? ' open' : '') + '><summary>' + lb + '</summary>' + body + '</details>';
 
-function trendHtml(g, unit) {
+function trendHtml(g, mode) {
   if (!g.trend.length) return '';
+  const unit = mode === 'rate' ? '合計' : 'pt '; // RATEMONEY：お金は「合計の移り変わり」
   const W = 336, H = 110, pad = 8;
   const sums = [0, ...g.trend.map((t) => t.sum)];
   const lo = Math.min(...sums), hi = Math.max(...sums), span = hi - lo || 1;
   const y = (v) => pad + (H - 2 * pad) * (1 - (v - lo) / span);
   const pts = sums.map((v, i) => (sums.length === 1 ? 0 : Math.round((W * i) / (sums.length - 1))) + ',' + y(v).toFixed(1)).join(' ');
-  return '<div class="card s-trend" data-pl="' + g.key + '"><p class="sec-h">' + unit + ' の移り変わり</p><svg width="100%" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + unit + ' の移り変わり">' +
+  return '<div class="card s-trend" data-pl="' + g.key + '"><p class="sec-h">' + unit + 'の移り変わり</p><svg width="100%" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + unit + 'の移り変わり">' +
     '<line x1="0" y1="' + y(0).toFixed(1) + '" x2="' + W + '" y2="' + y(0).toFixed(1) + '" stroke="var(--c-sen)"/>' +
     '<polyline fill="none" stroke="var(--c-kon)" stroke-width="2.5" points="' + pts + '"/></svg></div>';
 }
-/* レート別（lib をレートごとに呼ぶ＝lib の数のまま・人の頁の1人だけ） */
-function rateHtml(key, K, unit, ch) {
-  if (filt.rate !== undefined || !ch.rate.length) return '';
-  let rows = '';
+/* レート別（lib をレートごとに呼ぶ＝lib の数のまま・人の頁の1人だけ）。RATEMONEY：本画面の全レートから来た時だけ・レート在りの行はお金（字なし）・レート無しの行は pt（値に「pt」）。null の行が在れば null を返す（頁ごと箱） */
+function rateHtml(key, K, ch) {
+  if (lgView || ratePick !== undefined || !ch.rate.length) return '';
+  let rows = '', bad = false;
   for (const [r, lb] of ch.rate) {
-    const x = stats({ filter: filterObj({ ...baseF(), rate: r }), mode: 'pt', players });
+    const md0 = r === null ? 'pt' : 'rate';
+    const x = stats({ filter: filterObj({ ...baseF(), rate: r }), mode: md0, players });
     const y = x.ok ? x.names.find((z) => z.key === key) : null;
     const q = y && gOf(y.groups);
     if (!q || !q.n) continue;
-    rows += '<tr><td>' + esc(lb) + '</td><td>' + q.n + '</td><td class="' + cls(q.v) + '">' + fmtV(q.v) + '</td><td>' + avg(q.rankSum, q.n) + '</td><td>' + pct(q.top, q.n) + '</td></tr>';
+    if (q.v === null) { bad = true; continue; }
+    rows += '<tr' + (r === null ? ' data-unit="pt"' : '') + '><td>' + esc(lb) + '</td><td>' + q.n + '</td><td class="' + cls(q.v) + '">' + fmtU(q.v, md0) + (r === null ? 'pt' : '') + '</td><td>' + avg(q.rankSum, q.n) + '</td><td>' + pct(q.top, q.n) + '</td></tr>';
   }
-  return rows ? '<table class="s-tb s-rate" data-pl="' + K + '"><tr><th>レート</th><th>半荘</th><th>合計' + unit + '</th><th>平均順位</th><th>トップ</th></tr>' + rows + '</table>' : '';
+  if (bad) return null;
+  return rows ? '<table class="s-tb s-rate" data-pl="' + K + '"><tr><th>レート</th><th>半荘</th><th>合計</th><th>平均順位</th><th>トップ</th></tr>' + rows + '</table>' : '';
 }
-function vsHtml(g) {
+function vsHtml(g, mode) {
   if (!g.vs.length) return '';
   const list = [...g.vs].sort((a, b) => b.n - a.n);
-  let h = '<table class="s-tb s-vs" data-pl="' + g.key + '"><tr><th>相手</th><th>一緒の半荘</th><th>平均順位</th><th>pt</th></tr>';
-  for (const x of list) h += '<tr><td>' + esc(x.name) + '</td><td>' + x.n + '</td><td>' + avg(x.rankSum, x.n) + '</td><td class="' + cls(x.myPt10) + '">' + fmtV(x.myPt10) + '</td></tr>';
+  let h = '<table class="s-tb s-vs" data-pl="' + g.key + '"><tr><th>相手</th><th>一緒の半荘</th><th>平均順位</th><th>' + (mode === 'rate' ? '合計' : 'pt') + '</th></tr>'; // RATEMONEY：自分の数（myV＝頁の単位）
+  for (const x of list) h += '<tr><td>' + esc(x.name) + '</td><td>' + x.n + '</td><td>' + avg(x.rankSum, x.n) + '</td><td class="' + cls(x.myV) + '">' + fmtU(x.myV, mode) + '</td></tr>';
   return h + '</table>';
 }
 // 総当たり2 4h：卓の行の計は今まで通り（半荘の pt＋枚）・開いた中は半荘の pt だけ＋枚は「チップ・祝儀」の1行・枚だけの卓も出す（行の和＝合計）
@@ -360,13 +397,13 @@ function histUrl(r, key) {
   const e = encodeURIComponent;
   return '/taikyoku.html?room=' + e(r.room_id) + (r.league_id ? '&league=' + e(r.league_id) : '') + '&view=1&sid=' + e(r.session_id) + '&tid=' + e(r.table_id) + '&from=hist&sk=' + e(key);
 }
-function histHtml(gs, key) {
+function histHtml(gs, key, mode) {
   const list = histTables(gs, key);
   if (!list.length) return '';
   let h = '<table class="s-tb s-hist">';
   for (const r of list) {
     const k = r.k;
-    h += '<tr class="s-tap" data-hist="' + esc(k) + '" data-go="' + esc(histUrl(r, key)) + '"><td><a class="s-hl" href="' + esc(histUrl(r, key)) + '">' + md(r.date) + ' ' + esc(roomName(r.room)) + (r.label ? '・' + esc(r.label) : '') + '</a></td><td>' + (r.n ? r.n + '回' : 'チップ・祝儀だけ') + '</td><td class="' + cls(r.v) + '">' + fmtV(r.v) + ' ›</td></tr>';
+    h += '<tr class="s-tap" data-hist="' + esc(k) + '" data-go="' + esc(histUrl(r, key)) + '"><td><a class="s-hl" href="' + esc(histUrl(r, key)) + '">' + md(r.date) + ' ' + esc(roomName(r.room)) + (r.label ? '・' + esc(r.label) : '') + '</a></td><td>' + (r.n ? r.n + '回' : 'チップ・祝儀だけ') + '</td><td class="' + cls(r.v) + '">' + fmtU(r.v, mode) + ' ›</td></tr>';
   }
   return h + '</table>';
 }
@@ -374,6 +411,7 @@ function histHtml(gs, key) {
 function wire(ch) {
   if ($('sPer')) $('sPer').onchange = (e) => { filt.period = e.target.value === '' ? undefined : e.target.value; draw({}); };
   if ($('sLg')) $('sLg').onclick = () => { lgView = !lgView; lgPick = undefined; pnl = null; draw({}); };
+  if ($('sRate')) $('sRate').onchange = (e) => { const v = e.target.value; ratePick = v === '' ? undefined : v === 'none' ? null : Number(v); pnl = null; draw({}); }; // RATEMONEY
   if ($('sLgPick')) $('sLgPick').onchange = (e) => { lgPick = e.target.value === '' ? undefined : e.target.value; draw({}); };
   for (const b of document.querySelectorAll('#sPl button')) b.onclick = () => { players = b.dataset.v === 'all' || b.dataset.v === '4y' ? b.dataset.v : Number(b.dataset.v); draw({}); };
   for (const b of document.querySelectorAll('[data-sort]')) b.onclick = () => {

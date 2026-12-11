@@ -3,8 +3,8 @@
 // 台は gamen_c23-e2e.cjs と同じ（本物の senseki.html に、ログインと sb()／rpc() だけ差し替えた gamen-core を噛ませる）。偽の倉庫は my_stats v:2（lib の room-state で作った部屋）と
 //   mj_my_names／mj_name_group（定め §2 の rev・stale・key_unknown・group_gone・merge／rename／split を人ごとに持つ）。2台＝同じ人の2つの端末（倉庫の組を分け合う）。
 // 期待値は手で数えた（R4＝持ち点・返し 25000・ウマ0）：
-//   r1 金曜会 11-20：つかさ +15.0・A +5.0・B −5.0・C −15.0／r2 土曜会 11-25：A +15.0・森川 +10.0・B −10.0・D −15.0
-//   ＝一覧 6行（A +20.0・つかさ +15.0・森川 +10.0・B −15.0・C −15.0・D −15.0）→ 一覧の［名前を統一］で つかさ＋森川をまとめる＝5行・つかさ +25.0 n2（「n つの名前」は出さない）
+//   r1 金曜会 11-20：つかさ +1,500・A +500・B −500・C −1,500／r2 土曜会 11-25：A +1,500・森川 +1,000・B −1,000・D −1,500
+//   ＝一覧 6行（A +2,000・つかさ +1,500・森川 +1,000・B −1,500・C −1,500・D −1,500）→ 一覧の［名前を統一］で つかさ＋森川をまとめる＝5行・つかさ +2,500 n2（「n つの名前」は出さない）
 //   r3 日曜会 11-28（同じ卓につかさと森川）＝まとめの止め（11/28 日曜会・卓1）・まとめた後に出た卓は元の名前の行に数える
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { pathToFileURL } = require('url');
@@ -176,7 +176,7 @@ async function run(br, port) {
   const until = async (f, ms = 8000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await f()) return true; await sleep(100); } return false; };
   const only = (k) => !process.env.ONLY || process.env.ONLY.split(',').includes(k);
   const step = async (k, fn) => { if (!only(k)) return; try { await fn(); } catch (e) { ok(k + ' 例外', false, String(e.message || e).slice(0, 300)); } };
-  const BASE6 = ['A|+20.0|2', 'つかさ|+15.0|1', '森川|+10.0|1', 'B|−15.0|2', 'C|−15.0|1', 'D|−15.0|1'];
+  const BASE6 = ['A|+2,000|2', 'つかさ|+1,500|1', '森川|+1,000|1', 'B|−1,500|2', 'C|−1,500|1', 'D|−1,500|1'];
   const sortedKeys = (op) => op && Array.isArray(op.keys) ? { ...op, keys: op.keys.slice().sort() } : op;
   /* まとめる（v2.3：一覧の［名前を統一］から）＝a と b に印・出す名前は既定（初めに選んだ名）か own（自分で打つ） */
   const merge = async (pg, a, b, own) => {
@@ -211,10 +211,10 @@ async function run(br, port) {
       const w = writes('M1');
       ok('M1 倉庫へ merge 1回（keys＝つかさ・森川・名＝つかさ・rev 0）', w.length === 1 && canon({ ...w[0].args, p_op: sortedKeys(w[0].args.p_op) }) === canon({ p_rev: 0, p_op: { op: 'merge', keys: [NK('つかさ'), NK('森川')].sort(), shown_name: 'つかさ' } }), w.map((x) => x.args));
       ok('M1 まとめた後も一覧のまま（題＝戦績・人の頁へ行かない）', (await title(pg)) === '戦績' && !(await has(pg, '.s-grp')), await title(pg));
-      ok('M1 一覧が1行になる＝5行（つかさ +25.0 n2）', canon(await rows(pg)) === canon(['つかさ|+25.0|2', 'A|+20.0|2', 'B|−15.0|2', 'C|−15.0|1', 'D|−15.0|1']), await rows(pg));
+      ok('M1 一覧が1行になる＝5行（つかさ +2,500 n2）', canon(await rows(pg)) === canon(['つかさ|+2,500|2', 'A|+2,000|2', 'B|−1,500|2', 'C|−1,500|1', 'D|−1,500|1']), await rows(pg));
       ok('M1「n つの名前」はどこにも出ない', !((await txt(pg, '#vStats')) || '').includes('つの名前') && !(await has(pg, '.s-nn')));
       await toPerson(pg, 'つかさ');
-      ok('M1 まとめた人の頁＝つかさ・+25.0・半荘 2・［元の名前に分ける］が出る', (await title(pg)) === 'つかさ' && canon((await big(pg)).slice(0, 3)) === canon(['+25.0', '1.50', '2']) && (await has(pg, '#sSpOpen')), [await title(pg), await big(pg)]);
+      ok('M1 まとめた人の頁＝つかさ・+2,500・半荘 2・［元の名前に分ける］が出る', (await title(pg)) === 'つかさ' && canon((await big(pg)).slice(0, 3)) === canon(['+2,500', '1.50', '2']) && (await has(pg, '#sSpOpen')), [await title(pg), await big(pg)]);
       ok('M1 人の頁にも「n つの名前」は出ない', !((await txt(pg, '#vStats')) || '').includes('つの名前'));
       await backList(pg);
       await toPerson(pg, 'A');
@@ -237,13 +237,13 @@ async function run(br, port) {
       const w = writes('M2');
       ok('M2 倉庫へ rename（group_id・rev 1）・題＝司', w.length === 2 && w[1].args.p_rev === 1 && w[1].args.p_op.op === 'rename' && w[1].args.p_op.group_id === DB.M2.groups[0]?.group_id && w[1].args.p_op.shown_name === '司' && (await title(pg)) === '司', [w.map((x) => x.args), await title(pg)]);
       await backList(pg);
-      ok('M2 一覧の行も 司', (await rows(pg))[0] === '司|+25.0|2', await rows(pg));
+      ok('M2 一覧の行も 司', (await rows(pg))[0] === '司|+2,500|2', await rows(pg));
       await toPerson(pg, 'B');
       await pg.click('#sRnOpen'); await pg.fill('#sRnIn', 'ビー'); await pg.click('#sRnGo');
       await pg.waitForFunction(() => document.querySelector('.appbar h1').textContent === 'ビー');
       ok('M2 組の無い名の名前を変える＝key で送る・1名の組＝［元の名前に分ける］は出ない', canon(writes('M2')[2]?.args.p_op) === canon({ op: 'rename', key: NK('B'), shown_name: 'ビー' }) && !(await has(pg, '#sSpOpen')), writes('M2').map((x) => x.args));
       await backList(pg);
-      ok('M2 名前を変えた1名の組の行＝ビー', (await rows(pg)).includes('ビー|−15.0|2'), await rows(pg));
+      ok('M2 名前を変えた1名の組の行＝ビー', (await rows(pg)).includes('ビー|−1,500|2'), await rows(pg));
     });
     // M3 分ける→2行に戻る（確かめの字→［分ける］→一覧へ戻る）
     await step('M3', async () => {
@@ -269,7 +269,7 @@ async function run(br, port) {
       DB.M4b = { rev: 3, groups: [{ group_id: '11111111-1111-4111-8111-111111111111', shown_name: '司', keys: [NK('つかさ'), NK('森川')].sort() }], forceW: {}, nW: 0, forceN: {}, nN: 0 };
       const p2 = await open('M4b', PAGES.three);
       const rs = await rows(p2);
-      ok('M4 まとめた後に出た同じ卓（r3）は元の名前の行＝司 +25.0 n2・つかさ +15.0 n1・森川 +5.0 n1', rs.includes('司|+25.0|2') && rs.includes('つかさ|+15.0|1') && rs.includes('森川|+5.0|1'), rs);
+      ok('M4 まとめた後に出た同じ卓（r3）は元の名前の行＝司 +2,500 n2・つかさ +1,500 n1・森川 +500 n1', rs.includes('司|+2,500|2') && rs.includes('つかさ|+1,500|1') && rs.includes('森川|+500|1'), rs);
     });
     // M5 2度押し・送り直し（1回目は着いて書けた・返しが落ち2回目が古い rev で stale）＝読み直して押した結果と同じ＝何も出さない
     await step('M5', async () => {
@@ -291,7 +291,7 @@ async function run(br, port) {
       await b.waitForSelector('#sMsg');
       ok('M6 古い端末の書き＝stale→読み直し→別の端末で変わりました・名前は変わらない', (await txt(b, '#sMsg')) === '別の端末で変わりました' && writes('M6b')[0]?.res?.err === 'stale' && (await title(b)) === 'C', [await txt(b, '#sMsg'), writes('M6b').map((x) => x.res)]);
       await backList(b);
-      ok('M6 戻ると読み直した組で一覧（つかさ +25.0 n2）・帯は消える', (await rows(b))[0] === 'つかさ|+25.0|2' && !(await has(b, '#sMsg')), await rows(b));
+      ok('M6 戻ると読み直した組で一覧（つかさ +2,500 n2）・帯は消える', (await rows(b))[0] === 'つかさ|+2,500|2' && !(await has(b, '#sMsg')), await rows(b));
     });
     // M7 group_gone（別の端末でまとめ直した）＝別の端末で変わりました＋読み直し
     await step('M7', async () => {
@@ -385,7 +385,7 @@ async function run(br, port) {
 const GS = 'js/gamen-senseki.mjs', LS = 'lib/my-stats.mjs', LG = 'lib/name-group.mjs';
 const MUT = [
   { file: GS, from: 'const mgOn = mg && mgCands().length >= 2;', to: 'const mgOn = false;', name: '［名前を統一］を出さない', only: 'M1' },
-  { file: GS, from: "'</span>' + go + '</p>' + (mgOn ? mgHtml() : '')", to: "'</span>' + go + '</p>' + (mgOn ? mgHtml() + '<small class=\"s-nn\">2つの名前</small>' : '')", name: '「n つの名前」を出す', only: 'M1' },
+  { file: GS, from: "go + '</p>' + (mgOn ? mgHtml() : '')", to: "go + '</p>' + (mgOn ? mgHtml() + '<small class=\"s-nn\">2つの名前</small>' : '')", name: '「n つの名前」を出す', only: 'M1' },
   { file: GS, from: '  if (pk.length >= 2) {', to: '  if (pk.length >= 1) {', name: '1つ選んだだけで出す名前を出す', only: 'M1' },
   { file: GS, from: "(pk.length >= 2 ? '' : ' disabled')", to: "(pk.length >= 1 ? '' : ' disabled')", name: '1つで［まとめる］を押せる', only: 'M1' },
   { file: GS, from: 'if (!ns.includes(pnl.nm)) pnl.nm = ns[0] ?? null;', to: '', name: '出す名前を初めから選ばない', only: 'M1' },
