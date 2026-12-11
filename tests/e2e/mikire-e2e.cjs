@@ -265,6 +265,14 @@ function MEASURE(fitSel) {
     const b = e.getBoundingClientRect(), l = b.left + e.clientLeft, rr = l + e.clientWidth;
     return Math.max(Math.max(...rs.map((x) => x.right)) - rr, l - Math.min(...rs.map((x) => x.left)));
   };
+  const overP = (e) => { // 小数の幅で（clientWidth は丸める）
+    if (!e.firstChild) return 0;
+    const rg = document.createRange(); rg.selectNodeContents(e);
+    const rs = [...rg.getClientRects()].filter((x) => x.width > 0.5 && x.height > 0.5); if (!rs.length) return 0;
+    const b = e.getBoundingClientRect(), cs = getComputedStyle(e), l = b.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft), rr = b.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight);
+    return Math.max(Math.max(...rs.map((x) => x.right)) - rr, l - Math.min(...rs.map((x) => x.left)));
+  };
+  let lwFz = null;
   const overY = (e) => {
     if (!e.clientHeight || !e.firstChild) return 0;
     const rg = document.createRange(); rg.selectNodeContents(e);
@@ -290,7 +298,9 @@ function MEASURE(fitSel) {
     const clipBox = (s.overflowX === 'hidden' || s.overflowX === 'clip' || s.textOverflow === 'ellipsis');
     const ov = over(e);
     const hdNm = e.matches('.r-hyou thead .nm, .r-lw-slot > span'); // LGTAKUWAKE：リーグの卓分けの札の名前も同じ決め // NAMEWRAP v3（12-11 司さん「デフォで5文字はいるように」）：表の頭の名前は6字からは…で切ってよい・5字までは切れたら赤（name5）
-    if (hdNm && ov > 1 && [...(e.textContent || '').trim()].length <= 5) push('name5', e, '5字までの名前が…で切れる（' + r1(ov) + 'px 足りない）');
+    const ov5 = hdNm ? overP(e) : 0; // 12-11 コンサル（b2 の絵 390「こっち…」）：…は 1px 未満のはみ出しでも出る＝名前は小数の幅で 0.05px を越えたら赤
+    if (hdNm && ov5 > 0.05 && [...(e.textContent || '').trim()].length <= 5) push('name5', e, '5字までの名前が…で切れる（' + r1(ov5) + 'px 足りない）');
+    if (e.matches('.r-lw-slot > span')) { const fz = s.fontSize; if (lwFz == null) lwFz = fz; else if (fz !== lwFz) push('lwsize', e, '卓分けの札で字の大きさが違う（' + lwFz + ' と ' + fz + '）'); } // 12-11 コンサル（b2 の絵 280）：頁の札は全部1つの大きさ
     else if (!hdNm && clipBox && (e.innerText || '').trim() && ov > 1) push('text', e, '字の幅が箱を ' + r1(ov) + 'px 越える');
     const ovy = (s.overflowY === 'hidden' || s.overflowY === 'clip') && s.display !== 'inline' ? overY(e) : 0;
     if (ovy > 1 && (e.innerText || '').trim()) push('text', e, '字の高さが箱を ' + r1(ovy) + 'px 越える');
@@ -692,6 +702,8 @@ const BREAKS = [
   ['表の升の数が途中で折れる（break-all）', ['numsplit'], `const t = document.createElement('table'); t.innerHTML = '<tr><td style="width:40px;max-width:40px"><small style="display:block;font-size:11px;word-break:break-all">1位 −99,900</small></td></tr>'; document.querySelector('main').appendChild(t);`],
   ['点の表の頭で名前が途中で折れる', ['namesplit'], `const t = document.createElement('table'); t.className = 'r-hyou'; t.style.cssText = 'width:40px;table-layout:fixed'; t.innerHTML = '<thead><tr><th style="width:40px;font-size:15px;word-break:break-all">こっちゃん</th></tr></thead>'; document.querySelector('main').appendChild(t);`],
   ['点の表の頭で5字の名前が…で切れる', ['name5'], `const t = document.createElement('table'); t.className = 'r-hyou'; t.style.cssText = 'width:40px;table-layout:fixed'; t.innerHTML = '<thead><tr><th style="width:40px"><span class="nm" style="display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:15px">こっちゃん</span></th></tr></thead>'; document.querySelector('main').appendChild(t);`],
+  ['卓分けの札で 5字の名前が 1px 足らずで…になる', ['name5'], `const d = document.createElement('button'); d.className = 'r-lw-slot'; d.innerHTML = '<span style="display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:14px">こっちゃん</span>'; d.style.cssText = 'width:70px;padding:0'; document.querySelector('main').appendChild(d); const sp = d.firstChild; const r = document.createRange(); r.selectNodeContents(sp); d.style.width = (r.getBoundingClientRect().width - 0.4) + 'px';`],
+  ['卓分けの札で字の大きさが違う', ['lwsize'], `for (const z of ['14px', '11px']) { const d = document.createElement('button'); d.className = 'r-lw-slot'; d.innerHTML = '<span style="display:block;font-size:' + z + '">佐藤</span>'; d.style.width = '80px'; document.querySelector('main').appendChild(d); }`],
   ['順位の表の名前だけの欄が 10px なら入るのに折れる', ['namesplit'], `const t = document.createElement('table'); t.className = 'r-tc'; t.innerHTML = '<tr><td style="width:56px;max-width:56px;font-size:20px;word-break:break-all">こっちゃん</td></tr>'; document.querySelector('main').appendChild(t);`],
   ['画面より高い fixed の窓（流せない）', ['fixed-v'], `const o = document.createElement('div'); o.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.3)'; const c = document.createElement('div'); c.style.cssText = 'height:2000px;background:#fff'; const b = document.createElement('button'); b.textContent = '決める'; c.appendChild(b); const b2 = document.createElement('button'); b2.textContent = '下の釦'; b2.style.cssText = 'position:absolute;top:1900px'; c.style.position = 'relative'; c.appendChild(b2); o.appendChild(c); document.body.appendChild(o);`],
 ];
