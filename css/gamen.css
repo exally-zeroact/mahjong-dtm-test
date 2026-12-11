@@ -103,6 +103,11 @@
 .r-pay li b { font-variant-numeric: tabular-nums; }
 /* 点を入れる */
 .chips button[aria-pressed="true"] { background: var(--c-kon); color: var(--c-kon-ji); border-color: var(--c-kon); }
+/* LGSEATMARK（12-11 司さん「誰が残っとるか誰が何卓におるか分かりやすく」）：リーグの日、他の卓に座っている人の札＝灰の地＋右に小さく「卓n」（色だけに頼らず字でも分かる・HIG）。空いている人は白のまま＝残りの人。押せるのは今まで通り */
+.chips button[data-at] { display: inline-flex; align-items: center; gap: 6px; background: var(--c-seg); color: var(--c-ji-usui); border-color: var(--c-seg); }
+.chips button[data-at]::before { content: attr(data-at); order: 1; font-size: 12px; line-height: 18px; font-weight: 600; padding: 0 6px; border-radius: 9px; background: var(--c-men); color: var(--c-ji-usui); white-space: nowrap; }
+.chips button[data-at][aria-pressed="true"] { background: var(--c-kon); color: var(--c-kon-ji); border-color: var(--c-kon); }
+.chips button[data-at][aria-pressed="true"]::before { background: var(--c-kon-usui); color: var(--c-kon); }
 
 /* ── 絵 v122・v153・v155・v154 の型（11-20 夜・作り直し）── */
 .seg button[aria-checked="true"] { background: var(--c-men); color: var(--c-kon); box-shadow: 0 1px 3px var(--c-kage); }

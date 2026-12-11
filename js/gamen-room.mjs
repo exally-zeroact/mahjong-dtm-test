@@ -672,6 +672,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (firstWait && !(k === 'skip' && syncAgain)) firstDone(k); // 4i：unloaded の1回目の読み直し（:506）は待つ
     if (k === 'ok') entryFollow(); // A20 §1-2：入力中の読み直し＝鎖の最後の人数・ルールに付いて行く
     if (k === 'ok' && page === 'pick' && picking && picking.shownAct !== actKey()) renderPick(); // 8b §1-7：人を選ぶ頁も読み直しに付いて行く（別の端末で消した・戻した人）
+    else if (k === 'ok' && page === 'pick' && picking) paintElse(); // LGSEATMARK：他の卓の席が替わった＝札の「卓n」を塗り直す
     if (!we && lgEnded()) render(); // v10 止めA：edit・pick・me に居ても（rerender の飛ばしを通らない）
     else if (k === 'ok' || ln !== loadNote || ld !== lgDone) rerender(); else refreshTag(); // P5：「読み込み中」の帯が立った・消えた時も描き直す // D3 §2：全部読めた印が変わった時も（読めなかった＝途中経過の数を消して帯と［もう一度］）
     if (meRead) { meRead = false; if (page === 'me') renderMe(); } // C2-0：taken・linked・dup の後の読み直しで名前の頁を描き直す（打ちかけの名前は残す）
@@ -2619,30 +2620,46 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const act = st.members.filter((m) => m.active);
     const hist = histNames();
     let h = (p.offB && p.offB.length ? '<div class="r-red" id="pOffB"><b>' + esc(p.offB.join('・')) + 'さんを消したので、打つ人を選び直してください（打った点は残っています）</b></div>' : '') + (p.reN ? '<i id="pReN" hidden data-k="' + (p.reK ? (p.reK === 'kae' ? 'kae' : 'new') : 'n') + '" data-lab="' + esc(p.reK ? p.lab : n + '人打ち') + '"></i>' : '') /* 12-02 司さん「全部いらん」＝帯の字は出さない・選び直しの印だけ */ + '<div id="pBase">';
-    if (act.length) h += '<p class="sec">この部屋の人（名簿）・この半荘の' + n + '人を押す<b class="kon r-sec-n">' + p.seats.length + '／' + n + '</b></p><div class="chips">' + act.map((m) => '<button data-pick="' + esc(m.member_id) + '" aria-pressed="' + p.seats.includes(m.member_id) + '">' + esc(m.name) + '</button>').join('') + '</div>';
+    const elseAt = elseMap(p); // LGSEATMARK（12-11 司さん「誰が何卓におるか分かりやすく」）：リーグの日は他の卓の今の席の人の札に「卓n」
+    if (act.length) h += '<p class="sec">この部屋の人（名簿）・この半荘の' + n + '人を押す<b class="kon r-sec-n">' + p.seats.length + '／' + n + '</b></p><div class="chips">' + act.map((m) => { const at = elseAt.get(m.member_id); return '<button data-pick="' + esc(m.member_id) + '" aria-pressed="' + p.seats.includes(m.member_id) + '"' + (at ? ' data-at="' + esc(at) + '"' : '') + '>' + esc(m.name) + '</button>'; }).join('') + '</div>';
     if (hist.length) h += '<p class="sec">この端末で前に使った名前（ほかの部屋）</p><div class="chips">' + hist.map((nm) => '<button data-hist="' + esc(nm) + '">' + esc(nm) + '</button>').join('') + '</div>';
     h += '</div><p class="sec">新しい人</p><label class="r-in"><span>名前</span><input id="pNew" maxlength="20" autocomplete="off" placeholder="（打つ）"></label><button class="btn btn-main" id="pAdd">登録</button>'; // 12-05 司さん「候補も除けて登録で統一」
     h += '<div id="pCand"></div><p class="err" id="pErr"></p>';
     // A20 §3：外した人の打った点は保存するまで見せ続ける（押し直せば戻る）
     const out = Object.keys(p.carry || {}).filter((m) => !p.seats.includes(m));
-    h += pElseHtml(p) + mbHtml();
+    h += pElseHtml(p, elseAt) + mbHtml();
     h += '<div id="pFoot"><button class="btn btn-main" id="pGo"' + (p.seats.length === n && !(p.nx && nextH.busy) ? '' : ' disabled') + '>この' + n + '人で' + (p.only ? '決める' : '始める') + '</button>' +
       (!p.only && nonL(tOf(p.tid)) ? '<p class="r-hint" id="pOnly">この半荘だけ</p>' : '') + (out.length ? '<p class="r-hint" id="pOut">外した人：' + out.map((m) => esc(nameOf(m)) + ' ' + esc(p.carry[m])).join('・') + '</p>' : '') + '</div>';
     el.innerHTML = h;
     wirePick();
   }
   // NEXT2 §6：リーグの日は、他の卓の今の席（baseSeats）に居る人を選んだら赤い1行（保存は止めない＝入れ替えは1卓ずつ直すので途中で一時重なる）
-  function pElseHtml(p) {
-    const pt = tOf(p.tid);
-    if (!LG || !pt || !lgDay(pt)) return '';
-    const mine = tableChain(st, pt.table_id)[0], say = [];
+  function elseMap(p) { // 人 → その人が今座っている他の卓の名（リーグの日だけ・日の卓の順で最初に見つけた卓）
+    const mp = new Map(), pt = p && tOf(p.tid);
+    if (!LG || !pt || !lgDay(pt)) return mp;
+    const mine = tableChain(st, pt.table_id)[0];
     for (const t of dayHeads(pt.session_id)) {
       if (t.table_id === mine) continue;
       const lt = chainLast(t), k = lt && lt.rules && Number.isInteger(lt.rules.players) ? lt.rules.players : 0;
       const b = k ? baseSeats(st, t.table_id, k).seats : null;
-      if (b) for (const m of p.seats) if (b.includes(m)) say.push(esc(nameOf(m)) + 'さんは' + esc(t.label || '卓') + 'にいます');
+      if (b) for (const m of b) if (!mp.has(m)) mp.set(m, t.label || '卓');
     }
+    return mp;
+  }
+  function pElseHtml(p, mp) {
+    const say = p.seats.filter((m) => mp.has(m)).map((m) => esc(nameOf(m)) + 'さんは' + esc(mp.get(m)) + 'にいます');
     return say.length ? '<p class="r-check bad" id="pElse">' + say.join('。') + '</p>' : '';
+  }
+  // LGSEATMARK：他の端末が他の卓の人を決めた時（合図の読み直し）は、札の「卓n」と赤い1行だけを塗り直す（打ちかけの名前は消さない）
+  function paintElse() {
+    if (page !== 'pick' || !picking) return;
+    const mp = elseMap(picking);
+    for (const b of el.querySelectorAll('#pBase [data-pick]')) { const at = mp.get(b.dataset.pick); if (at) { if (b.dataset.at !== at) b.dataset.at = at; } else if (b.hasAttribute('data-at')) b.removeAttribute('data-at'); }
+    const old = el.querySelector('#pElse'), html = pElseHtml(picking, mp);
+    if (!html) { if (old) old.remove(); return; }
+    const w = document.createElement('div'); w.innerHTML = html; const nw = w.firstChild;
+    if (old) { if (old.textContent !== nw.textContent) old.replaceWith(nw); return; }
+    const pe = el.querySelector('#pErr'); if (pe) pe.after(nw);
   }
   // 12-05 司さん「候補も除けて登録で統一」：打っている間は何も出さない。［登録］を押した名前（candKey）が名簿の人・消した人と同じ時だけ確かめを出す
   let candKey = null;

@@ -444,6 +444,33 @@ async function run(br, port) {
 
     // L9 5w §3（5w_sadame_v3 v3.6）：リーグの日の卓＝普通の対局と同じ（今の回戦の半荘を全部の行・計＝和・▾ なし）＋［次の対局へ］（L だけ）
     //   押す→人を選ぶ（他の卓の人に赤い1行・止めない）→［始める］で [table_next, table_seats（替えた時だけ）] を直送→新しい回戦の空の表・「2回戦 1回目の点を入れる」→入れると kai 2
+    // L9b LGSEATMARK（12-11 司さん「1卓を選んだ人が分かるように・誰が残っとるか誰が何卓におるか分かりやすく」）：リーグの日の人を選ぶ頁で、他の卓（3人の卓も）に今座っている人の札に「卓n」・地の色が空いている人と違う・押せる。
+    //   他の端末がその卓の人を替えた（合図）＝打ちかけの名前を消さずに札の印と赤い1行が1秒未満で替わる
+    if (want('L9b')) try { NM = 'L9b';
+      const P = M.slice(0, 4), K2 = [M[4], M[5], M[6]], K2b = [M[3], M[5], M[6]];
+      mkRoom('l9b'); mkLeague('l9b', { league_id: LID, rules: LR4, rules_alt: LR3 });
+      seed('l9b', [day(S1), tb(T(1), S1, '卓1'), tb(T(2), S1, '卓2', true), seats(T(1), P), seats(T(2), K2)]); kaiOn('l9b');
+      seed('l9b', [H(U(395), T(1), P, [40000, 30000, 20000, 10000]), H(U(396), T(2), K2, [45000, 35000, 25000]), seats(T(2), K2b)]);
+      const A = await device('L9b', 'u1', seedOf('u1', 'l9b'));
+      await openL(A.pg, 'l9b'); await A.pg.waitForSelector('#rNext');
+      await A.pg.click('#rNext'); await A.pg.waitForSelector('#pGo');
+      const marks = () => A.pg.evaluate(() => Object.fromEntries([...document.querySelectorAll('#pBase [data-pick]')].map((b) => [b.dataset.pick, b.dataset.at || ''])));
+      const look = () => A.pg.evaluate(() => [...document.querySelectorAll('#pBase [data-pick]')].map((b) => { const cs = getComputedStyle(b), be = getComputedStyle(b, '::before'); return { m: b.dataset.pick, bg: cs.backgroundColor, tag: be.content, h: b.getBoundingClientRect().height, name: b.textContent }; }));
+      const m1 = await marks();
+      ok('L9b 他の卓（3人の卓2）に座る3人の札に「卓2」・空いている人（加藤・松本）と卓1の人には無い', m1[M[3]] === '卓2' && m1[M[5]] === '卓2' && m1[M[6]] === '卓2' && m1[M[4]] === '' && m1[M[7]] === '' && m1[M[0]] === '' && m1[M[1]] === '' && m1[M[2]] === '', m1);
+      const lk = await look(), by = (m) => lk.find((x) => x.m === m);
+      ok('L9b 印の札は字「卓2」が見える・空いている人と地の色が違う・押した札（高橋）は紺のまま・名前の字は替わらない・高さ36以上', by(M[5]).tag === '"卓2"' && by(M[5]).bg !== by(M[4]).bg && by(M[3]).bg !== by(M[5]).bg && by(M[5]).name === NAMES[5] && lk.every((x) => x.h >= 36), lk);
+      ok('L9b 赤い1行は今まで通り（押した高橋が卓2）', ((await txt(A.pg, '#pElse')) || '') === NAMES[3] + 'さんは卓2にいます', await txt(A.pg, '#pElse'));
+      await A.pg.fill('#pNew', 'たなか');
+      seedAs('l9b', 'u1', [seats(T(2), K2)]); // 他の端末が卓2を 加藤・中村・渡辺 に替えた（高橋が空く）
+      const t0 = Date.now(); await aizu(A.pg, 'l9b');
+      const ms = await waitFor(async () => { const m = await marks(); return m[M[3]] === '' && m[M[4]] === '卓2' && !(await has(A.pg, '#pElse')); }, 3000, 20);
+      ok('L9b 他の端末の書き（合図）で札の印と赤い1行が替わる・1秒未満', ms >= 0 && Date.now() - t0 < 1000, { ms, all: Date.now() - t0, m: await marks() });
+      ok('L9b 塗り直しで打ちかけの名前・押した人は消えない', (await A.pg.inputValue('#pNew')) === 'たなか' && (await A.pg.evaluate(() => [...document.querySelectorAll('#pBase [data-pick][aria-pressed="true"]')].length)) === 4);
+      await A.pg.fill('#pNew', ''); await tapPick(A.pg, M[3]); await tapPick(A.pg, M[4]);
+      ok('L9b 印の人（加藤・卓2）も押せる・赤い1行', ((await txt(A.pg, '#pElse')) || '') === NAMES[4] + 'さんは卓2にいます' && !(await A.pg.$eval('#pGo', (b) => b.disabled)), await txt(A.pg, '#pElse'));
+      await shot(A.pg, 'l9b_seatmark');
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
     if (want('L9')) try { NM = 'L9';
       const P = M.slice(0, 4), P2 = [M[0], M[1], M[2], M[4]], Q = [M[3], M[5], M[6], M[7]];
       mkRoom('l9'); mkLeague('l9', { league_id: LID, rules: LR4 });
@@ -803,6 +830,10 @@ async function run(br, port) {
 
 const G = 'js/gamen-room.mjs';
 const MUT = [
+  { file: G, from: " + (at ? ' data-at=\"' + esc(at) + '\"' : '') + ", to: ' + ', name: 'LGSEATMARK：札に卓の印を付けない（L9b）', only: 'L9b' },
+  { file: G, from: "    else if (k === 'ok' && page === 'pick' && picking) paintElse();", to: '', name: 'LGSEATMARK：合図の読み直しで札を塗り直さない（L9b）', only: 'L9b' },
+  { file: G, from: "if (b) for (const m of b) if (!mp.has(m)) mp.set(m,", to: 'if (b) for (const m of b.slice(0, 2)) if (!mp.has(m)) mp.set(m,', name: 'LGSEATMARK：3人の卓の3人目に印が無い（L9b）', only: 'L9b' },
+  { file: 'css/gamen.css', from: ".chips button[data-at] { display: inline-flex; align-items: center; gap: 6px; background: var(--c-seg);", to: '.chips button[data-at] { display: inline-flex; align-items: center; gap: 6px; background: var(--c-men);', name: 'LGSEATMARK：印の札の地が空いている人と同じ（L9b）', only: 'L9b' },
   { file: G, from: "const seats = lgT ? nextSeats(st, table.table_id, n, { league: true }) || (ls && ls.length !== n ? ls : null) : dS || kSeats || ls || preSeats();", to: 'const seats = dS || kSeats || ls || preSeats();', name: 'リーグの日も前の半荘の人（L1）', only: 'L1' },
   { file: G, from: "const seats = lgT ? nextSeats(st, table.table_id, n, { league: true })", to: "const seats = lgT ? (ls && ls.length === n ? ls : null)", name: '他の卓と重なっても前の半荘で始める（L1）', only: 'L1' },
   { file: G, from: "if (ops.some((o) => o.op === 'table_seats')) {", to: 'if (false) {', name: '4n 人を替えた組も開き直して替えた人を落とす（L11）', only: 'L11' },
@@ -821,7 +852,7 @@ const MUT = [
   { file: G, from: "const nx = v ? dayHeads(sid)[0] : st.tables.find((t) => t.table_id === hd);", to: 'const nx = null;', name: '消した・戻した後に卓を移らない（L10）', only: 'L10' },
   { file: G, from: "const takuCan = (sid) => !!LG && isL() &&", to: 'const takuCan = (sid) => !!LG &&', name: 'L でない人にも［この卓を消す］（L10）', only: 'L10' },
   { file: G, from: "    if (rs.length < 2) return v;", to: '    return v;', name: '卓の表を回戦で分けない（L9）', only: 'L9' },
-  { file: G, from: "if (b) for (const m of p.seats) if (b.includes(m))", to: 'if (false) for (const m of p.seats) if (b.includes(m))', name: '他の卓の人に赤い1行を出さない（L9）', only: 'L9' },
+  { file: G, from: "const say = p.seats.filter((m) => mp.has(m))", to: 'const say = p.seats.filter((m) => false && mp.has(m))', name: '他の卓の人に赤い1行を出さない（L9）', only: 'L9' },
   { file: G, from: "const r = rs.length ? rs.find((x) => x.no === want) || rs[rs.length - 1] : null;", to: 'const r = null;', name: '途中経過を回戦で分けない（L7）', only: 'L7' },
   { file: G, from: "const rs = rounds(st, hd), want = tKai && tKai.get(hd);", to: 'const rs = rounds(st, hd), want = null;', name: '途中経過で選んだ回戦を見ない（L7）', only: 'L7' },
   { file: G, from: "if (!table || !lgOn(table.table_id) || !isL() || VIEW", to: 'if (!table || !lgOn(table.table_id) || VIEW', name: 'L でない人にも［次の対局へ］（L9）', only: 'L9' },
