@@ -1,5 +1,6 @@
 /* hayami.js — 早見表の画面（計算は lib/score-table.mjs・記録はしない・ルールの選びだけ端末に覚える） */
 import { FU_LIST, points, label, limitRows } from '../lib/score-table.mjs';
+import { autoSeg } from './fit-num.mjs'; // 12-11 NOW35：並んだ釦は字の途中で折らない（全頁 app.css の nowrap＋縮め）
 
 const f = (x) => x.toLocaleString('en-US');
 /* マスの字：ツモは幅が足りないので 子ツモ＝上に子の払い・下に親の払い／親ツモ＝1人の払い（「オール」は見出しに出す） */
@@ -54,3 +55,4 @@ for (const [id, k] of [['seg-oya', 'oya'], ['seg-agari', 'agari']])
 for (const k of ['players', 'tsumo3', 'kiriage', 'kazoe'])
   $('r-' + k).addEventListener('change', (e) => { st[k] = e.target.value; save(); render(); });
 render();
+autoSeg(document.body);

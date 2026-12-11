@@ -5,6 +5,7 @@
 import { codeToIndex, indexToCode, sortCodes, tileName, toCounts } from '../lib/tiles.mjs';
 import { analyze13, analyze14, exists } from '../lib/shanten.mjs';
 import { tileSVG } from './tile-svg.mjs';
+import { autoSeg } from './fit-num.mjs'; // 12-11 NOW35：［見えている牌に入れる］等を字の途中で折らない
 
 const KEY = 'mj.machi.v1';
 const st = Object.assign({ mode: '13', target: 'hand', players: '4', hand: [], seen: [] },
@@ -116,3 +117,4 @@ for (const [id, k] of [['seg-mode', 'mode'], ['seg-target', 'target']])
   });
 $('r-players').addEventListener('change', (e) => { st.players = e.target.value; dropMissing(); save(); render(); });
 render();
+autoSeg(document.body);

@@ -81,6 +81,7 @@ main { padding: 16px; max-width: 640px; margin: 0 auto; }
   flex: 1; min-height: 44px; font: inherit; font-size: 16px; font-weight: 600;
   border: 0; border-radius: 8px; background: transparent; color: var(--c-ji-usui);
 }
+.seg button { white-space: nowrap; min-width: 0; padding-left: 4px; padding-right: 4px; } /* 12-11 NOW35：並んだ釦の字は字の途中で折らない（入らない時は js の fitSeg が組ごとに縮める） */
 .seg button[aria-pressed="true"] { background: var(--c-men); color: var(--c-ji); box-shadow: 0 1px 3px var(--c-kage); }
 .card { background: var(--c-men); border: 1px solid var(--c-sen); border-radius: 12px; padding: 12px; margin: 0 0 12px; }
 .hy { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 15px; }

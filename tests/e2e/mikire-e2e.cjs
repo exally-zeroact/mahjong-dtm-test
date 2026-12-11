@@ -11,6 +11,10 @@
 const http = require('http'), fs = require('fs'), path = require('path'), { pathToFileURL } = require('url');
 const pw = require(require.resolve('playwright', { paths: [process.cwd(), path.resolve(process.argv[2] || '.'), 'C:/Users/zeroa/Exally-test'] }));
 const ROOT = path.resolve(process.argv[2] || '.');
+{ // 12-11 NOW35：MEASURE の TIGHT と js/fit-num.mjs の NM5_TIGHT が違えば測りが嘘になる＝止める
+  const m = /NM5_TIGHT = "([^"]+)"/.exec(fs.readFileSync(path.join(ROOT, 'js/fit-num.mjs'), 'utf8'));
+  const t = /const TIGHT = '(:is[^']+)'/.exec(fs.readFileSync(__filename, 'utf8'));
+  if (!m || !t || m[1] !== t[1] || !fs.readFileSync(path.join(ROOT, 'css/gamen.css'), 'utf8').includes(m[1] + ' { max-width: calc(5em + 2px); }')) { console.log('✗ NM5_TIGHT・mikire の TIGHT・gamen.css の狭い所の並びが違う'); process.exit(1); } }
 const ARGV = process.argv.slice(3);
 const SELF = ARGV.includes('--self');
 // UPDBANNER（12-08）：BAND=1／--band＝各状態で「新しい版があります」の帯を出し、見えている押せる物が全部、どこかへ動かせば帯に被らず押せるかを数える（赤＝kind band）
@@ -76,7 +80,7 @@ export function showLogin(cb) {
 `;
 
 /* ── 偽の倉庫（l2 の写し：lib の applyOps を当てる・リーグも持つ） ── */
-let LIB = null, RL = null, R4 = null, R3 = null, FX = null;
+let LIB = null, RL = null, R4 = null, R3 = null, FX = null, FXMIX = null;
 const DB = new Map();
 let CFG = {};   // 状態ごと：noName（名前の門）・roomsFail（ホームの読み失敗）
 const pad = (n) => String(n).padStart(2, '0');
@@ -85,7 +89,7 @@ const NOW = () => new Date().toISOString();
 const U = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const ME = 'u1';
 // 長い名前（名前は20字まで＝20字ちょうど・全角と幅の広い英字）
-const LONG = ['寿限無寿限無五劫の擦り切れ海砂利水魚の', 'WWWWWWWWWWWWWWWWWWWW', 'ながいなまえのひとですよこれはほんとう', '山田太郎左衛門之助丸', 'ＭＭＭＭＭＭＭＭＭＭＭＭＭＭＭＭＭＭＭＭ', '佐藤', '鈴木一郎', 'あいうえおかきくけこさしすせそたちつてと', '高橋', '中村'];
+const LONG = ['りゅうのすけ', 'こっちゃん', '寿限無寿限無五劫の擦り切れ海砂利水魚の', 'WWWWWWWWWWWWWWWWWWWW', 'ながいなまえのひとですよこれはほんとう', '山田太郎左衛門之助丸', 'ＭＭＭＭＭＭＭＭＭＭＭＭＭＭＭＭＭＭＭＭ', '佐藤', '鈴木一郎', 'あいうえおかきくけこさしすせそたちつてと', '高橋', '中村'];
 // NAMEWRAP（12-11 コンサル）：よくある長さの名前（5字のかな・こっちゃ/ん が表の頭で折れていた）
 const MID = ['こっちゃん', 'たかおさん', 'まっちゃん', 'よしひろ', 'ゆうすけ', 'つかさ'];
 const SHORT = ['山田', '鈴木', '佐藤', '高橋', '加藤', '中村', '渡辺', '松本', '伊藤', '小林'];
@@ -184,7 +188,7 @@ function rpcFake(fn, args, uid) {
   if (fn === 'mj_my_rules') return { ok: true, rules: {} };
   if (fn === 'mj_room_create') { const rid = 'new' + (DB.size + 1); mkRoom(rid, { names: [], name: args.p_name || '対局', kind: args.p_name ? 'shared' : 'solo' }); return { ok: true, room_id: rid, kind: args.p_name ? 'shared' : 'solo', channel_key: 'ch-' + rid }; }
   if (fn === 'mj_room_join') return { ok: false, err: 'mismatch' };
-  if (fn === 'mj_account') return args.p_what === 'my_stats' ? clone(FX) : { ok: false, err: 'bad' };
+  if (fn === 'mj_account') return args.p_what === 'my_stats' ? clone(CFG.fxMix ? FXMIX : FX) : { ok: false, err: 'bad' };
   if (fn === 'mj_my_names') return { ok: true, rev: 0, groups: [] };
   return { ok: true };
 }
@@ -214,6 +218,7 @@ const srv = http.createServer(async (q, r) => {
 
 /* ── 測る（頁の中で走る）。返し＝[{ kind, sel, detail }] ── */
 function MEASURE(fitSel) {
+  const TIGHT = ':is(.chips, button) > .nm5, .r-er-n.nm5, .r-w-name > .nm5, .r-tc .nm5'; // js/fit-num.mjs の NM5_TIGHT と同じ（下の起動で突き合わせる）
   const vw = document.documentElement.clientWidth, vh = window.innerHeight;
   const out = [], hit = new Set();
   const CS = new Map(); const S = (e) => { let s = CS.get(e); if (!s) { s = getComputedStyle(e); CS.set(e, s); } return s; };
@@ -281,7 +286,12 @@ function MEASURE(fitSel) {
   };
   let lwFz = null;
   // NAMEALL（12-11 テスト版 280 の点を入れる行で名前の欄が 0 幅に潰れた＝見えない物は他の測りが飛ばす）：名前の箱が潰れて字が見えないのは赤
-  for (const e of body.querySelectorAll('.nm5')) { if (!(e.textContent || '').trim() || !e.parentElement || !vis.has(e.parentElement)) continue; const s0 = S(e); if (s0.display === 'none' || s0.visibility === 'hidden') continue; const w0 = e.getBoundingClientRect().width; if (w0 < 0.5 * parseFloat(s0.fontSize)) push('name5', e, '名前の箱が潰れて字が見えない（幅 ' + r1(w0) + 'px）'); const mw = parseFloat(s0.maxWidth); if (!(mw <= 5 * parseFloat(s0.fontSize) + 2.5)) push('nm5max', e, '名前の箱の最大幅が5字分を越える（' + s0.maxWidth + '）＝6字からも…にならない'); }
+  for (const e of body.querySelectorAll('.nm5')) { if (!(e.textContent || '').trim() || !e.parentElement || !vis.has(e.parentElement)) continue; const s0 = S(e); if (s0.display === 'none' || s0.visibility === 'hidden') continue; const w0 = e.getBoundingClientRect().width; if (w0 < 0.5 * parseFloat(s0.fontSize)) push('name5', e, '名前の箱が潰れて字が見えない（幅 ' + r1(w0) + 'px）'); const tight = e.matches(TIGHT); const mw = parseFloat(s0.maxWidth); if (tight && !(mw <= 5 * parseFloat(s0.fontSize) + 2.5)) push('nm5max', e, '名前の箱の最大幅が5字分を越える（' + s0.maxWidth + '）＝6字からも…にならない'); const t6 = (e.textContent || '').trim(); if (tight && [...t6].length > 5) { const rg6 = document.createRange(); rg6.selectNodeContents(e); if (rg6.getBoundingClientRect().width <= e.getBoundingClientRect().width + 0.05) push('name6full', e, '6字からの名前「' + t6 + '」が…にならず全部出る'); } if (!tight) { // 12-11 21:05 司さん「この画面は名前長くてもはいるやろが」：広い所で、行に全部入るのに…で切る＝赤
+      const rgF = document.createRange(); rgF.selectNodeContents(e); const fw = rgF.getBoundingClientRect().width, eb = e.getBoundingClientRect();
+      if (fw > eb.width + 0.5) { const p = e.parentElement, pb = p.getBoundingClientRect(), ps = S(p), gap = parseFloat(ps.columnGap) || 0;
+        let room = pb.right - parseFloat(ps.borderRightWidth) - parseFloat(ps.paddingRight) - eb.left;
+        for (let sb = e.nextElementSibling; sb; sb = sb.nextElementSibling) { const r = sb.getBoundingClientRect(); if (!r.width || r.top >= eb.bottom || r.bottom <= eb.top) continue; room -= r.width + (/flex|grid/.test(ps.display) ? gap : 0) + parseFloat(S(sb).marginLeft) + parseFloat(S(sb).marginRight); }
+        if (fw <= room - 0.5) push('namecutroom', e, '広い所の名前「' + t6 + '」が、行に入る（' + r1(fw) + ' ≦ ' + r1(room) + 'px）のに…で切れる'); } } } // 12-11 NOW35：細いかな（りゅうのすけ）は 5em に入る＝字の数で数える
   const overY = (e) => {
     if (!e.clientHeight || !e.firstChild) return 0;
     const rg = document.createRange(); rg.selectNodeContents(e);
@@ -366,6 +376,17 @@ function MEASURE(fitSel) {
       }
     }
   }
+  // 12-11 NOW35 labelsplit（戦績 280 で［4人打/ち］）：決まった字の釦・札（空白の無い 10字までの字）が字の途中で2行に折れるのは赤（縮めて1行に）
+  for (const e of body.querySelectorAll('button, [role="tab"], .seg > *')) {
+    if (!vis.has(e) || e.querySelector('.nm5')) continue;
+    const tw2 = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); // 字の塊（1つの字の節）ごと＝別の字の塊どうしの間で折れるのは数えない
+    for (let n2 = tw2.nextNode(); n2; n2 = tw2.nextNode()) {
+      const tx = (n2.textContent || '').trim(); if (!tx || /\s/.test(tx) || [...tx].length > 10 || [...tx].length < 2) continue;
+      const rg = document.createRange(); rg.selectNodeContents(n2);
+      const tops = new Set([...rg.getClientRects()].filter((x) => x.width > 0.5).map((x) => Math.round(x.top)));
+      if (tops.size > 1) { push('labelsplit', e, '釦の字「' + tx + '」が途中で ' + tops.size + ' 行に折れる'); break; }
+    }
+  }
   // 7 namesplit（NAMEWRAP 12-11）：人の名前が字の途中で次の行へ折れる。赤＝点の表（.r-hyou・表を広げて入れる所）では折れたら全部／他は 10px の字なら箱の幅に1行で入るのに折れた時（他は表の中・点を入れる行・名簿の、名前だけの欄＝字が名前そのものの時。窓の名前・札・文の中の名前は司さんの決め（表の頭）の外＝数えない）
   const NM = (window.__mkNames || []).filter((x) => x.length >= 2);
   if (NM.length) {
@@ -400,6 +421,7 @@ function MEASURE(fitSel) {
                   else if (bs.textOverflow !== 'ellipsis') push('namecut', p, '6字からの名前「' + nm + '」が…なしで切れる');
                   else if (!((p.closest('[title]') || {}).title || '').includes(nm)) push('nametitle', p, '…で切れた名前「' + nm + '」に title が無い');
                 }
+                else if ([...nm].length > 5 && !p.closest('.nm5')) push('name6full', p, '6字からの名前「' + nm + '」が…にならず全部出る'); // 12-11 NOW35：名前だけの所は 6字から…（.nm5 は上で数える）
               }
             }
           }
@@ -546,6 +568,7 @@ const STATES = [
   { page: 'league', state: 'tochu-view', db: () => leagueRoom('lg4', 4), ls: () => lsRooms('lg4'), url: T('?room=lg4&league=' + LGID + '&view=1&from=list'), ready: roomReady + ', #vRoom .r-white, #vRoom .r-red', sweep: true },
   // 戦績
   { page: 'senseki', state: 'main', db: () => {}, ls: named, url: 'senseki.html', ready: '#sRank, #sEmpty', sweep: true },
+  { page: 'senseki', state: 'mix', db: () => { CFG.fxMix = true; }, ls: named, url: 'senseki.html', ready: '#sRank, #sEmpty', sweep: false },
   { page: 'senseki', state: 'person', db: () => {}, ls: named, url: 'senseki.html', ready: '[data-person]', act: async (pg) => { await pg.click('[data-person]'); await pg.waitForSelector('.s-grp, #sPerson, [data-pl]'); await sleep(300); }, sweep: true },
   // 道具（他の席の物も測る）
   { page: 'tensu', state: 'default', db: () => {}, ls: {}, url: 'tensu.html', ready: 'main', sweep: true },
@@ -729,10 +752,13 @@ const BREAKS = [
   ['卓分けの札で字の大きさが違う', ['lwsize'], `for (const z of ['14px', '11px']) { const d = document.createElement('button'); d.className = 'r-lw-slot'; d.innerHTML = '<span style="display:block;font-size:' + z + '">佐藤</span>'; d.style.width = '80px'; document.querySelector('main').appendChild(d); }`],
   ['順位の表の名前だけの欄が 10px なら入るのに折れる', ['namesplit'], `const t = document.createElement('table'); t.className = 'r-tc'; t.innerHTML = '<tr><td style="width:56px;max-width:56px;font-size:20px;word-break:break-all">こっちゃん</td></tr>'; document.querySelector('main').appendChild(t);`],
   ['名前だけの所（表の外）で名前が2行に折れる', ['namesplit'], `const d = document.createElement('div'); d.style.cssText = 'width:40px;font-size:15px;word-break:break-all'; d.textContent = 'たかおさん'; document.querySelector('main').appendChild(d);`],
+  ['狭い所（札）の .nm5 で6字の細いかなの名前が…にならず全部出る', ['name6full'], `const d = document.createElement('div'); d.className = 'chips'; d.innerHTML = '<span class="nm5" title="りゅうのすけ" style="display:inline-block;max-width:20em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">りゅうのすけ</span>'; document.querySelector('main').appendChild(d);`],
+  ['広い所の名前が行に入るのに…で切れる', ['namecutroom'], `const d = document.createElement('div'); d.style.cssText = 'width:300px;display:flex'; d.innerHTML = '<span class="nm5" title="やまだたろうざえもん" style="display:inline-block;max-width:4em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:15px">やまだたろうざえもん</span>'; document.querySelector('main').appendChild(d);`],
+  ['決まった字の札が字の途中で2行に折れる', ['labelsplit'], `const d = document.createElement('div'); d.className = 'seg'; d.innerHTML = '<button type="button" style="flex:none;width:40px;font-size:15px;white-space:normal;word-break:break-all">4人打ち</button>'; document.querySelector('main').appendChild(d);`],
   ['6字からの名前が…なしで切れる', ['namecut'], `const d = document.createElement('div'); d.style.cssText = 'width:60px;overflow:hidden;white-space:nowrap;font-size:15px'; d.textContent = '山田太郎左衛門之助丸'; document.querySelector('main').appendChild(d);`],
   ['.nm5 で5字の名前が…で切れる', ['name5'], `const d = document.createElement('div'); d.innerHTML = '<span class="nm5" title="まっちゃん" style="display:inline-block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:30px;font-size:15px">まっちゃん</span>'; document.querySelector('main').appendChild(d);`],
   ['名前の箱が 0 幅に潰れる', ['name5'], `const d = document.createElement('div'); d.style.cssText = 'display:grid;grid-template-columns:minmax(0,1fr) 300px;width:200px'; d.innerHTML = '<span class="nm5" title="つかさ" style="display:inline-block;overflow:hidden;white-space:nowrap;min-width:0">つかさ</span><span>x</span>'; document.querySelector('main').appendChild(d);`],
-  ['名前の型の最大幅を上書きして6字からも全部出る', ['nm5max'], `const d = document.createElement('div'); d.innerHTML = '<span class="nm5" title="山田太郎左衛門之助丸" style="display:inline-block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%;font-size:15px">山田太郎左衛門之助丸</span>'; document.querySelector('main').appendChild(d);`],
+  ['狭い所（札）で名前の型の最大幅を上書きして6字からも全部出る', ['nm5max'], `const d = document.createElement('div'); d.className = 'chips'; d.innerHTML = '<span class="nm5" title="山田太郎左衛門之助丸" style="display:inline-block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%;font-size:15px">山田太郎左衛門之助丸</span>'; document.querySelector('main').appendChild(d);`],
   ['画面より高い fixed の窓（流せない）', ['fixed-v'], `const o = document.createElement('div'); o.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.3)'; const c = document.createElement('div'); c.style.cssText = 'height:2000px;background:#fff'; const b = document.createElement('button'); b.textContent = '決める'; c.appendChild(b); const b2 = document.createElement('button'); b2.textContent = '下の釦'; b2.style.cssText = 'position:absolute;top:1900px'; c.style.position = 'relative'; c.appendChild(b2); o.appendChild(c); document.body.appendChild(o);`],
 ];
 // BAND の壊し：帯の下へ固定した釦／帯の分の空きを外して頁の一番下の釦を帯の下へ
@@ -769,6 +795,13 @@ async function selfRun(br, engine) {
     let k = 0; const ren = new Map();
     for (const row of d.rows) for (const m of row.st.members || []) { if (!ren.has(m.name)) ren.set(m.name, LONG[k++ % LONG.length]); m.name = ren.get(m.name); }
     FX = d;
+    // 12-11 NOW35：人数の札（全体／4人打ち／4人3打ち）が出る形＝同じ部屋をもう1つ 4人3打ち（yon3）にして足す（札が2つ以上で出る）
+    const m = clone(d), r2 = clone(m.rows[0]); r2.room_id = (r2.room_id || 'r') + '-y3'; r2.name = (r2.name || '') + '3打ち';
+    for (const t of r2.st.tables || []) if (t.rules) t.rules.yon3 = true;
+    const r3 = clone(m.rows[0]); r3.room_id = (r3.room_id || 'r') + '-3p'; r3.name = (r3.name || '') + '3人';
+    for (const t of r3.st.tables || []) { t.rules = clone(R3); t.seats = (t.seats || []).slice(0, 3); }
+    for (const h of r3.st.hanchans || []) { h.seats = (h.seats || []).slice(0, 3); h.cells = [50000, 35000, 20000]; h.cell_ver = [1, 1, 1]; }
+    m.rows.push(r2, r3); FXMIX = m; // 札が4つ（全体／4人打ち／3人打ち／4人3打ち）＝テスト版 280 で［4人打/ち］が折れた形
   }
   await new Promise((s) => srv.listen(0, '127.0.0.1', s));
   PORT = srv.address().port;
