@@ -540,7 +540,7 @@ async function run(br, port) {
 
 const GR = 'js/gamen-room.mjs';
 const MUT = [
-  { file: GR, from: "q('#pGo').onclick = (ev) => { quietTap(ev, '#ePeople');", to: "q('#pGo').onclick = (ev) => {", name: '［始める］の2度押しを捨てない（R10d）', only: 'R10d' },
+  { file: GR, from: "q('#pGo').onclick = (ev) => { quietTap(ev, '#ePeople, #vRoom button, #vRoom a');", to: "q('#pGo').onclick = (ev) => {", name: '［始める］の2度押しを捨てない（R10d）', only: 'R10d' },
   { file: GR, from: "q('#rRePick').onclick = (ev) => { quietTap(ev, '[data-pick]');", to: "q('#rRePick').onclick = (ev) => {", name: '［選び直す］の2度押しを捨てない（R10d）', only: 'R10d' },
   { file: GR, from: "if (outbox.length) { kick(); return say('前に入れた点を送っています。送れたら、もう一度押してください。'); } // §1-5", to: "if (false) { kick(); return say(''); } // §1-5", name: '送り待ちが在っても送る', only: 'R7' },
   { file: GR, from: 'if (a.ok) { st = a.state; keep(KEYR, st); }\n      if (mb) mb.ed = null;', to: 'if (mb) mb.ed = null;', name: 'ok の後に写しへ当てない', only: 'R8' },

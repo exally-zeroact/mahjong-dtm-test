@@ -598,7 +598,7 @@ async function run(br, port) {
       await openL(A.pg, 'l13'); await A.pg.waitForSelector('#rTaku [data-tk="' + T(2) + '"]');
       for (const tid of [T(1), T(2)]) {
         await A.pg.waitForSelector('#rTaku [data-tk="' + tid + '"]'); await tapTab(A.pg, tid); await waitFor(async () => (await onTab(A.pg)) === tid, 4000);
-        await A.pg.waitForSelector('#rNext:not([disabled])'); await A.pg.click('#rNext'); await A.pg.waitForSelector('#pGo'); await A.pg.click('#pGo');
+        await A.pg.waitForSelector('#rNext:not([disabled])'); await A.pg.$eval('#rNext', (b) => b.click()); await A.pg.waitForSelector('#pGo'); await A.pg.$eval('#pGo', (b) => b.click()); // 人の押し（detail>0）は400ms の2度押しの守り（#vRoom の釦）に入る＝卓1 と卓2 の［始める］が同じ所で続くと2つ目が落ちる。ここは回戦の進みだけを数える
         await waitFor(() => dbKai('l13', tid) === 2, 5000);
       }
       ok('L13 L が卓1・卓2 とも［次の対局へ］（倉庫 kai 2）', dbKai('l13', T(1)) === 2 && dbKai('l13', T(2)) === 2);
