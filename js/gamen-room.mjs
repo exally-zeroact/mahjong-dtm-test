@@ -1279,8 +1279,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (LG && isL() && !shut() && !lgGone()) h += lgEndHtml('r'); // LEAGUE-SHUURYOU §2(a)：L・終えていない時はいつも（半荘の無い日でも）・［対局を中断］の下
     el.innerHTML = h;
     fitNums(el, '.r-w-big'); // 4g
-    fitNums(el, '.r-hyou td b', { min: 9, grow: true }); // 4g＋MIKIRE S2：表の点は数の途中で折らない＝9px まで縮め、それでも入らない時は表を広げて横に流す
-    fitNums(el, '.r-hyou td small', { min: 10, space: true, grow: true }); // MIKIRE S2：順位と点（1位 −99,900）は空白の所でだけ折る // NAMEALL6：10px より小さくせず、入らない時は「1位」と点を2段に（隣の列とくっつけない）
+    fitNums(el, '.r-hyou td b', { min: 9, grow: true, gap: 6, same: true }); // 4g＋MIKIRE S2：表の点は数の途中で折らない＝9px まで縮め、それでも入らない時は表を広げて横に流す
+    fitNums(el, '.r-hyou td small', { min: 10, space: true, grow: true, gap: 6, same: true }); // MIKIRE S2：順位と点（1位 −99,900）は空白の所でだけ折る // NAMEALL6：10px より小さくせず、入らない時は「1位」と点を2段に（隣の列とくっつけない）
     fitFive(el, '.r-hyou', 'thead .nm'); // NAMEWRAP v3（12-11 司さん）：表の頭の名前は5字が1行に入る大きさ・6字からは…（2行にしない）
     const wrap = el.querySelector('.r-hyou-wrap');
     if (wrap) wrap.scrollTop = wrap.scrollHeight;

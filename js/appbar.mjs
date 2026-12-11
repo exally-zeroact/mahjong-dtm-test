@@ -17,20 +17,23 @@ export function fitBar() {
   if (!(inner > 0)) return;
   let rightW = 0;
   for (const r of bar.querySelectorAll('.bar-r, .appbar-r')) if (!r.hidden && r.offsetWidth) rightW += r.offsetWidth + 12;
-  b.style.maxWidth = ''; h.style.maxWidth = ''; h.classList.remove('h1-left');
+  b.style.maxWidth = ''; b.style.flexShrink = ''; h.style.maxWidth = ''; h.classList.remove('h1-left');
   h.style.fontSize = ''; h.style.whiteSpace = ''; h.style.lineHeight = ''; h.style.overflow = '';
   h.title = h.textContent;
   // 字の幅は中身の字で測る（人の名前の題は .nm5 が…で切るので h の scrollWidth には出ない・NAMEALL5）
   const over = () => { const r = document.createRange(); r.selectNodeContents(h); return Math.max(r.getBoundingClientRect().width, h.scrollWidth) > h.clientWidth + 0.5; };
-  const side = Math.max(rightW, Math.min(b.offsetWidth, BACK_MIN));
+  const bNat = Math.ceil(b.getBoundingClientRect().width) + 1; // NAMEALL7：‹戻る の幅は題を左に寄せる前（題が横に並ぶ前＝押されていない）に小数で測る（offsetWidth は切り捨て＝35.4 の字が 35 の箱で2段に割れた）
+  const side = Math.max(rightW, Math.min(bNat, BACK_MIN));
   h.style.maxWidth = Math.max(48, Math.floor(inner - 2 * (side + GAP))) + 'px';
   if (over()) {
     // NAMEALL5（12-12 コンサル：人の頁 280 の題「やまだたろうざえ…」の右が 60px 空いていた）：真ん中に入らない題は ‹戻る のすぐ右に寄せて
     // 右端（右の釦の手前）まで使う＝左右に同じ幅を取っておかない。それでも入らなければ字を1px ずつ 12px まで縮める
     h.classList.add('h1-left');
     const fg = parseFloat(cs.columnGap) || 12;
-    const bw = Math.min(b.offsetWidth, Math.max(BACK_MIN, Math.floor(inner / 2 - fg)));
+    const bw = Math.min(bNat, Math.max(BACK_MIN, Math.floor(inner / 2 - fg)));
     b.style.maxWidth = bw + 'px';
+    // NAMEALL7（12-12 テスト版の絵 440→280：人の頁の ‹戦績 が「戦/績」の2段に割れた）：題を左に寄せた時、‹戻る は横に並んだ題に押されて縮まない（幅は上の bw まで・縮むのは題だけ）
+    b.style.flexShrink = '0';
     h.style.maxWidth = Math.max(48, Math.floor(inner - bw - fg - rightW)) + 'px';
   }
   // MIKIRE 12-07（コンサルの決め：…で隠さない）＝題が入らない時は字を1px ずつ 12px まで縮め、それでも入らなければ2段に折る（人の名前の .nm5 は1行のまま…）

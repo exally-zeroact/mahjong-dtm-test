@@ -13,9 +13,18 @@ function need(e) {
   for (const q of rg.getClientRects()) if (q.width > 0.5) { L = Math.min(L, q.left); R = Math.max(R, q.right); }
   return Math.max(e.scrollWidth, R > L ? Math.ceil(R - L + pad) : 0);
 }
-function shrink(e, min) {
+// NAMEALL7（12-12 コンサル：280 の点の表「+1244.5」と「−1049.9」がくっつく・司さん「ひっついとる」）：gap＝隣の升の字との間を空ける px。
+// 字の実の幅＋gap が箱の幅に入るまで縮める（真ん中寄せ＝左右に gap/2 ずつ空く＝隣の字との間は gap 以上）
+function needG(e, gap) {
+  if (!gap) return need(e);
+  const rg = document.createRange(); rg.selectNodeContents(e);
+  let L = Infinity, R = -Infinity;
+  for (const q of rg.getClientRects()) if (q.width > 0.5) { L = Math.min(L, q.left); R = Math.max(R, q.right); }
+  return R > L ? Math.ceil(R - L + gap) : need(e);
+}
+function shrink(e, min, gap) {
   for (let i = 0; i < 3; i++) { // 中の小さい字（pt・!）は縮まない＝割り算は1回で合わないことがある
-    const w = e.clientWidth, sw = need(e);
+    const w = e.clientWidth, sw = needG(e, gap);
     if (!w || sw <= w) return;
     const fs = parseFloat(getComputedStyle(e).fontSize);
     const nf = Math.max(min, Math.floor(fs * w / sw * 10) / 10);
@@ -65,21 +74,28 @@ export function fitNums(root, sel, opts, again) {
   if (!again && typeof sel === "string" && root.isConnected !== false) { if (!fitReg.has(root)) fitReg.set(root, new Map()); fitReg.get(root).set(sel, opts); }
   const min = opts && opts.min > 0 ? opts.min : FIT_MIN;
   const space = !!(opts && opts.space), grow = !!(opts && opts.grow);
+  // NAMEALL7：gap＝隣の字との間（px）・same＝同じ表の中の字は全部同じ大きさ（一番縮めた升に揃える＝長い数だけ小さい・短い数だけ大きいを作らない）
+  const gap = opts && opts.gap > 0 ? opts.gap : 0, same = !!(opts && opts.same);
   const els = [...root.querySelectorAll(sel)];
   for (const e of els) { e.style.fontSize = ""; e.style.whiteSpace = ""; e.style.overflowWrap = ""; e.style.wordBreak = ""; } // 先に全部戻してから測る（1つずつ戻して測ると升ごとに描き直しが走る）
+  if (same) { // 先に升ごとに縮め、表ごとに一番小さい大きさへ揃える（揃えた後に入らない升だけ下の道へ）
+    const byT = new Map();
+    for (const e of els) { shrink(e, min, gap); const t = e.closest("table") || root; if (!byT.has(t)) byT.set(t, []); byT.get(t).push(e); }
+    for (const [, es] of byT) { const m = Math.min(...es.map((e) => parseFloat(getComputedStyle(e).fontSize))); for (const e of es) e.style.fontSize = m + "px"; }
+  }
   const lack = new Map(); // table → 1列に足りない px の一番大きい物
   for (const e of els) {
-    shrink(e, min);
-    if (need(e) <= e.clientWidth) continue;
+    shrink(e, min, gap);
+    if (needG(e, gap) <= e.clientWidth) continue;
     if (space) {
       e.style.whiteSpace = "normal"; e.style.overflowWrap = "normal"; e.style.wordBreak = "normal";
-      shrink(e, min);
-      if (need(e) <= e.clientWidth) continue;
+      shrink(e, min, gap);
+      if (needG(e, gap) <= e.clientWidth) continue;
     }
     const t = grow && e.closest("table");
     if (t) { // 空白で折れる物は折ったまま・空白の無い数は1行のまま（nowrap）で、表を広げる
       if (!space) e.style.whiteSpace = "nowrap";
-      lack.set(t, Math.max(lack.get(t) || 0, need(e) - e.clientWidth));
+      lack.set(t, Math.max(lack.get(t) || 0, needG(e, gap) - e.clientWidth));
       continue;
     }
     e.style.whiteSpace = "normal"; e.style.overflowWrap = "anywhere";
