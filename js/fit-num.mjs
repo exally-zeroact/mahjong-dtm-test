@@ -91,3 +91,36 @@ export function fitFive(root, tableSel, nameSel) {
     if (fs < base) for (const e of nms) e.style.fontSize = fs + "px";
   }
 }
+// NAMEALL（12-11 司さん「揃えろ」）：人の名前を出す所は全部 .nm5＝1行・全角5字までは全部見える・6字からは…（title に全部の名前）・2行にしない。
+// 組（data-nmg を持つ一番近い箱・無ければその名前1つ）ごとに同じ字の大きさにする。全角5字（あああああ）を入れてみて、切れる間は組の全部を
+// 0.5px ずつ縮める（下限 8px・元より大きくしない）。字の幅は小数で測る（scrollWidth は丸める＝僅かのはみ出しで…が出る）。描いた後に呼ぶ。
+export const NM5_MIN = 8;
+export function fitNm5(root) {
+  if (!root || typeof root.querySelectorAll !== "function") return;
+  const els = [...root.querySelectorAll(".nm5")].filter((e) => e.getClientRects().length);
+  for (const e of els) e.style.fontSize = "";
+  const groups = new Map();
+  for (const e of els) { const g = e.closest("[data-nmg]") || e; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(e); }
+  const rw = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().width; };
+  for (const es of groups.values()) {
+    const keep = es.map((e) => e.textContent);
+    for (const e of es) e.textContent = "あああああ";
+    const pr = (e) => { const p = e.parentElement, b = p.getBoundingClientRect(), cs = getComputedStyle(p); return b.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight); };
+    const cut = () => es.some((e) => { const b = e.getBoundingClientRect(); return rw(e) > b.width + 0.05 || b.right > pr(e) + 0.05; }); // 名前の箱の中で切れる／名前の箱が親の箱からはみ出す
+    let f = parseFloat(getComputedStyle(es[0]).fontSize) || 14;
+    while (f > NM5_MIN && cut()) { f = Math.round((f - 0.5) * 10) / 10; for (const e of es) e.style.fontSize = f + "px"; }
+    es.forEach((e, i) => { e.textContent = keep[i]; });
+  }
+}
+// 名前の html（.nm5・title に全部の名前）。esc は呼ぶ側の物を渡す
+export const nm5 = (name, esc, tag) => '<' + (tag || 'span') + ' class="nm5" title="' + esc(name) + '">' + esc(name) + '</' + (tag || 'span') + '>';
+// 画面の箱（root）を見張り、描き直すたびに fitNm5 を呼ぶ（描く所ごとに呼び忘れない）。幅が変わった時・字の形が届いた時ももう一度
+export function autoNm5(root) {
+  if (!root || typeof MutationObserver === "undefined" || root.__nm5) return;
+  const opt = { childList: true, subtree: true, characterData: true };
+  const run = () => { mo.disconnect(); try { fitNm5(root); } finally { mo.takeRecords(); mo.observe(root, opt); } };
+  const mo = new MutationObserver(run);
+  root.__nm5 = run; mo.observe(root, opt); run();
+  if (typeof window !== "undefined") window.addEventListener("resize", run);
+  if (typeof document !== "undefined" && document.fonts && document.fonts.ready) document.fonts.ready.then(run);
+}

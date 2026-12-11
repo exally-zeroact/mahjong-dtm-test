@@ -15,7 +15,9 @@
  *   key_unknown＝全部読み直す／回数の止め・読めない＝「戦績を全部読めていません」＋［もう一度］（組が読めなければ一覧も出さない）。
  */
 import { needLogin, showLogin, rpc, $, esc } from './gamen-core.mjs';
-import { fitNums } from './fit-num.mjs'; // 4g：合計の箱の大きい数
+import { fitNums, nm5, autoNm5 } from './fit-num.mjs';
+const N5 = (n) => nm5(n, esc); // NAMEALL（12-11 司さん「揃えろ」）：人の名前は .nm5（1行・5字まで全部・6字から…）
+if (typeof document !== 'undefined') { if (document.body) autoNm5(document.body); else document.addEventListener('DOMContentLoaded', () => autoNm5(document.body)); } // 4g：合計の箱の大きい数
 import { myComplete, myNameStats, histTables, mergeGroups, mergeBlocks, GROUP_KEY, ME_KEY } from '../lib/my-stats.mjs';
 import { shownName, namesRes, sameAsPressed, canAct } from '../lib/name-group.mjs';
 import { NEWER_TEXT, tableRate } from '../lib/room-state.mjs';
@@ -225,7 +227,7 @@ const mainF = () => (lgView || ratePick === undefined ? baseF() : { ...baseF(), 
 const rateCands = (ch) => ch.rate.filter(([r]) => rowsOf({ ...baseF(), rate: r }).length > 0);
 function setBar(pname) {
   const a = document.querySelector('.appbar .back'), t = document.querySelector('.appbar h1');
-  if (t) t.textContent = person === null ? '戦績' : pname || '戦績';
+  if (t) { if (person === null || !pname) t.textContent = '戦績'; else t.innerHTML = nm5(pname, esc); } // NAMEALL：題の人の名前も 1行・5字まで全部・6字から…
   if (!a) return;
   if (person !== null) { setBack(a, '戦績'); backTap(a, () => history.back()); } // DBLBACK：2度押しで2つ戻らない
   else { setBack(a, 'ホーム'); backTap(a, null); }
@@ -329,7 +331,7 @@ function rankHtml(rows, mode, id) {
     const k = sort.col === 'name' ? i : val(y, sort.col);
     if (i === 0 || k !== prev) rk = i + 1;
     prev = k;
-    h += '<tr class="s-tap s-row" data-person="' + esc(y.x.key) + '"><td>' + rk + '</td><td class="s-nmc">' + esc(y.x.name) + (keys.length ? '<small class="s-cnt">' + cntText(y.g, keys) + '</small>' : '') + '</td><td class="' + cls(y.g.v) + '">' + fmtU(y.g.v, mode) + '</td><td>' + avg(y.g.rankSum, y.g.n) + '</td><td>' + y.g.n + '</td></tr>';
+    h += '<tr class="s-tap s-row" data-person="' + esc(y.x.key) + '"><td>' + rk + '</td><td class="s-nmc">' + N5(y.x.name) + (keys.length ? '<small class="s-cnt">' + cntText(y.g, keys) + '</small>' : '') + '</td><td class="' + cls(y.g.v) + '">' + fmtU(y.g.v, mode) + '</td><td>' + avg(y.g.rankSum, y.g.n) + '</td><td>' + y.g.n + '</td></tr>';
   });
   return h + '</tbody></table>';
 }
@@ -388,7 +390,7 @@ function vsHtml(g, mode) {
   if (!g.vs.length) return '';
   const list = [...g.vs].sort((a, b) => b.n - a.n);
   let h = '<table class="s-tb s-vs" data-pl="' + g.key + '"><tr><th>相手</th><th>一緒の半荘</th><th>平均順位</th><th>' + (mode === 'rate' ? '合計' : 'pt') + '</th></tr>'; // RATEMONEY：自分の数（myV＝頁の単位）
-  for (const x of list) h += '<tr><td>' + esc(x.name) + '</td><td>' + x.n + '</td><td>' + avg(x.rankSum, x.n) + '</td><td class="' + cls(x.myV) + '">' + fmtU(x.myV, mode) + '</td></tr>';
+  for (const x of list) h += '<tr><td>' + N5(x.name) + '</td><td>' + x.n + '</td><td>' + avg(x.rankSum, x.n) + '</td><td class="' + cls(x.myV) + '">' + fmtU(x.myV, mode) + '</td></tr>';
   return h + '</table>';
 }
 // 総当たり2 4h：卓の行の計は今まで通り（半荘の pt＋枚）・開いた中は半荘の pt だけ＋枚は「チップ・祝儀」の1行・枚だけの卓も出す（行の和＝合計）
@@ -442,10 +444,10 @@ function mgHtml() {
   const cs = mgCands();
   const pk = cs.filter((y) => pnl.picked.has(y.key));
   let h = '<div class="s-pnl s-mgp" id="sMg">';
-  h += cs.map((y) => '<label class="s-ck"><input type="checkbox" data-mgk="' + esc(y.key) + '"' + (pnl.picked.has(y.key) ? ' checked' : '') + '><span>' + esc(y.name) + '</span></label>').join('');
+  h += cs.map((y) => '<label class="s-ck"><input type="checkbox" data-mgk="' + esc(y.key) + '"' + (pnl.picked.has(y.key) ? ' checked' : '') + '>' + N5(y.name) + '</label>').join('');
   if (pk.length >= 2) {
     const opts = pk.map((y) => y.name).filter((v, i, a) => a.indexOf(v) === i);
-    h += '<p class="sec-h s-sub">出す名前</p><div id="sMgNms">' + opts.map((n) => '<label class="s-ck"><input type="radio" name="sMgNm" value="' + esc(n) + '"' + (pnl.own === null && pnl.nm === n ? ' checked' : '') + '><span>' + esc(n) + '</span></label>').join('') + '</div>';
+    h += '<p class="sec-h s-sub">出す名前</p><div id="sMgNms">' + opts.map((n) => '<label class="s-ck"><input type="radio" name="sMgNm" value="' + esc(n) + '"' + (pnl.own === null && pnl.nm === n ? ' checked' : '') + '>' + N5(n) + '</label>').join('') + '</div>';
     h += '<input class="s-in" id="sMgIn" type="text" aria-label="出す名前を打つ" placeholder="自分で打つ" autocomplete="off" value="' + esc(pnl.own ?? '') + '">';
   }
   if (pnl.blocks) h += '<div class="s-blk" id="sMgBlock"><b>' + BLOCK + '</b>' + pnl.blocks.map((b) => '<span>' + blockText(b) + '</span>').join('') + '</div>';

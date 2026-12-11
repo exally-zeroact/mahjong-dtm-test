@@ -25,7 +25,9 @@ import { mountRules, ruleKeyErr, umaText } from './gamen-rules.mjs';
 import { keypadHtml, wireKeypad } from './kenban.mjs'; // LGMIX §3：ほかの打ち方の箱もアプリの数字鍵盤
 import { othersFrom, otherKinds, buildAlts, CLASH_TEXT } from '../lib/league-alt.mjs'; // LGMIX §3：欄（rules_alt／rules_alt2）と送る鍵は lib で決める
 import { makeAizuRead } from '../lib/aizu-read.mjs';
-import { fitNums } from './fit-num.mjs'; // NAMEWRAP 12-11：名簿の名前は字の途中で折らない
+import { autoNm5 } from './fit-num.mjs';
+const C5 = (c, n) => '<span class="' + c + ' nm5" title="' + esc(n) + '">' + esc(n) + '</span>'; // NAMEALL（12-11 司さん「揃えろ」）：人の名前は .nm5
+if (typeof document !== 'undefined') { if (document.body) autoNm5(document.body); else document.addEventListener('DOMContentLoaded', () => autoNm5(document.body)); } // NAMEWRAP 12-11：名簿の名前は字の途中で折らない
 import { leaguePlayed } from '../lib/league-rank.mjs'; // LGFIX v4 F2
 import { leaguesShown, leaguesAllOk, pageKey } from '../lib/list-safe.mjs'; // ONEBAD §5
 import { poolMap } from '../lib/read-pool.mjs'; // 4l：倉庫の読みの席（人ごとに同時4本）を踏まない並べ読み
@@ -248,7 +250,6 @@ function renderList() {
   if (!liveAll) h += '<p class="setsumei lg-none" id="lNone">まだリーグがありません</p>';
   h += '<button class="btn btn-main lg-add" type="button" id="lAdd">＋ リーグ</button>';
   $('vList').innerHTML = h;
-  fitNums($('vList'), '.lg-mem .row-name', { min: 10 }); // NAMEWRAP 12-11：入らない時は 10px まで縮め、それでも入らない時だけ折る
   wireMsg('l', listMsg);
   wireOut();
   $('lAdd').onclick = openPick;
@@ -299,7 +300,7 @@ function rosterHtml(rid, x, mem, gone, closed) {
   const msg = (m) => (ed && ed.mid === m.member_id && ed.msg ? '<div class="li li-sub"><span class="err" data-redmsg>' + esc(ed.msg) + '</span></div>' : '');
   for (const m of mem) {
     const mid = esc(m.member_id);
-    h += '<div class="li li-sub lg-mem" data-mem="' + mid + '"><span class="row-name">' + esc(m.name) + '</span>';
+    h += '<div class="li li-sub lg-mem" data-mem="' + mid + '">' + C5('row-name', m.name) + '';
     // 自分につないだ行（me）は外せない（倉庫が tsunagi で断る・部屋の画面にも自分の行の［消す］は無い＝a25r §1-8）。他の人がつないだ行は押せて、断られたら tsunagi の字
     if (!closed) h += '<span class="lg-btns"><button class="btn-s" type="button" data-rn="' + mid + '" data-r="' + R + '">名前を直す</button>' + (m.me === true ? '' : '<button class="btn-s" type="button" data-off="' + mid + '" data-r="' + R + '"' + (x.mm && x.mm.sts ? '' : ' disabled') + '>消す</button>') + '</span>';
     h += '</div>';
@@ -316,7 +317,7 @@ function rosterHtml(rid, x, mem, gone, closed) {
     h += '<h4 class="sec lg-gone">消した人</h4>';
     for (const m of gone) {
       const mid = esc(m.member_id);
-      h += '<div class="li li-sub lg-mem" data-gone="' + mid + '"><span class="row-name">' + esc(m.name) + '</span>' + (!closed ? '<span class="lg-btns"><button class="btn-s" type="button" data-on="' + mid + '" data-r="' + R + '"' + (busy ? ' disabled' : '') + '>戻す</button></span>' : '') + '</div>';
+      h += '<div class="li li-sub lg-mem" data-gone="' + mid + '">' + C5('row-name', m.name) + '' + (!closed ? '<span class="lg-btns"><button class="btn-s" type="button" data-on="' + mid + '" data-r="' + R + '"' + (busy ? ' disabled' : '') + '>戻す</button></span>' : '') + '</div>';
       h += msg(m);
     }
   }

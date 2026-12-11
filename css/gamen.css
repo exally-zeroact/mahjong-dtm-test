@@ -22,6 +22,7 @@
 .inline input { width: 96px; text-align: right; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips + .chips { margin-top: 8px; } /* 12-11 司さん「ひっついとるとかやめろや」＝続けて並ぶ札の組（名簿→前に使った名前）の縦の間も横と同じ 8px */
+.nm5 { display: inline-block; vertical-align: bottom; min-width: 0; max-width: calc(5em + 2px); overflow: hidden; white-space: nowrap !important; text-overflow: ellipsis; word-break: keep-all; } /* NAMEALL（12-11 司さん「揃えろ」）：人の名前は全部 1行・全角5字までは全部・6字からは…（title に全部）・入らない所は js の fitNm5 が組ごとに縮める */
 .chips button, .btn-s {
   position: relative; min-height: 36px; padding: 0 14px; font-size: 14px; font-weight: 600;
   border: 1px solid var(--c-sen); border-radius: 18px; background: var(--c-men); color: var(--c-kon);
@@ -83,7 +84,7 @@
 /* 人ごとの窓 2×2 */
 .r-mado { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 .r-w { min-width: 0; padding: 10px 8px; background: var(--c-men); border: 1px solid var(--c-sen); border-radius: 14px; }
-.r-w-name { font-size: 16px; font-weight: 700; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; word-break: break-all; }
+.r-w-name { font-size: 16px; font-weight: 700; line-height: 1.25; white-space: nowrap; min-width: 0; } /* NAMEALL：名前は .nm5（1行・6字から…） */
 .r-w-big { position: relative; margin-top: 2px; white-space: nowrap; font-size: 28px; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .r-w-big small { margin-left: 2px; font-size: 14px; font-weight: 600; }
 .r-w-big.dim { opacity: .45; }
@@ -484,6 +485,7 @@ html.mj-swband-on .nm-gate { padding-bottom: calc(16px + var(--mj-swband-h)); }
 /* MIKIRE 12-07 r4：名前の字は…や横流しで隠さず折り返す（数は切らない＝数の欄は nowrap のまま） */
 .li > span:first-child { flex: 0 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; } /* 行の左の名（部屋選び・リーグの部屋等）＝入らなければ右の釦を次の段へ送り、名は1段で折り返す */
 .li.r-pay > span.minus, .li.r-pay > .r-pay-to { min-width: 0; white-space: normal; overflow-wrap: anywhere; } /* 精算の「払う人 → 受ける人」 */
+.li.r-pay > .r-pay-to { display: flex; align-items: center; gap: 4px; white-space: nowrap; } .li.r-pay > .r-pay-to > .nm5 { flex: 0 1 auto; } /* NAMEALL：狭い幅（280）では受ける人の名前の箱が縮む＝5字までは fitNm5 が字を縮めて全部見せる */
 .r-mochi-li > .b, .r-hist-what, .r-mbrow > .row-name { min-width: 0; overflow-wrap: anywhere; }
 .chips button { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
 .r-tc th { white-space: normal; }

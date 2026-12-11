@@ -49,7 +49,9 @@ import { pickStart } from './rules-memory.mjs'; // A20 §1-7：途中で人数�
 import { rulesOk } from '../lib/rules.mjs';
 import { comboOf, playersLabel } from '../lib/players-label.mjs'; // yon3 v1.1 §4 止め2・止め6
 import { mulS } from '../lib/safe-int.mjs'; // A18 §2：画面で掛けない（safe の外は null）
-import { fitNums, fitWide, fitFive } from './fit-num.mjs'; // 4g：窓と表の大きい数が枠を越える時だけ縮める
+import { fitNums, fitFive, nm5, autoNm5 } from './fit-num.mjs';
+const N5 = (n) => nm5(n, esc), C5 = (c, n) => '<span class="' + c + ' nm5" title="' + esc(n) + '">' + esc(n) + '</span>'; // NAMEALL（12-11 司さん「揃えろ」）：人の名前は全部 .nm5（1行・5字まで全部・6字から…）
+if (typeof document !== 'undefined') { if (document.body) autoNm5(document.body); else document.addEventListener('DOMContentLoaded', () => autoNm5(document.body)); } // 4g：窓と表の大きい数が枠を越える時だけ縮める
 import { wireKeypad } from './kenban.mjs'; // A17：点の鍵盤も A8 の部品（−→1→0 で −10・入っている数は最初の数で置き換え・他の釦を押しても下の空きを残す）
 
 const WRITE_READY = true; // 2d：倉庫の mj_read が入った（送る所は sendOutbox・直に送るのは開催の始めの startShared だけ）
@@ -876,7 +878,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const avg = rb === 'avg_pt' ? avgPtText : rb === 'avg_rank' ? avgRankText : null;
     h += '<div class="r-tc" id="tAll"><div class="r-tc-h">全体の順位　' + esc(lgName) + '（' + RB_HEAD[rb] + '・' + r.count + '半荘）</div><div class="r-tc-wrap"><table><tr><th>順位</th><th>合計pt</th>' + (avg ? '<th>' + RB_HEAD[rb] + '</th>' : '') + '<th>半荘</th><th>うちチップ等</th></tr>';
     for (const x of r.rows) {
-      h += '<tr data-m="' + esc(x.member_id) + '"><td><span class="r-rk">' + (x.rank === null ? '' : x.rank) + '</span><span class="nm">' + esc(x.name) + '</span></td><td class="' + sign(x.pt10) + '">' + fmtPt(x.pt10) + '</td>' +
+      h += '<tr data-m="' + esc(x.member_id) + '"><td><span class="r-rk">' + (x.rank === null ? '' : x.rank) + '</span>' + N5(x.name) + '</td><td class="' + sign(x.pt10) + '">' + fmtPt(x.pt10) + '</td>' +
         (avg ? '<td>' + (x.n ? avg(x) : '') + '</td>' : '') + '<td>' + x.n + '</td><td class="' + sign(x.extra10) + '">' + (x.extra10 ? fmtPt(x.extra10) : '0') + '</td></tr>';
     }
     h += '</table></div></div>'; // NAMEWRAP 12-11：表が箱より広い時は横に流す（名前を折らない）
@@ -887,7 +889,6 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   const resBar = (title) => VIEW ? { back: '対局', onBack: () => { page = 'room'; result = false; render(); }, title } : { back: 'ホーム', title }; // LGFIX v4 F5b
   function wireResult() {
     const q = (x) => el.querySelector(x);
-    fitWide(el, '.r-tc table', '.nm'); // NAMEWRAP 12-11：順位の表の名前は字の途中で折らない
     if (q('#tAgain')) q('#tAgain').onclick = () => { since = null; sync(); };
     if (q('#sAgain')) q('#sAgain').onclick = () => { since = null; sync(); };
     if (q('#sTochu')) q('#sTochu').onclick = () => { page = 'tochu'; render(); };
@@ -1455,7 +1456,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
         h += '<div class="r-tc-t r-tc-hk"><span data-tk="' + esc(hd) + '">' + esc((t && t.label) || '卓') + '</span>' + sel + '</div><div class="r-tc-wrap"><table class="r-tc-mini"><tr><th>順位</th><th>pt</th></tr>'; // コンサル 12-01：1回戦＝1半荘＝回の列は pt と同じ数＝出さない
         for (const x of tr.rows) {
           if (r && rs.length >= 2 && !r.members.includes(x.member_id)) continue;
-          h += '<tr data-m="' + esc(x.member_id) + '"><td><span class="r-rk">' + (x.rank === null ? '' : x.rank) + '</span><span class="nm">' + esc(x.name) + '</span></td><td class="' + sign(x.pt10) + '">' + fmtPt(x.pt10) + '</td></tr>';
+          h += '<tr data-m="' + esc(x.member_id) + '"><td><span class="r-rk">' + (x.rank === null ? '' : x.rank) + '</span>' + N5(x.name) + '</td><td class="' + sign(x.pt10) + '">' + fmtPt(x.pt10) + '</td></tr>';
         }
         h += '</table></div>';
       }
@@ -1465,7 +1466,6 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   }
   function wireTochu() {
     const q = (s) => el.querySelector(s);
-    fitWide(el, '.r-tc table', '.nm'); // NAMEWRAP 12-11：順位の表の名前は字の途中で折らない
     if (q('#tAgain')) q('#tAgain').onclick = () => { since = null; sync(); };
     for (const x of el.querySelectorAll('[data-tkai]')) x.onchange = (e) => { if (!tKai) tKai = new Map(); tKai.set(x.dataset.tkai, Number(e.target.value)); render(); }; // 5w §4 // since を付けずに読む（readSt も false の間は付けない）
     wireBands();
@@ -1695,7 +1695,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const ck = chipKeys(lt); // 後から足した人（［＋名前］・他の端末）
     const ro = can ? '' : ' disabled';
     let h = '<div class="r-white r-mochi-p" id="rMochi"><div class="r-mochi-head"><b>対局前の得点</b><button type="button" class="r-mochi-tg" id="rMochiTg" aria-expanded="true">閉じる ▴</button></div>';
-    for (const p of ps) h += '<div class="r-mochi-li"><span class="b">' + esc(p.name) + (p.active ? '' : '<small>（名簿から消した人）</small>') + '</span><input class="box" data-mo="' + esc(p.member_id) + '" value="' + esc(mochiForm.vals[p.member_id]) + '" autocomplete="off" aria-label="' + esc(p.name) + 'の対局前の得点（pt）"' + ro + '>' + (ck ? '<input class="box r-mochi-c" data-mc="' + esc(p.member_id) + '" value="' + esc(mochiForm.chips[p.member_id]) + '" autocomplete="off" aria-label="' + esc(p.name) + 'の対局前のチップ（枚）"' + ro + '>' : '') + '</div>';
+    for (const p of ps) h += '<div class="r-mochi-li"><span class="b">' + N5(p.name) + (p.active ? '' : '<small>（名簿から消した人）</small>') + '</span><input class="box" data-mo="' + esc(p.member_id) + '" value="' + esc(mochiForm.vals[p.member_id]) + '" autocomplete="off" aria-label="' + esc(p.name) + 'の対局前の得点（pt）"' + ro + '>' + (ck ? '<input class="box r-mochi-c" data-mc="' + esc(p.member_id) + '" value="' + esc(mochiForm.chips[p.member_id]) + '" autocomplete="off" aria-label="' + esc(p.name) + 'の対局前のチップ（枚）"' + ro + '>' : '') + '</div>';
     if (ck && ps.length) h = h.replace('<div class="r-mochi-li">', '<div class="r-mochi-li r-mochi-cols"><span class="b"></span><small>得点（pt）</small><small>チップ（枚）</small></div><div class="r-mochi-li">'); // 欄の見出し（一番上の人の前）
     if (can) {
       if (mochiForm.adding === null) h += '<button type="button" class="btn-s r-mochi-add" id="rMochiAdd">＋名前</button>';
@@ -1842,16 +1842,16 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     // LGMOVEPT（lgmovept_sadame v1.4 §1・§4）：リーグの頁の卓＝窓の額はその日の全卓の和・家の卓でない人は「卓Nで表示」（± はそのまま）。renderCheck・精算の釦は元の v のまま
     if (table && lgDay(table)) { const d = leagueDayWindows(st, table.table_id); if (d) v = { ...v, ...d }; }
     // 足し①（終えた部屋に送れていない点が在る）＝この端末の額は部屋の額と違う＝窓は名前だけと赤い1行（v4 止め4）
-    if (closedHold()) return '<div class="r-mado">' + seatWin(v).map((w) => '<div class="r-w"><div class="r-w-name">' + esc(w.name) + '</div></div>').join('') + '</div><p class="r-check bad" id="rMadoNo">この端末の点の一部が部屋に入っていないので、額は出しません。</p>';
+    if (closedHold()) return '<div class="r-mado" data-nmg>' + seatWin(v).map((w) => '<div class="r-w"><div class="r-w-name">' + N5(w.name) + '</div></div>').join('') + '</div><p class="r-check bad" id="rMadoNo">この端末の点の一部が部屋に入っていないので、額は出しません。</p>';
     // A18 §2：窓の数のどれか1つでも safe の外（lib の bigNg）＝窓全体を名前だけと帯にして額を出さない（fmt・sign・unit に null を渡さない）
-    if (v.bigNg) return '<div class="r-mado">' + seatWin(v).map((w) => '<div class="r-w"><div class="r-w-name">' + esc(w.name) + '</div></div>').join('') + '</div><p class="r-check bad" id="rMadoBig">' + BIG_TEXT + '</p>';
+    if (v.bigNg) return '<div class="r-mado" data-nmg>' + seatWin(v).map((w) => '<div class="r-w"><div class="r-w-name">' + N5(w.name) + '</div></div>').join('') + '</div><p class="r-check bad" id="rMadoBig">' + BIG_TEXT + '</p>';
     const pmOff = closingOn() ? ' disabled' : ''; // 終える送りの最中は ± を押せない形
     const ten = v.rate !== null;
     const unit = (pt10) => (ten ? mulS(pt10, v.rate / 10).toLocaleString('ja-JP') : (pt10 / 10).toFixed(1) + 'pt'); // A18：1枚の額は lib の mulS（bigNg が false の間は null にならない）
-    let h = '<div class="r-mado">';
+    let h = '<div class="r-mado" data-nmg>';
     for (const w of seatWin(v)) {
       const big = ten ? fmt(w.big) : fmtPt(w.big) + '<small>pt</small>';
-      h += '<div class="r-w"><div class="r-w-name">' + esc(w.name) + '</div>' + (w.away ? '<div class="r-w-away">' + esc(w.away.label) + 'で表示</div>' :
+      h += '<div class="r-w"><div class="r-w-name">' + N5(w.name) + '</div>' + (w.away ? '<div class="r-w-away">' + esc(w.away.label) + 'で表示</div>' :
         '<div class="r-w-big ' + sign(w.big) + (w.dim ? ' dim' : '') + '">' + big + (w.dim ? '<span class="r-bang" aria-label="' + (v.custWait || (v.cust || []).some((c) => c.ng) ? 'チップ・祝儀・やきとり・飛び賞・自由な項目のどれかが合わないか数えられません' : 'チップ・祝儀・やきとり・飛び賞のどれかの合計が合いません') + '">!</span>' : '') + '</div>');
       // ③-2：やきとりはチップと同じ行（chip → shugi → yaki）。1枚の pt10 は lib の tableForSeisan.yaki_pt10（lib と同じ数）
       for (const { kind, label } of KINDS) {
@@ -2187,7 +2187,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const h = hist || { groups: [] };
     const rows = h.groups.map((g, i) => '<div class="r-hist-row" data-i="' + i + '">' +
       '<span class="r-hist-at">' + esc(histAt(g.at)) + '</span>' +
-      '<span class="r-hist-who">' + esc(typeof g.actor_name === 'string' && g.actor_name ? g.actor_name : '名前なし') + '</span>' + // 3m F8：名前を選ぶ前に直した人
+      C5('r-hist-who', typeof g.actor_name === 'string' && g.actor_name ? g.actor_name : '名前なし') + // 3m F8：名前を選ぶ前に直した人
 
       '<span class="r-hist-what">' + esc(histWhat(g)) + '</span>' +
       (histOk(g) ? '<button class="btn btn-s btn-line r-hist-rv" data-rv="' + i + '"' + (histWait ? ' disabled' : '') + '>取り消す</button>' : '') + '</div>').join('');
@@ -2323,7 +2323,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       h += '<div class="r-cand" id="meList">' + others.map((m) => {
         const lock = m.taken === true && !!me; // S1：me が在る間は他の人の名前を押せない（押すと M が外れて名乗りだけになる）
         const sub = m.taken === true ? (lock ? 'ほかの人がつないでいます。付け替えは部屋の管に頼んでください' : 'ほかの人がつないでいます（押すと名乗りが残ります）') : 'これは私';
-        return '<button data-me="' + esc(m.member_id) + '"' + (lock || meBusy ? ' disabled' : '') + '><span>' + esc(m.name) + '</span><small>' + sub + '</small></button>';
+        return '<button data-me="' + esc(m.member_id) + '"' + (lock || meBusy ? ' disabled' : '') + '>' + N5(m.name) + '<small>' + sub + '</small></button>';
       }).join('') + '</div>';
       if (me) h += '<p class="r-hint" id="meWarn">' + esc(me.name) + 'の半荘はあなたの戦績から外れ、選んだ名前の半荘が入ります。</p>';
     } else h += '<p class="r-hint">名簿にほかの名前がありません。</p>';
@@ -2357,7 +2357,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (mb.mm && mb.mm.err) h += '<p class="err" id="mbRerr">点が読めませんでした。消す前に読み直してください</p><button class="btn-s" id="mbLoad">読み直す</button>';
     for (const m of st.members.filter((x) => x.active)) {
       const mid = esc(m.member_id);
-      h += '<div class="r-mbrow" data-mb="' + mid + '"><span class="row-name">' + esc(m.name) + '</span><span class="lg-btns">';
+      h += '<div class="r-mbrow" data-mb="' + mid + '">' + C5('row-name', m.name) + '<span class="lg-btns">';
       if (m.left !== true) h += '<button class="btn-s" data-mbrn="' + mid + '">名前を直す</button>';
       h += '<button class="btn-s lg-del-s" data-mboff="' + mid + '">消す</button>'; // 12-05 司さん：行は［名前を直す］［消す］だけ（つながった名の［消す］は外して消す＝mbTie）
       h += '</span></div>';
@@ -2371,13 +2371,13 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const gone = st.members.filter((x) => !x.active && x.left !== true);
     if (gone.length) {
       h += '<p class="sec" id="mbGone">消した人</p>';
-      for (const m of gone) h += '<div class="r-mbrow" data-mbg="' + esc(m.member_id) + '"><span class="row-name">' + esc(m.name) + '</span><span class="lg-btns"><button class="btn-s" data-mbon="' + esc(m.member_id) + '"' + (busy ? ' disabled' : '') + '>戻す</button></span></div>' + msg(m);
+      for (const m of gone) h += '<div class="r-mbrow" data-mbg="' + esc(m.member_id) + '">' + C5('row-name', m.name) + '<span class="lg-btns"><button class="btn-s" data-mbon="' + esc(m.member_id) + '"' + (busy ? ' disabled' : '') + '>戻す</button></span></div>' + msg(m);
     }
     // A33 §1-2（司さん 11-30「消せれんやないか」）：この端末で前に使った名前は1つずつ［消す］＝端末の候補だけ・倉庫へ送らない
     const hn = histNames();
     if (hn.length) {
       h += '<p class="sec" id="mbHist">前に使った名前</p>';
-      for (const nm of hn) h += '<div class="r-mbrow" data-mbh="' + esc(nm) + '"><span class="row-name">' + esc(nm) + '</span><span class="lg-btns"><button class="btn-s" data-hdel="' + esc(nm) + '">消す</button></span></div>';
+      for (const nm of hn) h += '<div class="r-mbrow" data-mbh="' + esc(nm) + '">' + C5('row-name', nm) + '<span class="lg-btns"><button class="btn-s" data-hdel="' + esc(nm) + '">消す</button></span></div>';
       h += '<p class="r-hint" id="mbHistHint">この端末の候補から消すだけです（部屋の名簿と点は変わりません）</p>';
     }
     return h + '</div>';
@@ -2540,7 +2540,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
           + '<button id="rAskYes"' + dis + '><span>はい</span></button><button id="rAskBack"' + dis + '><span>戻る</span></button></div></div>';
       } else {
         h += '<div class="r-white r-tg" id="rAsk"><div class="r-tg-head"><span>この中にあなたはいますか？</span><button class="btn-s r-tg-x" id="rAskX" aria-label="この中にいない"' + dis + '>×</button></div><div class="chips" id="rAskList">'
-          + tgNames().map((m) => '<button data-ask="' + esc(m.member_id) + '"' + dis + '><span>' + esc(m.name) + '</span></button>').join('')
+          + tgNames().map((m) => '<button data-ask="' + esc(m.member_id) + '"' + dis + '>' + N5(m.name) + '</button>').join('')
           + '</div>' // 12-05 司さん「いないを除けて名前入力して登録する所を最初からおいて」
           + '<label class="r-in" id="rAskIn"><span>名前</span><input id="rAskName" maxlength="20" autocomplete="off" value="' + esc(tg.typed || '') + '"></label>'
             + '<button class="btn btn-main" id="rAskAdd"' + dis + '>登録</button>' /* 12-05 司さん「足して、これは私→登録」 */
@@ -2637,8 +2637,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     let h = (p.offB && p.offB.length ? '<div class="r-red" id="pOffB"><b>' + esc(p.offB.join('・')) + 'さんを消したので、打つ人を選び直してください（打った点は残っています）</b></div>' : '') + (p.reN ? '<i id="pReN" hidden data-k="' + (p.reK ? (p.reK === 'kae' ? 'kae' : 'new') : 'n') + '" data-lab="' + esc(p.reK ? p.lab : n + '人打ち') + '"></i>' : '') /* 12-02 司さん「全部いらん」＝帯の字は出さない・選び直しの印だけ */ + '<div id="pBase">';
     const elseAt = elseMap(p); // LGSEATMARK（12-11 司さん「誰が何卓におるか分かりやすく」）：リーグの日は他の卓の今の席の人の札に「卓n」
     if (act.length || hist.length) h += '<p class="sec">名簿<b class="kon r-sec-n">' + p.seats.length + '／' + n + '</b></p>'; // 12-11 司さん「この端末でとかのけて『名簿』だけ・全部統一」＝見出しは一語・1頁に「名簿」は1つ（名簿と前に使った名前は1つの名簿として続けて並べる）
-    if (act.length) h += '<div class="chips">' + act.map((m) => { const at = elseAt.get(m.member_id); return '<button data-pick="' + esc(m.member_id) + '" aria-pressed="' + p.seats.includes(m.member_id) + '"' + (at ? ' data-at="' + esc(at) + '"' : '') + '>' + esc(m.name) + '</button>'; }).join('') + '</div>';
-    if (hist.length) h += '<div class="chips r-hist-chips">' + hist.map((nm) => '<button data-hist="' + esc(nm) + '">' + esc(nm) + '</button>').join('') + '</div>';
+    if (act.length) h += '<div class="chips">' + act.map((m) => { const at = elseAt.get(m.member_id); return '<button data-pick="' + esc(m.member_id) + '" aria-pressed="' + p.seats.includes(m.member_id) + '"' + (at ? ' data-at="' + esc(at) + '"' : '') + '>' + N5(m.name) + '</button>'; }).join('') + '</div>';
+    if (hist.length) h += '<div class="chips r-hist-chips">' + hist.map((nm) => '<button data-hist="' + esc(nm) + '">' + N5(nm) + '</button>').join('') + '</div>';
     h += '</div><p class="sec">新しい人</p><label class="r-in"><span>名前</span><input id="pNew" maxlength="20" autocomplete="off" placeholder="（打つ）"></label><button class="btn btn-main" id="pAdd">登録</button>'; // 12-05 司さん「候補も除けて登録で統一」
     h += '<div id="pCand"></div><p class="err" id="pErr"></p>';
     // A20 §3：外した人の打った点は保存するまで見せ続ける（押し直せば戻る）
@@ -2682,8 +2682,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   function renderLw(p) {
     const act = st.members.filter((m) => m.active), at = lwAt(p), hist = histNames(), W = Math.max(...p.lwT.map((x) => x.k));
     let h = '<ul class="r-lw-list" id="pLwList">' + p.lwT.map(({ tid, k }) => { const ms = p.lw[tid] || [], on = tid === p.tid; let c = ''; for (let i = 0; i < W; i++) c += i >= k ? '<i class="r-lw-none"></i>' : ms[i] ? '<button type="button" class="r-lw-slot" data-lwout="' + esc(ms[i]) + '" data-from="' + esc(tid) + '" title="' + esc(nameOf(ms[i])) + '"><span>' + esc(nameOf(ms[i])) + '</span></button>' : '<button type="button" class="r-lw-slot r-lw-empty" data-ptk="' + esc(tid) + '" aria-label="' + esc(lwLab(tid)) + 'を選ぶ"></button>'; return '<li class="r-lw-row" style="--lw-w:' + W + '"' + (on ? ' aria-current="true"' : '') + '><button type="button" class="r-tk" data-ptk="' + esc(tid) + '" aria-pressed="' + on + '">' + esc(lwLab(tid)) + '</button>' + c + '</li>'; }).join('') + '</ul>';
-    h += '<div id="pBase">' + (act.some((m) => !at.has(m.member_id)) || hist.length ? '<p class="sec">名簿</p>' : '') /* 12-11 全員が卓に着いたら空の「名簿」見出しを出さない */ + (act.length ? '<div class="chips r-lw-chips" id="pPool">' + act.filter((m) => !at.has(m.member_id)).map((m) => '<button data-pick="' + esc(m.member_id) + '" aria-pressed="false">' + esc(m.name) + '</button>').join('') + '</div>' : '');
-    if (hist.length) h += '<div class="chips r-hist-chips">' + hist.map((nm) => '<button data-hist="' + esc(nm) + '">' + esc(nm) + '</button>').join('') + '</div>';
+    h += '<div id="pBase">' + (act.some((m) => !at.has(m.member_id)) || hist.length ? '<p class="sec">名簿</p>' : '') /* 12-11 全員が卓に着いたら空の「名簿」見出しを出さない */ + (act.length ? '<div class="chips r-lw-chips" id="pPool">' + act.filter((m) => !at.has(m.member_id)).map((m) => '<button data-pick="' + esc(m.member_id) + '" aria-pressed="false">' + N5(m.name) + '</button>').join('') + '</div>' : '');
+    if (hist.length) h += '<div class="chips r-hist-chips">' + hist.map((nm) => '<button data-hist="' + esc(nm) + '">' + N5(nm) + '</button>').join('') + '</div>';
     h += '</div><div class="r-lw-low"><p class="err" id="pErr"></p><p class="sec">新しい人</p><label class="r-in"><span>名前</span><input id="pNew" maxlength="20" autocomplete="off" placeholder="（打つ）"></label><button class="btn btn-main" id="pAdd">登録</button><div id="pCand"></div>';
     const short = lwShort(p); // LGTAKUWAKE v5（12-11 13:30 司さん「卓ごとの始めるのけて…青丸のとこに対局を始めるボタン」）：人を入れた卓が全部埋まったら1つの［対局を始める］（空の卓は数えない）・13:55 司さん「いちいちそんな警告いらん」＝訳の字は出さず灰色だけ
     h = mbHtml() + h; h += '<div class="r-lw-start"><button type="button" class="btn btn-main" id="pLwGo"' + (short ? ' disabled' : '') + '>対局を始める</button></div></div><div id="pFoot" hidden><button id="pGo"' + (p.seats.length === p.n ? '' : ' disabled') + '></button></div>';
@@ -2983,7 +2983,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       // E1（A19 11-26 司さん）＝行は［名前］…［飛び賞］［上家］［点］・pt の字は消して点の箱を右端に。［飛び賞］は押した人がもらう（何人でも）
       // A29（絵 yakitori_e_v4）＝やきとりを使う卓だけ［焼鳥］（やきとりの人の行で押す）を前に・字を小さく（［飛び賞］は［飛賞］）
       const tb = tobiBtnOn(), yk = yakiBtnOn();
-      h += '<div class="r-ent' + (yk ? (tb ? ' r-ent-yk' : ' r-ent-yk r-ent-yk1') : tb ? ' r-ent-tb' : '') + '">' + e.seats.map((m, i) => '<div class="r-er"><span class="r-er-n">' + esc(nameOf(m)) + '</span>' + (yk ? '<button type="button" class="r-kam r-tobi" data-yaki="' + i + '" aria-pressed="' + e.yakiR.includes(i) + '" aria-label="' + esc(nameOf(m)) + 'がやきとり">焼鳥</button>' : '') + (tb ? '<button type="button" class="r-kam r-tobi" data-tobi="' + i + '" aria-pressed="' + e.tobiR.includes(i) + '" aria-label="' + esc(nameOf(m)) + 'が飛び賞をもらう">' + (yk ? '飛賞' : '飛び賞') + '</button>' : '') + '<button type="button" class="r-kam" data-kam="' + i + '" aria-pressed="' + lb[i].on + '" aria-label="' + esc(nameOf(m)) + 'が' + lb[i].text + '">' + lb[i].text + '</button><input class="r-er-v" readonly inputmode="none" data-c="' + i + '" value="' + esc(e.cells[i]) + '" placeholder="' + esc(sugText(c, i)) + '" autocomplete="off" aria-label="' + esc(nameOf(m)) + 'の素点"></div>').join('') + '</div>';
+      h += '<div class="r-ent' + (yk ? (tb ? ' r-ent-yk' : ' r-ent-yk r-ent-yk1') : tb ? ' r-ent-tb' : '') + '">' + e.seats.map((m, i) => '<div class="r-er">' + C5('r-er-n', nameOf(m)) + '' + (yk ? '<button type="button" class="r-kam r-tobi" data-yaki="' + i + '" aria-pressed="' + e.yakiR.includes(i) + '" aria-label="' + esc(nameOf(m)) + 'がやきとり">焼鳥</button>' : '') + (tb ? '<button type="button" class="r-kam r-tobi" data-tobi="' + i + '" aria-pressed="' + e.tobiR.includes(i) + '" aria-label="' + esc(nameOf(m)) + 'が飛び賞をもらう">' + (yk ? '飛賞' : '飛び賞') + '</button>' : '') + '<button type="button" class="r-kam" data-kam="' + i + '" aria-pressed="' + lb[i].on + '" aria-label="' + esc(nameOf(m)) + 'が' + lb[i].text + '">' + lb[i].text + '</button><input class="r-er-v" readonly inputmode="none" data-c="' + i + '" value="' + esc(e.cells[i]) + '" placeholder="' + esc(sugText(c, i)) + '" autocomplete="off" aria-label="' + esc(nameOf(m)) + 'の素点"></div>').join('') + '</div>';
       if (e.note) h += '<p class="r-check mada" id="eNote">' + esc(e.note) + '</p>';
       if (e.alt) h += '<button class="btn btn-line" id="eAlt">別の回として入れる</button>'; // DUPVOID §1 (b)：押した時だけ新しい回を打った点つきで開く
       if (kieru) h += '<label class="r-in"><span>消えた供託</span><input id="eLost" readonly inputmode="none" value="' + esc(e.lost) + '" autocomplete="off"></label>';
@@ -2995,7 +2995,6 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     else h += '<button class="btn btn-line" id="ePeople">人を替える</button>';
     h += '<div class="kp-sp" id="eKpSp" hidden></div>' + KP_HTML;
     el.innerHTML = h;
-    fitNums(el, '.r-er-n', { min: 10 }); // NAMEWRAP 12-11：点を入れる行の名前は字の途中で折らない＝10px まで縮め、それでも入らない時だけ折る
     wireEdit();
   }
   // アプリの数字鍵盤（司さん 11-21 夜「iPhoneでもAndroidでもキーボードだしたらよかろが」）＝A17 から js/kenban.mjs（A8）の部品。鍵は箱に入った時に部品が描く
@@ -3206,8 +3205,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
           : '<div class="r-white" id="sAllIn"><b>終えた時に精算できなかった所は、全部入りました。</b>' + (ca0.includes('id="sClose"') ? '<span>［今の中身で対局終了し直す］を押すと精算が出ます。</span>' : '') + '</div>';
       } else {
         h += '<div class="r-red"><b>終えた後に変わりました（' + chWho.length + '人）</b><span>' + chWho.map((m) => esc(s.name(m))).join('・') + '</span></div>';
-        h += '<p class="sec">終えた時 → 今</p><div class="list">' + tenCh.map((m) => { const a = last.content.ten[m] || 0, b = s.ten[m] || 0; return '<div class="li"><span class="b">' + esc(s.name(m)) + '</span><span class="li-v">' + fmt(a) + ' →</span><span class="' + sign(b) + ' b">' + fmt(b) + '</span></div>'; }).join('') + '</div>';
-        if (ptCh.length) h += '<p class="sec">レートなしの卓（pt）</p><div class="list">' + ptCh.map((m) => { const a = (last.content.pt10NoRate || {})[m] || 0, b = (s.pt10NoRate || {})[m] || 0; return '<div class="li"><span class="b">' + esc(s.name(m)) + '</span><span class="li-v">' + fmtPt(a) + 'pt →</span><span class="' + sign(b) + ' b">' + fmtPt(b) + 'pt</span></div>'; }).join('') + '</div>'; // w2a
+        h += '<p class="sec">終えた時 → 今</p><div class="list">' + tenCh.map((m) => { const a = last.content.ten[m] || 0, b = s.ten[m] || 0; return '<div class="li">' + C5('b', s.name(m)) + '<span class="li-v">' + fmt(a) + ' →</span><span class="' + sign(b) + ' b">' + fmt(b) + '</span></div>'; }).join('') + '</div>';
+        if (ptCh.length) h += '<p class="sec">レートなしの卓（pt）</p><div class="list">' + ptCh.map((m) => { const a = (last.content.pt10NoRate || {})[m] || 0, b = (s.pt10NoRate || {})[m] || 0; return '<div class="li">' + C5('b', s.name(m)) + '<span class="li-v">' + fmtPt(a) + 'pt →</span><span class="' + sign(b) + ' b">' + fmtPt(b) + 'pt</span></div>'; }).join('') + '</div>'; // w2a
       }
       h += errLine + closeArea('今の中身で対局終了し直す');
       if (!partial) h += '<button class="btn btn-line" id="sSnap">終えた時のまま見る</button>';
@@ -3225,14 +3224,14 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       const ten = viewSnap ? last.content.ten : s.ten;
       if (Object.keys(ten).length) {
         h += '<p class="sec">誰が誰に（' + pay.length + '回' + (viewSnap ? '' : 'で済む') + '）</p>';
-        if (pay.length) h += '<div class="list">' + pay.map((x) => '<div class="li r-pay"><span class="minus b">' + esc(s.name(x.from)) + '</span><span class="plus b r-pay-to">→ ' + esc(s.name(x.to)) + '</span><span class="r-pay-n">' + x.ten.toLocaleString('ja-JP') + '</span></div>').join('') + '</div>';
+        if (pay.length) h += '<div class="list">' + pay.map((x) => '<div class="li r-pay">' + C5('minus b', s.name(x.from)) + '<span class="plus b r-pay-to">→ ' + N5(s.name(x.to)) + '</span><span class="r-pay-n">' + x.ten.toLocaleString('ja-JP') + '</span></div>').join('') + '</div>';
         else h += '<p class="setsumei">払う人はいません。</p>';
         h += '<p class="sec">1人ずつ（点＝pt × レート）</p>';
         // 札は今の並び＋点にだけ在る人・内訳の無い人と終えた時のまま見る間は名前と額だけ（内訳は今の数＝控えと混ざる・N1）
         for (const m of d.order.concat(Object.keys(ten).filter((k) => !d.order.includes(k)))) {
           if (ten[m] === undefined) continue;
           const b = d.by[m];
-          const head = '<div class="r-card"><div class="r-card-top"><span class="r-w-name">' + esc(s.name(m)) + '</span><span class="r-card-big ' + sign(ten[m]) + '">' + fmt(ten[m]) + '</span></div>';
+          const head = '<div class="r-card"><div class="r-card-top"><span class="r-w-name">' + N5(s.name(m)) + '</span><span class="r-card-big ' + sign(ten[m]) + '">' + fmt(ten[m]) + '</span></div>';
           if (!b || viewSnap) { h += head + '</div>'; continue; }
           const parts = ['半荘 ' + b.n + '回 ' + fmtPt(b.han)];
           if (d.used.chip) parts.push('チップ ' + fmtCnt(b.chip) + '枚 ' + fmtPt(b.chip10));
@@ -3245,8 +3244,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       }
       const nr = Object.entries((viewSnap ? last.content.pt10NoRate : s.pt10NoRate) || {}); // w2a：終えた時のまま見る間は控えの pt
       const mn = viewSnap ? [] : Object.entries(s.mochiNoRate || {}).filter(([, x]) => x !== 0); // mochi §8-5：レートなしの対局前の得点＝pt だけ（円は 0）
-      if (mn.length) h += '<p class="sec">対局前の得点（レートなし・pt）</p><div class="list" id="sMochiNoRate">' + mn.map(([m, x]) => '<div class="li"><span>' + esc(s.name(m)) + '</span><span class="' + sign(x) + ' b">' + fmtPt(x) + 'pt</span></div>').join('') + '</div>';
-      if (nr.length) h += '<p class="sec">レートなしの卓（pt）</p><div class="list">' + nr.map(([m, x]) => '<div class="li"><span>' + esc(s.name(m)) + '</span><span class="' + sign(x) + ' b">' + fmtPt(x) + 'pt</span></div>').join('') + '</div>';
+      if (mn.length) h += '<p class="sec">対局前の得点（レートなし・pt）</p><div class="list" id="sMochiNoRate">' + mn.map(([m, x]) => '<div class="li">' + N5(s.name(m)) + '<span class="' + sign(x) + ' b">' + fmtPt(x) + 'pt</span></div>').join('') + '</div>';
+      if (nr.length) h += '<p class="sec">レートなしの卓（pt）</p><div class="list">' + nr.map(([m, x]) => '<div class="li">' + N5(s.name(m)) + '<span class="' + sign(x) + ' b">' + fmtPt(x) + 'pt</span></div>').join('') + '</div>';
     }
     if (!viewSnap) h += R_ ? (d.sids || []).map((x) => splitHtml(x, partial)).join('') : splitHtml(d.sid, partial); // LGFIX v4 F5
     if (R_) h += post;
