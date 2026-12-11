@@ -171,5 +171,6 @@ function selfTest() {
     }
   } finally { rmSync(dir, { recursive: true, force: true }); }
   console.log('\nself-test ' + red + '/' + BREAKS.length);
+  console.log(red + ' passed, ' + (BREAKS.length - red) + ' failed'); // kensan の段の数え（ci-3tsu）が読む形
   process.exit(red === BREAKS.length ? 0 : 1);
 }
