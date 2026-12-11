@@ -663,10 +663,9 @@ const ROWS = [];          // { page, state, width, engine, kind, sel, detail }
 const WORST = new Map();  // page|engine → n
 const STATS = [];         // 状態ごとの数
 const ERRS = [];
-// 字を縮める部品（js/fit-num.mjs fitNums）は描いた時だけ走る＝幅を替えたら同じ所へもう一度かける（js の fitNums(…, '<所>') を読んで集めた所）
+// 字を縮める部品（js/fit-num.mjs fitNums）の所（js の fitNums(…, '<所>') を読んで集めた所）。NAMEALL6（12-12）：前は幅を替えるたびに試験が縮めをかけ直していた＝アプリが縮め直さない穴（テスト版の絵 440→280 で表・窓・合計がはみ出し）が見えなかった＝かけ直しは外した（アプリが resize で縮め直す）
 const FITSEL = (() => { const a = []; for (const f of fs.readdirSync(path.join(ROOT, 'js'))) { if (!/\.m?js$/.test(f) || f === 'fit-num.mjs') continue; for (const m of fs.readFileSync(path.join(ROOT, 'js', f), 'utf8').matchAll(/fitNums\([^,]+,\s*'([^']+)'(?:,\s*(\{[^}]*\}))?\)/g)) a.push([m[1], m[2] ? Function('return (' + m[2] + ')')() : null]); } if (!a.length) throw new Error('FITSEL: js に fitNums の呼びが見つからない'); return a; })(); // [所, opts]（MIKIRE S2：opts 付きの呼びも同じ opts でかけ直す）
 const FITSTR = FITSEL.map((x) => x[0]).join(', '); // MEASURE が見る所（字の大きさを js が決めた所）＝所の字だけを並べた1本の選び
-async function refit(pg) { await pg.evaluate(async (list) => { const m = await import('/js/fit-num.mjs'); for (const [sel, o] of list) m.fitNums(document, sel, o || undefined); }, FITSEL).catch(() => {}); }
 async function measureAll(br, engine, st, name, pathClicks, base) {
   const res = new Map(); // tag → rows
   const { ctx, pg, errs } = base || (await prep(br, st, { w: 390, h: 844 }, pathClicks));
@@ -674,14 +673,13 @@ async function measureAll(br, engine, st, name, pathClicks, base) {
     for (const sz of SIZES) {
       await pg.setViewportSize({ width: sz.w, height: sz.h });
       await pg.evaluate(() => window.dispatchEvent(new Event('resize'))).catch(() => {});
-      await refit(pg);
       await settle(pg);
       res.set(sz.tag, await pg.evaluate(BAND ? TAP : MEASURE, FITSTR));
       if (SHOT_ALL && !(pathClicks && pathClicks.length)) { fs.mkdirSync(path.join(OUT, 'shots'), { recursive: true }); await pg.screenshot({ path: path.join(OUT, 'shots', st.page + '-' + st.state + '-' + sz.tag + '-' + engine + '.png'), fullPage: true }).catch(() => {}); } // SHOT=1＝赤が無くても各状態×幅の本物の絵を残す（司さんに見せる絵）
     }
     for (const e of errs) ERRS.push(name + ' ' + e);
     const worst = SIZES.reduce((m, sz) => (res.get(sz.tag).length > res.get(m.tag).length ? sz : m), SIZES[0]);
-    if (res.get(worst.tag).length && !res.get(worst.tag).some((r) => r.dyn)) { await pg.setViewportSize({ width: worst.w, height: worst.h }); await refit(pg); await settle(pg); await shotIf(pg, st.page, engine, res.get(worst.tag).length, name + ' @' + worst.tag); }
+    if (res.get(worst.tag).length && !res.get(worst.tag).some((r) => r.dyn)) { await pg.setViewportSize({ width: worst.w, height: worst.h }); await settle(pg); await shotIf(pg, st.page, engine, res.get(worst.tag).length, name + ' @' + worst.tag); }
   } finally { await ctx.close(); }
   // 出た幅だけ、その幅で作り直して測り直す（描いた時の幅で決まる物を正に）
   for (const sz of SIZES) {

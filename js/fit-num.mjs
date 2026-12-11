@@ -45,8 +45,24 @@ export function fitInp(els, min = 11) {
     if (w > avail) e.style.fontSize = Math.max(min, Math.floor(parseFloat(cs.fontSize) * avail / w * 10) / 10) + "px";
   }
 }
-export function fitNums(root, sel, opts) {
+// NAMEALL6（12-12 テスト版の絵：440 で開いて 280 へ幅を変えると表の点・窓の点・戦績の合計が縮め直されず、はみ出し・切れていた＝スマホを回した時も同じ）：
+// 呼んだ箱と並びを覚え、幅が変わった時・字の形が届いた時に同じ順で縮め直す（広げた表の幅は先に戻す）
+const fitReg = new Map(); let fitRaf = 0;
+function refitAll() {
+  fitRaf = 0;
+  for (const [root, m] of [...fitReg]) {
+    if (!root.isConnected) { fitReg.delete(root); continue; }
+    for (const [sel, o] of m) if (o && o.grow) for (const e of root.querySelectorAll(sel)) { const t = e.closest("table"); if (t) t.style.minWidth = ""; }
+    for (const [sel, o] of m) fitNums(root, sel, o, true);
+  }
+}
+if (typeof window !== "undefined") {
+  window.addEventListener("resize", () => { if (!fitRaf) fitRaf = requestAnimationFrame(refitAll); });
+  if (typeof document !== "undefined" && document.fonts && document.fonts.ready) document.fonts.ready.then(() => refitAll());
+}
+export function fitNums(root, sel, opts, again) {
   if (!root || typeof root.querySelectorAll !== "function") return;
+  if (!again && typeof sel === "string" && root.isConnected !== false) { if (!fitReg.has(root)) fitReg.set(root, new Map()); fitReg.get(root).set(sel, opts); }
   const min = opts && opts.min > 0 ? opts.min : FIT_MIN;
   const space = !!(opts && opts.space), grow = !!(opts && opts.grow);
   const els = [...root.querySelectorAll(sel)];
