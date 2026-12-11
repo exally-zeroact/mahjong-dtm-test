@@ -31,7 +31,7 @@
  *   入力・人を選ぶは開いた時の table_id に結ぶ（保存はその卓へ）・± のまとめの鍵は 卓|人|種（流す時もその卓へ）。
  * L でない入の1回目（§3 止め1）：リーグの日で L でない人は、半荘0本の卓でも table_seats を送らない（席は hanchan_start の seats だけ）。
  */
-import { snapContentOk, emptyState, applyOps, tableView, chainView, tableChain, needOf, WHO, sessionSeisan, sessionBreakdown, leagueSeisan, leagueBreakdown, tenChanged, tableRate, rateModeOf, checkEntry, pickSession, sessionSig, migrateState, readArgs, sessionOfRef, roomGate, gateText, orderIdx, canon, tobiUsed, yakiUsed, yakiR, yakiV, OPS_MAX, CELL_MAX, LOST_MAX, sameKey } from '../lib/room-state.mjs';
+import { snapContentOk, emptyState, applyOps, tableView, chainView, tableChain, leagueDayWindows, needOf, WHO, sessionSeisan, sessionBreakdown, leagueSeisan, leagueBreakdown, tenChanged, tableRate, rateModeOf, checkEntry, pickSession, sessionSig, migrateState, readArgs, sessionOfRef, roomGate, gateText, orderIdx, canon, tobiUsed, yakiUsed, yakiR, yakiV, OPS_MAX, CELL_MAX, LOST_MAX, sameKey } from '../lib/room-state.mjs';
 import { heldInfo, outboxStep, retryDelay, holdHead, dropHead, canSend, heldClosed, aizuSendV, aizuReadV, AIZU_GAP_MS, unholdBusy, heldAny, stripOldHuman } from '../lib/outbox.mjs';
 import { fromMarks, marksFromOrder, sameTie, tapMark, labels } from '../lib/kamicha.mjs';
 import { poolMap, seatBusy } from '../lib/read-pool.mjs'; // 4l：倉庫の読みの席（人ごとに同時4本）を踏まない並べ読み
@@ -1826,6 +1826,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   const KINDS = [{ kind: 'chip', label: 'チップ' }, { kind: 'shugi', label: '祝儀' }]; // A29：やきとりも窓の行でなく点の行の［焼鳥］釦（hanchanView の yakiPt） // E1（A19）：飛び賞は窓の行でなく点の行の［飛び賞］釦（hanchanView の tobiPt）
   const perOf = (v, kind) => (kind === 'chip' ? R.chip_pt10 : kind === 'shugi' ? R.shugi_pt10 : (v.tableForSeisan || {})[kind + '_pt10']);
   function renderWindows(v) {
+    // LGMOVEPT（lgmovept_sadame v1.4 §1・§4）：リーグの頁の卓＝窓の額はその日の全卓の和・家の卓でない人は「卓Nで表示」（± はそのまま）。renderCheck・精算の釦は元の v のまま
+    if (table && lgDay(table)) { const d = leagueDayWindows(st, table.table_id); if (d) v = { ...v, ...d }; }
     // 足し①（終えた部屋に送れていない点が在る）＝この端末の額は部屋の額と違う＝窓は名前だけと赤い1行（v4 止め4）
     if (closedHold()) return '<div class="r-mado">' + seatWin(v).map((w) => '<div class="r-w"><div class="r-w-name">' + esc(w.name) + '</div></div>').join('') + '</div><p class="r-check bad" id="rMadoNo">この端末の点の一部が部屋に入っていないので、額は出しません。</p>';
     // A18 §2：窓の数のどれか1つでも safe の外（lib の bigNg）＝窓全体を名前だけと帯にして額を出さない（fmt・sign・unit に null を渡さない）
@@ -1836,8 +1838,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     let h = '<div class="r-mado">';
     for (const w of seatWin(v)) {
       const big = ten ? fmt(w.big) : fmtPt(w.big) + '<small>pt</small>';
-      h += '<div class="r-w"><div class="r-w-name">' + esc(w.name) + '</div>' +
-        '<div class="r-w-big ' + sign(w.big) + (w.dim ? ' dim' : '') + '">' + big + (w.dim ? '<span class="r-bang" aria-label="' + (v.custWait || (v.cust || []).some((c) => c.ng) ? 'チップ・祝儀・やきとり・飛び賞・自由な項目のどれかが合わないか数えられません' : 'チップ・祝儀・やきとり・飛び賞のどれかの合計が合いません') + '">!</span>' : '') + '</div>';
+      h += '<div class="r-w"><div class="r-w-name">' + esc(w.name) + '</div>' + (w.away ? '<div class="r-w-away">' + esc(w.away.label) + 'で表示</div>' :
+        '<div class="r-w-big ' + sign(w.big) + (w.dim ? ' dim' : '') + '">' + big + (w.dim ? '<span class="r-bang" aria-label="' + (v.custWait || (v.cust || []).some((c) => c.ng) ? 'チップ・祝儀・やきとり・飛び賞・自由な項目のどれかが合わないか数えられません' : 'チップ・祝儀・やきとり・飛び賞のどれかの合計が合いません') + '">!</span>' : '') + '</div>');
       // ③-2：やきとりはチップと同じ行（chip → shugi → yaki）。1枚の pt10 は lib の tableForSeisan.yaki_pt10（lib と同じ数）
       for (const { kind, label } of KINDS) {
         if (!v.used[kind]) continue;

@@ -85,6 +85,8 @@
 .r-w-big { position: relative; margin-top: 2px; white-space: nowrap; font-size: 28px; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .r-w-big small { margin-left: 2px; font-size: 14px; font-weight: 600; }
 .r-w-big.dim { opacity: .45; }
+/* LGMOVEPT §4：家の卓でない人の窓（額の代わり・± の行は残す） */
+.r-w-away { margin-top: 6px; font-size: 15px; font-weight: 600; color: var(--c-ji-usui); line-height: 1.6; }
 .r-bang { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-left: 6px; vertical-align: middle; border-radius: 10px; font-size: 14px; font-weight: 800; background: var(--c-aka); color: var(--c-men); }
 .r-w-k { margin-top: 4px; font-size: 12px; color: var(--c-ji-usui); }
 .r-w-row { display: flex; align-items: center; gap: 2px; }

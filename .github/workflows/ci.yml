@@ -166,6 +166,10 @@ jobs:
         run: node tests/mochi.test.mjs
       - name: リーグの通しの精算（leagueSeisan・leagueBreakdown）と点が入ったか（leaguePlayed）＝手で出した期待値（LGFIX v4 F5・F2）
         run: node tests/league-seisan.test.mjs
+      - name: LGMOVEPT リーグの卓の窓（leagueDayWindows＝その日の全卓の和・家の卓でだけ額・他は「卓Nで表示」）＝手で出した期待値（lgmovept_sadame v1.4）
+        run: node tests/lgmovept.test.mjs
+      - name: LGMOVEPT の壊し（--self-test・lib の写しを壊して赤）
+        run: node tests/lgmovept.test.mjs --self-test
       - name: 4k 対局前のチップ・祝儀（枚×1枚の pt10 を対局前の得点に畳む・窓・精算・内訳・戦績・門）＝手で出した期待値（sw2_4k_mochichip_sadame v2 §2）
         run: node tests/mochichip.test.mjs
       - name: A29 やきとり（lib yakiPt・hanchanView・古い枚の止め）＝手で数えた正解表（a29_yaki_sadame v1.1 §6）
