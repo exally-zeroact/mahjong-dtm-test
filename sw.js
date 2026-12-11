@@ -8,7 +8,7 @@
  * ★install は続きの置き場を作らない★（swupd_sadame v1.3.1 §1：WebKit は落ちた install だけが触った控えを中身ごと捨て、名前だけ残して以後の put を黙って捨てる＝11-27 測った）。
  * 入れ替え：install で skipWaiting しない。画面の［入れ替える］で SKIP_WAITING が来た時だけ（js/sw-reg.js）。
  */
-const VER = '80941f8fe1a8';
+const VER = '84eef86d55d0';
 const ASSETS = /*ASSETS-BEGIN*/[
   ['/css/app.css', '4ea6c375e4485aa9c7d9f0666b9d0b35197e66a124496fc6ab4bab268c7e6c29'],
   ['/css/gamen.css', '93be2f166cbb3ab6056564f1aaffdec827ede1b37db42cb4745e464df036ff5c'],
@@ -47,7 +47,7 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/lib/league-round.mjs', '981dc0a14cf17d766c05abb525ebbf48cfed57489955f2b86c9fd0152fad00f8'],
   ['/lib/list-safe.mjs', '528d795f2ea2ba4fc3fcf08fa8338457e8d796cba5d0c187ed926026a8c7380a'],
   ['/lib/meibo.mjs', '3d6c9946f9a223580917269d4d8191f2de2b8a631336a8413316be8f183b258f'],
-  ['/lib/my-stats.mjs', 'df01e70eb454d32b90fad435627a33330a84855c9ff1f2c0ed56c73f5b72ccda'],
+  ['/lib/my-stats.mjs', 'be1c19574756b627c176f9b443af1920fc8367d507c4c7980c3381fbec0059e1'],
   ['/lib/name-group.mjs', 'a518b0089a6940169985d1c0ec3dc2bcc1192ee3d512f2515467e39ae14fb5b8'],
   ['/lib/name-hist.mjs', 'e54a1705339aba9cb6bd18021a3a5872ff228a35e7154c5dfe0a89dec2e29989'],
   ['/lib/name-key-tables.mjs', 'b3b0307014b691b1d582672e62b418e9557a5e58b40df67619f3fbefb7042e4b'],

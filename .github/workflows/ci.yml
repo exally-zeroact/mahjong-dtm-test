@@ -174,6 +174,10 @@ jobs:
         run: node tests/colorder.test.mjs
       - name: COLORDER の壊し（--self-test・lib の写しを壊して赤）
         run: node tests/colorder.test.mjs --self-test
+      - name: HISTCHAIN 戦績の履歴でルール変更の鎖は1行（histTables・出た後の卓・名前を統一の止めの卓）＝手で出した期待値（histchain_sadame v1）
+        run: node tests/histchain.test.mjs
+      - name: HISTCHAIN の壊し（--self-test・lib の写しを壊して赤）
+        run: node tests/histchain.test.mjs --self-test
       - name: 4k 対局前のチップ・祝儀（枚×1枚の pt10 を対局前の得点に畳む・窓・精算・内訳・戦績・門）＝手で出した期待値（sw2_4k_mochichip_sadame v2 §2）
         run: node tests/mochichip.test.mjs
       - name: A29 やきとり（lib yakiPt・hanchanView・古い枚の止め）＝手で数えた正解表（a29_yaki_sadame v1.1 §6）

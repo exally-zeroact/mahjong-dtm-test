@@ -154,7 +154,7 @@ if (!self) {
     ['S', '組を足す時に相手の組を分けない', "const k = x.group_id ? 'g|' + x.group_id : x.key ? 'k|' + x.key : x.room_id + '|' + x.member_id;", "const k = x.key ? 'k|' + x.key : x.room_id + '|' + x.member_id;"],
     ['S', '組の名に shown_name を使わない', 'name: K.grp ? K.grp.shown_name : (key === ME_KEY && meName) || (K.last.name ?? key)', 'name: (key === ME_KEY && meName) || (K.last.name ?? key)'],   // ID-TSUNAGU §5：自分の行の名を足した後の字
     ['S', '同じ key が2つの組を通す', 'for (const k of g.keys) { if (ix.has(k)) return null; ix.set(k, g); }', 'for (const k of g.keys) ix.set(k, g);'],
-    ['S', '止めで2つの行を見ない（3つ以上だけ）', 'if (hit.size >= 2) blocks.push', 'if (hit.size >= 3) blocks.push'],
+    ['S', '止めで2つの行を見ない（3つ以上だけ）', 'if (hit.size < 2) return;', 'if (hit.size < 3) return;'],
     ['S', '止めで今の組の中どうしも止める', 'if (partOf.has(k)) hit.add(partOf.get(k));', 'if (partOf.has(k)) hit.add(k);'],
     ['G', '分けたかを逆に見る', "if (op.op === 'split') return !groups.some(", "if (op.op === 'split') return groups.some("],
     ['G', '名前の字数を見ない', 'return n >= 1 && n <= NAME_MAX ? t : null;', 'return n >= 1 ? t : null;'],
