@@ -707,7 +707,10 @@ async function shotIf(pg, page, engine, n, label) {
   await pg.screenshot({ path: path.join(OUT, 'shots', page + '_' + engine + '.png'), fullPage: true }).catch(() => {});
   fs.writeFileSync(path.join(OUT, 'shots', page + '_' + engine + '.txt'), label + '  ' + n + '件\n');
 }
-const want = (st) => !ONLY.length || ONLY.some((o) => o === st.page || o === st.page + '/' + st.state);
+const want0 = (st) => !ONLY.length || ONLY.some((o) => o === st.page || o === st.page + '/' + st.state);
+// 12-12 NAMEALL6 直し2：PART=i/n＝当たる状態を n 本に分けて i 本目だけ（CI の脚が 15 分の枠を越えたので部屋を2脚に分ける・並びの順で交互＝足した状態もどれかの脚に必ず入る）
+const PART = /^(\d+)\/(\d+)$/.exec(argOf('PART'));
+const want = (st) => { if (!want0(st)) return false; if (!PART) return true; const i = STATES.filter(want0).indexOf(st); return i % +PART[2] === +PART[1] - 1; };
 async function runState(br, engine, st) {
   const t0 = Date.now();
   let n = 0;
@@ -853,6 +856,7 @@ async function selfRun(br, engine) {
     console.log(`mikire-e2e${BAND ? ' band' : ''} self: ${red}/${NB} 赤`);
     srv.close(); process.exit(red === NB ? 0 : 1);
   }
+  if (PART) { const n = STATES.filter(want).length; console.log('PART ' + PART[0] + '＝' + n + ' 状態／' + STATES.filter(want0).length); if (!n) { console.log('✗ PART に当たる状態が 0（測らずに緑にしない）'); process.exit(1); } }
   const t0 = Date.now();
   for (const eng of ENGINES) {
     const br = await pw[eng].launch();
