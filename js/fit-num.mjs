@@ -151,13 +151,27 @@ export function autoSeg(root) {
   run(); window.addEventListener("resize", run);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(run);
 }
+// NAMEALL4（12-12 司さん 21:05 の戦績の絵「やまだたろ…」）：戦績の一覧（順位の表・相手の表）は名前を切らない。
+// 名前の欄に入らない名前が1つでもある表は、表ごと行を2段（上＝名前に行の幅を全部・下＝数）にする（css の .s-stk＝〜374 幅と同じ形）。
+// 字の大きさを戻した元の大きさで測る（fitNm5 の前に呼ぶ）。字の幅は小数で測る
+export function fitStk(root) {
+  if (!root || typeof root.querySelectorAll !== "function") return;
+  const rw = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().width; };
+  for (const t of root.querySelectorAll("table.s-rk, table.s-vs")) {
+    t.classList.remove("s-stk");
+    if (!t.getClientRects().length) continue;
+    const ns = [...t.querySelectorAll("td .nm5")];
+    for (const e of ns) { e.style.fontSize = ""; e.style.maxWidth = ""; }
+    if (ns.some((e) => rw(e) > e.getBoundingClientRect().width + 0.5)) t.classList.add("s-stk");
+  }
+}
 // 名前の html（.nm5・title に全部の名前）。esc は呼ぶ側の物を渡す
 export const nm5 = (name, esc, tag) => '<' + (tag || 'span') + ' class="nm5" title="' + esc(name) + '">' + esc(name) + '</' + (tag || 'span') + '>';
 // 画面の箱（root）を見張り、描き直すたびに fitNm5 を呼ぶ（描く所ごとに呼び忘れない）。幅が変わった時・字の形が届いた時ももう一度
 export function autoNm5(root) {
   if (!root || typeof MutationObserver === "undefined" || root.__nm5) return;
   const opt = { childList: true, subtree: true, characterData: true };
-  const run = () => { mo.disconnect(); try { fitNm5(root); fitSeg(root); } finally { mo.takeRecords(); mo.observe(root, opt); } };
+  const run = () => { mo.disconnect(); try { fitStk(root); fitNm5(root); fitSeg(root); } finally { mo.takeRecords(); mo.observe(root, opt); } };
   const mo = new MutationObserver(run);
   root.__nm5 = run; mo.observe(root, opt); run();
   if (typeof window !== "undefined") window.addEventListener("resize", run);

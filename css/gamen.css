@@ -442,6 +442,25 @@ html.mj-swband-on .nm-gate { padding-bottom: calc(16px + var(--mj-swband-h)); }
   .s-rk td:nth-child(n+3) { padding-top: 0; }
   .s-rk.s-rkc td.s-nmc .s-cnt { width: auto; }
 }
+/* NAMEALL4（12-12 司さん「名前を切るな」）：名前の欄に入らない名前がある表は js（fitStk）が .s-stk を付けて、どの幅でも上の 〜374 と同じ2段にする */
+.s-rk.s-stk, .s-rk.s-stk thead, .s-rk.s-stk tbody { display: block; width: 100%; }
+.s-rk.s-stk tr { display: grid; grid-template-columns: 28px 1fr 76px 64px 40px; border-bottom: 1px solid #EEF0F2; }
+.s-rk.s-stk thead tr { border-bottom: 1px solid var(--c-sen); }
+.s-rk.s-stk tbody tr:last-child { border-bottom: 0; }
+.s-rk.s-stk th, .s-rk.s-stk td { width: auto !important; border-bottom: 0; }
+.s-rk.s-stk th:nth-child(2), .s-rk.s-stk td.s-nmc { grid-column: 2 / -1; }
+.s-rk.s-stk th:nth-child(3), .s-rk.s-stk td:nth-child(3) { grid-column: 3; }
+.s-rk.s-stk td { height: auto; min-height: 36px; }
+.s-rk.s-stk td:nth-child(n+3) { padding-top: 0; }
+.s-rk.s-rkc.s-stk td.s-nmc .s-cnt { width: auto; }
+/* 相手の表：上の段＝相手の名前（行の幅を全部）・下の段＝一緒の半荘／平均順位／合計 */
+.s-vs.s-stk, .s-vs.s-stk tbody { display: block; width: 100%; }
+.s-vs.s-stk tr { display: grid; grid-template-columns: 1fr 1fr 1fr; border-bottom: 1px solid #EEF0F2; }
+.s-vs.s-stk tr:first-child { border-bottom: 1px solid var(--c-sen); }
+.s-vs.s-stk tr:last-child { border-bottom: 0; }
+.s-vs.s-stk th, .s-vs.s-stk td { border-bottom: 0; }
+.s-vs.s-stk th:first-child, .s-vs.s-stk td:first-child { grid-column: 1 / -1; }
+.s-vs.s-stk td:nth-child(n+2) { padding-top: 0; }
 .s-rate2 { margin: 8px 4px 0; font-size: 14px; color: var(--c-ji-usui); }
 .s-rate2 b { color: var(--c-ji); font-variant-numeric: tabular-nums; }
 .s-acc { padding: 0 12px; }
