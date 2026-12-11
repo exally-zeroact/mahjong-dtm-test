@@ -86,7 +86,10 @@ const U = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const ME = 'u1';
 // 長い名前（名前は20字まで＝20字ちょうど・全角と幅の広い英字）
 const LONG = ['寿限無寿限無五劫の擦り切れ海砂利水魚の', 'WWWWWWWWWWWWWWWWWWWW', 'ながいなまえのひとですよこれはほんとう', '山田太郎左衛門之助丸', 'ＭＭＭＭＭＭＭＭＭＭＭＭＭＭＭＭＭＭＭＭ', '佐藤', '鈴木一郎', 'あいうえおかきくけこさしすせそたちつてと', '高橋', '中村'];
+// NAMEWRAP（12-11 コンサル）：よくある長さの名前（5字のかな・こっちゃ/ん が表の頭で折れていた）
+const MID = ['こっちゃん', 'たかおさん', 'まっちゃん', 'よしひろ', 'ゆうすけ', 'つかさ'];
 const SHORT = ['山田', '鈴木', '佐藤', '高橋', '加藤', '中村', '渡辺', '松本', '伊藤', '小林'];
+const NAMES = () => [...new Set([...LONG, ...MID, ...SHORT])].sort((a, b) => b.length - a.length); // 測る名前（長い順＝短い名前が長い名前の中で当たらない）
 const LONGROOM = '金曜の夜の長い長い名前の麻雀部屋ですよ本当に長いのです四十字まであと少しだけ'; // 40字（部屋名の上限）
 const roleOf = (R, uid) => (uid === R.owner ? 'owner' : R.roles[uid] || null);
 function fakeApply(R, ops, uid) {
@@ -342,6 +345,35 @@ function MEASURE(fitSel) {
       }
     }
   }
+  // 7 namesplit（NAMEWRAP 12-11）：人の名前が字の途中で次の行へ折れる。赤＝点の表（.r-hyou・表を広げて入れる所）では折れたら全部／他は 10px の字なら箱の幅に1行で入るのに折れた時
+  const NM = (window.__mkNames || []).filter((x) => x.length >= 2);
+  if (NM.length) {
+    const cv = (window.__nmCv ||= document.createElement('canvas').getContext('2d'));
+    const tw = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+      const p = n.parentElement; if (!p || !vis.has(p)) continue;
+      const t = n.textContent; if (t.trim().length < 2) continue;
+      const done = [];
+      for (const nm of NM) {
+        let i = t.indexOf(nm);
+        while (i >= 0) {
+          if (!done.some(([a, b]) => i < b && i + nm.length > a)) {
+            done.push([i, i + nm.length]);
+            const rg = document.createRange(); rg.setStart(n, i); rg.setEnd(n, i + nm.length);
+            const tops = new Set([...rg.getClientRects()].filter((x) => x.width > 0.5).map((x) => Math.round(x.top)));
+            if (tops.size > 1) {
+              let bx = p; while (bx.parentElement && /^(inline|contents)$/.test(S(bx).display)) bx = bx.parentElement;
+              const bs = S(bx), avail = bx.clientWidth - parseFloat(bs.paddingLeft) - parseFloat(bs.paddingRight);
+              const ps = S(p); cv.font = [ps.fontStyle, ps.fontWeight, '10px', ps.fontFamily].join(' ');
+              const w10 = cv.measureText(nm).width;
+              if (p.closest('.r-hyou') || w10 <= avail + 0.5) push('namesplit', p, '名前「' + nm + '」が ' + tops.size + ' 行に折れる（10px で ' + r1(w10) + ' ／ 箱 ' + r1(avail) + '）');
+            }
+          }
+          i = t.indexOf(nm, i + 1);
+        }
+      }
+    }
+  }
   return out;
 }
 // 見えている押せる物の印（押して新しい画面を探す）
@@ -423,13 +455,13 @@ const R4big = () => RL.rulesOk({ ...RL.defaultRules(4), rate: 1000, chip_pt10: 2
 const R3big = () => RL.rulesOk({ ...RL.defaultRules(3), rate: 1000, chip_pt10: 20 }).rules;
 function room4(rid, names, o) { mkRoom(rid, { names, rules: R4big(), name: o && o.roomName || LONGROOM }); seed(rid, roomOps(4, names, o)); }
 function room3(rid, names, o) { mkRoom(rid, { names, rules: R3big(), name: o && o.roomName || LONGROOM }); seed(rid, roomOps(3, names, o)); }
-function leagueRoom(rid, n) {
+function leagueRoom(rid, n, names = LONG) {
   const rules = n === 4 ? R4big() : R3big();
-  mkRoom(rid, { names: LONG, rules, name: LONGROOM });
+  mkRoom(rid, { names, rules, name: LONGROOM });
   const lg = mkLeague(rid, { league_id: LGID, name: '金曜の夜の長い長い名前のリーグですよ本当にとても長い四十字まであと', rules });
   mkLeague(rid, { league_id: LGID2, name: '月曜リーグ', rules });
   mkLeague(rid, { league_id: LGID3, name: 'WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW', rules });
-  seed(rid, roomOps(n, LONG, { tables: 3, hanchans: 8, league: lg }));
+  seed(rid, roomOps(n, names, { tables: 3, hanchans: 8, league: lg }));
 }
 const histOf = (R) => { let id = 0; for (let i = 0; i < 6; i++) { const a = ++id; R.hist.push({ group_id: 'g' + a, min_id: a, max_id: a, at: '2026-12-01T03:04:00Z', actor_role: 'kan', actor_name: LONG[0], rows: [{ id: a, col: 'name', op: 'member_rename', tbl: 'members', row_key: { id: 'm2' }, before_value: LONG[2], after_value: LONG[1] }], touched: {}, hidden: 0 }); } };
 const roomReady = '#vRoom .r-top, #vRoom .r-hyou, #rEmpty';
@@ -464,6 +496,11 @@ const STATES = [
   { page: 'room', state: '4p-keypad', db: () => { room4('r4k', LONG, { hanchans: 3 }); }, ls: () => lsRooms('r4k'), url: T('?room=r4k'), ready: roomReady, act: async (pg) => { await pg.click('#rAdd'); await pg.waitForSelector('[data-c="0"]'); await pg.click('[data-c="0"]'); await pg.waitForSelector('#eKp:not([hidden])'); for (const k of ['neg', '1', '2', '3', '4', '5', '6', '7', '8', '9']) await clickIf(pg, '#eKp [data-kp="' + k + '"]'); } , sweep: true },
   { page: 'room', state: '3p-keypad', db: () => { room3('r3k', LONG, { hanchans: 3 }); }, ls: () => lsRooms('r3k'), url: T('?room=r3k'), ready: roomReady, act: async (pg) => { await pg.click('#rAdd'); await pg.waitForSelector('[data-c="0"]'); await pg.click('[data-c="0"]'); await pg.waitForSelector('#eKp:not([hidden])'); } },
   { page: 'room', state: 'league-4p', db: () => leagueRoom('lg4', 4), ls: () => lsRooms('lg4'), url: T('?room=lg4&league=' + LGID), ready: roomReady, sweep: true },
+  // NAMEWRAP：5字のかなの名前（こっちゃん）で 5人・6人の表・リーグの表・0回目の頭
+  { page: 'room', state: '4p-5ppl-mid', db: () => { room4('r5m', MID, { hanchans: 8, pool: 5 }); }, ls: () => lsRooms('r5m'), url: T('?room=r5m'), ready: roomReady },
+  { page: 'room', state: '4p-6ppl-mid', db: () => { room4('r6m', MID, { hanchans: 8, pool: 6 }); }, ls: () => lsRooms('r6m'), url: T('?room=r6m'), ready: roomReady },
+  { page: 'room', state: 'league-4p-mid', db: () => leagueRoom('lg4m', 4, MID), ls: () => lsRooms('lg4m'), url: T('?room=lg4m&league=' + LGID), ready: roomReady, sweep: true },
+  { page: 'room', state: 'empty-mid', db: () => { mkRoom('rem', { names: MID.slice(0, 4), rules: R4big(), name: '卓' }); }, ls: () => lsRooms('rem'), url: T('?room=rem'), ready: roomReady },
   { page: 'room', state: 'empty-short', db: () => { mkRoom('re', { names: SHORT.slice(0, 4), rules: R4big(), name: '卓' }); }, ls: () => lsRooms('re'), url: T('?room=re'), ready: roomReady },
   { page: 'room', state: '4p-view', db: () => { room4('r4v', LONG, { tables: 2, hanchans: 8 }); }, ls: () => lsRooms('r4v'), url: T('?room=r4v&view=1'), ready: roomReady, sweep: true }, // AU4：見るだけで開いた対局（戦績の履歴・途中経過から）
   // リーグ
@@ -499,6 +536,7 @@ async function prep(br, st, size, pathClicks, extra) {
     window.__dev = 'mk'; window.__uid = uid; window.__out = out;
     if (!sessionStorage.getItem('__seeded')) { localStorage.clear(); for (const [k, v] of Object.entries(s)) localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v)); sessionStorage.setItem('__seeded', '1'); }
   }, [ME, ls, !!st.out]);
+  await ctx.addInitScript((nm) => { window.__mkNames = nm; }, NAMES());
   const pg = await ctx.newPage(); pg.setDefaultTimeout(15000);
   const errs = [];
   pg.on('pageerror', (e) => errs.push(String(e.message || e).slice(0, 160)));
@@ -650,6 +688,7 @@ const BREAKS = [
   ['空の欄の薄い字が切れる（placeholder）', ['ph'], `const i = document.createElement('input'); i.placeholder = 'パスワード（6文字以上）'; i.style.cssText = 'width:120px;font-size:16px'; document.querySelector('main').appendChild(i);`],
   ['字が箱からはみ出す（visible）', ['spill'], `const d = document.createElement('div'); d.style.cssText = 'width:80px;white-space:nowrap'; d.textContent = 'はみ出す字はみ出す字はみ出す字'; document.querySelector('main').appendChild(d);`],
   ['表の升の数が途中で折れる（break-all）', ['numsplit'], `const t = document.createElement('table'); t.innerHTML = '<tr><td style="width:40px;max-width:40px"><small style="display:block;font-size:11px;word-break:break-all">1位 −99,900</small></td></tr>'; document.querySelector('main').appendChild(t);`],
+  ['点の表の頭で名前が途中で折れる', ['namesplit'], `const t = document.createElement('table'); t.className = 'r-hyou'; t.style.cssText = 'width:60px;table-layout:fixed'; t.innerHTML = '<thead><tr><th style="width:60px;font-size:15px;word-break:break-all">こっちゃん</th></tr></thead>'; document.querySelector('main').appendChild(t);`],
   ['画面より高い fixed の窓（流せない）', ['fixed-v'], `const o = document.createElement('div'); o.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.3)'; const c = document.createElement('div'); c.style.cssText = 'height:2000px;background:#fff'; const b = document.createElement('button'); b.textContent = '決める'; c.appendChild(b); const b2 = document.createElement('button'); b2.textContent = '下の釦'; b2.style.cssText = 'position:absolute;top:1900px'; c.style.position = 'relative'; c.appendChild(b2); o.appendChild(c); document.body.appendChild(o);`],
 ];
 // BAND の壊し：帯の下へ固定した釦／帯の分の空きを外して頁の一番下の釦を帯の下へ
