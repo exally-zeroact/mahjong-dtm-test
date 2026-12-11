@@ -24,7 +24,7 @@
 .chips + .chips { margin-top: 8px; } /* 12-11 司さん「ひっついとるとかやめろや」＝続けて並ぶ札の組（名簿→前に使った名前）の縦の間も横と同じ 8px */
 .nm5 { display: inline-block; vertical-align: bottom; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap !important; text-overflow: ellipsis; word-break: keep-all; padding-top: 3px; padding-bottom: 3px; margin-top: -3px; margin-bottom: -3px; } /* 12-11 NOW35：WebKit でかなの字の頭が overflow:hidden の箱から 2px 出て切れる＝上下に 3px の内余白（負の外余白で行の高さは変えない） */ /* NAMEALL（12-11 司さん「揃えろ」）：人の名前は全部 1行・全角5字までは全部・6字からは…（title に全部）・入らない所は js の fitNm5 が組ごとに縮める */
 .appbar h1 > .nm5 { padding-top: 0; padding-bottom: 0; margin-top: 0; margin-bottom: 0; } /* NOW35：見出しは行の高さが広い＝上下の内余白は要らない（足すと見出しの箱から出る） */
-:is(.chips, button) > .nm5, .r-er-n.nm5, .r-w-name > .nm5, .r-tc .nm5 { max-width: calc(5em + 2px); } /* 12-11 21:05 司さん「この画面は名前長くてもはいるやろが」：5字で切るのは狭い所だけ（人を選ぶ札・名前の釦・点を入れる行・窓・順位の表）＝js の NM5_TIGHT と同じ。他は行に入る限り全部・入らない時だけ… */
+.r-tc .nm5 { max-width: calc(5em + 2px); } .chips button { max-width: 100%; } /* NAMEALL3（コンサル：札に入るのに「やまだ…」）：5字で切るのは順位の表だけ・札は行の幅まで広がり、入らない時だけ… */ /* 12-11 21:05 司さん「この画面は名前長くてもはいるやろが」：5字で切るのは狭い所だけ（人を選ぶ札・名前の釦・点を入れる行・窓・順位の表）＝js の NM5_TIGHT と同じ。他は行に入る限り全部・入らない時だけ… */
 .chips button, .btn-s {
   position: relative; min-height: 36px; padding: 0 14px; font-size: 14px; font-weight: 600;
   border: 1px solid var(--c-sen); border-radius: 18px; background: var(--c-men); color: var(--c-kon);

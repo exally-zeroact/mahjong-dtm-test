@@ -96,8 +96,8 @@ export function fitFive(root, tableSel, nameSel) {
 // 組（data-nmg を持つ一番近い箱・無ければその名前1つ）ごとに同じ字の大きさにする。全角5字（あああああ）を入れてみて、切れる間は組の全部を
 // 0.5px ずつ縮める（下限 8px・元より大きくしない）。字の幅は小数で測る（scrollWidth は丸める＝僅かのはみ出しで…が出る）。描いた後に呼ぶ。
 export const NM5_MIN = 8;
-// 12-11 21:05 司さん「この画面は名前長くてもはいるやろが」：5字で切る狭い所（css の同じ並びと合わせる）。他の .nm5 は行に入る限り全部出す
-export const NM5_TIGHT = ":is(.chips, button) > .nm5, .r-er-n.nm5, .r-w-name > .nm5, .r-tc .nm5";
+// 12-11 21:05 司さん「この画面は名前長くてもはいるやろが」：5字で切る狭い所（css の同じ並びと合わせる）＝順位の表だけ（NAMEALL3：札・窓・カード・点の行も行に入る限り全部）。他の .nm5 は行に入る限り全部出す
+export const NM5_TIGHT = ".r-tc .nm5";
 export function fitNm5(root) {
   if (!root || typeof root.querySelectorAll !== "function") return;
   const els = [...root.querySelectorAll(".nm5")].filter((e) => e.getClientRects().length);

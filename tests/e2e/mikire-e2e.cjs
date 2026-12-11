@@ -13,7 +13,7 @@ const pw = require(require.resolve('playwright', { paths: [process.cwd(), path.r
 const ROOT = path.resolve(process.argv[2] || '.');
 { // 12-11 NOW35：MEASURE の TIGHT と js/fit-num.mjs の NM5_TIGHT が違えば測りが嘘になる＝止める
   const m = /NM5_TIGHT = "([^"]+)"/.exec(fs.readFileSync(path.join(ROOT, 'js/fit-num.mjs'), 'utf8'));
-  const t = /const TIGHT = '(:is[^']+)'/.exec(fs.readFileSync(__filename, 'utf8'));
+  const t = /const TIGHT = '(\.[^']+)'/.exec(fs.readFileSync(__filename, 'utf8'));
   if (!m || !t || m[1] !== t[1] || !fs.readFileSync(path.join(ROOT, 'css/gamen.css'), 'utf8').includes(m[1] + ' { max-width: calc(5em + 2px); }')) { console.log('✗ NM5_TIGHT・mikire の TIGHT・gamen.css の狭い所の並びが違う'); process.exit(1); } }
 const ARGV = process.argv.slice(3);
 const SELF = ARGV.includes('--self');
@@ -218,7 +218,7 @@ const srv = http.createServer(async (q, r) => {
 
 /* ── 測る（頁の中で走る）。返し＝[{ kind, sel, detail }] ── */
 function MEASURE(fitSel) {
-  const TIGHT = ':is(.chips, button) > .nm5, .r-er-n.nm5, .r-w-name > .nm5, .r-tc .nm5'; // js/fit-num.mjs の NM5_TIGHT と同じ（下の起動で突き合わせる）
+  const TIGHT = '.r-tc .nm5'; // js/fit-num.mjs の NM5_TIGHT と同じ（下の起動で突き合わせる）
   const vw = document.documentElement.clientWidth, vh = window.innerHeight;
   const out = [], hit = new Set();
   const CS = new Map(); const S = (e) => { let s = CS.get(e); if (!s) { s = getComputedStyle(e); CS.set(e, s); } return s; };
@@ -288,10 +288,14 @@ function MEASURE(fitSel) {
   // NAMEALL（12-11 テスト版 280 の点を入れる行で名前の欄が 0 幅に潰れた＝見えない物は他の測りが飛ばす）：名前の箱が潰れて字が見えないのは赤
   for (const e of body.querySelectorAll('.nm5')) { if (!(e.textContent || '').trim() || !e.parentElement || !vis.has(e.parentElement)) continue; const s0 = S(e); if (s0.display === 'none' || s0.visibility === 'hidden') continue; const w0 = e.getBoundingClientRect().width; if (w0 < 0.5 * parseFloat(s0.fontSize)) push('name5', e, '名前の箱が潰れて字が見えない（幅 ' + r1(w0) + 'px）'); const tight = e.matches(TIGHT); const mw = parseFloat(s0.maxWidth); if (tight && !(mw <= 5 * parseFloat(s0.fontSize) + 2.5)) push('nm5max', e, '名前の箱の最大幅が5字分を越える（' + s0.maxWidth + '）＝6字からも…にならない'); const t6 = (e.textContent || '').trim(); if (tight && [...t6].length > 5) { const rg6 = document.createRange(); rg6.selectNodeContents(e); if (rg6.getBoundingClientRect().width <= e.getBoundingClientRect().width + 0.05) push('name6full', e, '6字からの名前「' + t6 + '」が…にならず全部出る'); } if (!tight) { // 12-11 21:05 司さん「この画面は名前長くてもはいるやろが」：広い所で、行に全部入るのに…で切る＝赤
       const rgF = document.createRange(); rgF.selectNodeContents(e); const fw = rgF.getBoundingClientRect().width, eb = e.getBoundingClientRect();
-      if (fw > eb.width + 0.5) { const p = e.parentElement, pb = p.getBoundingClientRect(), ps = S(p), gap = parseFloat(ps.columnGap) || 0;
-        let room = pb.right - parseFloat(ps.borderRightWidth) - parseFloat(ps.paddingRight) - eb.left;
-        for (let sb = e.nextElementSibling; sb; sb = sb.nextElementSibling) { const r = sb.getBoundingClientRect(); if (!r.width || r.top >= eb.bottom || r.bottom <= eb.top) continue; room -= r.width + (/flex|grid/.test(ps.display) ? gap : 0) + parseFloat(S(sb).marginLeft) + parseFloat(S(sb).marginRight); }
-        if (fw <= room - 0.5) push('namecutroom', e, '広い所の名前「' + t6 + '」が、行に入る（' + r1(fw) + ' ≦ ' + r1(room) + 'px）のに…で切れる'); } } } // 12-11 NOW35：細いかな（りゅうのすけ）は 5em に入る＝字の数で数える
+      if (fw > eb.width + 0.5) { // NAMEALL3（コンサル：箱の最大幅で測ると切れても「入らない」になる）：最大幅を外してみて、字が全部出て、上の箱（6段）の中に収まり（釦は scrollWidth に出ない）画面も横にはみ出さなければ「入るのに切った」
+        const anc = []; for (let a = e.parentElement, k = 0; a && a !== body && k < 6; a = a.parentElement, k++) anc.push([a, a.scrollWidth - a.clientWidth]);
+        const dw0 = document.documentElement.scrollWidth, mw0 = e.style.maxWidth; e.style.maxWidth = 'none';
+        const fw2 = rgF.getBoundingClientRect().width, eb2 = e.getBoundingClientRect();
+        let fits = fw2 <= eb2.width + 0.5 && anc.every(([a, o]) => a.scrollWidth - a.clientWidth <= Math.max(0, o) + 0.5 && (o > 0.5 || eb2.right <= a.getBoundingClientRect().right - parseFloat(S(a).borderRightWidth) - parseFloat(S(a).paddingRight) + 0.5)) && document.documentElement.scrollWidth <= dw0 + 0.5;
+        for (let a = e, k = 0; fits && a && a !== body && k < 3; a = a.parentElement, k++) for (let sb = a.nextElementSibling; fits && sb; sb = sb.nextElementSibling) { const r = sb.getBoundingClientRect(); if (r.width && r.top < eb2.bottom && r.bottom > eb2.top && r.left < eb2.right - 0.5 && r.right > eb2.left) fits = false; }
+        e.style.maxWidth = mw0;
+        if (fits) push('namecutroom', e, '広い所の名前「' + t6 + '」が、行に入る（' + r1(fw) + 'px）のに…で切れる'); } } } // 12-11 NOW35：細いかな（りゅうのすけ）は 5em に入る＝字の数で数える
   const overY = (e) => {
     if (!e.clientHeight || !e.firstChild) return 0;
     const rg = document.createRange(); rg.selectNodeContents(e);
@@ -421,7 +425,7 @@ function MEASURE(fitSel) {
                   else if (bs.textOverflow !== 'ellipsis') push('namecut', p, '6字からの名前「' + nm + '」が…なしで切れる');
                   else if (!((p.closest('[title]') || {}).title || '').includes(nm)) push('nametitle', p, '…で切れた名前「' + nm + '」に title が無い');
                 }
-                else if ([...nm].length > 5 && !p.closest('.nm5')) push('name6full', p, '6字からの名前「' + nm + '」が…にならず全部出る'); // 12-11 NOW35：名前だけの所は 6字から…（.nm5 は上で数える）
+                else if ([...nm].length > 5 && !p.closest('.nm5') && bx.matches('.r-hyou thead .nm')) push('name6full', p, '6字からの名前「' + nm + '」が…にならず全部出る'); // 12-11 NOW35：名前だけの所は 6字から…（.nm5 は上で数える）
               }
             }
           }
@@ -752,13 +756,15 @@ const BREAKS = [
   ['卓分けの札で字の大きさが違う', ['lwsize'], `for (const z of ['14px', '11px']) { const d = document.createElement('button'); d.className = 'r-lw-slot'; d.innerHTML = '<span style="display:block;font-size:' + z + '">佐藤</span>'; d.style.width = '80px'; document.querySelector('main').appendChild(d); }`],
   ['順位の表の名前だけの欄が 10px なら入るのに折れる', ['namesplit'], `const t = document.createElement('table'); t.className = 'r-tc'; t.innerHTML = '<tr><td style="width:56px;max-width:56px;font-size:20px;word-break:break-all">こっちゃん</td></tr>'; document.querySelector('main').appendChild(t);`],
   ['名前だけの所（表の外）で名前が2行に折れる', ['namesplit'], `const d = document.createElement('div'); d.style.cssText = 'width:40px;font-size:15px;word-break:break-all'; d.textContent = 'たかおさん'; document.querySelector('main').appendChild(d);`],
-  ['狭い所（札）の .nm5 で6字の細いかなの名前が…にならず全部出る', ['name6full'], `const d = document.createElement('div'); d.className = 'chips'; d.innerHTML = '<span class="nm5" title="りゅうのすけ" style="display:inline-block;max-width:20em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">りゅうのすけ</span>'; document.querySelector('main').appendChild(d);`],
+  ['狭い所（順位の表）の .nm5 で6字の細いかなの名前が…にならず全部出る', ['name6full'], `const d = document.createElement('table'); d.className = 'r-tc'; d.innerHTML = '<tr><td><span class="nm5" title="りゅうのすけ" style="display:inline-block;max-width:20em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">りゅうのすけ</span></td></tr>'; document.querySelector('main').appendChild(d);`],
+  ['札（釦）の名前が、行に入るのに釦の中の5字の幅で…になる', ['namecutroom'], `const d = document.createElement('div'); d.className = 'chips'; d.innerHTML = '<button type="button" style="max-width:100%"><span class="nm5" title="やまだたろうざえもん" style="display:inline-block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:15px;max-width:4em">やまだたろうざえもん</span></button>'; document.querySelector('main').appendChild(d);`],
+  ['カードの名前が、額との間が空いているのに…になる', ['namecutroom'], `const d = document.createElement('div'); d.className = 'r-card'; d.innerHTML = '<div class="r-card-top" style="display:flex;justify-content:space-between;width:300px"><span class="r-w-name" style="min-width:0"><span class="nm5" title="りゅうのすけ" style="display:inline-block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:15px;max-width:3em">りゅうのすけ</span></span><span class="r-card-big">+1,000</span></div>'; document.querySelector('main').appendChild(d);`],
   ['広い所の名前が行に入るのに…で切れる', ['namecutroom'], `const d = document.createElement('div'); d.style.cssText = 'width:300px;display:flex'; d.innerHTML = '<span class="nm5" title="やまだたろうざえもん" style="display:inline-block;max-width:4em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:15px">やまだたろうざえもん</span>'; document.querySelector('main').appendChild(d);`],
   ['決まった字の札が字の途中で2行に折れる', ['labelsplit'], `const d = document.createElement('div'); d.className = 'seg'; d.innerHTML = '<button type="button" style="flex:none;width:40px;font-size:15px;white-space:normal;word-break:break-all">4人打ち</button>'; document.querySelector('main').appendChild(d);`],
   ['6字からの名前が…なしで切れる', ['namecut'], `const d = document.createElement('div'); d.style.cssText = 'width:60px;overflow:hidden;white-space:nowrap;font-size:15px'; d.textContent = '山田太郎左衛門之助丸'; document.querySelector('main').appendChild(d);`],
   ['.nm5 で5字の名前が…で切れる', ['name5'], `const d = document.createElement('div'); d.innerHTML = '<span class="nm5" title="まっちゃん" style="display:inline-block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:30px;font-size:15px">まっちゃん</span>'; document.querySelector('main').appendChild(d);`],
   ['名前の箱が 0 幅に潰れる', ['name5'], `const d = document.createElement('div'); d.style.cssText = 'display:grid;grid-template-columns:minmax(0,1fr) 300px;width:200px'; d.innerHTML = '<span class="nm5" title="つかさ" style="display:inline-block;overflow:hidden;white-space:nowrap;min-width:0">つかさ</span><span>x</span>'; document.querySelector('main').appendChild(d);`],
-  ['狭い所（札）で名前の型の最大幅を上書きして6字からも全部出る', ['nm5max'], `const d = document.createElement('div'); d.className = 'chips'; d.innerHTML = '<span class="nm5" title="山田太郎左衛門之助丸" style="display:inline-block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%;font-size:15px">山田太郎左衛門之助丸</span>'; document.querySelector('main').appendChild(d);`],
+  ['狭い所（順位の表）で名前の型の最大幅を上書きして6字からも全部出る', ['nm5max'], `const d = document.createElement('table'); d.className = 'r-tc'; d.innerHTML = '<tr><td><span class="nm5" title="山田太郎左衛門之助丸" style="display:inline-block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%;font-size:15px">山田太郎左衛門之助丸</span></td></tr>'; document.querySelector('main').appendChild(d);`],
   ['画面より高い fixed の窓（流せない）', ['fixed-v'], `const o = document.createElement('div'); o.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.3)'; const c = document.createElement('div'); c.style.cssText = 'height:2000px;background:#fff'; const b = document.createElement('button'); b.textContent = '決める'; c.appendChild(b); const b2 = document.createElement('button'); b2.textContent = '下の釦'; b2.style.cssText = 'position:absolute;top:1900px'; c.style.position = 'relative'; c.appendChild(b2); o.appendChild(c); document.body.appendChild(o);`],
 ];
 // BAND の壊し：帯の下へ固定した釦／帯の分の空きを外して頁の一番下の釦を帯の下へ
