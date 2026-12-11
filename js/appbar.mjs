@@ -22,7 +22,7 @@ export function fitBar() {
   h.title = h.textContent;
   // 字の幅は中身の字で測る（人の名前の題は .nm5 が…で切るので h の scrollWidth には出ない・NAMEALL5）
   const over = () => { const r = document.createRange(); r.selectNodeContents(h); return Math.max(r.getBoundingClientRect().width, h.scrollWidth) > h.clientWidth + 0.5; };
-  const bNat = Math.ceil(b.getBoundingClientRect().width) + 1; // NAMEALL7：‹戻る の幅は題を左に寄せる前（題が横に並ぶ前＝押されていない）に小数で測る（offsetWidth は切り捨て＝35.4 の字が 35 の箱で2段に割れた）
+  const bNat = Math.ceil(b.getBoundingClientRect().width); // NAMEALL7 直し2（12-12 +1 を外した＝280 の部屋の題「12/12 卓1」が 1px 狭まり2段に折れて帯の外へ 2px）・NAMEALL7：‹戻る の幅は題を左に寄せる前（題が横に並ぶ前＝押されていない）に小数で測る（offsetWidth は切り捨て＝35.4 の字が 35 の箱で2段に割れた）
   const side = Math.max(rightW, Math.min(bNat, BACK_MIN));
   h.style.maxWidth = Math.max(48, Math.floor(inner - 2 * (side + GAP))) + 'px';
   if (over()) {
@@ -33,7 +33,7 @@ export function fitBar() {
     const bw = Math.min(bNat, Math.max(BACK_MIN, Math.floor(inner / 2 - fg)));
     b.style.maxWidth = bw + 'px';
     // NAMEALL7（12-12 テスト版の絵 440→280：人の頁の ‹戦績 が「戦/績」の2段に割れた）：題を左に寄せた時、‹戻る は横に並んだ題に押されて縮まない（幅は上の bw まで・縮むのは題だけ）
-    b.style.flexShrink = '0';
+    if (bNat <= bw) b.style.flexShrink = '0'; // NAMEALL7 直し2（12-12 CI fba0994 280 リーグ：長い ‹金曜の夜の長い名前… まで縮めず題「12/12 卓1」が1字幅に潰れた）＝縮めないのは1行に入る短い ‹戻る だけ
     h.style.maxWidth = Math.max(48, Math.floor(inner - bw - fg - rightW)) + 'px';
   }
   // MIKIRE 12-07（コンサルの決め：…で隠さない）＝題が入らない時は字を1px ずつ 12px まで縮め、それでも入らなければ2段に折る（人の名前の .nm5 は1行のまま…）

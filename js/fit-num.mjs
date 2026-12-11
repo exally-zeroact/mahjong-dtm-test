@@ -15,16 +15,25 @@ function need(e) {
 }
 // NAMEALL7（12-12 コンサル：280 の点の表「+1244.5」と「−1049.9」がくっつく・司さん「ひっついとる」）：gap＝隣の升の字との間を空ける px。
 // 字の実の幅＋gap が箱の幅に入るまで縮める（真ん中寄せ＝左右に gap/2 ずつ空く＝隣の字との間は gap 以上）
-function needG(e, gap) {
-  if (!gap) return need(e);
+function gapOf(e, gap) {
+  // 升（td・th）の左右の padding も隣の字との間になる＝その分は箱の中で空けなくてよい（12-12 fba0994 の絵 280：padding を数えず表が広がり右の列が切れた）
+  const p = e.parentElement; if (p && /^T[DH]$/.test(p.tagName)) { const pc = getComputedStyle(p); gap = Math.max(0, gap - 2 * Math.min(parseFloat(pc.paddingLeft) || 0, parseFloat(pc.paddingRight) || 0)); }
+  return gap + 0.5; // 12-12 n7b：WebKit 440 で間が 5.9px（6 を切る）＝描く時の端数の分の余り
+}
+function textW(e) {
   const rg = document.createRange(); rg.selectNodeContents(e);
   let L = Infinity, R = -Infinity;
   for (const q of rg.getClientRects()) if (q.width > 0.5) { L = Math.min(L, q.left); R = Math.max(R, q.right); }
-  return R > L ? Math.ceil(R - L + gap) : need(e);
+  return R > L ? R - L : 0;
 }
+function needG(e, gap) {
+  if (!gap) return need(e);
+  const w = textW(e); return w ? w + gapOf(e, gap) : need(e); // 小数のまま（切り上げると 1px 足りないと数え、3人の表が箱より 6px 広がった＝12-12 n7b room/3p-big 280）
+}
+function cwF(e) { if (!e.clientWidth) return 0; const s = getComputedStyle(e); return e.getBoundingClientRect().width - (parseFloat(s.borderLeftWidth) || 0) - (parseFloat(s.borderRightWidth) || 0); }
 function shrink(e, min, gap) {
   for (let i = 0; i < 3; i++) { // 中の小さい字（pt・!）は縮まない＝割り算は1回で合わないことがある
-    const w = e.clientWidth, sw = needG(e, gap);
+    const w = gap ? cwF(e) : e.clientWidth, sw = needG(e, gap); // gap の時は升の幅も小数で比べる
     if (!w || sw <= w) return;
     const fs = parseFloat(getComputedStyle(e).fontSize);
     const nf = Math.max(min, Math.floor(fs * w / sw * 10) / 10);
@@ -77,7 +86,7 @@ export function fitNums(root, sel, opts, again) {
   // NAMEALL7：gap＝隣の字との間（px）・same＝同じ表の中の字は全部同じ大きさ（一番縮めた升に揃える＝長い数だけ小さい・短い数だけ大きいを作らない）
   const gap = opts && opts.gap > 0 ? opts.gap : 0, same = !!(opts && opts.same);
   const els = [...root.querySelectorAll(sel)];
-  for (const e of els) { e.style.fontSize = ""; e.style.whiteSpace = ""; e.style.overflowWrap = ""; e.style.wordBreak = ""; } // 先に全部戻してから測る（1つずつ戻して測ると升ごとに描き直しが走る）
+  for (const e of els) { e.style.fontSize = ""; e.style.whiteSpace = ""; e.style.overflowWrap = ""; e.style.wordBreak = ""; e.style.maxWidth = ""; e.style.marginLeft = ""; e.style.marginRight = ""; } // 先に全部戻してから測る（1つずつ戻して測ると升ごとに描き直しが走る）
   if (same) { // 先に升ごとに縮め、表ごとに一番小さい大きさへ揃える（揃えた後に入らない升だけ下の道へ）
     const byT = new Map();
     for (const e of els) { shrink(e, min, gap); const t = e.closest("table") || root; if (!byT.has(t)) byT.set(t, []); byT.get(t).push(e); }
@@ -86,16 +95,21 @@ export function fitNums(root, sel, opts, again) {
   const lack = new Map(); // table → 1列に足りない px の一番大きい物
   for (const e of els) {
     shrink(e, min, gap);
-    if (needG(e, gap) <= e.clientWidth) continue;
+    if (needG(e, gap) <= (gap ? cwF(e) : e.clientWidth)) continue;
     if (space) {
       e.style.whiteSpace = "normal"; e.style.overflowWrap = "normal"; e.style.wordBreak = "normal";
       shrink(e, min, gap);
-      if (needG(e, gap) <= e.clientWidth) continue;
+      if (needG(e, gap) <= (gap ? cwF(e) : e.clientWidth)) continue;
+      if (gap) { // NAMEALL7 直し2（12-12 n7dbg 280「3位 −7,800」：字だけなら1行に入る＝空白で折れず、間の分だけ表を広げた）：字の箱を 升−間 に絞って空白の所で折らせる
+        const av = cwF(e) - gapOf(e, gap); e.style.maxWidth = av + "px"; e.style.marginLeft = e.style.marginRight = "auto";
+        if (textW(e) <= av + 0.01) continue;
+        e.style.maxWidth = ""; e.style.marginLeft = e.style.marginRight = "";
+      }
     }
     const t = grow && e.closest("table");
     if (t) { // 空白で折れる物は折ったまま・空白の無い数は1行のまま（nowrap）で、表を広げる
       if (!space) e.style.whiteSpace = "nowrap";
-      lack.set(t, Math.max(lack.get(t) || 0, needG(e, gap) - e.clientWidth));
+      lack.set(t, Math.max(lack.get(t) || 0, needG(e, gap) - (gap ? cwF(e) : e.clientWidth)));
       continue;
     }
     e.style.whiteSpace = "normal"; e.style.overflowWrap = "anywhere";
