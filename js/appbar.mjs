@@ -17,16 +17,27 @@ export function fitBar() {
   if (!(inner > 0)) return;
   let rightW = 0;
   for (const r of bar.querySelectorAll('.bar-r, .appbar-r')) if (!r.hidden && r.offsetWidth) rightW += r.offsetWidth + 12;
-  b.style.maxWidth = ''; h.style.maxWidth = '';
+  b.style.maxWidth = ''; h.style.maxWidth = ''; h.classList.remove('h1-left');
+  h.style.fontSize = ''; h.style.whiteSpace = ''; h.style.lineHeight = ''; h.style.overflow = '';
+  h.title = h.textContent;
+  // 字の幅は中身の字で測る（人の名前の題は .nm5 が…で切るので h の scrollWidth には出ない・NAMEALL5）
+  const over = () => { const r = document.createRange(); r.selectNodeContents(h); return Math.max(r.getBoundingClientRect().width, h.scrollWidth) > h.clientWidth + 0.5; };
   const side = Math.max(rightW, Math.min(b.offsetWidth, BACK_MIN));
   h.style.maxWidth = Math.max(48, Math.floor(inner - 2 * (side + GAP))) + 'px';
-  h.title = h.textContent;
-  // MIKIRE 12-07（コンサルの決め：…で隠さない）＝題が入らない時は字を1px ずつ 12px まで縮め、それでも入らなければ2段に折る
-  h.style.fontSize = ''; h.style.whiteSpace = ''; h.style.lineHeight = ''; h.style.overflow = '';
-  for (let fs = 16; fs >= 12 && h.scrollWidth > h.clientWidth + 0.5; fs--) h.style.fontSize = fs + 'px';
+  if (over()) {
+    // NAMEALL5（12-12 コンサル：人の頁 280 の題「やまだたろうざえ…」の右が 60px 空いていた）：真ん中に入らない題は ‹戻る のすぐ右に寄せて
+    // 右端（右の釦の手前）まで使う＝左右に同じ幅を取っておかない。それでも入らなければ字を1px ずつ 12px まで縮める
+    h.classList.add('h1-left');
+    const fg = parseFloat(cs.columnGap) || 12;
+    const bw = Math.min(b.offsetWidth, Math.max(BACK_MIN, Math.floor(inner / 2 - fg)));
+    b.style.maxWidth = bw + 'px';
+    h.style.maxWidth = Math.max(48, Math.floor(inner - bw - fg - rightW)) + 'px';
+  }
+  // MIKIRE 12-07（コンサルの決め：…で隠さない）＝題が入らない時は字を1px ずつ 12px まで縮め、それでも入らなければ2段に折る（人の名前の .nm5 は1行のまま…）
+  for (let fs = 16; fs >= 12 && over(); fs--) h.style.fontSize = fs + 'px';
   // 2段の時は箱で切らない＝Linux の日本語の字（Noto CJK）は字の背丈が行の高さ 1.15 より高く、hidden の箱で上下が切れていた（CI の 280 幅・12-07）
-  if (h.scrollWidth > h.clientWidth + 0.5) { h.style.whiteSpace = 'normal'; h.style.lineHeight = '1.2'; h.style.overflow = 'visible'; }
-  b.style.maxWidth = Math.max(BACK_MIN, Math.floor(inner / 2 - h.offsetWidth / 2 - GAP)) + 'px';
+  if (over()) { h.style.whiteSpace = 'normal'; h.style.lineHeight = '1.2'; h.style.overflow = 'visible'; }
+  if (!h.classList.contains('h1-left')) b.style.maxWidth = Math.max(BACK_MIN, Math.floor(inner / 2 - h.offsetWidth / 2 - GAP)) + 'px';
 }
 if (typeof window !== 'undefined') window.addEventListener('resize', () => fitBar());
 /* DBLBACK（G3 12-07）：‹戻る を2度押すと、1度目で同じ頁の中の前の画面へ戻って帯が次の行き先（‹ ホーム 等）に替わり、2度目がそこまで進んでいた

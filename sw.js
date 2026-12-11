@@ -8,16 +8,16 @@
  * ★install は続きの置き場を作らない★（swupd_sadame v1.3.1 §1：WebKit は落ちた install だけが触った控えを中身ごと捨て、名前だけ残して以後の put を黙って捨てる＝11-27 測った）。
  * 入れ替え：install で skipWaiting しない。画面の［入れ替える］で SKIP_WAITING が来た時だけ（js/sw-reg.js）。
  */
-const VER = '84eef86d55d0';
+const VER = 'f5f599bb4a41';
 const ASSETS = /*ASSETS-BEGIN*/[
-  ['/css/app.css', '4ea6c375e4485aa9c7d9f0666b9d0b35197e66a124496fc6ab4bab268c7e6c29'],
+  ['/css/app.css', 'a4363bdb417e5e19d5f53265d6e8eab898030d5a862ea139477abe0574ba7e10'],
   ['/css/gamen.css', '93be2f166cbb3ab6056564f1aaffdec827ede1b37db42cb4745e464df036ff5c'],
   ['/hayami.html', 'c7bc810ac6db0b854f1c390ed4eeaba37c95f4c4685d4ad8f50db8f36d598cc4'],
   ['/icons/apple-touch-icon.png', '21c5521d6542c0ba80efacadf3821ee9a56c499a008619075f75f6c6d9f56ff0'],
   ['/icons/icon-192.png', '5857277bafb6ddcbfa834336110ec15859121db6bc7371f4bab8021fc5b6dc6a'],
   ['/icons/icon-512.png', 'ff686a73f1bc0a7fb0c475cee7f023fa12b92b1f5d3796b5b66c8f9231f794f3'],
   ['/index.html', 'efa99db93f6b1814332099f8c048bbf2df0cac472f25557286d1ad706ef05828'],
-  ['/js/appbar.mjs', 'd014bd4570bff5d97f41e21a9f135e87a6049cc52bb011c9d5ddf499ad362666'],
+  ['/js/appbar.mjs', '983b591a383fedf56b23a7fa419798900684305ad78c011f1e0bc982f796e024'],
   ['/js/env-badge.js', '30640dd937852a701454d15305038370525bb5d836156d910e7691118fc736df'],
   ['/js/exally-login.js', '846fe0a58a3f6414ad2f3ccfac294a3ccd452cfeebc3d6be7d04d458e03b12bc'],
   ['/js/fit-num.mjs', '76497e4df06d9526324011bec5538b5758d7c74dd94a57d960d5506522d5a78b'],

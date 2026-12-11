@@ -54,6 +54,8 @@ body {
 }
 /* 絵（dougu_v153・home_v154）の見出し＝地と同じ明るさ・左に‹戻る（紺）・題は真ん中 */
 .appbar h1 { position: absolute; left: 50%; transform: translateX(-50%); margin: 0; font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden; overflow-wrap: anywhere; text-align: center; } /* 4j：幅は js/appbar.mjs fitBar が決める */
+/* NAMEALL5：真ん中に入らない題は ‹戻る のすぐ右から右端まで（js/appbar.mjs fitBar が付ける） */
+.appbar h1.h1-left { position: static; left: auto; transform: none; flex: 0 1 auto; min-width: 0; text-align: left; }
 .back {
   position: relative;
   display: inline-flex; align-items: center;

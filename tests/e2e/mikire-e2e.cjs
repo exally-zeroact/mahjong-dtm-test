@@ -188,7 +188,7 @@ function rpcFake(fn, args, uid) {
   if (fn === 'mj_my_rules') return { ok: true, rules: {} };
   if (fn === 'mj_room_create') { const rid = 'new' + (DB.size + 1); mkRoom(rid, { names: [], name: args.p_name || '対局', kind: args.p_name ? 'shared' : 'solo' }); return { ok: true, room_id: rid, kind: args.p_name ? 'shared' : 'solo', channel_key: 'ch-' + rid }; }
   if (fn === 'mj_room_join') return { ok: false, err: 'mismatch' };
-  if (fn === 'mj_account') return args.p_what === 'my_stats' ? clone(CFG.fxMix ? FXMIX : FX) : { ok: false, err: 'bad' };
+  if (fn === 'mj_account') return args.p_what === 'my_stats' ? (CFG.fx10 ? ren10(clone(FX)) : clone(CFG.fxMix ? FXMIX : FX)) : { ok: false, err: 'bad' };
   if (fn === 'mj_my_names') return { ok: true, rev: 0, groups: [] };
   return { ok: true };
 }
@@ -298,6 +298,11 @@ function MEASURE(fitSel) {
         e.style.maxWidth = mw0;
         if (fits) push('namecutroom', e, '広い所の名前「' + t6 + '」が、行に入る（' + r1(fw) + 'px）のに…で切れる'); } } } // 12-11 NOW35：細いかな（りゅうのすけ）は 5em に入る＝字の数で数える
     // NAMEALL4（12-12 司さん 21:05 の戦績の絵「やまだたろ…」）：戦績の一覧（.s-tb＝順位の表・相手）は名前を切らない＝名前の欄が狭い時は行を2段にして名前に行の幅を全部渡す。名前の左から表の右端までに全部入るのに…で切れていたら赤
+  // NAMEALL5（12-12 コンサル：人の頁 280 の題が右に 60px 空いているのに…）：見出しの題が切れる・2段に折れる時、‹戻る の右から右の釦（無ければ右端）までに今の字の大きさで1行に入るなら赤
+  for (const h of body.querySelectorAll('.appbar h1')) { if (!h.getClientRects().length || !(h.textContent || '').trim()) continue; const bar = h.closest('.appbar'), bk = bar.querySelector('.back'); const rg = document.createRange(); rg.selectNodeContents(h); const tw = rg.getBoundingClientRect().width, hb = h.getBoundingClientRect(); const tops = new Set(); { const tw0 = document.createTreeWalker(h, NodeFilter.SHOW_TEXT); for (let n = tw0.nextNode(); n; n = tw0.nextNode()) { const rn = document.createRange(); rn.selectNodeContents(n); for (const q of rn.getClientRects()) if (q.width > 0.5) tops.add(Math.round(q.top)); } } const lines = tops.size; /* 字の行だけ（.nm5 の箱の枠を行に数えない） */ if (!(tw > hb.width + 0.5 || lines > 1)) continue;
+    const bs = S(bar), br = bar.getBoundingClientRect(); const L = bk && bk.getClientRects().length ? bk.getBoundingClientRect().right + 8 : br.left + parseFloat(bs.paddingLeft); let R = br.right - parseFloat(bs.paddingRight); for (const q of bar.querySelectorAll('.bar-r, .appbar-r')) if (q.getClientRects().length && q.getBoundingClientRect().width) R = Math.min(R, q.getBoundingClientRect().left - 8);
+    const sv = [h.style.maxWidth, h.style.whiteSpace], ns = [...h.querySelectorAll('.nm5')].map((n) => [n, n.style.maxWidth]); h.style.maxWidth = 'none'; h.style.whiteSpace = 'nowrap'; for (const [n] of ns) n.style.maxWidth = 'none'; const nat = rg.getBoundingClientRect().width; h.style.maxWidth = sv[0]; h.style.whiteSpace = sv[1]; for (const [n, m] of ns) n.style.maxWidth = m;
+    if (nat <= R - L - 0.5) push('titlecutroom', h, '見出しの題「' + (h.textContent || '').trim().slice(0, 20) + '」が、空き（' + r1(R - L) + 'px）に1行で入る（' + r1(nat) + 'px）のに' + (lines > 1 ? '2段に折れる' : '…で切れる')); }
   for (const e of body.querySelectorAll('table.s-tb .nm5')) { if (!(e.textContent || '').trim() || !vis.has(e.parentElement)) continue; const t6 = (e.textContent || '').trim(); const stb = e.closest('table.s-tb'); if (!e.matches(TIGHT)) { const rgS = document.createRange(); rgS.selectNodeContents(e); const fwS = rgS.getBoundingClientRect().width, ebS = e.getBoundingClientRect(); if (fwS > ebS.width + 0.5 && fwS <= stb.getBoundingClientRect().right - ebS.left - 4) push('sensekicut', e, '戦績の一覧の名前「' + t6 + '」が、行の幅に入る（' + r1(fwS) + 'px）のに…で切れる'); } }
   const overY = (e) => {
     if (!e.clientHeight || !e.firstChild) return 0;
@@ -513,6 +518,7 @@ function roomOps(n, names, { tables = 1, hanchans = 12, league = null, pool = 0 
 }
 const ctlRoom = (rid) => { const R = DB.get(rid); return { room_id: rid, kind: R.kind, name: R.name, role: 'kan', owner: true, rules: R.rules, channel_key: 'ch-' + rid, at: 1 }; };
 const lsRooms = (...rids) => ({ ['mj-rooms:' + ME]: rids.map(ctlRoom), ['mj-named:' + ME]: '1' });
+const ren10 = (d) => { for (const row of d.rows) for (const m of row.st.members || []) if (m.name === LONG[0]) m.name = '山田太郎左衛門之助丸'; return d; }; // NAMEALL5：人の頁の題が10字（真ん中には入らず ‹戻る の右からなら入る長さ）
 const named = { ['mj-named:' + ME]: '1' };
 const R4big = () => RL.rulesOk({ ...RL.defaultRules(4), rate: 1000, chip_pt10: 20, tobi_pt: 30 }).rules;
 const R3big = () => RL.rulesOk({ ...RL.defaultRules(3), rate: 1000, chip_pt10: 20 }).rules;
@@ -577,6 +583,7 @@ const STATES = [
   { page: 'senseki', state: 'main', db: () => {}, ls: named, url: 'senseki.html', ready: '#sRank, #sEmpty', sweep: true },
   { page: 'senseki', state: 'mix', db: () => { CFG.fxMix = true; }, ls: named, url: 'senseki.html', ready: '#sRank, #sEmpty', sweep: false },
   { page: 'senseki', state: 'person', db: () => {}, ls: named, url: 'senseki.html', ready: '[data-person]', act: async (pg) => { await pg.click('[data-person]'); await pg.waitForSelector('.s-grp, #sPerson, [data-pl]'); await sleep(300); }, sweep: true },
+  { page: 'senseki', state: 'person-10ji', db: () => { CFG.fx10 = true; }, ls: named, url: 'senseki.html', ready: '[data-person]', act: async (pg) => { await pg.locator('tr[data-person]').filter({ hasText: '山田太郎左衛門之助丸' }).first().click(); await pg.waitForSelector('.s-grp, #sPerson, [data-pl]'); await sleep(300); }, sweep: false }, // NAMEALL5（12-12 コンサル：人の頁 280 の題が右に空きがあるのに…）＝10字の名前の人の頁（一番上の行は りゅうのすけ で真ん中に入る）
   // 道具（他の席の物も測る）
   { page: 'tensu', state: 'default', db: () => {}, ls: {}, url: 'tensu.html', ready: 'main', sweep: true },
   { page: 'hayami', state: 'default', db: () => {}, ls: {}, url: 'hayami.html', ready: 'main', sweep: true },
@@ -762,6 +769,7 @@ const BREAKS = [
   ['狭い所（順位の表）の .nm5 で6字の細いかなの名前が…にならず全部出る', ['name6full'], `const d = document.createElement('table'); d.className = 'r-tc'; d.innerHTML = '<tr><td><span class="nm5" title="りゅうのすけ" style="display:inline-block;max-width:20em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">りゅうのすけ</span></td></tr>'; document.querySelector('main').appendChild(d);`],
   ['札（釦）の名前が、行に入るのに釦の中の5字の幅で…になる', ['namecutroom'], `const d = document.createElement('div'); d.className = 'chips'; d.innerHTML = '<button type="button" style="max-width:100%"><span class="nm5" title="やまだたろうざえもん" style="display:inline-block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:15px;max-width:4em">やまだたろうざえもん</span></button>'; document.querySelector('main').appendChild(d);`],
   ['カードの名前が、額との間が空いているのに…になる', ['namecutroom'], `const d = document.createElement('div'); d.className = 'r-card'; d.innerHTML = '<div class="r-card-top" style="display:flex;justify-content:space-between;width:300px"><span class="r-w-name" style="min-width:0"><span class="nm5" title="りゅうのすけ" style="display:inline-block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:15px;max-width:3em">りゅうのすけ</span></span><span class="r-card-big">+1,000</span></div>'; document.querySelector('main').appendChild(d);`],
+  ['見出しの題（人の名前）が、右に空きがあるのに真ん中寄せの幅で…になる', ['titlecutroom'], `const d = document.createElement('header'); d.className = 'appbar'; d.style.cssText = 'position:relative;width:280px'; d.innerHTML = '<a class="back" href="#">‹ 戦績</a><h1 style="max-width:120px"><span class="nm5" title="やまだたろうざえもん">やまだたろうざえもん</span></h1>'; document.querySelector('main').appendChild(d);`],
   ['戦績の一覧（数の列が決まった幅の表）で名前が行の幅に入るのに…で切れる', ['sensekicut'], `const t = document.createElement('table'); t.className = 's-tb'; t.style.cssText = 'width:300px;table-layout:fixed'; t.innerHTML = '<tr><td style="width:36px">1</td><td><span class="nm5" title="やまだたろうざえもん" style="display:inline-block;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:15px">やまだたろうざえもん</span></td><td style="width:84px">+1,000</td><td style="width:72px">2.00</td><td style="width:44px">10</td></tr>'; document.querySelector('main').appendChild(t);`],
   ['広い所の名前が行に入るのに…で切れる', ['namecutroom'], `const d = document.createElement('div'); d.style.cssText = 'width:300px;display:flex'; d.innerHTML = '<span class="nm5" title="やまだたろうざえもん" style="display:inline-block;max-width:4em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:15px">やまだたろうざえもん</span>'; document.querySelector('main').appendChild(d);`],
   ['決まった字の札が字の途中で2行に折れる', ['labelsplit'], `const d = document.createElement('div'); d.className = 'seg'; d.innerHTML = '<button type="button" style="flex:none;width:40px;font-size:15px;white-space:normal;word-break:break-all">4人打ち</button>'; document.querySelector('main').appendChild(d);`],
