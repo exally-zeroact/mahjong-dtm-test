@@ -95,7 +95,7 @@ async function run(br, port) {
   }
   const G = 'js/gamen-room.mjs';
   const W = [
-    ['表の列を半荘の人だけに戻す', G, 'return v.people.concat(v.seatPeople.filter((p) => !inP.has(p.member_id)));', 'return v.people;'],
+    ['表の列を半荘の人だけに戻す', G, 'return colOrder(v, v.people.concat(v.seatPeople.filter((p) => !inP.has(p.member_id))));', 'return v.people;'],
     ['計の「—」をやめる', G, "(k === undefined ? '<b class=\"zero\">—</b>' : ", '(false ? 0 : '],
     ['足した人に 0 を足す', G, 'const t = v.total10[m] === undefined && mo && mo[m] ? 0 : v.total10[m];', 'const t = v.total10[m] ?? 0;'],
   ];

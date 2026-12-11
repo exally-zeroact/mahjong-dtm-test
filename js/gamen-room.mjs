@@ -31,7 +31,7 @@
  *   入力・人を選ぶは開いた時の table_id に結ぶ（保存はその卓へ）・± のまとめの鍵は 卓|人|種（流す時もその卓へ）。
  * L でない入の1回目（§3 止め1）：リーグの日で L でない人は、半荘0本の卓でも table_seats を送らない（席は hanchan_start の seats だけ）。
  */
-import { snapContentOk, emptyState, applyOps, tableView, chainView, tableChain, leagueDayWindows, needOf, WHO, sessionSeisan, sessionBreakdown, leagueSeisan, leagueBreakdown, tenChanged, tableRate, rateModeOf, checkEntry, pickSession, sessionSig, migrateState, readArgs, sessionOfRef, roomGate, gateText, orderIdx, canon, tobiUsed, yakiUsed, yakiR, yakiV, OPS_MAX, CELL_MAX, LOST_MAX, sameKey } from '../lib/room-state.mjs';
+import { snapContentOk, emptyState, applyOps, tableView, chainView, tableChain, leagueDayWindows, colOrder, needOf, WHO, sessionSeisan, sessionBreakdown, leagueSeisan, leagueBreakdown, tenChanged, tableRate, rateModeOf, checkEntry, pickSession, sessionSig, migrateState, readArgs, sessionOfRef, roomGate, gateText, orderIdx, canon, tobiUsed, yakiUsed, yakiR, yakiV, OPS_MAX, CELL_MAX, LOST_MAX, sameKey } from '../lib/room-state.mjs';
 import { heldInfo, outboxStep, retryDelay, holdHead, dropHead, canSend, heldClosed, aizuSendV, aizuReadV, AIZU_GAP_MS, unholdBusy, heldAny, stripOldHuman } from '../lib/outbox.mjs';
 import { fromMarks, marksFromOrder, sameTie, tapMark, labels } from '../lib/kamicha.mjs';
 import { poolMap, seatBusy } from '../lib/read-pool.mjs'; // 4l：倉庫の読みの席（人ごとに同時4本）を踏まない並べ読み
@@ -1548,7 +1548,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const out = v.seatPeople.map((p) => byId.get(p.member_id) || zero(p));
     const inSeat = new Set(v.seatPeople.map((p) => p.member_id));
     for (const w of v.windows) if (!inSeat.has(w.member_id)) out.push(w);
-    return out;
+    return colOrder(v, out); // COLORDER（colorder_sadame v1）：表の列と同じ並び＝最後の半荘の人が左・抜けた人は右端（人と値はそのまま）
   }
   /* ── mochi v4.7 §4（司さん 12-01「普段はドロップダウン式で目立たんようにしろや」・絵 mochi-e5／e7）：対局前の得点（紙で付けていた pt）
    * 置く卓＝鎖の最後（§1-3）。リーグの日・取り消した卓・開催は出さない（§1-2）。欄＝部屋の名簿の人（消していない人）＋消した人で 0 でない人（§1-7）
@@ -1773,11 +1773,9 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   // 4c（sweep2）：半荘が0（取り消しだけ）の卓は v.people が対局前の得点などの行の順になる＝表の列を窓（seatWin）と同じ卓の席の順に（席に居ない人は今の順で後ろ）。画面だけ・お金の数は v のまま
   function tablePpl(v) {
     // TBLPPL（12-07 司さん）：3人→4人3打ち等で続きの卓に足した人（席に居て半荘がまだ）も列に出す＝窓・点の画面と同じ人数。足した列は「—」。画面だけ・お金の数は v のまま
-    if (v.rows.some((r) => !r.voided)) { const inP = new Set(v.people.map((p) => p.member_id)); return v.people.concat(v.seatPeople.filter((p) => !inP.has(p.member_id))); }
-    const inP = new Map(v.people.map((p) => [p.member_id, p]));
-    const out = v.seatPeople.filter((p) => inP.has(p.member_id)).map((p) => inP.get(p.member_id));
-    for (const p of v.people) if (!out.includes(p)) out.push(p);
-    return out;
+    // COLORDER（colorder_sadame v1）：並びは colOrder＝最後の半荘の人が左（今の順・入った人は後ろ）→席の人→抜けた人は右端。半荘0 の時は席の順→残り（4c と同じ）
+    if (v.rows.some((r) => !r.voided)) { const inP = new Set(v.people.map((p) => p.member_id)); return colOrder(v, v.people.concat(v.seatPeople.filter((p) => !inP.has(p.member_id)))); }
+    return colOrder(v, v.people.slice());
   }
   function renderTable(v) {
     const mo = mochiAny(v) || chipAny(v) ? mochiBy(v) : null; // mochi §4①：0 でない対局前の得点が在る時だけ一番上の行（4k：チップだけでも）

@@ -170,6 +170,10 @@ jobs:
         run: node tests/lgmovept.test.mjs
       - name: LGMOVEPT の壊し（--self-test・lib の写しを壊して赤）
         run: node tests/lgmovept.test.mjs --self-test
+      - name: COLORDER 卓の表の列の並び（colOrder＝座った順・抜けた人は後ろへ・窓と同じ並び）＝手で出した期待値（colorder_sadame v1）
+        run: node tests/colorder.test.mjs
+      - name: COLORDER の壊し（--self-test・lib の写しを壊して赤）
+        run: node tests/colorder.test.mjs --self-test
       - name: 4k 対局前のチップ・祝儀（枚×1枚の pt10 を対局前の得点に畳む・窓・精算・内訳・戦績・門）＝手で出した期待値（sw2_4k_mochichip_sadame v2 §2）
         run: node tests/mochichip.test.mjs
       - name: A29 やきとり（lib yakiPt・hanchanView・古い枚の止め）＝手で数えた正解表（a29_yaki_sadame v1.1 §6）
@@ -501,6 +505,7 @@ jobs:
           - { name: tobi, script: tests/e2e/gamen_tobi-e2e.cjs, yuka: 10 }
           - { name: b1, script: tests/e2e/gamen_b1-e2e.cjs, yuka: 10 }
           - { name: tblppl, script: tests/e2e/gamen_tblppl-e2e.cjs, yuka: 3 }  # TBLPPL 3人→4人3打ちで足した人の列（表）と計の「—」
+          - { name: colorder, script: tests/e2e/gamen_colorder-e2e.cjs, yuka: 3 }  # COLORDER 人が入れ替わった後の表の列の並び
           - { name: kenban, script: tests/e2e/gamen_kenban-e2e.cjs, yuka: 10 }  # SIZE44 壊し +2
           - { name: c4, script: tests/e2e/gamen_c4-e2e.cjs, yuka: 28 }  # 3l F1 +1 / 3v +1・LOSTUPD C9-C11 +6
           - { name: d2, script: tests/e2e/gamen_d2-e2e.cjs, yuka: 55 }  # 3p T12 +4・3r T13 +2・LGMIX §4 T7 +6 −1・HISTVIEW T16 +10・NINZUU-START T7b +1（全 55）
