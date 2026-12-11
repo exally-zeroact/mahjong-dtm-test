@@ -21,6 +21,7 @@
 .inline { display: flex; align-items: center; gap: 8px; font-size: 16px; }
 .inline input { width: 96px; text-align: right; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips + .chips { margin-top: 8px; } /* 12-11 司さん「ひっついとるとかやめろや」＝続けて並ぶ札の組（名簿→前に使った名前）の縦の間も横と同じ 8px */
 .chips button, .btn-s {
   position: relative; min-height: 36px; padding: 0 14px; font-size: 14px; font-weight: 600;
   border: 1px solid var(--c-sen); border-radius: 18px; background: var(--c-men); color: var(--c-kon);
@@ -488,3 +489,28 @@ html.mj-swband-on .nm-gate { padding-bottom: calc(16px + var(--mj-swband-h)); }
 .r-tc th { white-space: normal; }
 .r-tc td:first-child { white-space: nowrap; text-align: left; } /* NAMEWRAP 12-11：名の欄も1行（名前を字の途中で折らない）＝広すぎる時は js の fitWide が名前を縮める */
 .r-sec-n { margin-left: 1em; } /* 名簿の見出しの「n／4」＝前の全角空白は行末で箱の外へぶら下がる（280で12px）＝空白をやめて間は余白で取る */
+/* LGTAKUWAKE v5（12-11 13:30 司さん「卓ごとの始めるのけて・名前登録などを縦を狭く・青丸のとこに対局を始めるボタン」）：行＝［卓n］｜人の枠（揃った列）。選んでいる行は帯ごと色。札（空いている人）は行の下。一番下に1つの［対局を始める］ */
+.r-lw-list { list-style: none; margin: 0 0 12px; padding: 0; }
+.r-lw-row { display: grid; grid-template-columns: 44px repeat(var(--lw-w), minmax(0, 1fr)); gap: 4px; align-items: center; min-height: 44px; padding: 4px; border-radius: 10px; }
+.r-lw-row + .r-lw-row { margin-top: 2px; }
+.r-lw-row[aria-current="true"] { background: var(--c-kon-usui); }
+.r-lw-row .r-tk { justify-content: center; padding: 0; }
+.r-lw-slot { position: relative; height: 36px; min-width: 0; padding: 0 2px; white-space: nowrap; font: inherit; font-size: 14px; font-weight: 600; border: 1px solid var(--c-sen); border-radius: 18px; background: var(--c-men); color: var(--c-kon); }
+.r-lw-slot > span { display: block; overflow: hidden; white-space: nowrap; word-break: keep-all; }
+.r-lw-slot::after { content: ""; position: absolute; inset: -4px 0; }
+.r-lw-empty { border-style: dashed; background: transparent; opacity: .6; }
+.r-lw-none { display: block; }
+/* 下の欄は縦を詰める（釦の高さ 16px 字→44・入力の字 17px はそのまま） */
+.r-lw-low .sec { margin: 6px 4px 4px; }
+.r-lw-low .err:empty { display: none; }
+.r-lw-low .r-in { min-height: 46px; }
+.r-lw-low #pAdd { width: 100%; margin-top: 6px; }
+.r-lw-low #pCand:empty { display: none; }
+.r-lw-start { margin-top: 12px; }
+.r-lw-start #pLwGo { width: 100%; }
+.r-lw-start #pLwGo:disabled { opacity: .45; }
+/* 狭い幅（280〜340）：名前を折らずに枠へ入れる＝卓の札の列とすき間を詰めて人の枠を広げる */
+@media (max-width: 340px) {
+  .r-lw-row { grid-template-columns: 36px repeat(var(--lw-w), minmax(0, 1fr)); gap: 2px; padding: 2px; }
+  .r-lw-slot { padding: 0; }
+}

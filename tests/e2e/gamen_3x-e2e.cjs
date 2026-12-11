@@ -192,17 +192,19 @@ async function run(br, port) {
       await A.pg.fill('#pNew', X); await A.pg.click('#pAdd'); await A.pg.waitForSelector('#pBack'); await A.pg.click('#pBack');
       await waitFor(async () => (await pressed(A.pg)).includes('m5'), 8000);
       await B.pg.fill('#pNew', X); await B.pg.click('#pAdd');
-      const bBox = await waitFor(() => has(B.pg, '#pBack, #pSame'), 6000);
-      if (await has(B.pg, '#pBack')) await B.pg.click('#pBack'); else if (await has(B.pg, '#pSame')) await B.pg.click('#pSame');
+      const bBox = await waitFor(() => has(B.pg, '#pBack, #pDup'), 6000);
+      if (await has(B.pg, '#pBack')) await B.pg.click('#pBack'); else if (await has(B.pg, '#pDup')) await B.pg.click('#pBase [data-pick="m5"]'); // 12-11 司さん：名簿にいる名前の［登録］は赤1行だけ＝名簿の釦を押して入れる
       ok('S5 2台目も同じ人で入る・倉庫の同じ名の行は1つ・member_add は0', bBox && (await waitFor(async () => (await pressed(B.pg)).includes('m5'), 8000)) && sameKeyRows('s5').length === 1 && LOG.filter((x) => x.fn === 'mj_write').every((w) => w.ops.every((o) => o.op !== 'member_add')), [await pressed(B.pg), sameKeyRows('s5').length]);
     }
-    if (want('S10')) { // S10 古いデータ（今いる D四郎＋消した D四郎）→ 今いる人の箱（pSame）
+    if (want('S10')) { // S10 古いデータ（今いる D四郎＋消した D四郎）→ 今いる人の赤1行（12-11 司さん「既に同じ名前がありますとか出す」）
       const ops = base(); ops.push({ op: 'member_add', member_id: 'm6', name: 'tmp' });
       mkRoom('s10', ops);
       const R = DB.get('s10'); const m6 = R.st.members.find((m) => m.member_id === 'm6'); const m5 = R.st.members.find((m) => m.member_id === 'm5'); m6.name = X; m6.name_key = m5.name_key; // 3x の前に足せた同じ名
       const { pg } = await device('S10', 'u1', seedOf('u1', 's10')); await openR(pg, 's10'); await toPick(pg);
-      await pg.fill('#pNew', X); await pg.click('#pAdd'); await waitFor(() => has(pg, '#pSame, #pBack'), 6000);
-      ok('S10 今いる同じ名が居れば「もう名簿にいます」の箱（戻すの箱でない）', (await has(pg, '#pSame')) && !(await has(pg, '#pBack')) && (await pg.getAttribute('#pSame', 'data-m')) === 'm6', await txt(pg, '#pCand'));
+      const n0 = await pg.locator('#pBase [data-pick]').count(), p0 = JSON.stringify(await pressed(pg)), w0 = LOG.length;
+      await pg.fill('#pNew', X); await pg.click('#pAdd'); await waitFor(() => has(pg, '#pDup, #pBack'), 6000);
+      await sleep(600); ok('S10 何も足さない・席も替えない（名簿の数・押した人・member_add 0）', (await pg.locator('#pBase [data-pick]').count()) === n0 && JSON.stringify(await pressed(pg)) === p0 && LOG.slice(w0).every((w) => w.fn !== 'mj_write' || w.ops.every((o) => o.op !== 'member_add')), [n0, p0]);
+      ok('S10 今いる同じ名が居れば入力の下に「〇〇はもう名簿にあります」の赤1行だけ（戻すの箱でない・同じ人の箱も無い）', (await txt(pg, '#pCand')) === X + 'はもう名簿にあります' && !(await has(pg, '#pBack')) && !(await has(pg, '#pCand button')), await txt(pg, '#pCand'));
     }
     if (want('S11')) { // S11 対局前の得点の［＋名前］→ 箱 → 同じ人 → 戻って欄に出る
       const { pg } = await room('s11', 'S11');

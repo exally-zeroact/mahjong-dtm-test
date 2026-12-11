@@ -748,7 +748,7 @@ const MUT = [
   { file: G, from: "table_id: e.tid, seats: e.seats,", to: 'table_id: table.table_id, seats: e.seats,', name: '保存を開いた時の卓でなく今の卓へ（T8）', only: 'T8' },
   { file: G, from: "outbox = outbox.map((g) => (g && g.open ? closeOpen(g) : g));", to: "outbox = outbox.map((g) => (g && g.open ? { ...closeOpen(g), ops: g.ops.map((o) => (o.op === 'extra_add' ? { ...o, table_id: table.table_id } : o)) } : g));", name: '± を流す時に今の卓へ（T3）', only: 'T3' },
   { file: G, from: "      if (!nonL(t) && (none(ch) ||", to: '      if ((none(ch) ||', name: 'L でない人の1回目にも table_seats（T4）', only: 'T4' },
-  { file: G, from: "picking = pickOf({ seats: preSeats() || [], only: !nonL(table) });", to: 'picking = pickOf({ seats: preSeats() || [], only: true });', name: 'L でない人の名前の列を「決める」だけにする（T4）', only: 'T4' },
+  { file: G, from: "picking = pickOf({ seats: preSeats() || [], only: !nonL(table), lwOk: true });", to: 'picking = pickOf({ seats: preSeats() || [], only: true, lwOk: true });', name: 'L でない人の名前の列を「決める」だけにする（T4）', only: 'T4' },
   { file: G, from: "    const canAdd = isL() && !shut()", to: '    const canAdd = !room.closed', name: 'L でない人にも［＋卓］（T6）', only: 'T6' },
   { file: G, from: "(lgGone() ? 'gone' : lgEnded() ? 'ended' : isL() ? null : 'wait')", to: "(lgGone() ? 'gone' : lgEnded() ? 'ended' : true ? null : 'wait')", name: 'L でない入も日を作る（T6）', only: 'T6' },
   { file: G, from: "    if (isAlt(table)) h +=", to: '    if (false) h +=', name: 'もう一方の卓の帯を出さない（T7）', only: 'T7' },

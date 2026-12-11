@@ -230,7 +230,7 @@ async function run(br, port) {
   const shape = (w) => (w ? w.ops.map((o) => o.op + ':' + o.member_id).join(',') : null);
   const reads = (dev) => LOG.filter((x) => x.dev === dev && x.fn === 'mj_read').length;
   const waitFor = async (fn, ms, step = 50) => { const t0 = Date.now(); for (;;) { if (await fn()) return Date.now() - t0; if (Date.now() - t0 > ms) return -1; await sleep(step); } };
-  const chips = (pg) => pg.evaluate(() => [...document.querySelectorAll('#pBase [data-pick]')].map((b) => ({ m: b.dataset.pick, t: b.textContent, on: b.getAttribute('aria-pressed') === 'true' })));
+  const chips = (pg) => pg.evaluate(() => [...document.querySelectorAll('#pBase [data-pick]')].map((b) => ({ m: b.dataset.pick, t: b.textContent, on: b.getAttribute('aria-pressed') === 'true' })).concat([...document.querySelectorAll('#pLwList [data-lwout]')].map((b) => ({ m: b.dataset.lwout, t: b.textContent, on: true })))); // LGTAKUWAKE：リーグの日の卓の人は卓の枠（#pLwList）に出る
   const lsHas = (pg, s) => pg.evaluate((x) => Object.keys(localStorage).some((k) => k !== '__seeded' && /out/.test(k) && (localStorage.getItem(k) || '').includes(x)), s);
   const kpk = (pg, k) => pg.click('#eKp [data-kp="' + k + '"]');
   const put = async (pg, i, v) => { await pg.locator('[data-c="' + i + '"]').click(); for (let j = 0; j < 9; j++) await kpk(pg, 'bs'); for (const ch of String(v)) await kpk(pg, ch === '-' ? 'neg' : ch); };
@@ -240,9 +240,9 @@ async function run(br, port) {
   const open = async (pg, sel = '#rAdd') => { await pg.goto(pg.__url); await pg.waitForSelector(sel); await sleep(250); };
   /* 人を選ぶ頁へ：半荘の在る卓は［n回目の点を入れる］→（点の頁なら［人を替える］）／半荘の無い卓は［＋名前］ */
   const toPick = async (pg) => {
-    if (await has(pg, '#rAdd')) { await pg.click('#rAdd'); await pg.waitForSelector('#pGo, #ePeople'); if (!(await has(pg, '#pGo'))) await pg.click('#ePeople'); }
+    if (await has(pg, '#rAdd')) { await pg.click('#rAdd'); await pg.waitForSelector('#pGo:visible, #pLwGo, #ePeople'); if (!(await has(pg, '#pGo, #pLwGo'))) await pg.click('#ePeople'); }
     else await pg.click('#vRoom [data-seats]');
-    await pg.waitForSelector('#pGo');
+    await pg.waitForSelector('#pGo:visible, #pLwGo'); // LGTAKUWAKE：リーグの日は1画面の［対局を始める］（#pGo は隠れた足）
   };
   const mbOpen = async (pg) => { await pg.click('#mbGo'); await pg.waitForSelector('#mbBox'); };
   const offAsk = async (pg, mid) => { await pg.click('[data-mboff="' + mid + '"]'); await pg.waitForSelector('#mbOffOk:not([disabled])'); return (await txt(pg, '#mbOffT')) || ''; };
@@ -523,7 +523,7 @@ async function run(br, port) {
       ok('R15 直すと端末の並びの佐藤の枠がりゅうき（同じ枠）', (await ls()) === J(['けんいち', 'りゅうき', 'たろう']), await ls());
       ok('R15 人を選ぶの前に使った名前に古い名（佐藤）が出ない', !(await hist()).includes('佐藤') && !(await hist()).includes('りゅうき'), await hist());
       await A.pg.waitForSelector('[data-hdel="けんいち"]');
-      ok('R15 ［名簿を直す］に前に使った名前の段と1つずつ［消す］', (await txt(A.pg, '#mbHist')) === 'この端末で前に使った名前' && (await has(A.pg, '[data-hdel="たろう"]')) && !(await has(A.pg, '[data-hdel="りゅうき"]')) && (await txt(A.pg, '#mbHistHint')) === 'この端末の候補から消すだけです（部屋の名簿と点は変わりません）');
+      ok('R15 ［名簿を直す］に前に使った名前の段と1つずつ［消す］', (await txt(A.pg, '#mbHist')) === '前に使った名前' && (await has(A.pg, '[data-hdel="たろう"]')) && !(await has(A.pg, '[data-hdel="りゅうき"]')) && (await txt(A.pg, '#mbHistHint')) === 'この端末の候補から消すだけです（部屋の名簿と点は変わりません）');
       const nw = LOG.length;
       await A.pg.click('[data-hdel="けんいち"]');
       await waitFor(async () => !(await has(A.pg, '[data-hdel="けんいち"]')), 3000);
