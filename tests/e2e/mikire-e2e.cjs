@@ -290,9 +290,10 @@ function MEASURE(fitSel) {
       const rgF = document.createRange(); rgF.selectNodeContents(e); const fw = rgF.getBoundingClientRect().width, eb = e.getBoundingClientRect();
       if (fw > eb.width + 0.5) { // NAMEALL3（コンサル：箱の最大幅で測ると切れても「入らない」になる）：最大幅を外してみて、字が全部出て、上の箱（6段）の中に収まり（釦は scrollWidth に出ない）画面も横にはみ出さなければ「入るのに切った」
         const anc = []; for (let a = e.parentElement, k = 0; a && a !== body && k < 6; a = a.parentElement, k++) anc.push([a, a.scrollWidth - a.clientWidth]);
+        const sibs = []; for (let a = e, k = 0; a && a !== body && k < 3; a = a.parentElement, k++) for (const sb of a.parentElement ? a.parentElement.children : []) if (sb !== a) sibs.push([sb, sb.getBoundingClientRect().width]); // 表の数の列など横の箱を縮めて入ったのは「入る」にしない
         const dw0 = document.documentElement.scrollWidth, mw0 = e.style.maxWidth; e.style.maxWidth = 'none';
         const fw2 = rgF.getBoundingClientRect().width, eb2 = e.getBoundingClientRect();
-        let fits = fw2 <= eb2.width + 0.5 && anc.every(([a, o]) => a.scrollWidth - a.clientWidth <= Math.max(0, o) + 0.5 && (o > 0.5 || eb2.right <= a.getBoundingClientRect().right - parseFloat(S(a).borderRightWidth) - parseFloat(S(a).paddingRight) + 0.5)) && document.documentElement.scrollWidth <= dw0 + 0.5;
+        let fits = fw2 <= eb2.width + 0.5 && anc.every(([a, o]) => a.scrollWidth - a.clientWidth <= Math.max(0, o) + 0.5 && (o > 0.5 || eb2.right <= a.getBoundingClientRect().right - parseFloat(S(a).borderRightWidth) - parseFloat(S(a).paddingRight) + 0.5)) && document.documentElement.scrollWidth <= dw0 + 0.5 && sibs.every(([sb, w]) => sb.getBoundingClientRect().width >= w - 0.5);
         for (let a = e, k = 0; fits && a && a !== body && k < 3; a = a.parentElement, k++) for (let sb = a.nextElementSibling; fits && sb; sb = sb.nextElementSibling) { const r = sb.getBoundingClientRect(); if (r.width && r.top < eb2.bottom && r.bottom > eb2.top && r.left < eb2.right - 0.5 && r.right > eb2.left) fits = false; }
         e.style.maxWidth = mw0;
         if (fits) push('namecutroom', e, '広い所の名前「' + t6 + '」が、行に入る（' + r1(fw) + 'px）のに…で切れる'); } } } // 12-11 NOW35：細いかな（りゅうのすけ）は 5em に入る＝字の数で数える
