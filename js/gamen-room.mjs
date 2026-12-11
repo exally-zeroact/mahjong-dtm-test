@@ -49,7 +49,7 @@ import { pickStart } from './rules-memory.mjs'; // A20 §1-7：途中で人数�
 import { rulesOk } from '../lib/rules.mjs';
 import { comboOf, playersLabel } from '../lib/players-label.mjs'; // yon3 v1.1 §4 止め2・止め6
 import { mulS } from '../lib/safe-int.mjs'; // A18 §2：画面で掛けない（safe の外は null）
-import { fitNums, fitWide } from './fit-num.mjs'; // 4g：窓と表の大きい数が枠を越える時だけ縮める
+import { fitNums, fitWide, fitFive } from './fit-num.mjs'; // 4g：窓と表の大きい数が枠を越える時だけ縮める
 import { wireKeypad } from './kenban.mjs'; // A17：点の鍵盤も A8 の部品（−→1→0 で −10・入っている数は最初の数で置き換え・他の釦を押しても下の空きを残す）
 
 const WRITE_READY = true; // 2d：倉庫の mj_read が入った（送る所は sendOutbox・直に送るのは開催の始めの startShared だけ）
@@ -1275,7 +1275,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     fitNums(el, '.r-w-big'); // 4g
     fitNums(el, '.r-hyou td b', { min: 9, grow: true }); // 4g＋MIKIRE S2：表の点は数の途中で折らない＝9px まで縮め、それでも入らない時は表を広げて横に流す
     fitNums(el, '.r-hyou td small', { min: 8, space: true, grow: true }); // MIKIRE S2：順位と点（1位 −99,900）は空白の所でだけ折る
-    fitNums(el, '.r-hyou .nm', { min: 10, grow: true }); // NAMEWRAP 12-11：表の頭の名前は字の途中で折らない＝10px まで縮め、それでも入らない時は表を広げて横に流す
+    fitFive(el, '.r-hyou', 'thead .nm'); // NAMEWRAP v3（12-11 司さん）：表の頭の名前は5字が1行に入る大きさ・6字からは…（2行にしない）
     const wrap = el.querySelector('.r-hyou-wrap');
     if (wrap) wrap.scrollTop = wrap.scrollHeight;
     wireRoom(); wireBands(); wireLgEnd('r');
@@ -1787,7 +1787,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const moP = mo ? Object.fromEntries((v.windows || []).map((w) => [w.member_id, (mo[w.member_id] || 0) - chipIn10(v, w)])) : null; // 紙の pt だけ
     const moC = chipAny(v) ? Object.fromEntries((v.windows || []).map((w) => [w.member_id, w.mochiChip || 0])) : null;
     const ppl = tablePpl(v);
-    let h = '<div class="r-hyou-wrap"><table class="r-hyou"><thead><tr><th></th>' + ppl.map((p) => '<th><span class="nm">' + esc(p.name) + '</span></th>').join('') + '</tr></thead><tbody>';
+    let h = '<div class="r-hyou-wrap"><table class="r-hyou"><thead><tr><th></th>' + ppl.map((p) => '<th title="' + esc(p.name) + '"><span class="nm">' + esc(p.name) + '</span></th>').join('') + '</tr></thead><tbody>';
     if (mo && Object.values(moP).some((x) => x !== 0)) h += '<tr class="r-mochi" id="rMochiRow"><th><small>対局前の得点</small></th>' + ppl.map((p) => { const x = moP[p.member_id] || 0; return '<td><b class="' + sign(x) + '">' + fmtPt(x) + '</b><small>それまで</small></td>'; }).join('') + '</tr>';
     if (moC) h += '<tr class="r-mochi" id="rMochiChipRow"><th><small>対局前のチップ</small></th>' + ppl.map((p) => { const x = moC[p.member_id] || 0; return '<td><b class="' + sign(x) + '">' + fmtCnt(x) + '</b><small>枚</small></td>'; }).join('') + '</tr>'; // 4k §1-7
     for (const r of v.rows) {
@@ -2904,6 +2904,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     else h += '<button class="btn btn-line" id="ePeople">人を替える</button>';
     h += '<div class="kp-sp" id="eKpSp" hidden></div>' + KP_HTML;
     el.innerHTML = h;
+    fitNums(el, '.r-er-n', { min: 10 }); // NAMEWRAP 12-11：点を入れる行の名前は字の途中で折らない＝10px まで縮め、それでも入らない時だけ折る
     wireEdit();
   }
   // アプリの数字鍵盤（司さん 11-21 夜「iPhoneでもAndroidでもキーボードだしたらよかろが」）＝A17 から js/kenban.mjs（A8）の部品。鍵は箱に入った時に部品が描く

@@ -67,7 +67,7 @@
 .r-hyou td b { display: block; white-space: nowrap; font-size: 17px; font-weight: 700; }
 /* 0回目の名前の列（押すと人を選ぶ）＝15px の字・高さ36・押す所は ::after で44 */
 .r-nm { position: relative; width: 100%; padding: 0 2px; font: inherit; font-size: 15px; font-weight: 700; border: 0; border-radius: 8px; background: transparent; color: var(--c-ji); height: auto; min-height: 36px; line-height: 1.2; white-space: normal; }
-.r-hyou .nm { display: block; white-space: nowrap; word-break: keep-all; } /* NAMEWRAP 12-11：名前は1行・入らない時は js の fitNums が縮めて表を広げる（字の途中で折らない・…で隠さない） */
+.r-hyou .nm { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; word-break: keep-all; line-height: 1.5; } /* NAMEWRAP v3（12-11 司さん）：名前は1行・js の fitFive が5字の入る大きさにする・6字からは…（2行にしない） */
 .r-nm::after { content: ""; position: absolute; inset: -4px 0; }
 .r-nm-add { font-size: 14px; background: var(--c-seg); color: var(--c-kon); }
 .r-hyou td small { display: block; margin-top: 2px; font-size: 11px; line-height: 1.2; color: var(--c-ji-usui); white-space: nowrap; } /* MIKIRE S2：数の途中で折らない＝入らない時は js/fit-num.mjs が縮め、空白の所で折る */
@@ -147,7 +147,7 @@ a.bar-r { display: inline-flex; align-items: center; text-decoration: none; }
 /* A13（11-23 司さん「もっと点数に近づけろ」・絵 mahjong_nyuryoku_kamicha_v2/v3）＝名前｜上家｜点｜pt */
 .r-er { display: grid; grid-template-columns: minmax(0, 1fr) auto 118px; align-items: center; gap: 6px; min-height: 52px; padding: 0 12px; font-size: 16px; border-bottom: 1px solid var(--c-sen); }
 .r-er:last-child { border-bottom: 0; }
-.r-er-n { min-width: 0; font-weight: 700; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; word-break: break-all; }
+.r-er-n { min-width: 0; font-weight: 700; line-height: 1.25; white-space: nowrap; } /* NAMEWRAP 12-11：名前は1行＝js の fitNums が縮め、10px でも入らない時だけ折る */
 .r-er-v { justify-self: stretch; width: 100%; min-width: 0; min-height: 44px; /* SIZE44：17〜18px の字の欄は高さ44（司さん 11-19 の決まり・SIM-ZEN G2 NG6） */ padding: 0 12px; font-family: inherit; color: var(--c-ji); background: var(--c-men); text-align: right; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; border: 1.5px solid var(--c-sen); border-radius: 10px; }
 .r-er-v:focus { border-color: var(--c-kin); background: var(--c-man); outline: 0; }
 /* アプリの数字鍵盤（司さん 11-21 夜・定め gamen_kenban_sadame.md）＝字 24px・鍵 60px（2.5）・間 6px・下は安全域 */

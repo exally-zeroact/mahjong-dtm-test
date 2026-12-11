@@ -289,7 +289,9 @@ function MEASURE(fitSel) {
     // 2 text：hidden／clip／ellipsis の箱で字が切れる（横・縦）
     const clipBox = (s.overflowX === 'hidden' || s.overflowX === 'clip' || s.textOverflow === 'ellipsis');
     const ov = over(e);
-    if (clipBox && (e.innerText || '').trim() && ov > 1) push('text', e, '字の幅が箱を ' + r1(ov) + 'px 越える');
+    const hdNm = e.matches('.r-hyou thead .nm'); // NAMEWRAP v3（12-11 司さん「デフォで5文字はいるように」）：表の頭の名前は6字からは…で切ってよい・5字までは切れたら赤（name5）
+    if (hdNm && ov > 1 && [...(e.textContent || '').trim()].length <= 5) push('name5', e, '5字までの名前が…で切れる（' + r1(ov) + 'px 足りない）');
+    else if (!hdNm && clipBox && (e.innerText || '').trim() && ov > 1) push('text', e, '字の幅が箱を ' + r1(ov) + 'px 越える');
     const ovy = (s.overflowY === 'hidden' || s.overflowY === 'clip') && s.display !== 'inline' ? overY(e) : 0;
     if (ovy > 1 && (e.innerText || '').trim()) push('text', e, '字の高さが箱を ' + r1(ovy) + 'px 越える');
     // 3 spill：字を持つ箱（visible）の中身が箱の外へはみ出す
@@ -689,6 +691,7 @@ const BREAKS = [
   ['字が箱からはみ出す（visible）', ['spill'], `const d = document.createElement('div'); d.style.cssText = 'width:80px;white-space:nowrap'; d.textContent = 'はみ出す字はみ出す字はみ出す字'; document.querySelector('main').appendChild(d);`],
   ['表の升の数が途中で折れる（break-all）', ['numsplit'], `const t = document.createElement('table'); t.innerHTML = '<tr><td style="width:40px;max-width:40px"><small style="display:block;font-size:11px;word-break:break-all">1位 −99,900</small></td></tr>'; document.querySelector('main').appendChild(t);`],
   ['点の表の頭で名前が途中で折れる', ['namesplit'], `const t = document.createElement('table'); t.className = 'r-hyou'; t.style.cssText = 'width:40px;table-layout:fixed'; t.innerHTML = '<thead><tr><th style="width:40px;font-size:15px;word-break:break-all">こっちゃん</th></tr></thead>'; document.querySelector('main').appendChild(t);`],
+  ['点の表の頭で5字の名前が…で切れる', ['name5'], `const t = document.createElement('table'); t.className = 'r-hyou'; t.style.cssText = 'width:40px;table-layout:fixed'; t.innerHTML = '<thead><tr><th style="width:40px"><span class="nm" style="display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:15px">こっちゃん</span></th></tr></thead>'; document.querySelector('main').appendChild(t);`],
   ['順位の表の名前だけの欄が 10px なら入るのに折れる', ['namesplit'], `const t = document.createElement('table'); t.innerHTML = '<tr><td style="width:56px;max-width:56px;font-size:20px;word-break:break-all">こっちゃん</td></tr>'; document.querySelector('main').appendChild(t);`],
   ['画面より高い fixed の窓（流せない）', ['fixed-v'], `const o = document.createElement('div'); o.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.3)'; const c = document.createElement('div'); c.style.cssText = 'height:2000px;background:#fff'; const b = document.createElement('button'); b.textContent = '決める'; c.appendChild(b); const b2 = document.createElement('button'); b2.textContent = '下の釦'; b2.style.cssText = 'position:absolute;top:1900px'; c.style.position = 'relative'; c.appendChild(b2); o.appendChild(c); document.body.appendChild(o);`],
 ];
