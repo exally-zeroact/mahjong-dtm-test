@@ -184,6 +184,32 @@ async function run(br, port) {
     await put(0, '70000'); await put(1, '78000'); await box(2).click(); await kpk('ok'); await pg.click('#eOk');
     const hsM = await pg.evaluate(() => JSON.parse(localStorage.getItem('mj-room:u1:r1')).hanchans);
     ok('M 飛びありは − のまま入る・受け取りの段に行かない', hsM.length === 1 && hsM[0].cells.some((v) => v < 0) && !((await pg.locator('#app').innerText()) || '').includes('飛びました'), hsM.map((h) => h.cells));
+    // N LASTTAP（12-11 司さん）：他の箱が全部数なら、残りの箱を押すと値が入っていても持ち点×人数−他の和に置き換わる（直しの後・［直す］・［上家］の後も）・打てば今まで通り
+    await open('seats=ok'); await pg.click('#rAdd');
+    await put(0, '32000'); await put(1, '28000'); await put(2, '30000'); await box(3).click(); await kpk('ok');
+    ok('N 4つ埋まって ✓', (await box(3).inputValue()) === '10,000' && (await sum()).includes('✓'), await box(3).inputValue());
+    await put(0, '35000'); await kpk('ok');
+    ok('N 1つ目を直すと 3,000 多い', (await sum()).includes('3,000 多い'), await sum());
+    await box(3).click();
+    ok('N 値の入った4つ目を押すと 7,000 に置き換わる・✓', (await box(3).inputValue()) === '7,000' && (await sum()).includes('✓'), { v: await box(3).inputValue(), s: await sum() });
+    await kpk('8');
+    ok('N 押した後に打てば置き換え（今まで通り）', (await box(3).inputValue()) === '8', await box(3).inputValue());
+    await kpk('ok'); await box(1).click();
+    ok('N 残りが100の倍数でない時（34,992）は替えない', (await box(1).inputValue()) === '28,000', await box(1).inputValue());
+    await kpk('ok'); await put(3, '10000'); await kpk('ok'); await box(0).click();
+    ok('N 1つ目を押すと 32,000（35,000 から置き換え）', (await box(0).inputValue()) === '32,000' && (await sum()).includes('✓'), await box(0).inputValue());
+    await kpk('ok'); await put(2, '-'); await kpk('ok'); await box(3).click();
+    ok('N 数でない箱（「-」だけ）が在れば替えない', (await box(3).inputValue()) === '10,000', await box(3).inputValue());
+    await kpk('ok'); await put(2, '30000'); await kpk('ok');
+    await pg.click('[data-kam="0"]'); await put(0, '33000'); await kpk('ok'); await box(3).click();
+    ok('N ［上家］の後も押せば置き換わる 9,000', (await box(3).inputValue()) === '9,000', await box(3).inputValue());
+    await kpk('ok'); await put(0, '32000'); await kpk('ok'); await box(3).click(); await kpk('ok'); await pg.click('[data-kam="0"]');
+    await pg.click('#eOk'); await pg.waitForSelector('[data-h]');
+    const hsN = await pg.evaluate(() => JSON.parse(localStorage.getItem('mj-room:u1:r1')).hanchans);
+    ok('N 保存＝32,000・28,000・30,000・10,000', hsN.length === 1 && hsN[0].cells.join() === '32000,28000,30000,10000', hsN.map((h) => h.cells));
+    await pg.click('[data-h]'); await pg.waitForSelector('[data-c="3"]');
+    await put(1, '20000'); await kpk('ok'); await box(3).click();
+    ok('N ［直す］で開いた点も、直した後に4つ目を押すと 18,000', (await box(3).inputValue()) === '18,000' && (await sum()).includes('✓'), { v: await box(3).inputValue(), s: await sum() });
     const t = await pg.locator('#app').innerText();
     ok('K NaN の字が無い', !/NaN|undefined/.test(t));
   } catch (e) { const at = await pg.evaluate(() => ({ q: location.search, bar: (document.getElementById('bar') || {}).textContent, body: document.body.innerText.slice(0, 300) })).catch(() => null); console.log('✗ 落ちた時の頁 ' + JSON.stringify(at)); throw e; // 30秒切れだけでは どの頁で止まったか分からない（CI 45899460888）
@@ -204,6 +230,8 @@ async function run(br, port) {
     ['残りを出さない', 'js/gamen-room.mjs', "(c.nums ? '・残り '", "(false ? '・残り '"],
     ['残りの符号が逆', 'js/gamen-room.mjs', '    const rest = want - got;', '    const rest = got - want;'],
     ['勧めを置かない', 'js/gamen-room.mjs', "const sugText = (c, i) => (c.sug === i ?", "const sugText = (c, i) => (false ?"],
+    ['LASTTAP 値の入った残りの箱を置き換えない', 'js/gamen-room.mjs', 'const lt = lastTap(Number(inp.dataset.c)); if (lt !== null)', 'const lt = null; if (lt !== null)'],
+    ['LASTTAP 押した箱も他と数える', 'js/gamen-room.mjs', 'entry.cells.map(toInt).filter((_, j) => j !== i);', 'entry.cells.map(toInt).filter((_, j) => j !== i || true);'],
     ['押しても値にしない', 'js/gamen-room.mjs', "      inp.addEventListener('focus',", "      inp.addEventListener('focusx',"],
     ['100の倍数でなくても勧める', 'js/gamen-room.mjs', ' && rest % 100 === 0', ''],
     ['字の箱も空と数える', 'js/gamen-room.mjs', 'nums === n - 1 && ', ''],

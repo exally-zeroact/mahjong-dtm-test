@@ -2907,6 +2907,16 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   //   KP_SPEC＝−あり・小数なし・10桁（A18：±20億 CELL_MAX の外は保存の時に字で弾く）
   const KP_SPEC = { neg: true, dec: false, max: 10 };
   const KP_HTML = '<div class="kp" id="eKp" role="group" aria-label="数字の鍵盤" hidden></div>';
+  // LASTTAP（12-11 司さん）：他の箱が全部数の時は、残りの箱を押すと（値が入っていても・直しの後も）持ち点×人数−他の和を入れる。打てば今まで通り置き換わる
+  function lastTap(i) {
+    readCells();
+    const { R, n, kieru } = eRules();
+    const o = entry.cells.map(toInt).filter((_, j) => j !== i);
+    if (o.length !== n - 1 || o.some((x) => Number.isNaN(x))) return null;
+    const lr = kieru ? toInt(entry.lost || '0') : 0;
+    const rest = R.start_pts * n - (Number.isNaN(lr) ? 0 : lr) - o.reduce((a, x) => a + x, 0);
+    return rest % 100 === 0 && Math.abs(rest) <= CELL_MAX ? rest : null;
+  }
   function readCells() {
     for (const inp of el.querySelectorAll('[data-c]')) entry.cells[Number(inp.dataset.c)] = inp.value;
     const lost = el.querySelector('#eLost'); if (lost) entry.lost = lost.value;
@@ -3398,7 +3408,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     for (const inp of el.querySelectorAll('[data-c]')) {
       inp.addEventListener('input', liveUpdate);
       // 勧めた残りは押せば値になる（全部を選ぶ＝打てば上書き）
-      inp.addEventListener('focus', () => { if (inp.value.trim() !== '' || !inp.placeholder) return; inp.value = inp.placeholder; liveUpdate(); inp.select(); });
+      inp.addEventListener('focus', () => { const lt = lastTap(Number(inp.dataset.c)); if (lt !== null) { inp.value = boxNum(lt); liveUpdate(); inp.select(); return; } if (inp.value.trim() !== '' || !inp.placeholder) return; inp.value = inp.placeholder; liveUpdate(); inp.select(); });
       // 絵 nyuryoku4 ③＝枠の素点は「20,100」と区切って見せる（打っている間はそのまま・離れたら区切る）
       inp.addEventListener('blur', () => { const v = toInt(inp.value); if (!Number.isNaN(v)) { inp.value = boxNum(v); readCells(); } });
     }
