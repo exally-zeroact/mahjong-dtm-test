@@ -482,6 +482,7 @@ html.mj-swband-on .nm-gate { padding-bottom: calc(16px + var(--mj-swband-h)); }
 .li { flex-wrap: wrap; } /* 左の名と右の釦が入らない幅では右を次の段へ（入る幅は今まで通り1段） */
 .li-sub > span.mini:first-child { flex: 1 1 auto; min-width: 0; white-space: normal; } /* レート等の小さい釦の並びは段で折り返す */
 @media (max-width: 299px) { .r-ent-tb .r-kam { min-width: 0; padding: 0 8px; } } /* 280幅で［飛び賞］の字が釦を越えていた */
+@media (max-width: 389px) { .r-ent-tb .r-er { grid-template-columns: auto auto minmax(0, 1fr); row-gap: 4px; padding-top: 8px; padding-bottom: 8px; } .r-ent-tb .r-er-n { grid-column: 1 / -1; } .r-ent-tb .r-kam { white-space: nowrap; } } /* NAMEALL（12-11 テスト版 280・320／CI の Linux の字で 360）：［飛び賞］［上家］と点の欄で名前の欄が 0 幅に潰れていた＝狭い幅では名前を行の上に1行で出す */
 /* MIKIRE 12-07 r4：名前の字は…や横流しで隠さず折り返す（数は切らない＝数の欄は nowrap のまま） */
 .li > span:first-child { flex: 0 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; } /* 行の左の名（部屋選び・リーグの部屋等）＝入らなければ右の釦を次の段へ送り、名は1段で折り返す */
 .li.r-pay > span.minus, .li.r-pay > .r-pay-to { min-width: 0; white-space: normal; overflow-wrap: anywhere; } /* 精算の「払う人 → 受ける人」 */
