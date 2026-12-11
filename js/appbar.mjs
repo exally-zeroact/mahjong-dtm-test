@@ -36,7 +36,9 @@ export function fitBar() {
   // MIKIRE 12-07（コンサルの決め：…で隠さない）＝題が入らない時は字を1px ずつ 12px まで縮め、それでも入らなければ2段に折る（人の名前の .nm5 は1行のまま…）
   for (let fs = 16; fs >= 12 && over(); fs--) h.style.fontSize = fs + 'px';
   // 2段の時は箱で切らない＝Linux の日本語の字（Noto CJK）は字の背丈が行の高さ 1.15 より高く、hidden の箱で上下が切れていた（CI の 280 幅・12-07）
-  if (over()) { h.style.whiteSpace = 'normal'; h.style.lineHeight = '1.2'; h.style.overflow = 'visible'; }
+  // NAMEALL6：題が人の名前（.nm5）だけの時は折れない（1行のまま…）＝行の高さを詰めない（WebKit 280 で .nm5 の箱が 1.2 に詰まり字の上下が 2px 切れていた）
+  const onlyNm = h.children.length === 1 && h.firstElementChild.classList.contains('nm5') && h.textContent.trim() === h.firstElementChild.textContent.trim();
+  if (over() && !onlyNm) { h.style.whiteSpace = 'normal'; h.style.lineHeight = '1.2'; h.style.overflow = 'visible'; }
   if (!h.classList.contains('h1-left')) b.style.maxWidth = Math.max(BACK_MIN, Math.floor(inner / 2 - h.offsetWidth / 2 - GAP)) + 'px';
 }
 if (typeof window !== 'undefined') window.addEventListener('resize', () => fitBar());

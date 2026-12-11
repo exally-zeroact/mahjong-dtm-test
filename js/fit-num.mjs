@@ -4,14 +4,45 @@
 // それでも入らない時だけ字の間で折る（MIKIRE 止め S2：「1位 −99,900」が 280 幅で数の途中で折れていた）。
 // opts.grow＝表の升の数：MIN でも入らない時は折らずに、足りない幅だけ表（table）を広げる（表の外の箱が横に流れる）。
 export const FIT_MIN = 11;
+// NAMEALL6（12-12 司さん：280 の点の表「1位 45,000」が隣の列とくっつく・重なる）：真ん中寄せの字が箱を越えると左右へ半分ずつ出る＝
+// scrollWidth は右へ出た分しか数えない（左へ出た分が見えない）。字の実の幅（Range）＋箱の padding で比べる
+function need(e) {
+  const cs = getComputedStyle(e), pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+  const rg = document.createRange(); rg.selectNodeContents(e);
+  let L = Infinity, R = -Infinity;
+  for (const q of rg.getClientRects()) if (q.width > 0.5) { L = Math.min(L, q.left); R = Math.max(R, q.right); }
+  return Math.max(e.scrollWidth, R > L ? Math.ceil(R - L + pad) : 0);
+}
 function shrink(e, min) {
   for (let i = 0; i < 3; i++) { // 中の小さい字（pt・!）は縮まない＝割り算は1回で合わないことがある
-    const w = e.clientWidth, sw = e.scrollWidth;
+    const w = e.clientWidth, sw = need(e);
     if (!w || sw <= w) return;
     const fs = parseFloat(getComputedStyle(e).fontSize);
     const nf = Math.max(min, Math.floor(fs * w / sw * 10) / 10);
     if (nf >= fs) return;
     e.style.fontSize = nf + "px";
+  }
+}
+// NAMEALL6（12-12 司さん「桁が増えても大丈夫か」）：点を打つ欄（input）は、入った字（無ければ勧めの字）が欄の内側に入らない時だけ字を縮める（下限 min）。
+// input の字の幅は scrollWidth に出ない作りがある＝欄と同じ字の形の span で測る。打つたび・区切りを付けた後に呼ぶ
+let fitCv = null, fitRo = null; const fitSeen = new WeakMap(); // NAMEALL6：欄の幅が後から変わる（鍵盤が出る・幅が変わる）時も測り直す
+export function fitInp(els, min = 11) {
+  if (typeof document === "undefined") return;
+  if (!fitRo && typeof ResizeObserver !== "undefined") fitRo = new ResizeObserver((es) => { for (const x of es) { const e = x.target, m = fitSeen.get(e); if (!e.isConnected) { fitRo.unobserve(e); continue; } if (m && m.w !== e.clientWidth) fitInp([e], m.min); } });
+  if (!fitCv || !fitCv.isConnected) { fitCv = document.createElement("span"); document.documentElement.appendChild(fitCv); } // body の外＝autoNm5 の見張りを起こさない
+  for (const e of els) {
+    if (!e) continue;
+    if (fitRo && !fitSeen.has(e)) fitRo.observe(e);
+    fitSeen.set(e, { w: e.clientWidth, min });
+    e.style.fontSize = "";
+    const cs = getComputedStyle(e), avail = e.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2;
+    if (!(avail > 0)) continue;
+    // canvas は font-variant-numeric（tabular-nums）と letter-spacing を見ない＝欄と同じ字の形の span で測る（canvas は 1,234,500 を 8px 短く測っていた）
+    fitCv.style.cssText = "position:absolute;visibility:hidden;white-space:pre;left:-9999px;top:0";
+    for (const k of ["fontStyle", "fontWeight", "fontSize", "fontFamily", "fontVariantNumeric", "fontFeatureSettings", "letterSpacing"]) fitCv.style[k] = cs[k];
+    fitCv.textContent = e.value || e.placeholder || "";
+    const w = fitCv.getBoundingClientRect().width;
+    if (w > avail) e.style.fontSize = Math.max(min, Math.floor(parseFloat(cs.fontSize) * avail / w * 10) / 10) + "px";
   }
 }
 export function fitNums(root, sel, opts) {
@@ -23,16 +54,16 @@ export function fitNums(root, sel, opts) {
   const lack = new Map(); // table → 1列に足りない px の一番大きい物
   for (const e of els) {
     shrink(e, min);
-    if (e.scrollWidth <= e.clientWidth) continue;
+    if (need(e) <= e.clientWidth) continue;
     if (space) {
       e.style.whiteSpace = "normal"; e.style.overflowWrap = "normal"; e.style.wordBreak = "normal";
       shrink(e, min);
-      if (e.scrollWidth <= e.clientWidth) continue;
+      if (need(e) <= e.clientWidth) continue;
     }
     const t = grow && e.closest("table");
     if (t) { // 空白で折れる物は折ったまま・空白の無い数は1行のまま（nowrap）で、表を広げる
       if (!space) e.style.whiteSpace = "nowrap";
-      lack.set(t, Math.max(lack.get(t) || 0, e.scrollWidth - e.clientWidth));
+      lack.set(t, Math.max(lack.get(t) || 0, need(e) - e.clientWidth));
       continue;
     }
     e.style.whiteSpace = "normal"; e.style.overflowWrap = "anywhere";
@@ -165,13 +196,28 @@ export function fitStk(root) {
     if (ns.some((e) => rw(e) > e.getBoundingClientRect().width + 0.5)) t.classList.add("s-stk");
   }
 }
+// NAMEALL6（12-12 司さん「桁が増えても大丈夫か」）：戦績の表（table.s-tb）の数の升（−1,234,500・1240 等）が升を越える時だけ字を縮める（9px まで・名前の升は fitNm5）
+export function fitTbNum(root) {
+  if (!root || typeof root.querySelectorAll !== "function") return;
+  const els = [...root.querySelectorAll("table.s-tb td")].filter((e) => !e.querySelector(".nm5") && /^[+\-−±]?[0-9]/.test(e.textContent.trim()));
+  for (const e of els) { e.style.fontSize = ""; e.style.whiteSpace = "nowrap"; } // 数は折らない（折る道＝overflow-wrap:anywhere は表の幅を1字まで縮め「1085」が2段に割れた・WebKit 280）
+  for (const e of els) shrink(e, 9);
+  // 数を折らないので、表が箱（親の内側）より広い時は、その表の数の字をそろって縮めて収める（9px まで・WebKit 280 のレート別の表が 18px はみ出した）
+  for (const t of new Set(els.map((e) => e.closest("table")))) {
+    const p = t.parentElement; if (!p || !t.getClientRects().length) continue;
+    const ps = getComputedStyle(p), room = () => p.getBoundingClientRect().right - parseFloat(ps.paddingRight) - parseFloat(ps.borderRightWidth);
+    const mine = els.filter((e) => e.closest("table") === t);
+    let f = Math.max(...mine.map((e) => parseFloat(getComputedStyle(e).fontSize)));
+    while (t.getBoundingClientRect().right > room() + 0.5 && f > 9) { f = Math.max(9, f - 0.5); for (const e of mine) if (parseFloat(e.style.fontSize || "99") > f) e.style.fontSize = f + "px"; }
+  }
+}
 // 名前の html（.nm5・title に全部の名前）。esc は呼ぶ側の物を渡す
 export const nm5 = (name, esc, tag) => '<' + (tag || 'span') + ' class="nm5" title="' + esc(name) + '">' + esc(name) + '</' + (tag || 'span') + '>';
 // 画面の箱（root）を見張り、描き直すたびに fitNm5 を呼ぶ（描く所ごとに呼び忘れない）。幅が変わった時・字の形が届いた時ももう一度
 export function autoNm5(root) {
   if (!root || typeof MutationObserver === "undefined" || root.__nm5) return;
   const opt = { childList: true, subtree: true, characterData: true };
-  const run = () => { mo.disconnect(); try { fitStk(root); fitNm5(root); fitSeg(root); } finally { mo.takeRecords(); mo.observe(root, opt); } };
+  const run = () => { mo.disconnect(); try { fitStk(root); fitNm5(root); fitSeg(root); fitTbNum(root); } finally { mo.takeRecords(); mo.observe(root, opt); } };
   const mo = new MutationObserver(run);
   root.__nm5 = run; mo.observe(root, opt); run();
   if (typeof window !== "undefined") window.addEventListener("resize", run);

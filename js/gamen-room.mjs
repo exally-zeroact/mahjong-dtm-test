@@ -49,7 +49,7 @@ import { pickStart } from './rules-memory.mjs'; // A20 §1-7：途中で人数�
 import { rulesOk } from '../lib/rules.mjs';
 import { comboOf, playersLabel } from '../lib/players-label.mjs'; // yon3 v1.1 §4 止め2・止め6
 import { mulS } from '../lib/safe-int.mjs'; // A18 §2：画面で掛けない（safe の外は null）
-import { fitNums, fitFive, nm5, autoNm5 } from './fit-num.mjs';
+import { fitNums, fitFive, nm5, autoNm5, fitInp } from './fit-num.mjs';
 const N5 = (n) => nm5(n, esc), C5 = (c, n) => '<span class="' + c + ' nm5" title="' + esc(n) + '">' + esc(n) + '</span>'; // NAMEALL（12-11 司さん「揃えろ」）：人の名前は全部 .nm5（1行・5字まで全部・6字から…）
 if (typeof document !== 'undefined') { if (document.body) autoNm5(document.body); else document.addEventListener('DOMContentLoaded', () => autoNm5(document.body)); } // 4g：窓と表の大きい数が枠を越える時だけ縮める
 import { wireKeypad } from './kenban.mjs'; // A17：点の鍵盤も A8 の部品（−→1→0 で −10・入っている数は最初の数で置き換え・他の釦を押しても下の空きを残す）
@@ -1280,7 +1280,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     el.innerHTML = h;
     fitNums(el, '.r-w-big'); // 4g
     fitNums(el, '.r-hyou td b', { min: 9, grow: true }); // 4g＋MIKIRE S2：表の点は数の途中で折らない＝9px まで縮め、それでも入らない時は表を広げて横に流す
-    fitNums(el, '.r-hyou td small', { min: 8, space: true, grow: true }); // MIKIRE S2：順位と点（1位 −99,900）は空白の所でだけ折る
+    fitNums(el, '.r-hyou td small', { min: 10, space: true, grow: true }); // MIKIRE S2：順位と点（1位 −99,900）は空白の所でだけ折る // NAMEALL6：10px より小さくせず、入らない時は「1位」と点を2段に（隣の列とくっつけない）
     fitFive(el, '.r-hyou', 'thead .nm'); // NAMEWRAP v3（12-11 司さん）：表の頭の名前は5字が1行に入る大きさ・6字からは…（2行にしない）
     const wrap = el.querySelector('.r-hyou-wrap');
     if (wrap) wrap.scrollTop = wrap.scrollHeight;
@@ -3020,6 +3020,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     readCells();
     const c = liveCalc();
     for (const inp of el.querySelectorAll('[data-c]')) inp.placeholder = sugText(c, Number(inp.dataset.c));
+    fitInp([...el.querySelectorAll('[data-c]'), el.querySelector('#eLost')]); // NAMEALL6：長い桁（1,234,500）も欄に入る大きさ
     el.querySelector('#eSum').outerHTML = sumLine(c);
     drawKam();
   }
@@ -3505,8 +3506,9 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       // 勧めた残りは押せば値になる（全部を選ぶ＝打てば上書き）
       inp.addEventListener('focus', () => { const lt = lastTap(Number(inp.dataset.c)); if (lt !== null) { inp.value = boxNum(lt); liveUpdate(); inp.select(); return; } if (inp.value.trim() !== '' || !inp.placeholder) return; inp.value = inp.placeholder; liveUpdate(); inp.select(); });
       // 絵 nyuryoku4 ③＝枠の素点は「20,100」と区切って見せる（打っている間はそのまま・離れたら区切る）
-      inp.addEventListener('blur', () => { const v = toInt(inp.value); if (!Number.isNaN(v)) { inp.value = boxNum(v); readCells(); } });
+      inp.addEventListener('blur', () => { const v = toInt(inp.value); if (!Number.isNaN(v)) { inp.value = boxNum(v); readCells(); fitInp([inp]); } });
     }
+    fitInp([...el.querySelectorAll('[data-c]'), q('#eLost')]); // NAMEALL6：開いた時の値（直す時の 1,234,500 等）も欄に入る大きさ
     if (q('#eLost')) q('#eLost').addEventListener('input', liveUpdate);
     // 数字鍵盤（A17＝kenban.mjs の wireKeypad）：箱に入った時の最初の数の鍵は中身を置き換える（勧めた残りも打ち直せる）・入ってすぐ − 1 0 は −10
     if (q('#eKp')) wireKeypad(el, { boxes: () => [...el.querySelectorAll('[data-c]'), ...(q('#eLost') ? [q('#eLost')] : [])], spec: () => KP_SPEC, onChange: liveUpdate });

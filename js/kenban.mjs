@@ -10,6 +10,7 @@
  * keypadHtml(spec) → 鍵盤の HTML（id は付けない＝1頁に2つ在っても混ざらない）
  * wireKeypad(host, { boxes, spec, onChange }) → 箱の focus で鍵盤を出す・鍵を押したら字を作る。host の中の .kp と .kp-sp を使う
  */
+import { fitInp } from './fit-num.mjs'; // NAMEALL6：点の欄の字は fit-num と同じ測り方
 const KEYS = (dec) => [['1'], ['2'], ['3'], ['bs', '⌫', '1字消す'], ['4'], ['5'], ['6'], ['neg', '−', '＋−を替える'], ['7'], ['8'], ['9'], ['next', '↓', '次の箱へ'], dec ? ['dot', '.', '小数点'] : ['000'], ['0'], ['ok', '✓', '閉じる']];
 
 export function kpPress(text, key, spec = {}, fresh = false) {
@@ -55,17 +56,10 @@ function keysHtml(spec) {
 
 // P-c（11-28）＝.box は 72px（6字）。10桁（2,000,000,000＝13字）が切れない様に、字が7字以上の時だけ字の数に合わせて広げる（6字以下は今のまま）
 // MIKIRE 12-07：点の欄（.r-er-v）は列の幅が決まっている＝広げず、字が欄を越える時だけ字を縮める（数は切らない・最小 11px）
+// NAMEALL6（12-12）：input の字の幅は scrollWidth に出ない（1,234,500 が欄を越えても縮まなかった）＝fit-num の fitInp（欄と同じ字の形で測る）に任せる
 export function fitInput(x) {
   if (!x || !x.style || typeof getComputedStyle !== 'function') return;
-  x.style.fontSize = '';
-  for (let i = 0; i < 3; i++) {
-    const w = x.clientWidth, sw = x.scrollWidth;
-    if (!w || sw <= w) break;
-    const fs = parseFloat(getComputedStyle(x).fontSize), pad = parseFloat(getComputedStyle(x).paddingLeft) + parseFloat(getComputedStyle(x).paddingRight);
-    const nf = Math.max(11, Math.floor(fs * (w - pad) / (sw - pad) * 10) / 10);
-    if (nf >= fs) break;
-    x.style.fontSize = nf + 'px';
-  }
+  fitInp([x], 11);
 }
 export function fitBox(x) {
   if (x && x.classList && x.classList.contains('r-er-v')) { fitInput(x); return; }
