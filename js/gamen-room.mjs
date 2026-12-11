@@ -49,7 +49,7 @@ import { pickStart } from './rules-memory.mjs'; // A20 §1-7：途中で人数�
 import { rulesOk } from '../lib/rules.mjs';
 import { comboOf, playersLabel } from '../lib/players-label.mjs'; // yon3 v1.1 §4 止め2・止め6
 import { mulS } from '../lib/safe-int.mjs'; // A18 §2：画面で掛けない（safe の外は null）
-import { fitNums } from './fit-num.mjs'; // 4g：窓と表の大きい数が枠を越える時だけ縮める
+import { fitNums, fitWide } from './fit-num.mjs'; // 4g：窓と表の大きい数が枠を越える時だけ縮める
 import { wireKeypad } from './kenban.mjs'; // A17：点の鍵盤も A8 の部品（−→1→0 で −10・入っている数は最初の数で置き換え・他の釦を押しても下の空きを残す）
 
 const WRITE_READY = true; // 2d：倉庫の mj_read が入った（送る所は sendOutbox・直に送るのは開催の始めの startShared だけ）
@@ -870,12 +870,12 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       return { ok: false, h };
     }
     const avg = rb === 'avg_pt' ? avgPtText : rb === 'avg_rank' ? avgRankText : null;
-    h += '<div class="r-tc" id="tAll"><div class="r-tc-h">全体の順位　' + esc(lgName) + '（' + RB_HEAD[rb] + '・' + r.count + '半荘）</div><table><tr><th>順位</th><th>合計pt</th>' + (avg ? '<th>' + RB_HEAD[rb] + '</th>' : '') + '<th>半荘</th><th>うちチップ等</th></tr>';
+    h += '<div class="r-tc" id="tAll"><div class="r-tc-h">全体の順位　' + esc(lgName) + '（' + RB_HEAD[rb] + '・' + r.count + '半荘）</div><div class="r-tc-wrap"><table><tr><th>順位</th><th>合計pt</th>' + (avg ? '<th>' + RB_HEAD[rb] + '</th>' : '') + '<th>半荘</th><th>うちチップ等</th></tr>';
     for (const x of r.rows) {
-      h += '<tr data-m="' + esc(x.member_id) + '"><td><span class="r-rk">' + (x.rank === null ? '' : x.rank) + '</span>' + esc(x.name) + '</td><td class="' + sign(x.pt10) + '">' + fmtPt(x.pt10) + '</td>' +
+      h += '<tr data-m="' + esc(x.member_id) + '"><td><span class="r-rk">' + (x.rank === null ? '' : x.rank) + '</span><span class="nm">' + esc(x.name) + '</span></td><td class="' + sign(x.pt10) + '">' + fmtPt(x.pt10) + '</td>' +
         (avg ? '<td>' + (x.n ? avg(x) : '') + '</td>' : '') + '<td>' + x.n + '</td><td class="' + sign(x.extra10) + '">' + (x.extra10 ? fmtPt(x.extra10) : '0') + '</td></tr>';
     }
-    h += '</table></div>';
+    h += '</table></div></div>'; // NAMEWRAP 12-11：表が箱より広い時は横に流す（名前を折らない）
     return { ok: true, h };
   }
   const rankBlock = () => rankOut().h;
@@ -883,6 +883,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   const resBar = (title) => VIEW ? { back: '対局', onBack: () => { page = 'room'; result = false; render(); }, title } : { back: 'ホーム', title }; // LGFIX v4 F5b
   function wireResult() {
     const q = (x) => el.querySelector(x);
+    fitWide(el, '.r-tc table', '.nm'); // NAMEWRAP 12-11：順位の表の名前は字の途中で折らない
     if (q('#tAgain')) q('#tAgain').onclick = () => { since = null; sync(); };
     if (q('#sAgain')) q('#sAgain').onclick = () => { since = null; sync(); };
     if (q('#sTochu')) q('#sTochu').onclick = () => { page = 'tochu'; render(); };
@@ -1274,6 +1275,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     fitNums(el, '.r-w-big'); // 4g
     fitNums(el, '.r-hyou td b', { min: 9, grow: true }); // 4g＋MIKIRE S2：表の点は数の途中で折らない＝9px まで縮め、それでも入らない時は表を広げて横に流す
     fitNums(el, '.r-hyou td small', { min: 8, space: true, grow: true }); // MIKIRE S2：順位と点（1位 −99,900）は空白の所でだけ折る
+    fitNums(el, '.r-hyou .nm', { min: 10, grow: true }); // NAMEWRAP 12-11：表の頭の名前は字の途中で折らない＝10px まで縮め、それでも入らない時は表を広げて横に流す
     const wrap = el.querySelector('.r-hyou-wrap');
     if (wrap) wrap.scrollTop = wrap.scrollHeight;
     wireRoom(); wireBands(); wireLgEnd('r');
@@ -1442,7 +1444,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
         h += '<div class="r-tc-t r-tc-hk"><span data-tk="' + esc(hd) + '">' + esc((t && t.label) || '卓') + '</span>' + sel + '</div><div class="r-tc-wrap"><table class="r-tc-mini"><tr><th>順位</th><th>pt</th></tr>'; // コンサル 12-01：1回戦＝1半荘＝回の列は pt と同じ数＝出さない
         for (const x of tr.rows) {
           if (r && rs.length >= 2 && !r.members.includes(x.member_id)) continue;
-          h += '<tr data-m="' + esc(x.member_id) + '"><td><span class="r-rk">' + (x.rank === null ? '' : x.rank) + '</span>' + esc(x.name) + '</td><td class="' + sign(x.pt10) + '">' + fmtPt(x.pt10) + '</td></tr>';
+          h += '<tr data-m="' + esc(x.member_id) + '"><td><span class="r-rk">' + (x.rank === null ? '' : x.rank) + '</span><span class="nm">' + esc(x.name) + '</span></td><td class="' + sign(x.pt10) + '">' + fmtPt(x.pt10) + '</td></tr>';
         }
         h += '</table></div>';
       }
@@ -1452,6 +1454,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   }
   function wireTochu() {
     const q = (s) => el.querySelector(s);
+    fitWide(el, '.r-tc table', '.nm'); // NAMEWRAP 12-11：順位の表の名前は字の途中で折らない
     if (q('#tAgain')) q('#tAgain').onclick = () => { since = null; sync(); };
     for (const x of el.querySelectorAll('[data-tkai]')) x.onchange = (e) => { if (!tKai) tKai = new Map(); tKai.set(x.dataset.tkai, Number(e.target.value)); render(); }; // 5w §4 // since を付けずに読む（readSt も false の間は付けない）
     wireBands();
@@ -1525,7 +1528,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   // 0回目（行が0）の表の頭＝卓の人が在れば名前の列・無ければ［＋名前］×n。押すと人を選ぶ（決めるだけ・点の画面へは行かない）
   function renderHead(ps) {
     const off = shut() ? ' disabled' : ''; // 終えた部屋は卓の席を決めない（人を選ぶ頁へ行かない）
-    const cells = ps ? ps.map((m) => '<th><button type="button" class="r-nm" data-seats="1"' + off + ' aria-label="' + esc(nameOf(m)) + '・人を選び直す">' + esc(nameOf(m)) + '</button></th>')
+    const cells = ps ? ps.map((m) => '<th><button type="button" class="r-nm" data-seats="1"' + off + ' aria-label="' + esc(nameOf(m)) + '・人を選び直す"><span class="nm">' + esc(nameOf(m)) + '</span></button></th>')
       : Array.from({ length: n }, () => '<th><button type="button" class="r-nm r-nm-add" data-seats="1"' + off + '>＋名前</button></th>');
     return '<div class="r-hyou-wrap"><table class="r-hyou"><thead><tr><th></th>' + cells.join('') + '</tr></thead></table></div>';
   }
@@ -1784,7 +1787,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const moP = mo ? Object.fromEntries((v.windows || []).map((w) => [w.member_id, (mo[w.member_id] || 0) - chipIn10(v, w)])) : null; // 紙の pt だけ
     const moC = chipAny(v) ? Object.fromEntries((v.windows || []).map((w) => [w.member_id, w.mochiChip || 0])) : null;
     const ppl = tablePpl(v);
-    let h = '<div class="r-hyou-wrap"><table class="r-hyou"><thead><tr><th></th>' + ppl.map((p) => '<th>' + esc(p.name) + '</th>').join('') + '</tr></thead><tbody>';
+    let h = '<div class="r-hyou-wrap"><table class="r-hyou"><thead><tr><th></th>' + ppl.map((p) => '<th><span class="nm">' + esc(p.name) + '</span></th>').join('') + '</tr></thead><tbody>';
     if (mo && Object.values(moP).some((x) => x !== 0)) h += '<tr class="r-mochi" id="rMochiRow"><th><small>対局前の得点</small></th>' + ppl.map((p) => { const x = moP[p.member_id] || 0; return '<td><b class="' + sign(x) + '">' + fmtPt(x) + '</b><small>それまで</small></td>'; }).join('') + '</tr>';
     if (moC) h += '<tr class="r-mochi" id="rMochiChipRow"><th><small>対局前のチップ</small></th>' + ppl.map((p) => { const x = moC[p.member_id] || 0; return '<td><b class="' + sign(x) + '">' + fmtCnt(x) + '</b><small>枚</small></td>'; }).join('') + '</tr>'; // 4k §1-7
     for (const r of v.rows) {

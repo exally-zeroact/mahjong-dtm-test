@@ -42,3 +42,31 @@ export function fitNums(root, sel, opts) {
     t.style.minWidth = Math.ceil(t.getBoundingClientRect().width + (px + 1) * cols) + "px";
   }
 }
+// NAMEWRAP 12-11：順位の表（.r-tc・幅は中身で決まる表）の名前は字の途中で折らない。表が箱より広い時だけ名前の字を
+// 同じだけ縮める（下限 opts.min・既定 10px）。下限でも入らない時：横に流せる箱（overflow-x:auto）ならそのまま流す、
+// 流せない箱なら最後の手として名前を折る（…で隠さない＝MIKIRE 12-07 の決め）。
+export function fitWide(root, tableSel, nameSel, opts) {
+  if (!root || typeof root.querySelectorAll !== "function") return;
+  const min = opts && opts.min > 0 ? opts.min : 10;
+  for (const t of root.querySelectorAll(tableSel)) {
+    const box = t.parentElement; if (!box) continue;
+    const nms = [...t.querySelectorAll(nameSel)];
+    if (!nms.length) continue;
+    for (const e of nms) { e.style.fontSize = ""; e.style.whiteSpace = ""; e.style.overflowWrap = ""; }
+    const bs = getComputedStyle(box);
+    const room = () => box.clientWidth - parseFloat(bs.paddingLeft) - parseFloat(bs.paddingRight);
+    for (let i = 0; i < 4; i++) {
+      const over = t.getBoundingClientRect().width - room();
+      if (over <= 0.5) break;
+      const wMax = Math.max(...nms.map((e) => e.getBoundingClientRect().width));
+      if (!(wMax > 0)) break;
+      const fs = parseFloat(getComputedStyle(nms[0]).fontSize);
+      const nf = Math.max(min, Math.floor(fs * Math.max(0, wMax - over - 1) / wMax * 10) / 10);
+      if (nf >= fs) break;
+      for (const e of nms) e.style.fontSize = nf + "px";
+    }
+    if (t.getBoundingClientRect().width - room() > 0.5 && !/auto|scroll/.test(bs.overflowX)) {
+      for (const e of nms) { e.style.whiteSpace = "normal"; e.style.overflowWrap = "anywhere"; }
+    }
+  }
+}

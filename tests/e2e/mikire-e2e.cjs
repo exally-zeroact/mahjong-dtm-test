@@ -345,7 +345,7 @@ function MEASURE(fitSel) {
       }
     }
   }
-  // 7 namesplit（NAMEWRAP 12-11）：人の名前が字の途中で次の行へ折れる。赤＝点の表（.r-hyou・表を広げて入れる所）では折れたら全部／他は 10px の字なら箱の幅に1行で入るのに折れた時
+  // 7 namesplit（NAMEWRAP 12-11）：人の名前が字の途中で次の行へ折れる。赤＝点の表（.r-hyou・表を広げて入れる所）では折れたら全部／他は 10px の字なら箱の幅に1行で入るのに折れた時（他は名前だけの欄＝字が名前そのものの時。リーグ名の中の字・文の中の名前は数えない）
   const NM = (window.__mkNames || []).filter((x) => x.length >= 2);
   if (NM.length) {
     const cv = (window.__nmCv ||= document.createElement('canvas').getContext('2d'));
@@ -366,7 +366,7 @@ function MEASURE(fitSel) {
               const bs = S(bx), avail = bx.clientWidth - parseFloat(bs.paddingLeft) - parseFloat(bs.paddingRight);
               const ps = S(p); cv.font = [ps.fontStyle, ps.fontWeight, '10px', ps.fontFamily].join(' ');
               const w10 = cv.measureText(nm).width;
-              if (p.closest('.r-hyou') || w10 <= avail + 0.5) push('namesplit', p, '名前「' + nm + '」が ' + tops.size + ' 行に折れる（10px で ' + r1(w10) + ' ／ 箱 ' + r1(avail) + '）');
+              if (p.closest('.r-hyou') || (t.trim() === nm && w10 <= avail + 0.5)) push('namesplit', p, '名前「' + nm + '」が ' + tops.size + ' 行に折れる（10px で ' + r1(w10) + ' ／ 箱 ' + r1(avail) + '）');
             }
           }
           i = t.indexOf(nm, i + 1);
@@ -688,7 +688,8 @@ const BREAKS = [
   ['空の欄の薄い字が切れる（placeholder）', ['ph'], `const i = document.createElement('input'); i.placeholder = 'パスワード（6文字以上）'; i.style.cssText = 'width:120px;font-size:16px'; document.querySelector('main').appendChild(i);`],
   ['字が箱からはみ出す（visible）', ['spill'], `const d = document.createElement('div'); d.style.cssText = 'width:80px;white-space:nowrap'; d.textContent = 'はみ出す字はみ出す字はみ出す字'; document.querySelector('main').appendChild(d);`],
   ['表の升の数が途中で折れる（break-all）', ['numsplit'], `const t = document.createElement('table'); t.innerHTML = '<tr><td style="width:40px;max-width:40px"><small style="display:block;font-size:11px;word-break:break-all">1位 −99,900</small></td></tr>'; document.querySelector('main').appendChild(t);`],
-  ['点の表の頭で名前が途中で折れる', ['namesplit'], `const t = document.createElement('table'); t.className = 'r-hyou'; t.style.cssText = 'width:60px;table-layout:fixed'; t.innerHTML = '<thead><tr><th style="width:60px;font-size:15px;word-break:break-all">こっちゃん</th></tr></thead>'; document.querySelector('main').appendChild(t);`],
+  ['点の表の頭で名前が途中で折れる', ['namesplit'], `const t = document.createElement('table'); t.className = 'r-hyou'; t.style.cssText = 'width:40px;table-layout:fixed'; t.innerHTML = '<thead><tr><th style="width:40px;font-size:15px;word-break:break-all">こっちゃん</th></tr></thead>'; document.querySelector('main').appendChild(t);`],
+  ['順位の表の名前だけの欄が 10px なら入るのに折れる', ['namesplit'], `const t = document.createElement('table'); t.innerHTML = '<tr><td style="width:56px;max-width:56px;font-size:20px;word-break:break-all">こっちゃん</td></tr>'; document.querySelector('main').appendChild(t);`],
   ['画面より高い fixed の窓（流せない）', ['fixed-v'], `const o = document.createElement('div'); o.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.3)'; const c = document.createElement('div'); c.style.cssText = 'height:2000px;background:#fff'; const b = document.createElement('button'); b.textContent = '決める'; c.appendChild(b); const b2 = document.createElement('button'); b2.textContent = '下の釦'; b2.style.cssText = 'position:absolute;top:1900px'; c.style.position = 'relative'; c.appendChild(b2); o.appendChild(c); document.body.appendChild(o);`],
 ];
 // BAND の壊し：帯の下へ固定した釦／帯の分の空きを外して頁の一番下の釦を帯の下へ

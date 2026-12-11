@@ -60,13 +60,14 @@
 .r-hyou-wrap { max-height: 644px; overflow: auto; -webkit-overflow-scrolling: touch; background: var(--c-men); border: 1px solid var(--c-sen); border-radius: 12px; }
 .r-hyou { width: 100%; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; table-layout: fixed; }
 .r-hyou th, .r-hyou td { padding: 0 2px; text-align: center; border-bottom: 1px solid var(--c-sen); }
-.r-hyou thead th { position: sticky; top: 0; z-index: 1; height: 40px; padding: 2px; font-size: 15px; font-weight: 700; line-height: 1.2; background: var(--c-men); white-space: normal; overflow-wrap: anywhere; word-break: break-all; } /* MIKIRE 12-07：長い名前は…で隠さず折り返して全部見せる（コンサルの決め） */
+.r-hyou thead th { position: sticky; top: 0; z-index: 1; height: 40px; padding: 2px; font-size: 15px; font-weight: 700; line-height: 1.2; background: var(--c-men); white-space: normal; } /* MIKIRE 12-07：長い名前は…で隠さず折り返して全部見せる（コンサルの決め） */
 .r-hyou thead th:first-child, .r-hyou tbody th, .r-hyou tfoot th { width: 42px; }
 .r-hyou tbody th { font-size: 14px; font-weight: 400; color: var(--c-ji-usui); }
 .r-hyou tbody td { height: 56px; }
 .r-hyou td b { display: block; white-space: nowrap; font-size: 17px; font-weight: 700; }
 /* 0回目の名前の列（押すと人を選ぶ）＝15px の字・高さ36・押す所は ::after で44 */
-.r-nm { position: relative; width: 100%; padding: 0 2px; font: inherit; font-size: 15px; font-weight: 700; border: 0; border-radius: 8px; background: transparent; color: var(--c-ji); height: auto; min-height: 36px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; word-break: break-all; }
+.r-nm { position: relative; width: 100%; padding: 0 2px; font: inherit; font-size: 15px; font-weight: 700; border: 0; border-radius: 8px; background: transparent; color: var(--c-ji); height: auto; min-height: 36px; line-height: 1.2; white-space: normal; }
+.r-hyou .nm { display: block; white-space: nowrap; word-break: keep-all; } /* NAMEWRAP 12-11：名前は1行・入らない時は js の fitNums が縮めて表を広げる（字の途中で折らない・…で隠さない） */
 .r-nm::after { content: ""; position: absolute; inset: -4px 0; }
 .r-nm-add { font-size: 14px; background: var(--c-seg); color: var(--c-kon); }
 .r-hyou td small { display: block; margin-top: 2px; font-size: 11px; line-height: 1.2; color: var(--c-ji-usui); white-space: nowrap; } /* MIKIRE S2：数の途中で折らない＝入らない時は js/fit-num.mjs が縮め、空白の所で折る */
@@ -284,6 +285,7 @@ html.mj-swband-on .nm-gate { padding-bottom: calc(16px + var(--mj-swband-h)); }
 .lg-owari { margin-left: 8px; font-size: 12px; font-weight: 600; }
 .lg-heya { font-size: 12px; font-weight: 600; } /* A24③ 見出しは「部屋 ○○」と小さく・行の主はリーグの名 */
 .lg-roster .lg-mem { flex-wrap: wrap; }
+.lg-roster .lg-mem .row-name { min-width: 0; max-width: 100%; white-space: nowrap; } /* NAMEWRAP 12-11：名前は1行＝js の fitNums が縮める */
 .lg-roster .lg-ed { flex-wrap: wrap; gap: 8px; }
 .lg-roster .lg-ed .h-in { flex: 1 1 140px; }
 .lg-gone { margin-left: 28px; }
@@ -484,5 +486,5 @@ html.mj-swband-on .nm-gate { padding-bottom: calc(16px + var(--mj-swband-h)); }
 .r-mochi-li > .b, .r-hist-what, .r-mbrow > .row-name { min-width: 0; overflow-wrap: anywhere; }
 .chips button { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
 .r-tc th { white-space: normal; }
-.r-tc td:first-child { white-space: normal; overflow-wrap: anywhere; text-align: left; } /* 途中経過の順位表＝名の欄だけ折り返し、数の欄は1行 */
+.r-tc td:first-child { white-space: nowrap; text-align: left; } /* NAMEWRAP 12-11：名の欄も1行（名前を字の途中で折らない）＝広すぎる時は js の fitWide が名前を縮める */
 .r-sec-n { margin-left: 1em; } /* 名簿の見出しの「n／4」＝前の全角空白は行末で箱の外へぶら下がる（280で12px）＝空白をやめて間は余白で取る */
