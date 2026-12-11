@@ -281,7 +281,7 @@ function MEASURE(fitSel) {
   };
   let lwFz = null;
   // NAMEALL（12-11 テスト版 280 の点を入れる行で名前の欄が 0 幅に潰れた＝見えない物は他の測りが飛ばす）：名前の箱が潰れて字が見えないのは赤
-  for (const e of body.querySelectorAll('.nm5')) { if (!(e.textContent || '').trim() || !e.parentElement || !vis.has(e.parentElement)) continue; const s0 = S(e); if (s0.display === 'none' || s0.visibility === 'hidden') continue; const w0 = e.getBoundingClientRect().width; if (w0 < 0.5 * parseFloat(s0.fontSize)) push('name5', e, '名前の箱が潰れて字が見えない（幅 ' + r1(w0) + 'px）'); }
+  for (const e of body.querySelectorAll('.nm5')) { if (!(e.textContent || '').trim() || !e.parentElement || !vis.has(e.parentElement)) continue; const s0 = S(e); if (s0.display === 'none' || s0.visibility === 'hidden') continue; const w0 = e.getBoundingClientRect().width; if (w0 < 0.5 * parseFloat(s0.fontSize)) push('name5', e, '名前の箱が潰れて字が見えない（幅 ' + r1(w0) + 'px）'); const mw = parseFloat(s0.maxWidth); if (!(mw <= 5 * parseFloat(s0.fontSize) + 2.5)) push('nm5max', e, '名前の箱の最大幅が5字分を越える（' + s0.maxWidth + '）＝6字からも…にならない'); }
   const overY = (e) => {
     if (!e.clientHeight || !e.firstChild) return 0;
     const rg = document.createRange(); rg.selectNodeContents(e);
@@ -732,6 +732,7 @@ const BREAKS = [
   ['6字からの名前が…なしで切れる', ['namecut'], `const d = document.createElement('div'); d.style.cssText = 'width:60px;overflow:hidden;white-space:nowrap;font-size:15px'; d.textContent = '山田太郎左衛門之助丸'; document.querySelector('main').appendChild(d);`],
   ['.nm5 で5字の名前が…で切れる', ['name5'], `const d = document.createElement('div'); d.innerHTML = '<span class="nm5" title="まっちゃん" style="display:inline-block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:30px;font-size:15px">まっちゃん</span>'; document.querySelector('main').appendChild(d);`],
   ['名前の箱が 0 幅に潰れる', ['name5'], `const d = document.createElement('div'); d.style.cssText = 'display:grid;grid-template-columns:minmax(0,1fr) 300px;width:200px'; d.innerHTML = '<span class="nm5" title="つかさ" style="display:inline-block;overflow:hidden;white-space:nowrap;min-width:0">つかさ</span><span>x</span>'; document.querySelector('main').appendChild(d);`],
+  ['名前の型の最大幅を上書きして6字からも全部出る', ['nm5max'], `const d = document.createElement('div'); d.innerHTML = '<span class="nm5" title="山田太郎左衛門之助丸" style="display:inline-block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%;font-size:15px">山田太郎左衛門之助丸</span>'; document.querySelector('main').appendChild(d);`],
   ['画面より高い fixed の窓（流せない）', ['fixed-v'], `const o = document.createElement('div'); o.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.3)'; const c = document.createElement('div'); c.style.cssText = 'height:2000px;background:#fff'; const b = document.createElement('button'); b.textContent = '決める'; c.appendChild(b); const b2 = document.createElement('button'); b2.textContent = '下の釦'; b2.style.cssText = 'position:absolute;top:1900px'; c.style.position = 'relative'; c.appendChild(b2); o.appendChild(c); document.body.appendChild(o);`],
 ];
 // BAND の壊し：帯の下へ固定した釦／帯の分の空きを外して頁の一番下の釦を帯の下へ

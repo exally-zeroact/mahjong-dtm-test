@@ -287,7 +287,7 @@ html.mj-swband-on .nm-gate { padding-bottom: calc(16px + var(--mj-swband-h)); }
 .lg-owari { margin-left: 8px; font-size: 12px; font-weight: 600; }
 .lg-heya { font-size: 12px; font-weight: 600; } /* A24③ 見出しは「部屋 ○○」と小さく・行の主はリーグの名 */
 .lg-roster .lg-mem { flex-wrap: wrap; }
-.lg-roster .lg-mem .row-name { min-width: 0; max-width: 100%; white-space: nowrap; } /* NAMEWRAP 12-11：名前は1行＝js の fitNums が縮める */
+.lg-roster .lg-mem .row-name { min-width: 0; white-space: nowrap; } /* NAMEWRAP 12-11：名前は1行／NAMEALL：最大幅は .nm5（5字分）に任せる（100% で上書きして6字からも全部出ていた） */
 .lg-roster .lg-ed { flex-wrap: wrap; gap: 8px; }
 .lg-roster .lg-ed .h-in { flex: 1 1 140px; }
 .lg-gone { margin-left: 28px; }
