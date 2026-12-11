@@ -56,6 +56,8 @@ body {
 .appbar h1 { position: absolute; left: 50%; transform: translateX(-50%); margin: 0; font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden; overflow-wrap: anywhere; text-align: center; } /* 4j：幅は js/appbar.mjs fitBar が決める */
 /* NAMEALL5：真ん中に入らない題は ‹戻る のすぐ右から右端まで（js/appbar.mjs fitBar が付ける） */
 .appbar h1.h1-left { position: static; left: auto; transform: none; flex: 0 1 auto; min-width: 0; text-align: left; }
+/* NAMEALL5 直し（CI 280 のリーグの部屋：題を左に寄せると右の釦［ルール］等が押されて字の途中で2行に割れた）＝右の釦は縮めない・折らない（縮むのは題だけ） */
+.appbar h1.h1-left ~ .bar-r, .appbar h1.h1-left ~ .appbar-r { flex-shrink: 0; white-space: nowrap; }
 .back {
   position: relative;
   display: inline-flex; align-items: center;
