@@ -496,7 +496,7 @@ html.mj-swband-on .nm-gate { padding-bottom: calc(16px + var(--mj-swband-h)); }
 .r-lw-row[aria-current="true"] { background: var(--c-kon-usui); }
 .r-lw-row .r-tk { justify-content: center; padding: 0; }
 .r-lw-slot { position: relative; height: 36px; min-width: 0; padding: 0 2px; white-space: nowrap; font: inherit; font-size: 14px; font-weight: 600; border: 1px solid var(--c-sen); border-radius: 18px; background: var(--c-men); color: var(--c-kon); }
-.r-lw-slot > span { display: block; overflow: hidden; white-space: nowrap; word-break: keep-all; }
+.r-lw-slot > span { display: block; overflow: hidden; white-space: nowrap; word-break: keep-all; text-overflow: ellipsis; } /* NAMEWRAP v3 と同じ：5字までは lwFit が入れる・6字からは… */
 .r-lw-slot::after { content: ""; position: absolute; inset: -4px 0; }
 .r-lw-empty { border-style: dashed; background: transparent; opacity: .6; }
 .r-lw-none { display: block; }

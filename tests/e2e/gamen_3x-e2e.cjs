@@ -227,6 +227,7 @@ const MUT = [
   { file: G, from: '      if (!ok) return;\n      backH.key = null;', to: '      backH.key = null;', name: '倉庫が弾いても席に入れる（S7）', only: 'S7' },
   { file: G, from: '    if (!H.p || H.p.k !== k) H.p = { k, op_id: uuid() };', to: '    H.p = { k, op_id: uuid() };', name: '押し直しで op_id を作り直す（S8）', only: 'S8' },
   { file: G, from: "      if (gone) { mochiForm.back = gone.member_id;", to: "      if (false) { mochiForm.back = gone.member_id;", name: '対局前の得点：消した人の名を見ない（S11）', only: 'S11' },
+  { file: G, from: "    } else if (same) { //", to: "    } else if (false) { //", name: 'DUPNAME 名簿にいる名前の［登録］に赤1行を出さない（S10）', only: 'S10' },
 ];
 
 (async () => {

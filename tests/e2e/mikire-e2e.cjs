@@ -289,7 +289,7 @@ function MEASURE(fitSel) {
     // 2 text：hidden／clip／ellipsis の箱で字が切れる（横・縦）
     const clipBox = (s.overflowX === 'hidden' || s.overflowX === 'clip' || s.textOverflow === 'ellipsis');
     const ov = over(e);
-    const hdNm = e.matches('.r-hyou thead .nm'); // NAMEWRAP v3（12-11 司さん「デフォで5文字はいるように」）：表の頭の名前は6字からは…で切ってよい・5字までは切れたら赤（name5）
+    const hdNm = e.matches('.r-hyou thead .nm, .r-lw-slot > span'); // LGTAKUWAKE：リーグの卓分けの札の名前も同じ決め // NAMEWRAP v3（12-11 司さん「デフォで5文字はいるように」）：表の頭の名前は6字からは…で切ってよい・5字までは切れたら赤（name5）
     if (hdNm && ov > 1 && [...(e.textContent || '').trim()].length <= 5) push('name5', e, '5字までの名前が…で切れる（' + r1(ov) + 'px 足りない）');
     else if (!hdNm && clipBox && (e.innerText || '').trim() && ov > 1) push('text', e, '字の幅が箱を ' + r1(ov) + 'px 越える');
     const ovy = (s.overflowY === 'hidden' || s.overflowY === 'clip') && s.display !== 'inline' ? overY(e) : 0;
@@ -318,7 +318,7 @@ function MEASURE(fitSel) {
           if (tw > inner + 1) push('ph', e, '薄い字「' + e.placeholder + '」' + r1(tw) + ' > ' + r1(inner));
         }
       }
-      else if (e.tagName !== 'SELECT' && ov > 1) push('btn-text', e, '字が釦の外へ ' + r1(ov) + 'px');
+      else if (e.tagName !== 'SELECT' && ov > 1 && !e.matches('.r-lw-slot')) push('btn-text', e, '字が釦の外へ ' + r1(ov) + 'px');
     }
     // 5 fixed-v：fixed の窓の中の物が画面の上下を越え、流して出せない
     if ((b.bottom > vh + 1 || b.top < -1) && b.height > 0) {
