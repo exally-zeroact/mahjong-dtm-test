@@ -63,8 +63,9 @@ body {
   display: inline-flex; align-items: center;
   min-height: 36px; font-size: 14px;
   color: var(--c-kon); text-decoration: none;
+  min-width: 0; /* HDR280：1行の字でも縮められる（下限は fitBar の minWidth） */
 }
-.back-t { min-width: 0; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; word-break: break-all; } /* 4j：戻るの字は題の左まで */
+.back-t { min-width: 0; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* 4j：戻るの字は題の左まで・HDR280（12-13）：1行で …（全部の名は title・行の高さ 1.5＝日本語の字の上下を箱で切らない） */
 .back::after { content: ""; position: absolute; inset: -4px -8px; }
 main { padding: 16px; max-width: 640px; margin: 0 auto; }
 .home { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
