@@ -260,8 +260,8 @@ async function run(br, port) {
       ok('T1 卓が12本並ぶ（卓1〜卓12）', tl.length === 12 && tl.every((x, i) => x.t === '卓' + (i + 1)), tl.map((x) => x.t));
       ok('T1 開いた時は卓1', tl[0] && tl[0].on);
       ok('T1 題は「日付 卓1」・‹ リーグの名前', (await title(A.pg)) === Number(TODAY.slice(5, 7)) + '/' + Number(TODAY.slice(8, 10)) + ' 卓1' && ((await txt(A.pg, '#barBack')) || '').includes('金曜リーグ'), [await title(A.pg), await txt(A.pg, '#barBack')]);
-      const hs = await A.pg.evaluate(() => [...document.querySelectorAll('#rTaku .r-tk')].map((b) => Math.round(b.getBoundingClientRect().height)));
-      ok('T1 卓のボタンは高さ36（14px 字・卓12＋今の卓の［…］＋［＋卓］＝14）', hs.length === 14 && hs.every((h) => h === 36), hs);
+      const hs = await A.pg.evaluate(() => [...document.querySelectorAll('#rTaku .r-tk, #rTaku #rTkDel')].map((b) => Math.round(b.getBoundingClientRect().height)));
+      ok('T1 卓のボタンは高さ36（14px 字・卓12＋今の卓の［…］＋［＋卓］＋［消す］＝14・TKDEL：［消す］は .btn-s になった＝#rTkDel で数える）', hs.length === 14 && hs.every((h) => h === 36), hs);
       let reach = 0;
       for (let i = 12; i >= 1; i--) { await tapTab(A.pg, T(i)); if ((await onTab(A.pg)) === T(i) && (await title(A.pg)).endsWith(' 卓' + i) && (await tabVisible(A.pg))) reach++; }
       ok('T1 12本の全部に届く（押すとその卓・題・見える所）', reach === 12, reach);
