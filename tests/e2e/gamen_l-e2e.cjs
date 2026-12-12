@@ -745,7 +745,7 @@ const MUT = [
   { file: 'league.html', from: '<div class="list">\n    <div class="li"><span>並べる数</span>', to: '<input class="box" id="fMin" value="10"><div class="list">\n    <div class="li"><span>並べる数</span>', name: '規定の半荘数の欄を戻す（L1）', only: 'L1' },
   { file: G, from: 'min_games: 0, players_main: chk.rules.players', to: 'min_games: 10, players_main: chk.rules.players', name: 'min_games を 10 で送る（L1）', only: 'L1' },
   { file: 'league.html', from: '  <h3 class="sec">ほかの打ち方</h3>\n  <div class="list" id="fAlt"></div>\n', to: '  <div class="list" id="fAlt" hidden></div>\n', name: 'LGMIX ほかの打ち方の節を出さない（L1）', only: 'L1' },
-  { file: G, from: "if (v.rules_alt2 !== undefined) p.op.rules_alt2 = v.rules_alt2; // LGMIX stop3", to: "p.op.rules_alt2 = v.rules_alt2 ?? null; // LGMIX stop3", name: 'LGMIX 作るで切でも rules_alt2 の鍵を送る（L1）', only: 'L1' },
+  { file: G, from: "    if (v.rules_alt2 !== undefined) op.rules_alt2 = v.rules_alt2;\n", to: "    op.rules_alt2 = v.rules_alt2 ?? null;\n", name: 'LGMIX 作るで切でも rules_alt2 の鍵を送る（L1・v5＝作るは submitNew）', only: 'L1' },
   { file: G, from: "      p.op.rules_alt = v.rules_alt; // LGMIX §3", to: "      if (v.rules_alt) p.op.rules_alt = v.rules_alt; // LGMIX §3", name: 'LGMIX 直すで rules_alt null の鍵を送らない（L1）', only: 'L1' },
   { file: G, from: "if (v.rules_alt2 !== undefined) p.op.rules_alt2 = v.rules_alt2; // LGMIX stop4", to: "if (v.rules_alt2) p.op.rules_alt2 = v.rules_alt2; // LGMIX stop4", name: 'LGMIX 直すで切った alt2 を送らない（L1）', only: 'L1' },
   { file: G, from: "if (a) a.on = !a.on;", to: "if (a) a.on = true;", name: 'LGMIX 入切が切に戻らない（L1）', only: 'L1' },
