@@ -398,6 +398,19 @@ function MEASURE(fitSel) {
           if (tops.size > 1) { push('numsplit', e, '数「' + m[0] + '」が ' + tops.size + ' 行に折れる'); break; }
         }
       }
+      // BIG8-YOMU（12-12）tinyname＝点の表の頭の名前の字が 8px（名前の下限 NM5_MIN）未満は赤（fitFive が前の…の幅を外さず測り直し、幅が変わるたびに 8.2→4.4px と縮み続けた）
+      if (e.matches('.r-hyou thead .nm') && (e.textContent || '').trim()) { const fn = parseFloat(S(e).fontSize); if (fn < 7.95) push('tinyname', e, '表の頭の名前「' + e.textContent.trim() + '」の字が ' + Math.round(fn * 10) / 10 + 'px（8px 未満）'); }
+      // BIG8-YOMU（12-12 コンサル：280 の部屋の表で 8桁の pt が 7px＝読めない）tinynum＝数（2字以上）の字が 10px 未満は赤・numcomma＝pt（小数1桁の数）が 1,000 以上で「,」が無いのは赤（素点・額は「,」付き＝そろえる）
+      const fz = parseFloat(S(e).fontSize);
+      for (const n of e.childNodes) {
+        if (n.nodeType !== 3) continue;
+        const tx = n.textContent; if (tx.includes('://')) continue;
+        if (fz < 9.95) { const m = tx.match(/[−\-+]?\d[\d,.]*\d/); if (m) { push('tinynum', e, '数「' + m[0] + '」の字が ' + Math.round(fz * 10) / 10 + 'px（10px 未満）'); break; } }
+      }
+      for (const n of e.childNodes) {
+        if (n.nodeType !== 3) continue;
+        const m = n.textContent.match(/(^|[^\d,.])([−\-+]?\d{4,}\.\d)(?![\d.])/); if (m) { push('numcomma', e, 'pt「' + m[2] + '」に「,」が無い'); break; }
+      }
     }
   }
   // NAMEALL7 直し（fba0994 の絵 280：数の間を空けようとして4人の点の表が箱より広がり右の列が切れた）：4人までの点の表（頭の列＋4列まで）は箱（.r-hyou-wrap）に入る＝横に流れたら赤（hyouscroll）
@@ -790,6 +803,9 @@ function whereCss(sel) {
 
 /* ── 自分の確かめ（わざと壊す） ── */
 const BREAKS = [
+  ['10px 未満の数（BIG8-YOMU）', ['tinynum'], `const d = document.createElement('p'); d.style.cssText = 'font-size:7px'; d.textContent = '+12,000,059.4'; document.querySelector('main').appendChild(d);`],
+  ['表の頭の名前が 8px 未満（BIG8-YOMU）', ['tinyname'], `const d = document.createElement('table'); d.className = 'r-hyou'; d.innerHTML = '<thead><tr><th><span class="nm" style="font-size:4.4px">こっちゃん</span></th></tr></thead>'; document.querySelector('main').appendChild(d);`],
+  ['「,」の無い pt（BIG8-YOMU）', ['numcomma'], `const d = document.createElement('p'); d.textContent = '計 +12000059.4'; document.querySelector('main').appendChild(d);`],
   ['600px の箱（横へ流れる・画面を越える）', ['hscroll', 'out'], `const d = document.createElement('div'); d.style.cssText = 'width:600px;height:20px;background:red'; d.textContent = 'x'; document.querySelector('main').appendChild(d);`],
   ['切れる字（hidden の箱に nowrap の長い字）', ['text'], `const d = document.createElement('div'); d.style.cssText = 'width:120px;overflow:hidden;white-space:nowrap'; d.textContent = '寿限無寿限無五劫の擦り切れ海砂利水魚の水行末雲来末風来末'; document.querySelector('main').appendChild(d);`],
   ['… で切れる字（ellipsis）', ['text'], `const d = document.createElement('p'); d.style.cssText = 'width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'; d.textContent = 'WWWWWWWWWWWWWWWWWWWW'; document.querySelector('main').appendChild(d);`],

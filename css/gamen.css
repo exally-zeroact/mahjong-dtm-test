@@ -542,3 +542,20 @@ html.mj-swband-on .nm-gate { padding-bottom: calc(16px + var(--mj-swband-h)); }
   .r-lw-row { grid-template-columns: 36px repeat(var(--lw-w), minmax(0, 1fr)); gap: 2px; padding: 2px; }
   .r-lw-slot { padding: 0; }
 }
+
+/* BIG8-YOMU（12-12 コンサル「読めん」）：点の表の数は 10px より小さくしない＝4人の表に入らない時は js の hyouFit が .r-stk を付け、
+   回ごとに人を縦に並べる（1人1行「名前　pt　順位 素点」・入らなければ順位と素点は次の段の右）。頭の名前の行は出さない（名前は升の data-nm） */
+.r-hyou.r-stk, .r-hyou.r-stk tbody, .r-hyou.r-stk tfoot, .r-hyou.r-stk tr { display: block; width: 100%; box-sizing: border-box; }
+.r-hyou.r-stk { table-layout: auto; min-width: 0 !important; }
+.r-hyou.r-stk thead { display: none; }
+.r-hyou.r-stk tr { padding: 6px 10px; border-bottom: 1px solid var(--c-sen); }
+.r-hyou.r-stk th, .r-hyou.r-stk td, .r-hyou.r-stk tbody th, .r-hyou.r-stk tfoot th, .r-hyou.r-stk tfoot td { display: block; width: auto; height: auto; padding: 0; border: 0; text-align: left; position: static; background: none; }
+.r-hyou.r-stk tfoot { position: sticky; bottom: 0; background: var(--c-seg); border-top: 2px solid var(--c-kon); }
+.r-hyou.r-stk tfoot tr { border-bottom: 0; }
+.r-hyou.r-stk td[data-nm] { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; padding: 3px 0; }
+.r-hyou.r-stk td[data-nm]::before { content: attr(data-nm); flex: 1 1 0; min-width: 4em; font-size: 14px; font-weight: 700; color: var(--c-ji); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.r-hyou.r-stk td b { display: inline; white-space: nowrap; }
+.r-hyou.r-stk td small { display: inline; margin: 0 0 0 auto; white-space: nowrap; }
+.r-hyou.r-stk .r-mochi th small { display: block; }
+/* BIG8-YOMU：戦績の一覧（2段の形）の合計は、行の左から合計の列までの幅を使う（右の端は今まで通り）＝長い合計だけ小さくしない */
+.s-rk.s-rk td:nth-child(3), .s-rk.s-stk.s-stk td:nth-child(3) { grid-column: 1 / 4; } /* 2段の形（〜374 幅の @media・.s-stk）の時だけ効く（表の形では grid-column は効かない） */

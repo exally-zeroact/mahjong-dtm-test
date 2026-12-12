@@ -49,7 +49,7 @@ const num = (n) => (n < 0 ? minus : '') + Math.abs(n).toLocaleString('ja-JP'); /
 export function fmtV(v) { // 12-04 夜：合計は pt だけ（点の字は消した）
   if (v === 0) return '0';
   const a = Math.abs(v);
-  const s = (a / 10).toFixed(1);
+  const [si, sd] = (a / 10).toFixed(1).split('.'); const s = si.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + sd; // BIG8-YOMU：pt も 3桁ごとに「,」
   return (v > 0 ? '+' : minus) + s;
 }
 const cls = (v) => (v > 0 ? 'plus' : v < 0 ? 'minus' : '');

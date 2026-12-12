@@ -64,7 +64,25 @@ export function markSynced(uid, rid) { try { localStorage.setItem(SYNCED(uid, ri
 function lwFit() { const sp = [...document.querySelectorAll('#pLwList .r-lw-slot > span')]; if (!sp.length) return; /* 12-11 コンサル（b2 の絵）：390 で「こっちゃん」が「こっち…」・280 で札ごとに字の大きさが違う＝頁の札は全部1つの大きさ（全角5字が一番狭い札に入る大きさ・14px より大きくしない）。字の幅は小数で測る（scrollWidth は丸めるので僅かのはみ出しで…が出ていた） */ for (const e of sp) { e.style.fontSize = ''; e.style.maxWidth = ''; } const cs = getComputedStyle(sp[0]), base = parseFloat(cs.fontSize) || 14, avail = Math.min(...sp.map((e) => e.getBoundingClientRect().width).filter((w) => w > 0)); if (!(avail > 0) || !isFinite(avail)) return; const cv = document.createElement('canvas').getContext('2d'); cv.font = [cs.fontStyle, cs.fontWeight, base + 'px', cs.fontFamily].join(' '); const w5 = Math.max(cv.measureText('あああああ').width, cv.measureText('ＭＭＭＭＭ').width); let f = w5 > 0 ? Math.min(base, Math.floor(base * (avail - 2) / w5 * 10) / 10) : base; const tw = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().width; }; const set = () => { for (const e of sp) e.style.fontSize = f < base ? f + 'px' : ''; }; set(); while (f > 8 && sp.some((e) => [...e.textContent].length <= 5 && tw(e) > e.getBoundingClientRect().width - 0.5)) { f = Math.round((f - 0.5) * 10) / 10; set(); } /* NAMEALL3：札も入る限り全部（6字で切らない） */ }
 if (typeof document !== 'undefined' && document.fonts && document.fonts.ready) document.fonts.ready.then(lwFit); // 字の形が届いた後にもう一度（届く前に測ると幅が違う）
 if (typeof window !== 'undefined') window.addEventListener('resize', lwFit);
-if (typeof window !== 'undefined') { const f5 = () => fitFive(document, '.r-hyou', 'thead .nm'); window.addEventListener('resize', f5); if (document.fonts && document.fonts.ready) document.fonts.ready.then(f5); } // NAMEALL（12-11 テスト版）：表の頭の名前の大きさは描いた時だけ決めていた＝向きを変えて狭くなると5字が…になった＝幅が変わったら決め直す
+/* BIG8-YOMU：表の頭の名前（fitFive）は hyouFit の後で同じ順に測る（下の hyouAll）＝ここで先に測らない */ // NAMEALL（12-11 テスト版）：表の頭の名前の大きさは描いた時だけ決めていた＝向きを変えて狭くなると5字が…になった＝幅が変わったら決め直す
+// BIG8-YOMU：点の表の数（pt・順位と素点）を 10px まで縮め、それでも4人までの表が箱に入らない（表を広げる・横に流れる）時は、その表を
+// 人を縦に並べる形（.r-stk：回ごとに「名前 pt 順位 素点」を1人1行・入らなければ順位と素点は次の段の右）にする。幅が変わったら測り直す（広くなれば表に戻る）
+const HYOU_B = { min: 10, grow: true, gap: 6, same: true, fitCols: 5, hardMin: 10 }, HYOU_S = { min: 10, space: true, grow: true, gap: 6, same: true, fitCols: 5, hardMin: 10 };
+// 数を合わせ（表か縦の形かを決め）、その後で頭の名前を5字の大きさにする＝描いた時・幅が変わった時・字が届いた時は必ずこの順
+function hyouAll(root) { hyouFit(root); fitFive(root, '.r-hyou', 'thead .nm'); }
+function hyouFit(root) {
+  if (!root || typeof root.querySelectorAll !== 'function') return;
+  for (const t of root.querySelectorAll('table.r-hyou')) { t.classList.remove('r-stk'); t.style.minWidth = ''; }
+  fitNums(root, '.r-hyou td b', HYOU_B, true);
+  fitNums(root, '.r-hyou td small', HYOU_S, true);
+  for (const t of root.querySelectorAll('table.r-hyou')) {
+    const w = t.closest('.r-hyou-wrap');
+    if (!t.style.minWidth && !(w && w.scrollWidth > w.clientWidth + 0.5)) continue;
+    t.classList.add('r-stk'); t.style.minWidth = '';
+    for (const e of t.querySelectorAll('td b, td small')) { e.style.fontSize = ''; e.style.whiteSpace = ''; e.style.overflowWrap = ''; e.style.wordBreak = ''; e.style.maxWidth = ''; e.style.marginLeft = ''; e.style.marginRight = ''; }
+  }
+}
+if (typeof window !== 'undefined') { let hr = 0; window.addEventListener('resize', () => { if (!hr) hr = requestAnimationFrame(() => { hr = 0; hyouAll(document); }); }); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => hyouAll(document)); }
 const POLL_MS = 10000;               // 読み直し（頁が見えている間だけ）
 const STALE_MS = 30000;              // 最後に倉庫の物を入れてからこれを越えたら「最新を読めていません」
 const SENT_MAX_MS = 6 * 24 * 3600e3; // op_results は7日で掃除（schema.sql:1162）＝送った印から6日を越えた未決の先頭は送らずに held stale
@@ -104,7 +122,8 @@ const SEATS = (uid, rid) => 'mj-seats:' + uid + ':' + rid;
 // 素点の差は + を付けない（司さん 11-21 夜「点を入れるところに＋なんかいるか？」）＝「1,000 多い／少ない」
 const diffText = (d) => Math.abs(d).toLocaleString('ja-JP') + (d > 0 ? ' 多い' : ' 少ない');
 const fmt = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n).toLocaleString('ja-JP');
-const fmtPt = (pt10) => (pt10 > 0 ? '+' : pt10 < 0 ? '−' : '') + (Math.abs(pt10) / 10).toFixed(1);
+const ptAbs = (pt10) => { const [i, d] = (Math.abs(pt10) / 10).toFixed(1).split('.'); return i.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + d; }; // BIG8-YOMU（12-12 コンサル）：pt も素点・額と同じく 3桁ごとに「,」（小数1桁はそのまま）
+const fmtPt = (pt10) => (pt10 > 0 ? '+' : pt10 < 0 ? '−' : '') + ptAbs(pt10);
 const fmtCnt = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n);
 // 3n：鎖の区切りの1つの部分の名（半荘が0の部分＝「0回目」「回なし」と言わない）。from＝その部分の最初の回の番・upto＝最後の回の番（半荘0なら from−1）
 // 3o：半荘0の部分が2つ以上でも名が重ならない＝i（鎖の何番目の部分か）で「n度目のルール変更の後」（回＝半荘の番と混ぜない）
@@ -1279,9 +1298,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (LG && isL() && !shut() && !lgGone()) h += lgEndHtml('r'); // LEAGUE-SHUURYOU §2(a)：L・終えていない時はいつも（半荘の無い日でも）・［対局を中断］の下
     el.innerHTML = h;
     fitNums(el, '.r-w-big'); // 4g
-    fitNums(el, '.r-hyou td b', { min: 9, grow: true, gap: 6, same: true, fitCols: 5, hardMin: 5 }); // 4g＋MIKIRE S2：表の点は数の途中で折らない＝9px まで縮め、それでも入らない時は表を広げて横に流す
-    fitNums(el, '.r-hyou td small', { min: 9, space: true, grow: true, gap: 6, same: true, fitCols: 5, hardMin: 5 }); // NAMEALL7 直し（12-12 n7d：280 の 4人の表で「4位 −999,900」が 10px でも間 6px が取れず表が箱より 5px 広がった＝点の b と同じ 9px まで）// MIKIRE S2：順位と点（1位 −99,900）は空白の所でだけ折る // NAMEALL6：10px より小さくせず、入らない時は「1位」と点を2段に（隣の列とくっつけない） // BIG8 直し（12-12 53c8b55 の CI 赤：Linux の数字は広く 280 の4人の表で「−1,098,765,400」が 6px でも升に入らなかった＝下限 6→5px・入る時は大きいまま）
-    fitFive(el, '.r-hyou', 'thead .nm'); // NAMEWRAP v3（12-11 司さん）：表の頭の名前は5字が1行に入る大きさ・6字からは…（2行にしない）
+    hyouAll(el); // BIG8-YOMU（12-12 コンサル「読めん」）：表の数は 10px より小さくしない＝4人の表に入らない時は人を縦に並べる形（.r-stk）
     const wrap = el.querySelector('.r-hyou-wrap');
     if (wrap) wrap.scrollTop = wrap.scrollHeight;
     wireRoom(); wireBands(); wireLgEnd('r');
@@ -1800,17 +1817,17 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const moC = chipAny(v) ? Object.fromEntries((v.windows || []).map((w) => [w.member_id, w.mochiChip || 0])) : null;
     const ppl = tablePpl(v);
     let h = '<div class="r-hyou-wrap"><table class="r-hyou"><thead><tr><th></th>' + ppl.map((p) => '<th title="' + esc(p.name) + '"><span class="nm">' + esc(p.name) + '</span></th>').join('') + '</tr></thead><tbody>';
-    if (mo && Object.values(moP).some((x) => x !== 0)) h += '<tr class="r-mochi" id="rMochiRow"><th><small>対局前の得点</small></th>' + ppl.map((p) => { const x = moP[p.member_id] || 0; return '<td><b class="' + sign(x) + '">' + fmtPt(x) + '</b><small>それまで</small></td>'; }).join('') + '</tr>';
-    if (moC) h += '<tr class="r-mochi" id="rMochiChipRow"><th><small>対局前のチップ</small></th>' + ppl.map((p) => { const x = moC[p.member_id] || 0; return '<td><b class="' + sign(x) + '">' + fmtCnt(x) + '</b><small>枚</small></td>'; }).join('') + '</tr>'; // 4k §1-7
+    if (mo && Object.values(moP).some((x) => x !== 0)) h += '<tr class="r-mochi" id="rMochiRow"><th><small>対局前の得点</small></th>' + ppl.map((p) => { const x = moP[p.member_id] || 0; return '<td data-nm="' + esc(p.name) + '"><b class="' + sign(x) + '">' + fmtPt(x) + '</b><small>それまで</small></td>'; }).join('') + '</tr>';
+    if (moC) h += '<tr class="r-mochi" id="rMochiChipRow"><th><small>対局前のチップ</small></th>' + ppl.map((p) => { const x = moC[p.member_id] || 0; return '<td data-nm="' + esc(p.name) + '"><b class="' + sign(x) + '">' + fmtCnt(x) + '</b><small>枚</small></td>'; }).join('') + '</tr>'; // 4k §1-7
     for (const r of v.rows) {
       if (r.voided) continue; // DUPVOID §2：取り消した回は表に出さない（戻すのは変更履歴の［取り消す］）
       h += '<tr class="' + (r.voided ? 'r-void' : '') + '"><th><button class="r-no" data-h="' + esc(r.hanchan_id) + '"' + (shut() ? ' disabled aria-label="' + esc(hanText(table.table_id, r.hanchan_id, r.no)) + '"' : ' aria-label="' + esc(hanText(table.table_id, r.hanchan_id, r.no)) + 'を直す"') + '>' + rowText(table.table_id, r.hanchan_id, r.no) + '</button></th>'; // 終えた部屋は直す頁へ入らない
       for (const p of ppl) {
         const c = r.by[p.member_id];
-        if (!c) { h += '<td class="r-na">—</td>'; continue; }
+        if (!c) { h += '<td class="r-na" data-nm="' + esc(p.name) + '">—</td>'; continue; }
         const big = r.ok && c.pt10 !== null ? '<b class="' + sign(c.pt10) + '">' + fmtPt(c.pt10) + '</b>' : '<b class="zero">—</b>';
         const small = c.cell === null ? 'まだ' : (c.rank !== null ? (c.rank + 1) + '位 ' : '') + boxNum(c.cell);
-        h += '<td>' + big + '<small>' + small + '</small></td>';
+        h += '<td data-nm="' + esc(p.name) + '">' + big + '<small>' + small + '</small></td>';
       }
       h += '</tr>';
       if (r.late) h += '<tr class="r-late"><td colspan="' + (ppl.length + 1) + '">ルールを変える前に保存した回</td></tr>'; // A20 §1-1
@@ -1819,7 +1836,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     // mochi §6-2 ②：計＝半荘の計＋対局前の得点（どちらも pt・画面だけで足す・lib の total10 には足さない）
     // TBLPPL：total10 に居ない人（半荘がまだ）＝対局前の得点が在ればそれだけ・無ければ「—」（NaN を出さない）
     const kei = (m) => { const t = v.total10[m] === undefined && mo && mo[m] ? 0 : v.total10[m]; return mo && Number.isSafeInteger(t) ? t + (mo[m] || 0) : t; };
-    h += '</tbody><tfoot><tr><th>計</th>' + ppl.map((p) => { const k = kei(p.member_id); return '<td>' + (k === undefined ? '<b class="zero">—</b>' : '<b class="' + sign(k) + '">' + fmtPt(k) + '</b>') + '</td>'; }).join('') + '</tr></tfoot></table></div>';
+    h += '</tbody><tfoot><tr><th>計</th>' + ppl.map((p) => { const k = kei(p.member_id); return '<td data-nm="' + esc(p.name) + '">' + (k === undefined ? '<b class="zero">—</b>' : '<b class="' + sign(k) + '">' + fmtPt(k) + '</b>') + '</td>'; }).join('') + '</tr></tfoot></table></div>';
     if (liveN > 10) h += '<p class="r-hint">↑ 上へなぞると 1回・2回 が出る（計は動かない）</p>';
     return h;
   }
@@ -1848,7 +1865,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (v.bigNg) return '<div class="r-mado" data-nmg>' + seatWin(v).map((w) => '<div class="r-w"><div class="r-w-name">' + N5(w.name) + '</div></div>').join('') + '</div><p class="r-check bad" id="rMadoBig">' + BIG_TEXT + '</p>';
     const pmOff = closingOn() ? ' disabled' : ''; // 終える送りの最中は ± を押せない形
     const ten = v.rate !== null;
-    const unit = (pt10) => (ten ? mulS(pt10, v.rate / 10).toLocaleString('ja-JP') : (pt10 / 10).toFixed(1) + 'pt'); // A18：1枚の額は lib の mulS（bigNg が false の間は null にならない）
+    const unit = (pt10) => (ten ? mulS(pt10, v.rate / 10).toLocaleString('ja-JP') : (pt10 < 0 ? '-' : '') + ptAbs(pt10) + 'pt'); // A18：1枚の額は lib の mulS（bigNg が false の間は null にならない）
     let h = '<div class="r-mado" data-nmg>';
     for (const w of seatWin(v)) {
       const big = ten ? fmt(w.big) : fmtPt(w.big) + '<small>pt</small>';

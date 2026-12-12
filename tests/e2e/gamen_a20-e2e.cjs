@@ -107,7 +107,8 @@ const srv = http.createServer(async (q, r) => {
   r.writeHead(200, { 'content-type': MT[ext] || 'text/plain' }); r.end(b);
 });
 
-const fmtPt = (pt10) => (pt10 > 0 ? '+' : pt10 < 0 ? '−' : '') + (Math.abs(pt10) / 10).toFixed(1);
+const ptAbs = (pt10) => { const [i, d] = (Math.abs(pt10) / 10).toFixed(1).split('.'); return i.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + d; };
+const fmtPt = (pt10) => (pt10 > 0 ? '+' : pt10 < 0 ? '−' : '') + ptAbs(pt10); // 画面の fmtPt と同じ（BIG8-YOMU で「,」）
 // A8：ルールの箱は readonly＋inputmode none（アプリの数字鍵盤）＝fill できない。箱を押し ⌫ で空にして鍵で打つ（− は neg・. は dot）
 async function kpPut(pg, sel, v) {
   const K = (k) => pg.click('.kp:not([hidden]) [data-kp="' + k + '"]');

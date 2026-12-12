@@ -204,7 +204,7 @@ export function fitFive(root, tableSel, nameSel) {
   for (const t of root.querySelectorAll(tableSel)) {
     const nms = [...t.querySelectorAll(nameSel)];
     if (!nms.length) continue;
-    for (const e of nms) e.style.fontSize = "";
+    for (const e of nms) { e.style.fontSize = ""; e.style.maxWidth = ""; } // BIG8-YOMU：前に付けた…の幅（capNm6）も外してから測る＝外さないと測り直すたびに名前が縮み続けた（4.4px・12-12）
     const cs = getComputedStyle(nms[0]);
     const base = parseFloat(cs.fontSize);
     const avail = Math.min(...nms.map((e) => e.clientWidth).filter((w) => w > 0));
@@ -296,14 +296,14 @@ export function fitTbNum(root) {
   if (!root || typeof root.querySelectorAll !== "function") return;
   const els = [...root.querySelectorAll("table.s-tb td")].filter((e) => !e.querySelector(".nm5") && /^[+\-−±]?[0-9]/.test(e.textContent.trim()));
   for (const e of els) { e.style.fontSize = ""; e.style.whiteSpace = "nowrap"; } // 数は折らない（折る道＝overflow-wrap:anywhere は表の幅を1字まで縮め「1085」が2段に割れた・WebKit 280）
-  for (const e of els) shrink(e, 9);
+  for (const e of els) shrink(e, 10); // BIG8-YOMU：数は 10px より小さくしない
   // 数を折らないので、表が箱（親の内側）より広い時は、その表の数の字をそろって縮めて収める（9px まで・WebKit 280 のレート別の表が 18px はみ出した）
   for (const t of new Set(els.map((e) => e.closest("table")))) {
     const p = t.parentElement; if (!p || !t.getClientRects().length) continue;
     const ps = getComputedStyle(p), room = () => p.getBoundingClientRect().right - parseFloat(ps.paddingRight) - parseFloat(ps.borderRightWidth);
     const mine = els.filter((e) => e.closest("table") === t);
     let f = Math.max(...mine.map((e) => parseFloat(getComputedStyle(e).fontSize)));
-    while (t.getBoundingClientRect().right > room() + 0.5 && f > 9) { f = Math.max(9, f - 0.5); for (const e of mine) if (parseFloat(e.style.fontSize || "99") > f) e.style.fontSize = f + "px"; }
+    while (t.getBoundingClientRect().right > room() + 0.5 && f > 10) { f = Math.max(10, f - 0.5); for (const e of mine) if (parseFloat(e.style.fontSize || "99") > f) e.style.fontSize = f + "px"; }
   }
 }
 // 名前の html（.nm5・title に全部の名前）。esc は呼ぶ側の物を渡す
