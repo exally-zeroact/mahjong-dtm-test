@@ -375,7 +375,7 @@ html.mj-swband-on .nm-gate { padding-bottom: calc(16px + var(--mj-swband-h)); }
 .r-tc tr:last-child td { border-bottom: 0; }
 .r-tc th:first-child, .r-tc td:first-child { text-align: left; }
 .r-tc .r-tc-mini th, .r-tc .r-tc-mini td { padding: 5px 2px; font-size: 12px; }
-.r-rk { display: inline-block; width: 20px; font-weight: 700; }
+.r-rk { display: inline-block; min-width: 20px; padding-right: 4px; box-sizing: border-box; font-weight: 700; } /* BIG8 直し2：順位「10」は幅の広い字で 20px いっぱい＝名前とくっついた（間 0.1px）。決めた幅でなく字の幅＋4px（1桁は今まで通り 20px） */
 /* K-2 変更履歴（k2scr_sadame v3.1 §1）：1組1行＝時刻・人・何を・［取り消す］ */
 .r-hist-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 0; border-bottom: 1px solid var(--c-sen, #ddd); font-size: 14px; }
 .r-hist-at { color: var(--c-ji-usui); font-variant-numeric: tabular-nums; }

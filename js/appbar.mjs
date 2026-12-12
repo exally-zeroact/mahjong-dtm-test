@@ -18,7 +18,7 @@ export function fitBar() {
   let rightW = 0;
   for (const r of bar.querySelectorAll('.bar-r, .appbar-r')) if (!r.hidden && r.offsetWidth) rightW += r.offsetWidth + 12;
   b.style.maxWidth = ''; b.style.flexShrink = ''; h.style.maxWidth = ''; h.classList.remove('h1-left');
-  h.style.fontSize = ''; h.style.whiteSpace = ''; h.style.lineHeight = ''; h.style.overflow = '';
+  h.style.fontSize = ''; h.style.whiteSpace = ''; h.style.lineHeight = ''; h.style.overflow = ''; h.style.overflowWrap = ''; h.style.minWidth = '';
   h.title = h.textContent;
   // 字の幅は中身の字で測る（人の名前の題は .nm5 が…で切るので h の scrollWidth には出ない・NAMEALL5）
   const over = () => { const r = document.createRange(); r.selectNodeContents(h); return Math.max(r.getBoundingClientRect().width, h.scrollWidth) > h.clientWidth + 0.5; };
@@ -41,8 +41,17 @@ export function fitBar() {
   // 2段の時は箱で切らない＝Linux の日本語の字（Noto CJK）は字の背丈が行の高さ 1.15 より高く、hidden の箱で上下が切れていた（CI の 280 幅・12-07）
   // NAMEALL6：題が人の名前（.nm5）だけの時は折れない（1行のまま…）＝行の高さを詰めない（WebKit 280 で .nm5 の箱が 1.2 に詰まり字の上下が 2px 切れていた）
   const onlyNm = h.children.length === 1 && h.firstElementChild.classList.contains('nm5') && h.textContent.trim() === h.firstElementChild.textContent.trim();
-  if (over() && !onlyNm) { h.style.whiteSpace = 'normal'; h.style.lineHeight = '1.2'; h.style.overflow = 'visible'; }
+  if (over() && !onlyNm) { h.style.whiteSpace = 'normal'; h.style.lineHeight = '1.2'; h.style.overflow = 'visible'; h.style.overflowWrap = 'break-word'; numNoWrap(h); let mw = 0; for (const s of h.querySelectorAll('.nb')) mw = Math.max(mw, s.getBoundingClientRect().width); if (mw) { h.style.minWidth = Math.ceil(mw) + 'px'; b.style.flexShrink = ''; } } // 数の箱の幅（その場で測る）より題を狭めない・足りない分は ‹戻る が縮む // BIG8 直し2（d977d7a の CI 赤 280 リーグ：2段の題「12/12 卓1」が anywhere で数の途中「12/」「12」に折れた）＝2段は語の切れ目で折る（入らない1語だけ割る）
   if (!h.classList.contains('h1-left')) b.style.maxWidth = Math.max(BACK_MIN, Math.floor(inner / 2 - h.offsetWidth / 2 - GAP)) + 'px';
+}
+// BIG8 直し2：2段の題の数（12/12・1,000 等）は丸ごと1つの箱にして途中で折らない（Chromium は「/」の後ろで折る＝break-word では止まらない）
+function numNoWrap(h) {
+  const w = document.createTreeWalker(h, NodeFilter.SHOW_TEXT); const ns = []; for (let n = w.nextNode(); n; n = w.nextNode()) if (!(n.parentElement && n.parentElement.classList.contains('nb'))) ns.push(n);
+  for (const n of ns) {
+    const t = n.textContent, re = /[−\-+]?\d[\d,./:]*\d/g; let m, last = 0; const f = document.createDocumentFragment();
+    while ((m = re.exec(t))) { f.append(t.slice(last, m.index)); const s = document.createElement('span'); s.className = 'nb'; s.style.whiteSpace = 'nowrap'; s.textContent = m[0]; f.append(s); last = m.index + m[0].length; }
+    if (last) { f.append(t.slice(last)); n.replaceWith(f); }
+  }
 }
 if (typeof window !== 'undefined') window.addEventListener('resize', () => fitBar());
 /* DBLBACK（G3 12-07）：‹戻る を2度押すと、1度目で同じ頁の中の前の画面へ戻って帯が次の行き先（‹ ホーム 等）に替わり、2度目がそこまで進んでいた

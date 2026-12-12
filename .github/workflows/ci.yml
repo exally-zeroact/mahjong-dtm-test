@@ -540,7 +540,8 @@ jobs:
           - { name: band-room-1, script: "tests/e2e/mikire-e2e.cjs . --band ONLY=room PART=1/2", yuka: 2 }  # 12-12 e06c686 で 15分を越えて切られた＝2脚に分けた
           - { name: band-room-2, script: "tests/e2e/mikire-e2e.cjs . --band ONLY=room PART=2/2", yuka: 2 }  # UPDBANNER（12-08 updbanner_sadame v1）＝「新しい版があります」の帯を出して全状態×幅（縦10・横4）で帯に被って押せない物が 0 の時だけ緑
           - { name: band-hoka, script: "tests/e2e/mikire-e2e.cjs . --band ONLY=index,login,invite,namae,taikyoku,league,senseki,tensu,hayami,machi", yuka: 2 }
-          - { name: mikire-room-ch, script: "tests/e2e/mikire-e2e.cjs . --chromium ONLY=room", yuka: 9 }  # AU4（12-08 MIKIRE-ALL の残り）：同じ見切れの測りを Chromium（Android の Chrome）でも＝全状態×幅（縦10・横4）で 0 の時だけ緑
+          - { name: mikire-room-ch-1, script: "tests/e2e/mikire-e2e.cjs . --chromium ONLY=room PART=1/2", yuka: 9 }  # BIG8 直し2（12-12 d977d7a・前の 53c8b55 でも 15分の枠で切られた＝1脚 約17分）＝WebKit と同じく状態を交互に2脚へ分けた
+          - { name: mikire-room-ch-2, script: "tests/e2e/mikire-e2e.cjs . --chromium ONLY=room PART=2/2", yuka: 9 }  # AU4（12-08 MIKIRE-ALL の残り）：同じ見切れの測りを Chromium（Android の Chrome）でも＝全状態×幅（縦10・横4）で 0 の時だけ緑
           - { name: mikire-hoka-ch, script: "tests/e2e/mikire-e2e.cjs . --chromium ONLY=index,login,invite,namae,taikyoku,league,senseki,tensu,hayami,machi", yuka: 9 }
     name: 画面 ${{ matrix.name }}（webkit）
     steps:
