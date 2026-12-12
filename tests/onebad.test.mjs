@@ -56,7 +56,7 @@ async function run(LG, LS, quiet) {
   if (!quiet) console.log('■ 画面の繋ぎ');
   const sen = src('js/gamen-senseki.mjs'), lg = src('js/gamen-league.mjs'), home = src('js/gamen-home.mjs'), room = src('js/gamen-room.mjs');
   ok('戦績：まとめる候補と［名前を変える］が canAct(…, names.droppedKeys) を見る', /canAct\(y\.keys, names\.droppedKeys\)/.test(sen) && /function nameActHtml\(x\) \{\n\s*if \(!canAct\(x\.keys, names\.droppedKeys\)\) return '';/.test(sen));
-  ok('リーグ：一覧と点の印は leaguesShown・外すの名簿は leaguesAllOk で止める', (lg.match(/leaguesShown\(x\.read\.leagues\)/g) || []).length === 2 && /if \(!leaguesAllOk\(x\.read\.leagues\)\) \{ x\.mm = \{ err: true \}/.test(lg));
+  ok('リーグ：一覧と点の印は leaguesShown・外すの名簿は leaguesAllOk で止める', (lg.match(/leaguesShown\(x\.read\.leagues\)/g) || []).length === 3 /* LGNOROOM v5：同じ名前を部屋をまたいで数える所も leaguesShown */ && /if \(!leaguesAllOk\(x\.read\.leagues\)\) \{ x\.mm = \{ err: true \}/.test(lg));
   ok('リーグ：頁の鍵が作れない＝読めなかった字（白くしない）', /before = pageKey\(res\.rooms\[res\.rooms\.length - 1\], false\);\s*\/\/[^\n]*\n\s*if \(!before\) \{ listMsg = /.test(lg));
   ok('ホーム：頁の鍵が作れない＝{ ok:false, err:net }', /before = pageKey\(res\.rooms\[res\.rooms\.length - 1\], deleted\);[^\n]*\n\s*if \(!before\) return \{ ok: false, err: 'net' \};/.test(home));
   ok('対局：名簿の消すは leaguesAllOk で止める', /if \(Array\.isArray\(d\.leagues\) && !leaguesAllOk\(d\.leagues\)\) \{ mb\.mm = \{ err: true \}/.test(room));

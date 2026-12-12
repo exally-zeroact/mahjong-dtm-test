@@ -39,11 +39,10 @@ import { meiboErr, nameCheck, memberOp, memberUse, offText, pressOp, keepId } fr
 const LOGIN = new Set(['mj_reauth', 'mj_session']);
 const RANKS = [['pt', '合計pt'], ['avg_pt', '平均pt']];
 const RANK_OLD = ['avg_rank', '平均順位']; // 倉庫に在る（任意 a5）＝作る時は出さず、読んだ物だけ字で見せる
-const VIEWS = ['vLogin', 'vList', 'vPick', 'vForm'];
+const VIEWS = ['vLogin', 'vList', 'vForm'];
 
 let me = null;
 let only = null;          // league.html?room=<id>
-let myListOk = false;     // LGNOROOM v4：mj_my_rooms を最後まで読めた（読めない時に「部屋0」と取り違えて隠れた部屋を作らない）
 let rooms = new Map();    // rid → { rid, my（mj_my_rooms の行・?room の時は null）, read（{room, st, leagues}）, err, roster }
 let order = [];
 let loaded = false;
@@ -129,7 +128,7 @@ async function readOne(rid) {
 async function loadAll() {
   const seq = ++loadSeq;
   for (const rid of [...chans.keys()]) leaveChan(rid);
-  rooms = new Map(); order = []; loaded = false; listMsg = null; myListOk = false;
+  rooms = new Map(); order = []; loaded = false; listMsg = null;
   renderList();
   if (only) addRoom(only, null);
   else {
@@ -147,7 +146,6 @@ async function loadAll() {
       before = pageKey(res.rooms[res.rooms.length - 1], false); // ONEBAD N6：鍵が作れない＝読めなかった（白くしない・先を黙って捨てない）
       if (!before) { listMsg = { text: errText({ err: 'net' }), reread: true }; loaded = true; renderList(); return; }
     }
-    myListOk = true;
   }
   const got = await poolMap(order, (rid) => readOne(rid), { isSeatBusy: (k, rid) => k === 'busy' && (rooms.get(rid) || {}).errWhat === 'read_one' }); // 4l：同時3本・席待ちだけ読み直す
   if (seq !== loadSeq) return;
@@ -223,6 +221,10 @@ function renderList() {
   h += LgOut.scan(me && me.id, localStorage).map((it) => LgOut.bandHtml(it, esc, outAsk)).join(''); // LEAGUE-SHUURYOU §5：読みを待たずに出す（端末だけの物）
   if (!loaded) { $('vList').innerHTML = h; wireMsg('l', listMsg); wireOut(); return; }
   let liveAll = 0;
+  // A24 × LGNOROOM v5：リーグはリーグ専用の部屋に1つずつ入る＝同じ名前は部屋をまたいで数える（同じ名が一覧に2つ以上並ぶ時に作った日時を添える）
+  const nk = (l) => String(l.name || '').trim();
+  const nameN = new Map();
+  for (const rid of order) { const x = rooms.get(rid); if (!x || !x.read) continue; for (const l of leaguesShown(x.read.leagues)) if (!l.voided && !l.ended_at) nameN.set(nk(l), (nameN.get(nk(l)) || 0) + 1); }
   for (const rid of order) {
     const x = rooms.get(rid);
     if (!x.read) {
@@ -235,10 +237,9 @@ function renderList() {
     liveAll += live.length;
     if (!live.length) continue;
     h += '<section class="lg-room" data-room="' + esc(rid) + '"><h3 class="sec lg-heya" data-heya>部屋 ' + esc(roomName(x)) + (closed ? '<small class="lg-owari" data-owari>終わった部屋</small>' : '') + '</h3><div class="list">';
-    const nk = (l) => String(l.name || '').trim();
     for (const l of live) {
-      // A24（11-27 23時）：同じ部屋に同じ名前が2つ以上並ぶ時は作った日時を添えて見分ける（倉庫が created_at を返す時だけ）
-      const twin = live.some((o) => o !== l && nk(o) === nk(l));
+      // A24（11-27 23時）：一覧に同じ名前が2つ以上並ぶ時は作った日時を添えて見分ける（倉庫が created_at を返す時だけ）
+      const twin = (nameN.get(nk(l)) || 0) > 1;
       const made = twin && l.created_at ? '作った ' + mdhm(l.created_at) : '';
       // 5x：期間は出さない／12-04 夜（CI 赤 gA 63・コンサル絵5）：下の字は部分ごとに1行で縦に積む（1つの字で折り返すと名前の欄の箱が字より広く残り［設定を変える］が字から離れる）・字（textContent）は前と同じ「 ・ 」つなぎ
       const subH = [playersText(l), made].filter(Boolean).map((t) => '<span class="lg-sb">' + esc(t) + '</span>').join('<span class="lg-sep"> ・ </span>');
@@ -397,37 +398,13 @@ function wireRoster() {
   on('[data-on]', (b) => rosterSend(b.dataset.r, b.dataset.on, 'on', memberOp.on(b.dataset.on)));
 }
 
-/* ── ［＋ リーグ］：部屋を選ぶ（管か持ち主の共有の部屋で、終えていない物だけ） ── */
-function canMake(x) {
-  const R = x.read && x.read.room;
-  if (!R) return false;
-  const myOk = !x.my || ((x.my.role === 'kan' || x.my.role === 'owner') && x.my.closed !== true); // mj_my_rooms で先に絞る
-  return myOk && (R.role === 'kan' || R.role === 'owner' || R.owner === true) && R.closed !== true && R.kind !== 'solo';
-}
+/* ── ［＋ リーグ］：いつもそのリーグ専用の新しい部屋に作る（LGNOROOM v5・12-12 司さん「持ってる部屋とか関係なかろが」「リーグから入ったらリーグ専用やろが」）
+ * ホームからでも部屋の画面から（?room=X）でも、今在る部屋は使わない・選ぶ一覧も「先に部屋」の字も無い。 ── */
 function openPick() {
-  // LGNOROOM v2：league.html?room=<id>（部屋の画面から来た）だけその部屋に作る。ホームから来た時は毎回 隠れた新しい部屋（部屋を選ばせない）
-  if (only) { // 定め v3 §7：?room=X は X にだけ作る＝作れない時は字を出して止める（新しい部屋に落とさない）
-    const x = rooms.get(only);
-    if (!x) { listMsg = { text: errText({ err: 'gone' }) }; renderList(); return; } // 消えた・抜けた部屋（readOne が dropRoom した）
-    if (!x.read) { listMsg = { text: errText({ err: x.err || 'net' }), reread: true }; renderList(); return; } // 止め4：読めていない部屋を「作れない部屋」と取り違えない
-    if (canMake(x)) { openCreate(only); return; }
-    const R = x.read.room || {};
-    listMsg = { text: R.closed === true ? 'この部屋は終わっているのでリーグを作れません。' : 'この部屋にリーグを作れるのは部屋の持ち主と管理の人だけです。' };
-    renderList(); return;
-  }
   const nr = loadNR();
   if (nr) { openCreate(nr.rid || null); return; } // 隠れた部屋の送りが決まっていない＝同じ印で送り直す（rid あり＝同じ部屋・同じ league_id）
-  // 定め v4 §1（本番前と同じ）：作れる部屋が在る人は前の通り（1つ＝そのまま・2つ以上＝選ぶ）。隠れた部屋を作るのは作れる部屋が0の人だけ
-  if (!loaded || !myListOk) { listMsg = { text: errText({ err: 'net' }), reread: true }; renderList(); return; } // 部屋の一覧を読めていない＝0と決めない
-  const unread = order.filter((rid) => { const x = rooms.get(rid); return x && !x.read && (!x.my || ((x.my.role === 'kan' || x.my.role === 'owner') && x.my.closed !== true)); });
-  if (unread.length) { const x = rooms.get(unread[0]); listMsg = { text: errText({ err: x.err || 'net' }), reread: true }; renderList(); return; } // 作れるかもしれない部屋が読めていない＝0と決めない
-  const ok = order.filter((rid) => canMake(rooms.get(rid)));
-  if (!ok.length) { openCreate(null); return; }
-  if (ok.length === 1) { openCreate(ok[0]); return; }
-  show('vPick');
-  bar('リーグ', 'リーグを作る', () => renderList());
-  $('vPick').innerHTML = '<div class="list" id="pRooms">' + ok.map((rid) => '<button class="li" type="button" data-pick="' + esc(rid) + '"><span>' + esc(roomName(rooms.get(rid))) + '</span><span class="li-v"><span class="li-ya" aria-hidden="true">›</span></span></button>').join('') + '</div>';
-  for (const b of $('vPick').querySelectorAll('[data-pick]')) b.onclick = () => openCreate(b.dataset.pick);
+  if (only && loadP(only).create) { openCreate(only); return; } // 前の版でこの部屋へ送った作るの答えが決まっていない＝同じ league_id で送り直して終わらせる（新しく作るのではない）
+  openCreate(null);
 }
 
 /* ── 作る頁・設定を変える頁（同じ形・絵 v157 ①） ── */

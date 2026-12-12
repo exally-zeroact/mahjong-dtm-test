@@ -307,7 +307,9 @@ async function run(br, port) {
       ok('LGMIX 作る＝rules_alt は null（3人は切）', !!cr && 'rules_alt' in cr && cr.rules_alt === null, cr && cr.rules_alt);
       ok('LGMIX 作る＝rules_alt2 は4人3打ち（players 4・yon3・主の写し rate 100）', !!cr && cr.rules_alt2 && cr.rules_alt2.players === 4 && cr.rules_alt2.yon3 === true && cr.rules_alt2.rate === cr.rules.rate, cr && cr.rules_alt2);
       const u = new URL(A.pg.url());
-      ok('L1 作れたらそのリーグの対局の頁へ', u.pathname.endsWith('/taikyoku.html') && u.searchParams.get('room') === 'ra' && !!cr && u.searchParams.get('league') === cr.league_id, A.pg.url());
+      const nr1 = [...DB.entries()].filter(([, R]) => R.made);
+      ok('L1 v5 部屋の画面から作っても今の部屋に入れずリーグ専用の新しい部屋に作る', nr1.length === 1 && nr1[0][1].leagues.length === 1 && DB.get('ra').leagues.length === 0, [nr1.length, DB.get('ra').leagues.length]);
+      ok('L1 作れたらそのリーグの対局の頁へ', u.pathname.endsWith('/taikyoku.html') && !!nr1[0] && u.searchParams.get('room') === nr1[0][0] && !!cr && u.searchParams.get('league') === cr.league_id, A.pg.url());
       // 全部切で作る → rules_alt2 の鍵を送らない（stop3）
       DB.clear(); mkRoom('ra');
       const C = await device('A1c', 'u1');
@@ -379,10 +381,11 @@ async function run(br, port) {
       await A.pg.click('#fGo');
       await A.pg.waitForURL(/taikyoku\.html/, { timeout: SELF ? 6000 : 15000 }).catch(() => {});
       ok('L2 同じ名でも league_create を送る', opsOf('A2', 'league_create').length === 1 && opsOf('A2', 'league_create')[0].name === '金曜リーグ', opsOf('A2', 'league_create'));
-      ok('L2 同じ名のリーグが2つになる', DB.get('ra').leagues.filter((l) => l.name === '金曜リーグ' && !l.voided).length === 2, DB.get('ra').leagues.map((l) => l.name));
-      DB.get('ra').leagues.find((l) => l.league_id !== LID && l.name === '金曜リーグ').created_at = '2026-11-27T23:10:00+09:00';
+      const allLg = () => [...DB.values()].flatMap((R) => R.leagues || []);
+      ok('L2 同じ名のリーグが2つになる', allLg().filter((l) => l.name === '金曜リーグ' && !l.voided).length === 2, allLg().map((l) => l.name));
+      allLg().find((l) => l.league_id !== LID && l.name === '金曜リーグ').created_at = '2026-11-27T23:10:00+09:00';
       await A.pg.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});   // 対局の頁の読みが走り中に移ると WebKit が打ち切りを頁の例外で出す（客の害は無い）
-      await openList(A.pg);
+      await A.pg.goto(`http://127.0.0.1:${port}/league.html`); await A.pg.waitForSelector('#vList #lAdd'); // v5：2つ目はリーグ専用の新しい部屋＝全部の部屋の一覧で見る
       const subs = await A.pg.evaluate(() => [...document.querySelectorAll('.lg-row')].map((r) => r.querySelector('.row-name').textContent + '|' + r.querySelector('.row-sub').textContent));
       ok('L2 同じ名の2つは作った日時で分かる', subs.some((t) => t.startsWith('金曜リーグ|') && t.includes('作った 11/20 10:05')) && subs.some((t) => t.startsWith('金曜リーグ|') && t.includes('作った 11/27 23:10')), subs);
       ok('L2 違う名には作った日時を出さない', subs.some((t) => t.startsWith('土曜リーグ|') && !t.includes('作った')), subs);
@@ -673,37 +676,40 @@ async function run(br, port) {
       await goHome(F.pg); await make(F.pg, '日曜リーグ'); await F.pg.click('#fGo');
       await waitFor(async () => (await fmsg(F.pg)).length > 0, 5000); await sleep(400);
       ok('L8f URL の重なり＝作り直さない・部屋0・字が出る・印は消える', rc('A8f').length === 1 && made().length === 0 && (await fmsg(F.pg)).length > 0 && (await nrN(F.pg)) === 0, [rc('A8f').length, await fmsg(F.pg)]);
-      // (j) 作れる部屋が1つ在る人＝前の通りその部屋に作る（隠れた部屋を作らない・本番の司さんの形）
+      // (j) v5（12-12 司さん「持ってる部屋とか関係なかろが」）：作れる部屋が1つ／2つ在る人も、今の部屋を使わずリーグの新しい部屋に作る（選ぶ一覧・先に部屋 の字なし）
       DB.clear(); ROOMOPS.clear(); READFAIL.clear();
       mkRoom('ra');
       const J = await device('A8j', 'u1');
       await goHome(J.pg); await make(J.pg, '月曜リーグ'); await J.pg.click('#fGo'); await toT(J.pg);
-      ok('L8j 作れる部屋が1つ＝その部屋に作る・部屋を作らない', rc('A8j').length === 0 && made().length === 0 && DB.get('ra').leagues.length === 1 && new URL(J.pg.url()).searchParams.get('room') === 'ra', [rc('A8j').length, DB.get('ra').leagues.length, J.pg.url()]);
-      // (k) 部屋の一覧が読めない／作れる部屋の読みが落ちた＝0と決めない（隠れた部屋を作らない・読み直しの字）
+      ok('L8j 作れる部屋が1つ＝その部屋を使わず新しい部屋に作る', rc('A8j').length === 1 && made().length === 1 && made()[0][1].leagues.length === 1 && DB.get('ra').leagues.length === 0 && new URL(J.pg.url()).searchParams.get('room') === made()[0][0], [rc('A8j').length, made().length, DB.get('ra').leagues.length, J.pg.url()]);
+      DB.clear(); ROOMOPS.clear();
+      mkRoom('ra'); mkRoom('rb');
+      const J2 = await device('A8j2', 'u1');
+      await goHome(J2.pg); await J2.pg.click('#lAdd'); await sleep(400);
+      ok('L8j 作れる部屋が2つ＝選ぶ一覧を出さず作る頁が開く', (await J2.pg.isVisible('#vForm #fGo')) && !(await J2.pg.$('[data-pick]')) && !(((await txt(J2.pg, 'body')) || '').includes('先に部屋')));
+      await J2.pg.fill('#fName', '水曜リーグ'); await J2.pg.click('#fGo'); await toT(J2.pg);
+      ok('L8j 作れる部屋が2つ＝どちらにも入れず新しい部屋に1つ', rc('A8j2').length === 1 && made().length === 1 && DB.get('ra').leagues.length === 0 && DB.get('rb').leagues.length === 0, [rc('A8j2').length, made().length]);
+      // (k) v5：部屋の一覧が読めなくても［＋ リーグ］は部屋を見ないので作れる
       DB.clear(); ROOMOPS.clear();
       mkRoom('ra');
       const K = await device('A8k', 'u1');
       ctl('A8k').failMyRooms = 1;
       await goHome(K.pg); await K.pg.click('#lAdd'); await sleep(400);
-      ok('L8k 一覧が読めない＝部屋を作らない・作る頁を開かない', rc('A8k').length === 0 && made().length === 0 && !(await K.pg.isVisible('#vForm #fGo')), rc('A8k').length);
-      READFAIL.add('ra');
-      const K2 = await device('A8k2', 'u1');
-      await goHome(K2.pg); await K2.pg.click('#lAdd'); await sleep(400);
-      ok('L8k 作れる部屋が読めない＝部屋を作らない・作る頁を開かない', rc('A8k2').length === 0 && made().length === 0 && !(await K2.pg.isVisible('#vForm #fGo')), rc('A8k2').length);
+      ok('L8k 一覧が読めなくても作る頁が開く（部屋を見ない）', await K.pg.isVisible('#vForm #fGo'));
       READFAIL.clear();
-      // (g)(h)(i) ?room=X で X に作れない＝字で止める・新しい部屋を作らない
+      // (g)(h) v5（12-12 司さん「リーグから入ったらリーグ専用やろが」）：?room=X（部屋の画面から）でも X に入れずリーグ専用の新しい部屋に作る・止めの字は出さない
       DB.clear(); ROOMOPS.clear();
-      mkRoom('rb'); mkRoom('rc', { closed: true });
+      mkRoom('ra'); mkRoom('rb');
       const tryRoom = async (pg, rid) => { await pg.goto(`http://127.0.0.1:${port}/league.html?room=${rid}`); await pg.waitForSelector('#vList #lAdd'); await pg.click('#lAdd'); await sleep(400); };
-      const G8 = await device('A8g', 'u2'); // u2 は rb の nyu
-      await tryRoom(G8.pg, 'rb');
-      ok('L8g ?room 管でない部屋＝作らない・字', rc('A8g').length === 0 && made().length === 0 && !(await G8.pg.isVisible('#vForm #fGo')) && ((await txt(G8.pg, '#vList')) || '').includes('持ち主と管理の人だけ'), await txt(G8.pg, '#vList'));
-      const H8 = await device('A8h', 'u1');
-      await tryRoom(H8.pg, 'rc');
-      ok('L8h ?room 終えた部屋＝作らない・字', rc('A8h').length === 0 && made().length === 0 && ((await txt(H8.pg, '#vList')) || '').includes('終わっているのでリーグを作れません'), await txt(H8.pg, '#vList'));
-      await tryRoom(H8.pg, 'zz');
-      ok('L8i ?room 消えた部屋＝作らない・字', rc('A8h').length === 0 && made().length === 0 && ((await txt(H8.pg, '#vList')) || '').includes('消され'), await txt(H8.pg, '#vList'));
-      await shot(H8.pg, 'L8i_gone');
+      const G8 = await device('A8g', 'u1');
+      await tryRoom(G8.pg, 'ra');
+      ok('L8g ?room 管の部屋からでも作る頁が開く', await G8.pg.isVisible('#vForm #fGo'));
+      await G8.pg.fill('#fName', '日曜リーグ'); await G8.pg.click('#fGo'); await toT(G8.pg);
+      ok('L8g ?room の部屋には入れず新しい部屋に1つ', rc('A8g').length === 1 && made().length === 1 && made()[0][1].leagues.length === 1 && DB.get('ra').leagues.length === 0 && new URL(G8.pg.url()).searchParams.get('room') === made()[0][0], [rc('A8g').length, made().length, DB.get('ra').leagues.length, G8.pg.url()]);
+      const H8 = await device('A8h', 'u2'); // u2 は rb の nyu＝前は「持ち主と管理の人だけ」で止めた
+      await tryRoom(H8.pg, 'rb');
+      ok('L8h ?room 入の部屋からでも作る頁が開く・止めの字なし', (await H8.pg.isVisible('#vForm #fGo')) && !(((await txt(H8.pg, 'body')) || '').includes('持ち主と管理の人だけ')));
+      await shot(H8.pg, 'L8h_form');
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 6).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
@@ -712,15 +718,12 @@ async function run(br, port) {
 
 const G = 'js/gamen-league.mjs';
 const MUT = [
-  { file: G, from: "    if (!x) { listMsg = { text: errText({ err: 'gone' }) }; renderList(); return; }", to: "    if (!x) { openCreate(null); return; }", name: 'LGNOROOM ?room の消えた部屋で新しい部屋に落とす（L8）', only: 'L8' },
-  { file: G, from: "    if (canMake(x)) { openCreate(only); return; }", to: "    if (canMake(x)) { openCreate(only); return; } openCreate(null); return;", name: 'LGNOROOM ?room の作れない部屋で新しい部屋に落とす（L8）', only: 'L8' },
   { file: G, from: ", url_token: nr.token } });", to: " } });", name: 'LGNOROOM 隠れた部屋に url_token を送らない（L8）', only: 'L8' },
   { file: G, from: "if (!again && e === 'dup' && (res.what || res.at) === 'name_pass')", to: "if (!again && e === 'dup')", name: 'LGNOROOM URL の重なりでも作り直す（L8）', only: 'L8' },
   { file: G, from: "  f.busy = true; f.msg = null; renderFormMsg();\n  const lop", to: "  f.msg = null; renderFormMsg();\n  const lop", name: 'LGNOROOM 2度押しで部屋を2回送る（L8）', only: 'L8' },
+  { file: G, from: "  openCreate(null);\n}\n\n/* ── 作る頁", to: "  openCreate(order[0] || null);\n}\n\n/* ── 作る頁", name: 'LGNOROOM v5 ホームの［＋ リーグ］で今の部屋を使う（L8j）', only: 'L8' },
+  { file: G, from: "  openCreate(null);\n}\n\n/* ── 作る頁", to: "  openCreate(only || null);\n}\n\n/* ── 作る頁", name: 'LGNOROOM v5 部屋の画面からの［＋ リーグ］でその部屋を使う（L8g）', only: 'L8' },
   { file: G, from: "  if (nr) { openCreate(nr.rid || null); return; }", to: "  if (nr) { openCreate(null); return; }", name: 'LGNOROOM 読み直した後にできた部屋を使わない（L8）', only: 'L8' },
-  { file: G, from: "  if (!loaded || !myListOk) {", to: "  if (false) {", name: 'LGNOROOM 一覧が読めないのに部屋0として作る（L8）', only: 'L8' },
-  { file: G, from: "  if (unread.length) {", to: "  if (false) {", name: 'LGNOROOM 作れる部屋が読めないのに部屋0として作る（L8）', only: 'L8' },
-  { file: G, from: "  if (ok.length === 1) { openCreate(ok[0]); return; }", to: "  if (ok.length === 1) { openCreate(null); return; }", name: 'LGNOROOM 作れる部屋が1つでも隠れた部屋を作る（L8）', only: 'L8' },
   { file: G, from: "const hiddenName = (n, tk) => [...n].slice(0, 34).join('').trim() + ' ' + tk.slice(0, 5);", to: "const hiddenName = (n, tk) => n;", name: 'LGNOROOM 部屋名に token を付けない（L8）', only: 'L8' },
   { file: G, from: "    if (kind === 'create') dropNRof(rid);\n    if (made)", to: "    if (made)", name: 'LGNOROOM リーグができても印を消さない（L8）', only: 'L8' },
   { file: G, from: "' disabled') + '>消す</button>') + '</span>';", to: "' disabled') + '>外す</button>') + '</span>';", name: 'AU2 名簿の釦を［外す］に戻す（L5）', only: 'L5' },
@@ -751,8 +754,8 @@ const MUT = [
   { file: G, from: " + (lg.rules_alt2 && typeof lg.rules_alt2 === 'object' ? '・' + playersLabel(lg.rules_alt2) : '')", to: "", name: 'LGMIX 一覧の字に alt2 を出さない（L1）', only: 'L1' },
   { file: 'lib/league-alt.mjs', from: "if (k === '4y') o.yon3 = true; else delete o.yon3;", to: "delete o.yon3;", name: 'LGMIX 4人3打ちの行に yon3 を付けない（L1）', only: 'L1' },
   { file: G, from: "    if (made) { form = null; location.href =", to: "    if (false) { form = null; location.href =", name: '作れたら一覧に戻す（L1）', only: 'L1' },
-  { file: G, from: "const twin = live.some((o) => o !== l && nk(o) === nk(l));", to: 'const twin = false;', name: '同じ名に作った日時を出さない（L2）', only: 'L2' },
-  { file: G, from: "const twin = live.some((o) => o !== l && nk(o) === nk(l));", to: 'const twin = true;', name: '違う名にも作った日時を出す（L2）', only: 'L2' },
+  { file: G, from: "const twin = (nameN.get(nk(l)) || 0) > 1;", to: 'const twin = false;', name: '同じ名に作った日時を出さない（L2）', only: 'L2' },
+  { file: G, from: "const twin = (nameN.get(nk(l)) || 0) > 1;", to: 'const twin = true;', name: '違う名にも作った日時を出す（L2）', only: 'L2' },
   { file: G, from: "  return { val: { name, rank_by: form.rank,", to: "  if (rooms.get(form.rid).read.leagues.some((l) => !l.voided && String(l.name).trim() === name)) return { err: 'x' }; return { val: { name, rank_by: form.rank,", name: '同じ名の止めを戻す（L2）', only: 'L2' },
   { file: G, from: 'data-heya>部屋 \' + esc(roomName(x))', to: 'data-heya>\' + esc(roomName(x))', name: '見出しに「部屋」を付けない（L3）', only: 'L3' },
   { file: G, from: "const ROOM_DEFAULT = 'do the math';", to: "const ROOM_DEFAULT = '部屋';", name: '名の無い部屋を「部屋」と出す（L3）', only: 'L3' },

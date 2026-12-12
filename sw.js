@@ -8,7 +8,7 @@
  * ★install は続きの置き場を作らない★（swupd_sadame v1.3.1 §1：WebKit は落ちた install だけが触った控えを中身ごと捨て、名前だけ残して以後の put を黙って捨てる＝11-27 測った）。
  * 入れ替え：install で skipWaiting しない。画面の［入れ替える］で SKIP_WAITING が来た時だけ（js/sw-reg.js）。
  */
-const VER = 'cfdf821a6c01';
+const VER = '8666aa422a02';
 const ASSETS = /*ASSETS-BEGIN*/[
   ['/css/app.css', '5981286ba72d240ea0be45868035883a4990fd336954bd2ed98defe5319e194f'],
   ['/css/gamen.css', '596d048bff6a767de90444b29e64b8e828841f0b85bbd214d5a0928bf4a5beee'],
@@ -23,7 +23,7 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/js/fit-num.mjs', '95d1de3bafca87082339c777eec9c80c344e9cfc14ae893e5505232434911718'],
   ['/js/gamen-core.mjs', '2470a5a3906c68c5626079cef2f1b06e40822658ccf31f52844ee8915a4f15dc'],
   ['/js/gamen-home.mjs', '0875d4e7185398826ae78575b6bf13968d4861ac47d69a7638c46fae5a6db95a'],
-  ['/js/gamen-league.mjs', '79acdab13b0ed5e4fed9a14bf13d6124cfbaf537813b0f533df86e29d68ebc91'],
+  ['/js/gamen-league.mjs', '6ada022ef28d5cf33f1ab046d894ac5995394c7fa579c5da064e86a8a2fc9096'],
   ['/js/gamen-namae.mjs', '8d75484b25374e94fcf74cdd33144952cbfb45f04123ab310beb489d5c6e9e8b'],
   ['/js/gamen-room.mjs', '88729c1f0135e1f5decc35271fd4740ada3760945db64448c8b6e4fdc71e4e7b'],
   ['/js/gamen-rules.mjs', '13c04934050b8b783c0f490118a9e9cc35d539897bdee3830cc51b00ee450e08'],
@@ -37,7 +37,7 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/js/sw-reg.js', 'dc9469d46d4f7503572b7b8dee18e0a08411131fe9e752202f31eb8f0898be45'],
   ['/js/tensu.js', 'fa4e1ea1e61b71a2f701b1e0e364b0d13af616f6c4c43baafa69f8294fa3f802'],
   ['/js/tile-svg.mjs', '215a0635d07aadc3e93122a5dfcf35326a223775eef70cbe6e668e05d069d7ef'],
-  ['/league.html', '3aa27f7560e4391e2371d05b7e424970eec756f0ba2177ff3981871c0de886ee'],
+  ['/league.html', 'ebd4763f2de31f957203de216ddfc151be036d88115db9816c41d9d0346a5965'],
   ['/lib/aizu-read.mjs', '753d3a178348aa8c4fe3ab48f6de21e02ba3277c62661ef7f2751369684d28ce'],
   ['/lib/hanchan-pt.mjs', 'dce54e2996f048a4fb535b38f627da1c468ed2208e3fce3b1b395abe2abee06a'],
   ['/lib/kamicha.mjs', '81b97b12e8de435e524750263a5300b3090e543eff3d0477cd86babf9933b1c8'],
