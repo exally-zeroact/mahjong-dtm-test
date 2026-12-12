@@ -299,7 +299,7 @@ export function fitStk(root) {
 // NAMEALL6（12-12 司さん「桁が増えても大丈夫か」）：戦績の表（table.s-tb）の数の升（−1,234,500・1240 等）が升を越える時だけ字を縮める（9px まで・名前の升は fitNm5）
 export function fitTbNum(root) {
   if (!root || typeof root.querySelectorAll !== "function") return;
-  const els = [...root.querySelectorAll("table.s-tb td")].filter((e) => !e.querySelector(".nm5") && /^[+\-−±]?[0-9]/.test(e.textContent.trim()));
+  const els = [...root.querySelectorAll("table.s-tb td")].filter((e) => !e.querySelector(".nm5") && !e.querySelector(".s-hl") && /^[+\-−±]?[0-9]/.test(e.textContent.trim())); // LGHIST2：履歴の日付＋名の升（12/12 で始まる）は数でない＝縮めない・折る（css .s-hist）
   for (const e of els) { e.style.fontSize = ""; e.style.whiteSpace = "nowrap"; } // 数は折らない（折る道＝overflow-wrap:anywhere は表の幅を1字まで縮め「1085」が2段に割れた・WebKit 280）
   for (const e of els) shrink(e, 10); // BIG8-YOMU：数は 10px より小さくしない
   // 数を折らないので、表が箱（親の内側）より広い時は、その表の数の字をそろって縮めて収める（9px まで・WebKit 280 のレート別の表が 18px はみ出した）

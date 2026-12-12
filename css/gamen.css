@@ -355,6 +355,9 @@ html.mj-swband-on .nm-gate { padding-bottom: calc(16px + var(--mj-swband-h)); }
 .s-tb td.plus, .s-tb td.minus, .s-big b.plus, .s-big b.minus { font-weight: 700; }
 .s-tap { cursor: pointer; }
 .s-hl { color: inherit; text-decoration: none; }
+.s-hist .s-hl { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; } /* LGHIST2（12-12 コンサル 280 で 9px）：履歴の名は縮めず折る・2行を越えたら … */
+.s-hist .s-hd { white-space: nowrap; }
+.s-hist td:not(:first-child) { white-space: nowrap; }
 .s-lgtag { display: inline-block; margin: 0 4px 0 0; padding: 0 4px; font-size: 11px; font-weight: 700; line-height: 16px; border: 1px solid currentColor; border-radius: 4px; vertical-align: 1px; white-space: nowrap; } /* LGHIST：履歴のリーグの卓の札 */ /* HISTVIEW：履歴の行の字（押すと卓を見るだけで開く） */
 .s-dt { font-size: 13px; padding: 2px 0; }
 .s-dt-h { color: var(--c-ji-usui); font-weight: 700; margin-top: 4px; }
