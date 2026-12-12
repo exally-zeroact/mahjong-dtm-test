@@ -89,6 +89,24 @@ if (typeof window !== "undefined") {
   window.addEventListener("resize", () => { if (!fitRaf) fitRaf = requestAnimationFrame(refitAll); });
   if (typeof document !== "undefined" && document.fonts && document.fonts.ready) document.fonts.ready.then(() => refitAll());
 }
+// BIG8 直し：同じ表の隣り合う升の字（行ごとの字の箱）の間を実際に測り、gap に足りない間は表の字を 0.2px ずつ縮める（下限 floor・小さくするだけ）
+function lineRects(e) { const rg = document.createRange(); rg.selectNodeContents(e); return [...rg.getClientRects()].filter((q) => q.width > 0.5 && q.height > 0.5); }
+function minGap(es) {
+  let g = Infinity; const R = es.map((e) => ({ e, td: e.closest("td, th"), rs: lineRects(e) }));
+  for (let i = 0; i < R.length; i++) for (let j = 0; j < R.length; j++) {
+    const a = R[i], c = R[j]; if (i === j || !a.td || !c.td || a.td.parentElement !== c.td.parentElement || a.td === c.td) continue;
+    for (const p of a.rs) for (const q of c.rs) { const vo = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top); if (vo < 0.3 * Math.min(p.height, q.height)) continue; if (a.td.cellIndex < c.td.cellIndex) g = Math.min(g, q.left - p.right); }
+  }
+  return g;
+}
+function fixGaps(els, gap, floor) {
+  const byT = new Map(); for (const e of els) { const t = e.closest("table"); if (!t) continue; if (!byT.has(t)) byT.set(t, []); byT.get(t).push(e); }
+  for (const [, es] of byT) for (let k = 0; k < 12 && minGap(es) < gap + 0.2; k++) {
+    let moved = false;
+    for (const e of es) { const fs = parseFloat(getComputedStyle(e).fontSize); const nf = Math.max(floor, Math.round((fs - 0.2) * 10) / 10); if (nf < fs) { e.style.fontSize = nf + "px"; moved = true; } }
+    if (!moved) break;
+  }
+}
 export function fitNums(root, sel, opts, again) {
   if (!root || typeof root.querySelectorAll !== "function") return;
   if (!again && typeof sel === "string" && root.isConnected !== false) { if (!fitReg.has(root)) fitReg.set(root, new Map()); fitReg.get(root).set(sel, opts); }
@@ -144,6 +162,7 @@ export function fitNums(root, sel, opts, again) {
     const byT = new Map(); for (const e of els) { const t = e.closest("table") || root; if (!byT.has(t)) byT.set(t, []); byT.get(t).push(e); }
     for (const [, es] of byT) { const m = Math.min(...es.map((e) => parseFloat(getComputedStyle(e).fontSize))); for (const e of es) if (parseFloat(getComputedStyle(e).fontSize) > m) e.style.fontSize = m + "px"; }
   }
+  if (gap && same) fixGaps(els, gap, Math.min(hardMin, min) - 1); // BIG8 直し（12-12 53c8b55 の CI 赤：Linux の字で 320 の表の下の字が隣と 5.4px＝2段に折れた字と1段の字が縦の真ん中寄せで同じ高さに来る所）：最後に実際の間を測って足りない表だけ縮める
   for (const [t, px] of lack) { // 先頭の列（回）は幅が決まっている＝残りの列に同じだけ足す
     const cols = Math.max(1, ((t.tHead && t.tHead.rows[0]) || t.rows[0]).cells.length - 1);
     t.style.minWidth = Math.ceil(t.getBoundingClientRect().width + (px + 1) * cols) + "px";

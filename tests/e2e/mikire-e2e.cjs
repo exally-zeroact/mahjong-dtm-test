@@ -387,10 +387,11 @@ function MEASURE(fitSel) {
         if (!inh) push('fixed-v', e, 'top ' + r1(b.top) + ' bottom ' + r1(b.bottom) + ' 画面 ' + vh);
       }
     }
-    // 6 numsplit：表の升（td・th）の中の数（−99,900 等・2字以上）が途中で次の行へ折れる（MIKIRE 止め S2：280 幅で「1位 −9 / 9,900」）
-    if (ownText(e) && e.closest('td, th')) {
+    // 6 numsplit：数（−99,900 等・2字以上）が途中で次の行へ折れる（MIKIRE 止め S2：280 幅で「1位 −9 / 9,900」）。BIG8（12-12 テスト版の絵 280：戦績の人の頁の合計「−1,140,025 / ,940」が2段）＝表の升だけでなく全部の箱で見る
+    if (ownText(e)) {
       for (const n of e.childNodes) {
         if (n.nodeType !== 3) continue;
+        if (n.textContent.includes('://')) continue; // URL（部屋の共有 #mUrl 等）は長い1語＝どこで折れてもよい（全部の箱へ広げた時に URL の中の数を赤に数えた・b8full3 18件）
         for (const m of n.textContent.matchAll(/[−\-+]?\d[\d,.]*\d/g)) {
           const rg = document.createRange(); rg.setStart(n, m.index); rg.setEnd(n, m.index + m[0].length);
           const tops = new Set([...rg.getClientRects()].filter((x) => x.width > 0.5).map((x) => Math.round(x.top)));
@@ -900,6 +901,7 @@ async function selfRun(br, engine) {
   console.log(SIZES.map((s) => s.tag + '=' + (byW.get(s.tag) || 0)).join('  '));
   console.log('── 多い所（上位25） ──');
   for (const [k, o] of [...bySel.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 25)) { const [kind, sel] = k.split('\t'); console.log(o.n + '\t' + kind + '\t' + sel + '\t' + whereCss(sel) + '\t幅 ' + [...o.widths].join(',') + '\t' + [...o.pages].join(',')); }
+  if (ROWS.length) { console.log('── 赤の中身（種類×選び×幅×エンジンごとに1行・上位40） ──'); const seen = new Set(); let k = 0; for (const r of ROWS) { const key = r.kind + '|' + r.sel + '|' + r.width + '|' + r.engine; if (seen.has(key)) continue; seen.add(key); console.log('  ' + [r.state, r.width, r.engine, r.kind, r.sel, String(r.detail).slice(0, 220)].join('\t')); if (++k >= 40) break; } } // BIG8 直し（12-12 53c8b55 の CI 赤：Linux の字でだけ出た赤の一番きつい字がログに無く、手元で再現できなかった）
   if (ERRS.length) { console.log('── 頁の例外・作れない（数には入れない・' + ERRS.length + '） ──'); for (const e of [...new Set(ERRS)].slice(0, 20)) console.log('  ' + e); }
   const okExt = EXT.length === 0;
   console.log((okExt ? '✓' : '✗') + ' 外へ出た呼び ' + EXT.length + (okExt ? '' : '  ' + EXT.slice(0, 3).join(' ')));
