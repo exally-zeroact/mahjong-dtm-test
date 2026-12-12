@@ -235,12 +235,13 @@ export function fitNm5(root) {
   for (const es of groups.values()) {
     const keep = es.map((e) => e.textContent);
     const tight = es.some((e) => e.matches(NM5_TIGHT)); // BIG8-YOMU 直し：5字で切る所は「先頭5字＋…」が入る大きさ（測る間は css の 5em の上限を外す）
-    for (const e of es) { e.textContent = tight ? "あああああ…" : "あああああ"; if (tight) e.style.maxWidth = "none"; }
-    const pr = (e) => { const p = e.parentElement, b = p.getBoundingClientRect(), cs = getComputedStyle(p); return b.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight); };
-    const cut = () => es.some((e) => { const b = e.getBoundingClientRect(); return rw(e) > b.width + 0.05 || b.right > pr(e) + 0.05; }); // 名前の箱の中で切れる／名前の箱が親の箱からはみ出す
-    let f = parseFloat(getComputedStyle(es[0]).fontSize) || 14;
-    while (f > NM5_MIN && cut()) { f = Math.round((f - 0.5) * 10) / 10; for (const e of es) e.style.fontSize = f + "px"; }
-    es.forEach((e, i) => { e.textContent = keep[i]; });
+    try { // 12-12 本番前 taiketsu 任意：測る間だけ仮の字（あああああ）に替える＝途中で投げても名前は必ず元に戻す（finally）
+      for (const e of es) { e.textContent = tight ? "あああああ…" : "あああああ"; if (tight) e.style.maxWidth = "none"; }
+      const pr = (e) => { const p = e.parentElement, b = p.getBoundingClientRect(), cs = getComputedStyle(p); return b.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight); };
+      const cut = () => es.some((e) => { const b = e.getBoundingClientRect(); return rw(e) > b.width + 0.05 || b.right > pr(e) + 0.05; }); // 名前の箱の中で切れる／名前の箱が親の箱からはみ出す
+      let f = parseFloat(getComputedStyle(es[0]).fontSize) || 14;
+      while (f > NM5_MIN && cut()) { f = Math.round((f - 0.5) * 10) / 10; for (const e of es) e.style.fontSize = f + "px"; }
+    } finally { es.forEach((e, i) => { e.textContent = keep[i]; }); }
   }
   // 12-11 NOW35（りゅうのすけ が 280 の札で全部出た）：かなの小さい字（ゅ・ょ）は全角より細い＝6字でも 5em に入る。決めは字の数（6字から…）なので、
   // 6字からの名前は箱の幅を「頭の5字の幅」にして…を必ず出す（字の大きさを決めた後に測る）
