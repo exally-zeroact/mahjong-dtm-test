@@ -6119,6 +6119,33 @@ end $fn$;
 revoke all on function public.mj_my_names() from public, anon, authenticated;
 grant execute on function public.mj_my_names() to authenticated;
 
+-- ── FIX2（fix2_meibo_sadame v4.1・12-12 司さん「名簿は全部屋の人」）読む：mj_my_people()＝{ok:true, people:[{name, name_key}]}
+--   自分が開ける部屋（持ち主か room_accounts・締め出し無し・消していない＝mj_name_range／mj_read の門と同じ範囲）の active な名簿の人。
+--   name_key ごとに一番新しく動いた部屋の名前1つ。並び＝その部屋の coalesce(last_write_at, created_at) desc・上限 300。
+--   mj_me_read（押さえない）・session 無しは mj_session・書く物なし
+create or replace function public.mj_my_people()
+returns jsonb
+language plpgsql security definer set search_path = '' as $fn$
+declare
+  v_me uuid; v_out jsonb;
+begin
+  v_me := mahjong_private.mj_me_read();
+  if v_me is null then return pg_catalog.jsonb_build_object('ok', false, 'err', 'mj_session'); end if;
+  with p as (select distinct on (m.name_key) m.name, m.name_key, coalesce(x.last_write_at, x.created_at) as t
+               from mahjong.members m join mahjong.rooms x on x.id = m.room_id
+              where m.active and x.deleted_at is null
+                and (x.owner_user_id = v_me or exists (select 1 from mahjong.room_accounts a where a.room_id = x.id and a.user_id = v_me))
+                and not exists (select 1 from mahjong.room_bans b where b.room_id = x.id and b.user_id = v_me)
+              order by m.name_key, coalesce(x.last_write_at, x.created_at) desc, m.created_at desc),
+       q as (select p.name, p.name_key, p.t from p order by p.t desc, p.name_key collate "C" limit 300)
+  select pg_catalog.jsonb_build_object('ok', true, 'people',
+           coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('name', q.name, 'name_key', q.name_key) order by q.t desc, q.name_key collate "C") from q), '[]'::jsonb))
+    into v_out;
+  return v_out;
+end $fn$;
+revoke all on function public.mj_my_people() from public, anon, authenticated;
+grant execute on function public.mj_my_people() to authenticated;
+
 -- ── 書く：mj_name_group(p_rev, p_op) ──
 --   p_op＝{op:'merge', keys:[2以上], shown_name}｜{op:'rename', group_id|key, shown_name}｜{op:'split', group_id}
 --   走る順：人＝mj_me（accounts を押さえる＝他の書きと同じ）→ accounts の行を for update（2台の同時は1列）→ 回数（mj_w_over／mj_w_count・p_room null＝write:u1m・呼びごとに1）

@@ -7,6 +7,7 @@
  * - 入った部屋は端末に「人（user_id）ごとに」覚える（別の人が同じ端末で入っても前の人の部屋を出さない・K-10）。
  */
 import { histAdd, histRename, histDrop } from '../lib/name-hist.mjs';
+import { nameKey } from '../lib/name-key.mjs'; // FIX2 §12：隠す一覧は gamen-room と同じ nameKey
 import { nameGate } from './gamen-namae.mjs'; // ID-TSUNAGU §1：登録の後に名前（使う前に必ず）
 export const APP = '麻雀〜do the math〜';
 /* 11-27 23時 司さん「デフォで入ってる名前ださいから do the math にしろ」＝部屋の名が無い時と、部屋なし（solo）の置き名「対局」（倉庫の行もこの字）の時だけ。見出しの題は変えない */
@@ -332,9 +333,18 @@ export function namesRead(uid) {
   try { const a = JSON.parse(localStorage.getItem(NAMES_KEY(uid)) || '[]'); return Array.isArray(a) ? a.filter((x) => typeof x === 'string') : []; } catch { return []; }
 }
 const namesPut = (uid, a) => { try { localStorage.setItem(NAMES_KEY(uid), JSON.stringify(a)); } catch { /* 書けなくても前のまま */ } };
-export function namesAdd(uid, nm) { namesPut(uid, histAdd(namesRead(uid), nm)); }
-export function namesRename(uid, oldNm, newNm) { const a = namesRead(uid), b = histRename(a, oldNm, newNm); if (JSON.stringify(a) !== JSON.stringify(b)) namesPut(uid, b); }
+export function namesAdd(uid, nm) { namesPut(uid, histAdd(namesRead(uid), nm)); hideDrop(uid, nm); }
+export function namesRename(uid, oldNm, newNm) { const a = namesRead(uid), b = histRename(a, oldNm, newNm); if (JSON.stringify(a) !== JSON.stringify(b)) namesPut(uid, b); hideDrop(uid, newNm); }
 export function namesDrop(uid, nm) { namesPut(uid, histDrop(namesRead(uid), nm)); }
+/* FIX2 §10・§12（fix2_meibo_sadame v4.1）：この端末で［消す］を押した名前の nameKey＝候補から隠す（倉庫の人も端末の人も）。上限 300（古い物から落とす）・読めない＝空・書けない＝黙って前のまま
+ * 読み書きはこの3つだけ。また足した（namesAdd）・直した（namesRename）名前は外す */
+const HIDE_KEY = (uid) => 'mj-names-hide:' + uid;
+export function hideRead(uid) {
+  try { const a = JSON.parse(localStorage.getItem(HIDE_KEY(uid)) || '[]'); return Array.isArray(a) ? a.filter((x) => typeof x === 'string' && x) : []; } catch { return []; }
+}
+const hidePut = (uid, a) => { try { localStorage.setItem(HIDE_KEY(uid), JSON.stringify(a)); } catch { /* 書けなくても前のまま */ } };
+export function hideAdd(uid, nm) { const k = nameKey(nm); if (!k) return; const a = hideRead(uid).filter((x) => x !== k); a.push(k); hidePut(uid, a.slice(-300)); }
+function hideDrop(uid, nm) { const k = nameKey(nm), a = hideRead(uid); if (k && a.includes(k)) hidePut(uid, a.filter((x) => x !== k)); }
 
 /* ── 部屋の URL（/r/<token>・設計図 §6） ── */
 export function roomUrl(token) {

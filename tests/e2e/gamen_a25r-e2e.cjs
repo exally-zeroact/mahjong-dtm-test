@@ -186,6 +186,7 @@ const srv = http.createServer(async (q, r) => {
       e.res = await mjWrite(dev, uid, args); send(e.res); return;
     }
     if (fn === 'mj_my_rooms') { send({ ok: true, rooms: [] }); return; }
+    if (fn === 'mj_my_people') { LOG.push({ dev, fn }); if (c.pplHold) await new Promise((s) => (c.pplRel = s)); send(c.ppl || { ok: true, people: [] }); return; } // FIX2：自分の全部の部屋の名簿の人（pplHold＝答えを止める・pplRel で放す）
     send({ ok: false, err: 'stub' }); return;
   }
   if (u === '/js/gamen-core.mjs') { r.writeHead(200, { 'content-type': MT['.mjs'] }); r.end(STUB); return; }
@@ -533,6 +534,84 @@ async function run(br, port) {
       await open(A.pg, '#vRoom [data-seats]'); await toPick(A.pg);
       ok('R15 開き直しても消えたまま', J(await hist()) === J(['たろう']), await hist());
     });
+    // ── FIX2（fix2_meibo_sadame v4.1・司さん 12-12「名簿は全部屋の人」）：リーグの部屋の候補に自分の全部の部屋の名簿の人（mj_my_people）・［名簿を直す］で消せる（A33）──
+    const PPL = { ok: true, people: [{ name: 'みき', name_key: 'みき' }, { name: '山田', name_key: '山田' }, { name: 'けんいち', name_key: 'けんいち' }] };
+    const lgRoom = (rid) => { mkRoom(rid); const R = DB.get(rid); R.leagues.push({ league_id: LID, name: '金曜リーグ', rules: LR4, l_uid: 'u1' }); seed(rid, [{ op: 'session_add', session_id: 'ls1', date: TODAY, rate: LR4.rate, league_id: LID }, { op: 'table_add', table_id: 'lt1', session_id: 'ls1', label: '卓1' }, { op: 'table_seats', table_id: 'lt1', seats: M.slice(0, 4) }, H('lh1', 'lt1', M.slice(0, 4))]); return R; };
+    const histOf = (pg) => pg.evaluate(() => [...document.querySelectorAll('#pBase [data-hist]')].map((b) => b.dataset.hist));
+    const hdelOf = (pg) => pg.evaluate(() => [...document.querySelectorAll('#mbBox [data-hdel]')].map((b) => b.dataset.hdel));
+    const pplN = (dev) => LOG.filter((x) => x.dev === dev && x.fn === 'mj_my_people').length;
+    const setNames = (pg, a) => pg.evaluate((x) => localStorage.setItem('mj-names:u1', JSON.stringify(x)), a);
+    // R16 候補に他の部屋の人（倉庫が先・端末が後・同じ人は1つ・この部屋の人は出ない）・読みは開く1回・箱で消せる・また登録すると隠しが外れる・押すと名簿に足る
+    await step('R16', async () => {
+      lgRoom('r16'); ctl('R16').ppl = PPL;
+      const A = await device('R16', 'u1', 'r16', LID), J = JSON.stringify;
+      await open(A.pg); await setNames(A.pg, ['けんいち', 'たろう']); await toPick(A.pg);
+      await waitFor(async () => (await histOf(A.pg)).includes('みき'), 5000);
+      ok('R16 リーグの部屋の候補に他の部屋の人（倉庫が先・同じ人1つ・この部屋の山田は出ない）', J(await histOf(A.pg)) === J(['みき', 'けんいち', 'たろう']), await histOf(A.pg));
+      await A.pg.click('#pBase [data-pick="m5"]'); await sleep(200); await A.pg.click('[data-ptk]'); await sleep(300);
+      ok('R16 読みは開いた1回だけ（札・卓を押しても読まない）・押した後も他の部屋の人が残る', pplN('R16') === 1 && (await histOf(A.pg)).includes('みき'), [pplN('R16'), await histOf(A.pg)]);
+      await mbOpen(A.pg);
+      ok('R16 ［名簿を直す］に倉庫だけの人も並ぶ（候補と同じ）', J(await hdelOf(A.pg)) === J(['みき', 'けんいち', 'たろう']), await hdelOf(A.pg));
+      await A.pg.click('#mbBox [data-hdel="みき"]');
+      await waitFor(async () => !(await histOf(A.pg)).includes('みき'), 3000);
+      ok('R16 ［消す］で倉庫だけの人が候補からも箱からも消える', !(await histOf(A.pg)).includes('みき') && !(await hdelOf(A.pg)).includes('みき'), [await histOf(A.pg), await hdelOf(A.pg)]);
+      await A.pg.click('#mbBox [data-hdel="けんいち"]');
+      await waitFor(async () => !(await histOf(A.pg)).includes('けんいち'), 3000);
+      ok('R16 端末の人を消すと同じ人の倉庫の名も出ない', !(await histOf(A.pg)).includes('けんいち'), await histOf(A.pg));
+      await open(A.pg); await toPick(A.pg); await sleep(500);
+      ok('R16 開き直しても消えたまま', J(await histOf(A.pg)) === J(['たろう']), await histOf(A.pg));
+      await A.pg.fill('#pNew', 'けんいち'); await A.pg.click('#pAdd');
+      await waitFor(async () => (await chips(A.pg)).some((c) => c.t === 'けんいち'), 5000);
+      ok('R16 また登録すると隠す一覧から外れる', (await A.pg.evaluate(() => localStorage.getItem('mj-names-hide:u1'))) === J([await A.pg.evaluate(() => 'みき')]), await A.pg.evaluate(() => localStorage.getItem('mj-names-hide:u1')));
+      await A.pg.click('#pBase [data-hist="たろう"]');
+      await waitFor(async () => (await chips(A.pg)).some((c) => c.t === 'たろう'), 5000);
+      ok('R16 候補を押すと名簿に足る', (await chips(A.pg)).some((c) => c.t === 'たろう'), await chips(A.pg));
+    });
+    // R17 答えが遅れて着く：打っている字と目当てが残る・開いた箱にも並び消せる／着く前に頁を離れても例外0
+    await step('R17', async () => {
+      lgRoom('r17'); const c = ctl('R17'); c.ppl = PPL; c.pplHold = true;
+      const A = await device('R17', 'u1', 'r17', LID);
+      await open(A.pg); await setNames(A.pg, ['たろう']); await toPick(A.pg); await mbOpen(A.pg);
+      await A.pg.click('#pNew'); await A.pg.keyboard.type('あい');
+      await waitFor(async () => !!c.pplRel, 3000); c.pplHold = false; c.pplRel();
+      await waitFor(async () => (await histOf(A.pg)).includes('みき'), 5000);
+      const f = await A.pg.evaluate(() => ({ v: document.querySelector('#pNew').value, a: document.activeElement && document.activeElement.id }));
+      ok('R17 遅れて着いても打った字と目当てが残る・候補に並ぶ', f.v === 'あい' && f.a === 'pNew' && (await histOf(A.pg)).includes('みき'), [f, await histOf(A.pg)]);
+      ok('R17 開いた箱にも遅れて着いた人が並ぶ', (await hdelOf(A.pg)).includes('みき'), await hdelOf(A.pg));
+      await A.pg.click('#mbBox [data-hdel="みき"]');
+      await waitFor(async () => !(await histOf(A.pg)).includes('みき'), 3000);
+      ok('R17 遅れて着いた人も［消す］で消える', !(await histOf(A.pg)).includes('みき') && !(await hdelOf(A.pg)).includes('みき'), [await histOf(A.pg), await hdelOf(A.pg)]);
+      c.pplHold = true; c.pplRel = null;
+      await open(A.pg); await toPick(A.pg);
+      await waitFor(async () => !!c.pplRel, 3000);
+      await A.pg.click('.appbar .back'); await A.pg.waitForSelector('#vRoom'); c.pplHold = false; c.pplRel(); await sleep(600);
+      ok('R17 着く前に頁を離れた＝描かない・例外0', !(await has(A.pg, '#pBase')) && !bad.some((b) => b.startsWith('頁の例外')), bad);
+    });
+    // R18 送り待ち（held）の間に候補を押す＝#pErr に字
+    await step('R18', async () => {
+      lgRoom('r18'); const c = ctl('R18'); c.ppl = PPL; c.forceWrite.push({ ok: false, err: 'bad', what: 'name' });
+      const A = await device('R18', 'u1', 'r18', LID);
+      await open(A.pg); await setNames(A.pg, []); await toPick(A.pg);
+      await waitFor(async () => (await histOf(A.pg)).includes('けんいち'), 5000);
+      await A.pg.click('#pBase [data-hist="けんいち"]');
+      await waitFor(async () => memW('R18').length > 0, 5000); await sleep(500);
+      if (await has(A.pg, '#pBase [data-hist="みき"]')) await A.pg.click('#pBase [data-hist="みき"]');
+      await sleep(300);
+      ok('R18 held の間に候補を押すと #pErr に字', ((await txt(A.pg, '#pErr')) || '') !== '', [await txt(A.pg, '#pErr'), memW('R18').map(shape)]);
+    });
+    // R19 リーグの無い部屋は今のまま（倉庫を読まない・端末の名前だけ）／R20 読めない時は端末の名前だけで頁が出る
+    await step('R19', async () => {
+      mkRoomT('r19'); ctl('R19').ppl = PPL;
+      const A = await device('R19', 'u1', 'r19');
+      await open(A.pg, '#vRoom [data-seats]'); await setNames(A.pg, ['たろう']); await toPick(A.pg); await sleep(500);
+      ok('R19 普通の部屋は倉庫を読まない・他の部屋の人は出ない', pplN('R19') === 0 && JSON.stringify(await histOf(A.pg)) === JSON.stringify(['たろう']), [pplN('R19'), await histOf(A.pg)]);
+    });
+    await step('R20', async () => {
+      lgRoom('r20'); ctl('R20').ppl = { __http: 500 };
+      const A = await device('R20', 'u1', 'r20', LID);
+      await open(A.pg); await setNames(A.pg, ['たろう']); await toPick(A.pg); await sleep(800);
+      ok('R20 読めない時は端末の名前だけ・赤字なし', JSON.stringify(await histOf(A.pg)) === JSON.stringify(['たろう']) && ((await txt(A.pg, '#pErr')) || '') === '' && pplN('R20') === 1, [await histOf(A.pg), await txt(A.pg, '#pErr')]);
+    });
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 6).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
   return { pass, fail, bad };
@@ -554,8 +633,18 @@ const MUT = [
   { file: GR, from: "outbox[0].held && outbox[0].held.at === 'seats' &&", to: 'false &&', name: 'bad seats の帯を出さない', only: 'R10' },
   { file: GR, from: "if (s.err === 'tsunagi') {", to: 'if (false) {', name: 'tsunagi の字を出さない', only: 'R13' },
   { file: GR, from: "if (o) namesRename(uid, ed.old, o.name); }", to: '}', name: 'A33 直しても前に使った名前を替えない', only: 'R15' },
-  { file: GR, from: '    if (hn.length) {\n', to: '    if (false) {\n', name: 'A33 前に使った名前の［消す］を出さない', only: 'R15' },
-  { file: GR, from: "b.onclick = () => { namesDrop(uid, b.dataset.hdel); meDraw(); };", to: 'b.onclick = () => { meDraw(); };', name: 'A33 ［消す］で並びから消さない', only: 'R15' },
+  { file: GR, from: "    if (!hn.length) return '';\n", to: "    if (true) return '';\n", name: 'A33 前に使った名前の［消す］を出さない', only: 'R15' },
+  { file: GR, from: "b.onclick = () => { namesDrop(uid, b.dataset.hdel); hideAdd(uid, b.dataset.hdel); meDraw(); };", to: 'b.onclick = () => { meDraw(); };', name: 'A33 ［消す］で並びから消さない', only: 'R15' },
+  { file: GR, from: "b.onclick = () => { namesDrop(uid, b.dataset.hdel); hideAdd(uid, b.dataset.hdel); meDraw(); };", to: 'b.onclick = () => { namesDrop(uid, b.dataset.hdel); meDraw(); };', name: 'FIX2 ［消す］で隠す一覧に足さない', only: 'R16' },
+  { file: GR, from: 'const db = withDb && LG && picking && Array.isArray(picking.ppl) ? picking.ppl : [];', to: 'const db = [];', name: 'FIX2 倉庫の人を候補に出さない', only: 'R16' },
+  { file: GR, from: 'const no = new Set(hideRead(uid)), out = [];', to: 'const no = new Set(), out = [];', name: 'FIX2 隠す一覧を見ない', only: 'R16' },
+  { file: GR, from: 'if (LG && p.ppl === undefined) pplLoad(p);', to: 'if (LG) pplLoad(p);', name: 'FIX2 描くたびに読む', only: 'R16' },
+  { file: GR, from: '    const act = st.members.filter((m) => m.active);\n    const hist = histNames(true);', to: '    const act = st.members.filter((m) => m.active);\n    const hist = histNames();', also: ['hist = histNames(true), W', 'hist = histNames(), W'], name: 'FIX2 最初の描きで倉庫の人を使わない', only: 'R16' },
+  { file: 'js/gamen-core.mjs', from: 'namesPut(uid, histAdd(namesRead(uid), nm)); hideDrop(uid, nm); }', to: 'namesPut(uid, histAdd(namesRead(uid), nm)); }', name: 'FIX2 また登録しても隠しを外さない', only: 'R16' },
+  { file: GR, from: '    histSwap();\n  }', to: '  }', name: 'FIX2 着いた時に差し替えない', only: 'R17' },
+  { file: GR, from: '    if (box) {\n      const w', to: '    if (false) {\n      const w', name: 'FIX2 開いた箱を差し替えない', only: 'R17' },
+  { file: GR, from: "if (r.err) { el.querySelector('#pErr').textContent = r.err; return; } pickDone(r.mid || r.dup); };", to: 'pickDone(r.mid || r.dup); };', name: 'FIX2 候補の err を出さない', only: 'R18' },
+  { file: GR, from: 'if (LG && p.ppl === undefined) pplLoad(p);', to: 'if (p.ppl === undefined) pplLoad(p);', name: 'FIX2 普通の部屋でも読む', only: 'R19' },
   { file: 'lib/name-hist.mjs', from: '    if (j === i) out.push(newNm);\n    else if', to: '    if (j === i) {}\n    else if', name: 'A33 同じ枠で置き換えない（消すだけ）', only: 'R15' },
 ];
 

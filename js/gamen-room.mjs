@@ -41,7 +41,7 @@ import { leaguesAllOk } from '../lib/list-safe.mjs'; // ONEBAD N5
 import { leagueRank, tableChains, tableRank, completeOf } from '../lib/league-rank.mjs'; // D3（d3_sadame v1.3）：リーグの途中経過
 import { nextSeats, baseSeats, rounds, hanPos, newPos, hasKai, curKai } from '../lib/league-round.mjs'; // L A23（l_sadame v1.3 §1 A23）：リーグの日の次の半荘の人（卓の席 t.seats が正・他の卓と重なれば選ぶ）
 import { meiboErr, nameCheck, memberOp, memberUse, offText, pressOp } from '../lib/meibo.mjs'; // 8b A25r（a25r_sadame v2.1）：対局の画面の［名簿を直す］＝リーグの名簿と同じ部品
-import { esc, uuid, sb, patchRoom, forgetRoom, rpc, rpcRaw, errText, myRooms, ROOM_DEFAULT, namesRead, namesAdd, namesRename, namesDrop } from './gamen-core.mjs'; // 2b：mj_read・mj_write は rpcRaw（ログインの誤りなら鍵を1回引き直す・電波は送り直しの道）
+import { esc, uuid, sb, patchRoom, forgetRoom, rpc, rpcRaw, errText, myRooms, ROOM_DEFAULT, namesRead, namesAdd, namesRename, namesDrop, hideRead, hideAdd } from './gamen-core.mjs'; // 2b：mj_read・mj_write は rpcRaw（ログインの誤りなら鍵を1回引き直す・電波は送り直しの道）
 import { mountRules, ruleKeyErr } from './gamen-rules.mjs';
 import { linkView } from '../lib/tsunagi.mjs'; // ID-TSUNAGU §2b：つないだ1行・ask（12-05 司さん「ごちゃごちゃ」＝名簿の［招待］［つながりを外す］は画面から外した）
 import { revertPlan } from '../lib/revert.mjs'; // K-2（k2scr_sadame v3.1 §2）：履歴の1組を逆向きの普通の op にする（押した時の写しで作り直す）
@@ -2346,7 +2346,57 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     for (const h of hs) { const t = st.tables.find((x) => x.table_id === h.table_id); const s = t && st.sessions.find((x) => x.session_id === t.session_id); if (s && (!last || s.date > last)) last = s.date; }
     return { count: hs.length, last };
   }
-  function histNames() { return namesRead(uid).filter((nm) => !st.members.some((m) => m.name_key === nameKey(nm))); }
+  /* FIX2（fix2_meibo_sadame v4.1 §6）：名簿の候補と［名簿を直す］の「前に使った名前」はこの1つで作る。withDb（リーグの部屋の選ぶ頁）＝倉庫の人（picking.ppl・最後に使った順）が先・後に端末の名前。
+   * 同じ nameKey は先の字で1つ・この部屋の名簿（消した人も）に在る key と隠す一覧（この端末で［消す］を押した key）は出さない */
+  function histNames(withDb) {
+    const no = new Set(hideRead(uid)), out = [];
+    for (const m of st.members) no.add(m.name_key);
+    const db = withDb && LG && picking && Array.isArray(picking.ppl) ? picking.ppl : [];
+    for (const nm of db.concat(namesRead(uid))) { const k = nameKey(nm); if (!k || no.has(k)) continue; no.add(k); out.push(nm); }
+    return out;
+  }
+  // FIX2 §7・§11：倉庫の人（mj_my_people）を読む＝リーグの部屋で picking ごとに1回（読み始めに null・読めない＝[]）。5秒で切る。着いた時に同じ picking で選ぶ頁の時だけ差し替え（§8）
+  let pplSeq = 0;
+  async function pplLoad(p) {
+    p.ppl = null;
+    const seq = ++pplSeq;
+    let timer, res;
+    try { res = await Promise.race([rpc('mj_my_people', {}), new Promise((ok) => { timer = setTimeout(() => ok({ ok: false, err: 'timeout' }), 5000); })]); }
+    catch (e) { res = { ok: false, err: 'net' }; }
+    clearTimeout(timer);
+    if (picking === p && seq === pplSeq) p.ppl = []; else return; // 別の picking の古い返し＝捨てる
+    const a = res && res.ok === true && Array.isArray(res.people) ? res.people.map((x) => x && x.name).filter((nm) => typeof nm === 'string' && [...nm].length >= 1 && [...nm].length <= 20) : [];
+    p.ppl = a;
+    if (dead || page !== 'pick' || !a.length) return;
+    histSwap();
+  }
+  // FIX2 §8：頁全体は作り直さない＝#pBase の候補チップと、開いていれば箱の「前に使った名前」（#mbHistW）だけ替える。打っている字・#pCand・#pErr・押した札は触らない
+  function histSwap() {
+    const base = el.querySelector('#pBase');
+    if (!base) return;
+    const hist = histNames(true);
+    if (hist.length) {
+      const html = '<div class="chips r-hist-chips">' + hist.map((nm) => '<button data-hist="' + esc(nm) + '">' + N5(nm) + '</button>').join('') + '</div>';
+      const old = base.querySelector(':scope > .r-hist-chips');
+      if (old) old.outerHTML = html; else base.insertAdjacentHTML('beforeend', html);
+      if (!base.querySelector(':scope > .sec')) base.insertAdjacentHTML('afterbegin', picking.lw ? '<p class="sec">名簿</p>' : '<p class="sec">名簿<b class="kon r-sec-n">' + picking.seats.length + '／' + picking.n + '</b></p>');
+      wireHist();
+    }
+    const box = el.querySelector('#mbBox');
+    if (box) {
+      const w = box.querySelector('#mbHistW'), hh = mbHistHtml();
+      if (w) { if (hh) w.outerHTML = hh; else w.remove(); } else if (hh) box.insertAdjacentHTML('beforeend', hh);
+      hdelWire();
+    }
+  }
+  // FIX2 §9：候補を押した時＝pRegister と同じ（err は #pErr）
+  function wireHist() {
+    for (const b of el.querySelectorAll('#pBase [data-hist]')) b.onclick = () => { const r = addMember(b.dataset.hist); if (r.err) { el.querySelector('#pErr').textContent = r.err; return; } pickDone(r.mid || r.dup); };
+  }
+  // FIX2 §10：［消す］＝端末の候補から消す＋隠す一覧に足す（倉庫の人も候補から消える）・倉庫と部屋の名簿は変えない
+  function hdelWire() {
+    for (const b of el.querySelectorAll('[data-hdel]')) b.onclick = () => { namesDrop(uid, b.dataset.hdel); hideAdd(uid, b.dataset.hdel); meDraw(); };
+  }
   /* ── C2-0（c20_sadame v2.1）［これは私］＝部屋の名簿の1人を自分のアカウントにつなぐ（op member_link・直送・並びに積まない）──
    * me・taken は倉庫の読み（mj_read の members）が付ける印。押せるのは終えていない部屋で、端末だけの写しでない時だけ */
   const myMember = () => st.members.find((m) => m.me === true && m.active) || null;
@@ -2415,13 +2465,16 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       for (const m of gone) h += '<div class="r-mbrow" data-mbg="' + esc(m.member_id) + '">' + C5('row-name', m.name) + '<span class="lg-btns"><button class="btn-s" data-mbon="' + esc(m.member_id) + '"' + (busy ? ' disabled' : '') + '>戻す</button></span></div>' + msg(m);
     }
     // A33 §1-2（司さん 11-30「消せれんやないか」）：この端末で前に使った名前は1つずつ［消す］＝端末の候補だけ・倉庫へ送らない
-    const hn = histNames();
-    if (hn.length) {
-      h += '<p class="sec" id="mbHist">前に使った名前</p>';
-      for (const nm of hn) h += '<div class="r-mbrow" data-mbh="' + esc(nm) + '">' + C5('row-name', nm) + '<span class="lg-btns"><button class="btn-s" data-hdel="' + esc(nm) + '">消す</button></span></div>';
-      h += '<p class="r-hint" id="mbHistHint">この端末の候補から消すだけです（部屋の名簿と点は変わりません）</p>';
-    }
+    h += mbHistHtml();
     return h + '</div>';
+  }
+  // FIX2 §6・§8：箱の「前に使った名前」＝候補と同じ histNames（リーグの選ぶ頁では倉庫の人も）・1つの塊 #mbHistW（遅れて着いた時はこれだけ替える）
+  function mbHistHtml() {
+    const hn = histNames(page === 'pick');
+    if (!hn.length) return '';
+    let h = '<div id="mbHistW"><p class="sec" id="mbHist">前に使った名前</p>';
+    for (const nm of hn) h += '<div class="r-mbrow" data-mbh="' + esc(nm) + '">' + C5('row-name', nm) + '<span class="lg-btns"><button class="btn-s" data-hdel="' + esc(nm) + '">消す</button></span></div>';
+    return h + '<p class="r-hint" id="mbHistHint">この端末の候補から消すだけです（部屋の名簿と点は変わりません）</p></div>';
   }
   // §1-4：［消す］を押した時に読む＝部屋（分けた読みなら members[].n）と取り消していない各リーグ。全部 ok まで確かめの［消す］は押せない
   async function mbLoad() {
@@ -2484,7 +2537,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (q('#mbGo')) q('#mbGo').onclick = () => { mb = mb && mb.open ? null : { open: true, ed: null, mm: null }; meDraw(); };
     if (!mb || !mb.open) return;
     tgWire();
-    for (const b of all('[data-hdel]')) b.onclick = () => { namesDrop(uid, b.dataset.hdel); meDraw(); }; // A33 §1-2
+    hdelWire(); // A33 §1-2 ／ FIX2 §10
     if (q('#mbLoad')) q('#mbLoad').onclick = () => { mbLoad(); meDraw(); };
     for (const b of all('[data-mbrn]')) b.onclick = () => { mb.ed = { mid: b.dataset.mbrn, kind: 'rename' }; meDraw(); const i = q('#mbIn'); if (i) i.focus(); };
     for (const b of all('[data-mboff]')) b.onclick = () => { mb.ed = { mid: b.dataset.mboff, kind: 'off' }; mbLoad(); meDraw(); };
@@ -2666,6 +2719,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   function renderPick() {
     bar({ back: '対局', onBack: toRoom, title: picking.lwNx || (picking.nx && lwOn(picking)) ? (picking.lwNx || picking.nx).kai + '回戦の人を選ぶ' : picking.nx ? '次の対局の人を選ぶ' : '人を選ぶ' }); // 5w §3 ／ LGTAKUWAKE v5 2回戦（12-11 13:40 司さん「おけ」）：リーグの日は「N回戦の人を選ぶ」
     const p = picking;
+    if (LG && p.ppl === undefined) pplLoad(p); // FIX2 §7：リーグの部屋は picking ごとに1回だけ倉庫の人を読む
     if (p.seats.some((m) => !actOf(m))) { p.offB = [...new Set((p.offB || []).concat(p.seats.filter((m) => !actOf(m)).map(nameOf)))]; p.seats = p.seats.filter(actOf); } // 8b §1-7：開いている間に消した人は抜く（帯に名前）
     p.shownAct = actKey();
     const n = p.n; // D2 止め2：開いた時の卓の人数（読み直しで今の卓が替わっても）
@@ -2674,7 +2728,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (lw) { lwInit(p); return renderLw(p); } // LGTAKUWAKE：リーグの日は1枚で全卓を分ける
    // 4d（総当たり2 N4）：人数を減らした卓（4人→3人・4人3打ち→3人）で前の席を写しても n 人を超えて押した形で開かない＝席の順で先の n 人（外した人の点は carry のまま「外した人」に出る）
     const act = st.members.filter((m) => m.active);
-    const hist = histNames();
+    const hist = histNames(true);
     let h = (p.offB && p.offB.length ? '<div class="r-red" id="pOffB"><b>' + esc(p.offB.join('・')) + 'さんを消したので、打つ人を選び直してください（打った点は残っています）</b></div>' : '') + (p.reN ? '<i id="pReN" hidden data-k="' + (p.reK ? (p.reK === 'kae' ? 'kae' : 'new') : 'n') + '" data-lab="' + esc(p.reK ? p.lab : n + '人打ち') + '"></i>' : '') /* 12-02 司さん「全部いらん」＝帯の字は出さない・選び直しの印だけ */ + '<div id="pBase">';
     const elseAt = elseMap(p); // LGSEATMARK（12-11 司さん「誰が何卓におるか分かりやすく」）：リーグの日は他の卓の今の席の人の札に「卓n」
     if (act.length || hist.length) h += '<p class="sec">名簿<b class="kon r-sec-n">' + p.seats.length + '／' + n + '</b></p>'; // 12-11 司さん「この端末でとかのけて『名簿』だけ・全部統一」＝見出しは一語・1頁に「名簿」は1つ（名簿と前に使った名前は1つの名簿として続けて並べる）
@@ -2721,7 +2775,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   }
   function lwAt(p) { const mp = new Map(); for (const { tid } of p.lwT) for (const m of p.lw[tid] || []) if (!mp.has(m)) mp.set(m, lwLab(tid)); for (const m of p.seats) mp.set(m, lwLab(p.tid)); return mp; }
   function renderLw(p) {
-    const act = st.members.filter((m) => m.active), at = lwAt(p), hist = histNames(), W = Math.max(...p.lwT.map((x) => x.k));
+    const act = st.members.filter((m) => m.active), at = lwAt(p), hist = histNames(true), W = Math.max(...p.lwT.map((x) => x.k));
     let h = '<ul class="r-lw-list" id="pLwList">' + p.lwT.map(({ tid, k }) => { const ms = p.lw[tid] || [], on = tid === p.tid; let c = ''; for (let i = 0; i < W; i++) c += i >= k ? '<i class="r-lw-none"></i>' : ms[i] ? '<button type="button" class="r-lw-slot" data-lwout="' + esc(ms[i]) + '" data-from="' + esc(tid) + '" title="' + esc(nameOf(ms[i])) + '"><span>' + esc(nameOf(ms[i])) + '</span></button>' : '<button type="button" class="r-lw-slot r-lw-empty" data-ptk="' + esc(tid) + '" aria-label="' + esc(lwLab(tid)) + 'を選ぶ"></button>'; return '<li class="r-lw-row" style="--lw-w:' + W + '"' + (on ? ' aria-current="true"' : '') + '><button type="button" class="r-tk" data-ptk="' + esc(tid) + '" aria-pressed="' + on + '">' + esc(lwLab(tid)) + '</button>' + c + '</li>'; }).join('') + '</ul>';
     h += '<div id="pBase">' + (act.some((m) => !at.has(m.member_id)) || hist.length ? '<p class="sec">名簿</p>' : '') /* 12-11 全員が卓に着いたら空の「名簿」見出しを出さない */ + (act.length ? '<div class="chips r-lw-chips" id="pPool">' + act.filter((m) => !at.has(m.member_id)).map((m) => '<button data-pick="' + esc(m.member_id) + '" aria-pressed="false">' + N5(m.name) + '</button>').join('') + '</div>' : '');
     if (hist.length) h += '<div class="chips r-hist-chips">' + hist.map((nm) => '<button data-hist="' + esc(nm) + '">' + N5(nm) + '</button>').join('') + '</div>';
@@ -3501,7 +3555,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     mbWire();
     el.querySelectorAll('[data-ptk]').forEach((b) => { b.onclick = () => lwTo(b.dataset.ptk); });
     for (const b of q('#pBase').querySelectorAll('[data-pick]')) b.onclick = () => { if (seat(b.dataset.pick)) renderPick(); };
-    for (const b of q('#pBase').querySelectorAll('[data-hist]')) b.onclick = () => { const r = addMember(b.dataset.hist); pickDone(r.mid || r.dup); };
+    wireHist(); // FIX2 §9
     q('#pGo').onclick = (ev) => { quietTap(ev, '#ePeople, #vRoom button, #vRoom a');
       const seats = picking.seats.slice(), only = picking.only, fromRule = picking.fromRule, t = tOf(picking.tid);
       if (!t) { el.querySelector('#pErr').textContent = 'この卓は無くなりました。戻って卓を選んでください。'; return; }
