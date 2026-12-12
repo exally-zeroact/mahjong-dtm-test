@@ -1530,8 +1530,11 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       h += '<button type="button" class="r-tk" data-tk="' + esc(t.table_id) + '" aria-pressed="' + (t.table_id === on) + '">' + esc(t.label || '卓') + (alt ? '<small>（' + esc(playersLabel(chainLast(t).rules)) + '）</small>' : '') + '</button>';
     }
     const canAdd = isL() && !shut() && lgDay(table);
+    const del = takuCan(sid);
+    if (canAdd || del) h += '<span class="r-tk-end">'; // TKDEL（12-12 コンサル）：［＋卓］と［消す］は1かたまり＝折れる時も離れない
     if (canAdd) h += '<button type="button" class="r-tk r-tk-add" id="rTakuAdd"' + (altsOf(sid).length ? ' aria-expanded="' + takuPick + '"' : '') + (closingOn() ? ' disabled' : '') + '>＋卓</button>';
-    if (takuCan(sid)) h += '<button type="button" class="r-tk r-tk-del" id="rTkDel">この卓を消す</button>'; // LEAGUE-SHUURYOU §3
+    if (del) h += '<button type="button" class="btn-s lg-del-s r-tk-del" id="rTkDel">消す</button>'; // LEAGUE-SHUURYOU §3・TKDEL：字は全画面の［消す］にそろえる（12-06 KESU）・形は .btn-s
+    if (canAdd || del) h += '</span>';
     h += '</div>';
     const alts = canAdd && takuPick && !closingOn() ? altsOf(sid) : [];
     if (alts.length) {

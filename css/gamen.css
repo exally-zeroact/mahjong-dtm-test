@@ -372,7 +372,8 @@ html.mj-swband-on .nm-gate { padding-bottom: calc(16px + var(--mj-swband-h)); }
 .r-tc-hk { display: flex; align-items: center; gap: 8px; }
 .r-kai select, .r-tc-hk select { font: inherit; font-size: 16px; min-height: 44px; padding: 0 8px; border: 1px solid var(--c-sen); border-radius: 8px; background: var(--c-men); color: var(--c-ji); }
 .r-tc-hk select { margin-left: auto; font-weight: 400; }
-.r-tk-del { font-weight: 600; color: var(--c-aka); border-color: var(--c-aka); } /* 12-06 KESU：字の太さは他の［消す］と同じ 600 */ /* LEAGUE-SHUURYOU §3：［＋卓］の右に固定 */
+.r-tk-end { flex: none; display: inline-flex; gap: 4px; } /* TKDEL：［＋卓］［消す］は離さない */
+.r-tk-del { flex: none; white-space: nowrap; } /* TKDEL（12-12）：形と色は .btn-s .lg-del-s（他の［消す］と同じ）・［＋卓］の右に固定 */
 .r-tc-wrap { overflow-x: auto; }
 .r-tc table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
 .r-tc th { padding: 4px 3px; font-size: 11px; font-weight: 600; text-align: right; color: var(--c-ji-usui); border-bottom: 1px solid var(--c-sen); white-space: nowrap; }

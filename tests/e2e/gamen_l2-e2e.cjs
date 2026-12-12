@@ -529,9 +529,9 @@ async function run(br, port) {
       await openL(A.pg, 'l10'); await A.pg.waitForSelector('#rTaku');
       await tapTab(A.pg, T(2)); await waitFor(async () => (await onTab(A.pg)) === T(2), 4000);
       await A.pg.waitForSelector('#rTkDel');
-      ok('L10 LEAGUE-SHUURYOU §3［…］は無い・［この卓を消す］は［＋卓］のすぐ右に固定', !(await has(A.pg, '#rTkMore')) && (await A.pg.evaluate(() => { const b = document.querySelector('#rTkDel'); const p = b && b.previousElementSibling; return !!p && p.id === 'rTakuAdd' && !!b.parentElement && b.parentElement.id === 'rTaku'; })));
+      ok('L10 LEAGUE-SHUURYOU §3［…］は無い・［この卓を消す］は［＋卓］のすぐ右に固定', !(await has(A.pg, '#rTkMore')) && (await A.pg.evaluate(() => { const b = document.querySelector('#rTkDel'); const p = b && b.previousElementSibling; return !!p && p.id === 'rTakuAdd' && !!b.parentElement && b.parentElement.classList.contains('r-tk-end') && !!b.parentElement.parentElement && b.parentElement.parentElement.id === 'rTaku'; })));
       await shot(A.pg, 'l10_menu');
-      ok('L10 釦の字＝「この卓を消す」', (await txt(A.pg, '#rTkDel')) === 'この卓を消す', await txt(A.pg, '#rTkDel'));
+      ok('L10 釦の字＝「消す」（TKDEL・12-06 KESU）', (await txt(A.pg, '#rTkDel')) === '消す', await txt(A.pg, '#rTkDel'));
       const w0 = writes('L10').length;
       await A.pg.click('#rTkDel'); await A.pg.waitForSelector('#rTkDelAsk');
       ok('L10 点が在る卓は確かめ（SETSUMEI W5：「卓2 を消しますか？」・1 回分）', ((await txt(A.pg, '#rTkDelAsk b')) || '') === '卓2 を消しますか？' && ((await txt(A.pg, '#rTkDelAsk span')) || '') === '1 回分の点が途中経過と精算から外れます。消した卓の［戻す］で戻せます。' && (await txt(A.pg, '#rTkDel2')) === '消す', await txt(A.pg, '#rTkDelAsk'));
