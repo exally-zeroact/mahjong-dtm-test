@@ -548,8 +548,8 @@ async function run(br, port) {
       await open(A.pg); await setNames(A.pg, ['けんいち', 'たろう']); await toPick(A.pg);
       await waitFor(async () => (await histOf(A.pg)).includes('みき'), 5000);
       ok('R16 リーグの部屋の候補に他の部屋の人（倉庫が先・同じ人1つ・この部屋の山田は出ない）', J(await histOf(A.pg)) === J(['みき', 'けんいち', 'たろう']), await histOf(A.pg));
-      await A.pg.click('#pBase [data-pick="m5"]'); await sleep(200); await A.pg.click('[data-ptk]'); await sleep(300);
-      ok('R16 読みは開いた1回だけ（札・卓を押しても読まない）・押した後も他の部屋の人が残る', pplN('R16') === 1 && (await histOf(A.pg)).includes('みき'), [pplN('R16'), await histOf(A.pg)]);
+      await A.pg.click('#pBase [data-pick="m1"]'); await sleep(200); await A.pg.click('#pBase [data-pick="m1"]'); await sleep(300); // 卓1つの日は卓分けの枠（[data-ptk]）が出ない・席が4人で埋まっていると5人目の札は描き直さない＝座っている m1 を外して戻す（どちらも renderPick で頁を描き直す）
+      ok('R16 読みは開いた1回だけ（札を押して描き直しても読まない）・押した後も他の部屋の人が残る', pplN('R16') === 1 && (await histOf(A.pg)).includes('みき'), [pplN('R16'), await histOf(A.pg)]);
       await mbOpen(A.pg);
       ok('R16 ［名簿を直す］に倉庫だけの人も並ぶ（候補と同じ）', J(await hdelOf(A.pg)) === J(['みき', 'けんいち', 'たろう']), await hdelOf(A.pg));
       await A.pg.click('#mbBox [data-hdel="みき"]');
