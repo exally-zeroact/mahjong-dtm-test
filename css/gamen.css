@@ -519,6 +519,9 @@ html.mj-swband-on .nm-gate { padding-bottom: calc(16px + var(--mj-swband-h)); }
 .li.r-pay { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; } .li.r-pay > span.minus, .li.r-pay > .r-pay-to { flex: 0 1 auto; } .li.r-pay > .r-pay-n { margin-left: auto; max-width: 100%; min-width: 0; white-space: nowrap; } /* BIG8（12-12 司さん「1,000万もみとかないかんやろが」）：名前と額が1行に入らない時は額を次の段の右へ送る（名前を額で潰さない）＝格子をやめて折り返す並び */
 .r-card-top { flex-wrap: wrap; } .r-card-top > .r-card-big { margin-left: auto; max-width: 100%; min-width: 0; white-space: nowrap; } /* BIG8：1人ずつの札も同じ＝名前と額が入らない時は額を次の段の右へ・それでも入らない額は fitNums が縮める */
 .r-mochi-li > .b, .r-hist-what, .r-mbrow > .row-name { min-width: 0; overflow-wrap: anywhere; }
+.r-mbrow { display: flex; align-items: center; gap: 8px; min-height: 44px; } /* MBROW（12-12 FIX2 の絵）：名簿の箱の行は名前と釦を1行（釦は右・横並びの指定が無く［消す］が1段下に落ちていた） */
+.r-mbrow > .row-name { flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* MBROW：長い名は1行で … */
+.r-mbrow > .lg-btns { flex: none; flex-wrap: nowrap; }
 .chips button { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
 .r-tc th { white-space: normal; }
 .r-tc td:first-child { white-space: nowrap; text-align: left; } /* NAMEWRAP 12-11：名の欄も1行（名前を字の途中で折らない）＝広すぎる時は js の fitWide が名前を縮める */
