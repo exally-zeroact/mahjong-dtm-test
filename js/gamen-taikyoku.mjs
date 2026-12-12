@@ -12,6 +12,7 @@ import { setBack, fitBar, backTap } from './appbar.mjs'; // 4j：‹戻る と�
 import { mountRules, ruleKeyErr } from './gamen-rules.mjs';
 import { pickStart } from './rules-memory.mjs';
 import { newToken, tokenHash, urlEntry } from '../lib/url-token.mjs'; // urlEntry：/r/#i=（招待・ID-TSUNAGU §3）｜/r/<token>｜切れた /r/…（URLBROKEN）
+import { sha256Hex, sharePass, shareName } from '../lib/share-pass.mjs'; // LGNOROOM：部屋なしの［共有］とリーグの隠れた部屋で同じ物
 import { mountRoom, readRoom, readLeague, saveLeagueInfo, hasLeagueInfo, markSynced, leaveRoom } from './gamen-room.mjs'; // 静的 import（sw が先に持てる形・麻雀-計算 の相談 11-20）
 
 const VIEWS = ['vLogin', 'vChoose', 'vRules', 'vMade', 'vUrlJoin', 'vRoom'];
@@ -52,10 +53,6 @@ function nameAndPass() {
   if (!name) return { err: '部屋名を入れてください。' };
   if (!/^\d{4}$/.test(pass)) return { err: 'パスは数字4つで入れてください。' };
   return { name, pass };
-}
-async function sha256Hex(s) {
-  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
-  return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
 async function goRules(kind) {
   makeKind = kind;
@@ -166,8 +163,7 @@ function showMade(room, pass, title, lid) {
 }
 /* ── SHARE v2.1 §2-4：部屋なしの［共有］（room_share）。控え PSHARE＝{op_id, token, name}＝電波で切れても同じ op_id で送り直す。返し＝部屋の頁に出す字（'' は出さない） ── */
 const PSHARE = (rid) => 'mj-pshare:' + me.id + ':' + rid;
-export const shareName = (d) => '対局 ' + d.getFullYear() + '/' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
-async function sharePass(token) { const h = await sha256Hex(token + ':p'); return String(parseInt(h.slice(0, 8), 16) % 10000).padStart(4, '0'); } // 人に見せない・送り直しで同じ
+export { shareName }; // LGNOROOM：lib/share-pass.mjs へ移した（リーグの隠れた部屋と同じ物）
 async function doShare(room, again) {
   const rid = room.room_id;
   let p = null;

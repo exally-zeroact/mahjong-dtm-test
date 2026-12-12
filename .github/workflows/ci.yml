@@ -178,6 +178,8 @@ jobs:
         run: node tests/histchain.test.mjs
       - name: HISTCHAIN の壊し（--self-test・lib の写しを壊して赤）
         run: node tests/histchain.test.mjs --self-test
+      - name: LGNOROOM 人に見せない部屋のパスと自動の部屋名（lib/share-pass.mjs・部屋なしの［共有］とリーグの隠れた部屋で同じ物）＝node の crypto で別に出した期待値
+        run: node tests/share-pass.test.mjs
       - name: 4k 対局前のチップ・祝儀（枚×1枚の pt10 を対局前の得点に畳む・窓・精算・内訳・戦績・門）＝手で出した期待値（sw2_4k_mochichip_sadame v2 §2）
         run: node tests/mochichip.test.mjs
       - name: A29 やきとり（lib yakiPt・hanchanView・古い枚の止め）＝手で数えた正解表（a29_yaki_sadame v1.1 §6）
@@ -516,7 +518,7 @@ jobs:
           - { name: e2, script: tests/e2e/gamen_e2-e2e.cjs, yuka: 17 }  # 3m F6 +1・4o T10L +1
           - { name: f7, script: tests/e2e/gamen_f7-e2e.cjs, yuka: 11 }  # F7 この部屋を出る（f7_sadame v4）・v7.1 §3 で名前の帯の壊しを外して 11→10・HOMEDBL の確かめの押し直しで 10→11
           - { name: c23, script: tests/e2e/gamen_c23-e2e.cjs, yuka: 28 }  # HISTVIEW T10/T10b：openHist の壊し1を外し4を足す（+3）・ 見せ方 v1（12-02）：順位表・人の頁・絞りの欄の壊し 25（名前の段の壊しは外した）・3s T12 +2・v7.1 §3 名前ごと：出た部屋／名前を選ぶの壊し4つを外し名前の段の壊し3つ（19→18）
-          - { name: l, script: tests/e2e/gamen_l-e2e.cjs, yuka: 29 }  # LOSTUPD L7 +1・DBLBACK L1b +1・ROSTDBL L5r +1
+          - { name: l, script: tests/e2e/gamen_l-e2e.cjs, yuka: 40 }  # LGNOROOM L8 +11・LOSTUPD L7 +1・DBLBACK L1b +1・ROSTDBL L5r +1
           - { name: p1g, script: tests/e2e/gamen_p1g-e2e.cjs, yuka: 5 }
           - { name: a20, script: tests/e2e/gamen_a20-e2e.cjs, yuka: 29 }  # NINZUU-START +2・NINZUU-KAE +7・全部いらん +2・本番前止め +2・総当たり2 P1 +2・本番前止め2 +1・SIM R3 +1
           - { name: 3x, script: tests/e2e/gamen_3x-e2e.cjs, yuka: 7 }  # 3x 消した人と同じ名＝同じ人か訊く（3x_sadame v2 S1-S11）・DUPNAME S10 +1（今いる名は赤1行・何も足さない）

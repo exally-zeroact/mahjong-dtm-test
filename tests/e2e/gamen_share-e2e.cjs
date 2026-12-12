@@ -400,7 +400,7 @@ const MUT = [
   { file: GR, from: '      if (shareWait) return;\n', to: '', also: [{ from: "(shareWait ? ' disabled' : '')", to: "''" }], name: '押している間も送る（2度押しで2回）', only: 'S2' },
   { file: GT, from: '    if (sharing) return;\n', to: '', also: [{ from: "sharing = true; busy($('btnCopy'), true);", to: 'sharing = true;' }], name: '［URL を送る］の2度押しで共有が2回（COPYDBL）', only: 'S3' },
   { file: GT, from: "} finally { sharing = false; busy($('btnCopy'), false); }", to: '} finally { }', name: '共有を閉じても押せない（COPYDBL）', only: 'S3' },
-  { file: GT, from: "export const shareName = (d) => '対局 ' + d.getFullYear() + '/'", to: "export const shareName = (d) => '対局 ' + d.getFullYear() + '-'", name: '名の形を変える', only: 'S2' },
+  { file: 'lib/share-pass.mjs', from: "export const shareName = (d) => '対局 ' + d.getFullYear() + '/'", to: "export const shareName = (d) => '対局 ' + d.getFullYear() + '-'", name: '名の形を変える', only: 'S2' },
   { file: GT, from: "url_token: p.token, url_token_hash:", to: "url_token_hash:", name: 'url_token を送らない', only: 'S2,S3' },
   { file: GT, from: "showMade(patchRoom(me.id, rid, patch) || room, null, '共有');", to: "showMade(patchRoom(me.id, rid, patch) || room, null);", name: '共有の画面の題を変えない', only: 'S3' },
   { file: GT, from: "  $('mPass').hidden = room.from_share === true;", to: "  $('mPass').hidden = false;", name: '共有の部屋にパスの行を出す', only: 'S3,S8' },

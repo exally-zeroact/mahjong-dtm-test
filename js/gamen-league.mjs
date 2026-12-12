@@ -17,7 +17,9 @@
  *   名簿＝人ごとに［名前を直す］［外す］・下に「外した人」［戻す］（A25・member_rename／member_active・何も消さない）。
  * 作らない物：リーグを取り消すボタン・順位表（D3）。
  */
-import { needLogin, showLogin, rpc, errText, sb, $, esc, uuid, namesRename } from './gamen-core.mjs';
+import { needLogin, showLogin, rpc, errText, sb, $, esc, uuid, namesRename, rememberRoom } from './gamen-core.mjs';
+import { newToken, tokenHash, TOKEN_RE } from '../lib/url-token.mjs'; // LGNOROOM：リーグの隠れた部屋の URL の token
+import { sharePass } from '../lib/share-pass.mjs'; // LGNOROOM：部屋なしの［共有］と同じ人に見せないパス
 import { rulesOk, defaultRules } from '../lib/rules.mjs';
 import { setBack, fitBar, backTap } from './appbar.mjs'; // 4j
 import { playersLabel, comboOf, COMBO_LABEL } from '../lib/players-label.mjs'; // yon3 §4 止め6
@@ -41,6 +43,7 @@ const VIEWS = ['vLogin', 'vList', 'vPick', 'vForm'];
 
 let me = null;
 let only = null;          // league.html?room=<id>
+let myListOk = false;     // LGNOROOM v4：mj_my_rooms を最後まで読めた（読めない時に「部屋0」と取り違えて隠れた部屋を作らない）
 let rooms = new Map();    // rid → { rid, my（mj_my_rooms の行・?room の時は null）, read（{room, st, leagues}）, err, roster }
 let order = [];
 let loaded = false;
@@ -83,6 +86,21 @@ function dropP(rid, kind, lid) {
   saveP(rid, p);
 }
 
+/* LGNOROOM（12-12 司さん「大至急 リーグ押してもリーグ戦が作れん」・定め lgnoroom v2）：ホームの［＋ リーグ］は部屋を選ばせず、リーグごとに隠れた共有の部屋を作ってから league_create。
+ * 印 NR＝{op_id, token, name, rid?}＝部屋を作る送りの印（押した時に1回だけ作る・答えが決まるまで同じ op_id と token）。
+ * 部屋ができたら NR.rid を置き、リーグの印は今まで通り loadP(rid).create へ（送り直しは同じ league_id）。NR はリーグが決まった時に消す。 */
+const NRKEY = () => 'mj-league-newroom:' + me.id;
+function loadNR() {
+  let p = null;
+  try { p = JSON.parse(localStorage.getItem(NRKEY()) || 'null'); } catch { p = null; }
+  if (!p || typeof p !== 'object' || typeof p.op_id !== 'string' || typeof p.token !== 'string' || !TOKEN_RE.test(p.token) || typeof p.name !== 'string' || !p.name) return null;
+  if (p.rid != null && typeof p.rid !== 'string') return null;
+  if (!p.rid && (!p.league || typeof p.league !== 'object' || !p.league.op)) return null;
+  return p;
+}
+const saveNR = (p) => localStorage.setItem(NRKEY(), JSON.stringify(p));
+const dropNR = () => localStorage.removeItem(NRKEY());
+
 /* ── 読む ── */
 function addRoom(rid, my) {
   if (rooms.has(rid)) return;
@@ -111,7 +129,7 @@ async function readOne(rid) {
 async function loadAll() {
   const seq = ++loadSeq;
   for (const rid of [...chans.keys()]) leaveChan(rid);
-  rooms = new Map(); order = []; loaded = false; listMsg = null;
+  rooms = new Map(); order = []; loaded = false; listMsg = null; myListOk = false;
   renderList();
   if (only) addRoom(only, null);
   else {
@@ -129,6 +147,7 @@ async function loadAll() {
       before = pageKey(res.rooms[res.rooms.length - 1], false); // ONEBAD N6：鍵が作れない＝読めなかった（白くしない・先を黙って捨てない）
       if (!before) { listMsg = { text: errText({ err: 'net' }), reread: true }; loaded = true; renderList(); return; }
     }
+    myListOk = true;
   }
   const got = await poolMap(order, (rid) => readOne(rid), { isSeatBusy: (k, rid) => k === 'busy' && (rooms.get(rid) || {}).errWhat === 'read_one' }); // 4l：同時3本・席待ちだけ読み直す
   if (seq !== loadSeq) return;
@@ -386,14 +405,28 @@ function canMake(x) {
   return myOk && (R.role === 'kan' || R.role === 'owner' || R.owner === true) && R.closed !== true && R.kind !== 'solo';
 }
 function openPick() {
+  // LGNOROOM v2：league.html?room=<id>（部屋の画面から来た）だけその部屋に作る。ホームから来た時は毎回 隠れた新しい部屋（部屋を選ばせない）
+  if (only) { // 定め v3 §7：?room=X は X にだけ作る＝作れない時は字を出して止める（新しい部屋に落とさない）
+    const x = rooms.get(only);
+    if (!x) { listMsg = { text: errText({ err: 'gone' }) }; renderList(); return; } // 消えた・抜けた部屋（readOne が dropRoom した）
+    if (!x.read) { listMsg = { text: errText({ err: x.err || 'net' }), reread: true }; renderList(); return; } // 止め4：読めていない部屋を「作れない部屋」と取り違えない
+    if (canMake(x)) { openCreate(only); return; }
+    const R = x.read.room || {};
+    listMsg = { text: R.closed === true ? 'この部屋は終わっているのでリーグを作れません。' : 'この部屋にリーグを作れるのは部屋の持ち主と管理の人だけです。' };
+    renderList(); return;
+  }
+  const nr = loadNR();
+  if (nr) { openCreate(nr.rid || null); return; } // 隠れた部屋の送りが決まっていない＝同じ印で送り直す（rid あり＝同じ部屋・同じ league_id）
+  // 定め v4 §1（本番前と同じ）：作れる部屋が在る人は前の通り（1つ＝そのまま・2つ以上＝選ぶ）。隠れた部屋を作るのは作れる部屋が0の人だけ
+  if (!loaded || !myListOk) { listMsg = { text: errText({ err: 'net' }), reread: true }; renderList(); return; } // 部屋の一覧を読めていない＝0と決めない
+  const unread = order.filter((rid) => { const x = rooms.get(rid); return x && !x.read && (!x.my || ((x.my.role === 'kan' || x.my.role === 'owner') && x.my.closed !== true)); });
+  if (unread.length) { const x = rooms.get(unread[0]); listMsg = { text: errText({ err: x.err || 'net' }), reread: true }; renderList(); return; } // 作れるかもしれない部屋が読めていない＝0と決めない
   const ok = order.filter((rid) => canMake(rooms.get(rid)));
+  if (!ok.length) { openCreate(null); return; }
   if (ok.length === 1) { openCreate(ok[0]); return; }
   show('vPick');
   bar('リーグ', 'リーグを作る', () => renderList());
-  let h = '';
-  if (!ok.length) h = '<p class="setsumei" id="pNone">先に部屋（部屋名＋パス）を作ってください</p><a class="btn btn-main" id="pMakeRoom" href="taikyoku.html">部屋を作る</a>';
-  else h = '<div class="list" id="pRooms">' + ok.map((rid) => '<button class="li" type="button" data-pick="' + esc(rid) + '"><span>' + esc(roomName(rooms.get(rid))) + '</span><span class="li-v"><span class="li-ya" aria-hidden="true">›</span></span></button>').join('') + '</div>';
-  $('vPick').innerHTML = h;
+  $('vPick').innerHTML = '<div class="list" id="pRooms">' + ok.map((rid) => '<button class="li" type="button" data-pick="' + esc(rid) + '"><span>' + esc(roomName(rooms.get(rid))) + '</span><span class="li-v"><span class="li-ya" aria-hidden="true">›</span></span></button>').join('') + '</div>';
   for (const b of $('vPick').querySelectorAll('[data-pick]')) b.onclick = () => openCreate(b.dataset.pick);
 }
 
@@ -441,7 +474,8 @@ function readOthers() {
   }
 }
 function openCreate(rid) {
-  const p = loadP(rid).create; // 印が在る＝答えが決まっていない＝同じ中身を出して同じ id で送り直す
+  const nr = rid ? null : loadNR();
+  const p = rid ? loadP(rid).create : nr && nr.league; // 印が在る＝答えが決まっていない＝同じ中身を出して同じ id で送り直す（LGNOROOM：隠れた部屋の前は NR が持つ）
   const val = p ? p.op : { name: '', rank_by: 'pt', min_games: 0, players_main: 4, rules: { ...defaultRules(4), rate: 100 }, rules_alt: null };
   openForm({ mode: 'create', rid, val });
 }
@@ -494,6 +528,7 @@ function readForm(lg) {
 }
 async function submit() {
   if (!form || form.busy || form.stale) return;
+  if (form.mode === 'create' && !form.rid) { await submitNew(); return; }
   const f = form, rid = f.rid;
   const P = loadP(rid);
   let p = f.mode === 'create' ? P.create : P.save[f.lid];
@@ -523,6 +558,46 @@ async function submit() {
 }
 const curLeague = (rid, lid) => { const x = rooms.get(rid); return x && x.read ? x.read.leagues.find((l) => l.league_id === lid) || null : null; };
 
+/* LGNOROOM：隠れた部屋を作ってから、そのリーグの印で league_create（印の決まりは定め lgnoroom v2 §5） */
+/* 止め2：部屋名はリーグ名＋token の先5字（同じ名のリーグを続けて作っても部屋名の窓・名＋パスの重なりに当たらない）。40字まで */
+const hiddenName = (n, tk) => [...n].slice(0, 34).join('').trim() + ' ' + tk.slice(0, 5);
+function dropNRof(rid) { const nr = loadNR(); if (nr && nr.rid === rid) dropNR(); }
+async function submitNew(again) {
+  const f = form;
+  let nr = loadNR();
+  if (!nr || nr.rid) { // ★押した時に1回だけ作る★
+    const r = readForm(null);
+    if (r.err) { formErr(r.err); return; }
+    const v = r.val;
+    const op = { op: 'league_create', league_id: uuid(), name: v.name, date_from: null, date_to: null, rank_by: v.rank_by, min_games: v.min_games, players_main: v.players_main, rules: v.rules, rules_alt: v.rules_alt };
+    if (v.rules_alt2 !== undefined) op.rules_alt2 = v.rules_alt2;
+    const tk = newToken();
+    nr = { op_id: uuid(), token: tk, name: hiddenName(v.name, tk), league: { op_id: uuid(), op } };
+    saveNR(nr); // ★送る前に印を保存★
+  }
+  f.busy = true; f.msg = null; renderFormMsg();
+  const lop = nr.league.op;
+  const res = await rpc('mj_room_create', { p_op_id: nr.op_id, p_name: nr.name, p_pass: await sharePass(nr.token), p_rules: lop.rules, p_secrets: { url_token_hash: await tokenHash(nr.token), url_token: nr.token } }); // 止め1：作る部屋（shared）と同じく平文も＝入った人の端末でも［共有］で URL が出る
+  f.busy = false;
+  if (form !== f) return;
+  if (res && res.ok === true && typeof res.room_id === 'string') {
+    const rid = res.room_id;
+    rememberRoom(me.id, { room_id: rid, kind: 'shared', name: nr.name, role: 'kan', owner: true, token: nr.token, channel_key: res.channel_key, rules: lop.rules });
+    const P = loadP(rid); if (!P.create) { P.create = nr.league; saveP(rid, P); } // リーグの印は部屋の印へ（同じ league_id）
+    saveNR({ op_id: nr.op_id, token: nr.token, name: nr.name, rid });
+    addRoom(rid, null);
+    f.rid = rid;
+    await submit();
+    return;
+  }
+  const e = (res && res.err) || 'net';
+  if (e === 'net' || e === 'offline' || e === 'server' || e === 'busy' || e === 'internal') { f.msg = { text: errText(res, 'create'), again: () => submitNew() }; renderFormMsg(); return; } // 印を残す＝同じ op_id
+  if (e === 'mj_session') { relogin(() => submitNew()); return; }
+  dropNR();
+  if (!again && e === 'dup' && (res.what || res.at) === 'name_pass') { await submitNew(true); return; } // 名＋パスが重なった時だけ新しい token で1回（止め3：URL の重なり＝前に送った部屋がある＝送り直さない）
+  f.msg = { text: e === 'range' && res.key ? ruleKeyErr(res.key) : errText(res, 'create') }; renderFormMsg();
+}
+
 /* ［自分を L にする］＝league_owner_set（持ち主・入り直し10分＝mj_reauth は印を残してログインし直し） */
 let ownBusy = false;
 async function ownerSet(rid, lid) {
@@ -547,6 +622,7 @@ async function afterWrite(res, rid, kind, lid) {
     const pc = kind === 'create' ? loadP(rid).create : null;
     const made = pc && pc.op ? pc.op.league_id : null;
     dropP(rid, kind, lid);
+    if (kind === 'create') dropNRof(rid);
     if (made) { form = null; location.href = 'taikyoku.html?room=' + encodeURIComponent(rid) + '&league=' + encodeURIComponent(made); return; }
     const k = await readOne(rid);
     form = null; listMsg = k === 'ok' || k === 'gone' ? null : { text: errText({ err: k }), reread: true };
@@ -559,6 +635,7 @@ async function afterWrite(res, rid, kind, lid) {
     return;
   }
   dropP(rid, kind, lid);
+  if (kind === 'create') dropNRof(rid);
   const text = errText(res, 'league');
   if (e === 'gone') { dropRoom(rid); form = null; listMsg = { text }; renderList(); return; }
   if (e === 'conflict' && kind === 'save') { await conflictReopen(rid, lid); return; }
