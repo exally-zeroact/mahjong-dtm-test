@@ -341,11 +341,14 @@ function MEASURE(fitSel) {
     // 2 text：hidden／clip／ellipsis の箱で字が切れる（横・縦）
     const clipBox = (s.overflowX === 'hidden' || s.overflowX === 'clip' || s.textOverflow === 'ellipsis');
     const ov = over(e);
+    const isBack = e.matches('.appbar .back-t');
     const hdNm = e.matches('.r-hyou thead .nm, .r-lw-slot > span, .nm5'); // NAMEALL：.nm5（人の名前）も同じ決め＝5字までは切れたら赤・6字からは…でよい // LGTAKUWAKE：リーグの卓分けの札の名前も同じ決め // NAMEWRAP v3（12-11 司さん「デフォで5文字はいるように」）：表の頭の名前は6字からは…で切ってよい・5字までは切れたら赤（name5）
     const ov5 = hdNm ? overP(e) : 0; // 12-11 コンサル（b2 の絵 390「こっち…」）：…は 1px 未満のはみ出しでも出る＝名前は小数の幅で 0.05px を越えたら赤
     if (hdNm && ov5 > 0.05 && [...(e.textContent || '').trim()].length <= 5) push('name5', e, '5字までの名前が…で切れる（' + r1(ov5) + 'px 足りない）');
     if (e.matches('.r-lw-slot > span')) { const fz = s.fontSize; if (lwFz == null) lwFz = fz; else if (fz !== lwFz) push('lwsize', e, '卓分けの札で字の大きさが違う（' + lwFz + ' と ' + fz + '）'); } // 12-11 コンサル（b2 の絵 280）：頁の札は全部1つの大きさ
-    else if (!hdNm && clipBox && (e.innerText || '').trim() && ov > 1) push('text', e, '字の幅が箱を ' + r1(ov) + 'px 越える');
+    else if (!hdNm && !isBack && clipBox && (e.innerText || '').trim() && ov > 1) push('text', e, '字の幅が箱を ' + r1(ov) + 'px 越える');
+    // HDR280（12-13 コンサル：‹戻る は1行で …）：‹戻る の … は、全部の名が title で読めて、字が2字は見える幅（44px）ならよい。title が無い・44px より潰れたら赤
+    if (isBack && clipBox && ov > 1) { const bk = e.closest('.back'), bw0 = e.getBoundingClientRect().width; if (!(bk && (bk.title || '').trim())) push('text', e, '‹戻る が …で切れるのに全部の名が title に無い（' + r1(ov) + 'px）'); else if (bw0 < 44) push('backcut', e, '‹戻る が …で ' + r1(bw0) + 'px まで潰れる（字が2字見えない）'); }
     const ovy = (s.overflowY === 'hidden' || s.overflowY === 'clip') && s.display !== 'inline' ? overY(e) : 0;
     if (ovy > 1 && (e.innerText || '').trim()) push('text', e, '字の高さが箱を ' + r1(ovy) + 'px 越える');
     // 3 spill：字を持つ箱（visible）の中身が箱の外へはみ出す
@@ -856,7 +859,9 @@ const BREAKS = [
   ['点の表の数どうしが 4px でくっつく（司さん「ひっついとる」）', ['textclash'], `const t = document.createElement('table'); t.style.cssText = 'table-layout:fixed;width:120px;border-spacing:0'; t.innerHTML = '<tr><td style="width:60px;padding:0;text-align:right"><b style="display:block;font-size:14px">+1244.5</b></td><td style="width:60px;padding:0 0 0 4px;text-align:left"><b style="display:block;font-size:14px">−1049.9</b></td></tr>'; document.querySelector('main').appendChild(t);`],
   ['点の表で長い数だけ小さく短い数は大きい', ['numsize'], `const t = document.createElement('table'); t.innerHTML = '<tbody><tr><td><b style="font-size:12px">−1049.9</b></td><td><b style="font-size:17px">−87.2</b></td></tr></tbody>'; document.querySelector('main').appendChild(t);`],
   ['4人の点の表が箱より広がって横に流れる', ['hyouscroll'], `const w = document.createElement('div'); w.className = 'r-hyou-wrap'; w.style.cssText = 'width:200px;overflow:auto'; w.innerHTML = '<table class="r-hyou" style="min-width:320px"><thead><tr><th>回</th><th>あ</th><th>い</th><th>う</th><th>え</th></tr></thead><tbody><tr><th>1</th><td><b>+1</b></td><td><b>-1</b></td><td><b>+2</b></td><td><b>-2</b></td></tr></tbody></table>'; document.querySelector('main').appendChild(w);`],
-  ['見出しの ‹戻る が押されて字の途中で2段に割れる', ['labelsplit'], `const d = document.createElement('header'); d.className = 'appbar'; d.innerHTML = '<a class="back" href="#" style="width:20px"><span class="back-t">‹ 戦績</span></a>'; document.querySelector('main').appendChild(d);`],
+  ['見出しの ‹戻る が押されて字の途中で2段に割れる', ['labelsplit'], `const d = document.createElement('header'); d.className = 'appbar'; d.innerHTML = '<a class="back" href="#" style="width:20px"><span class="back-t" style="white-space:normal;word-break:break-all">‹ 戦績</span></a>'; document.querySelector('main').appendChild(d);`], // HDR280：.back-t は1行（nowrap）になった＝前の折れる形を字に書いて見張りを残す
+  ['見出しの ‹戻る が …で2字も見えない幅に潰れる（HDR280）', ['backcut'], `const d = document.createElement('header'); d.className = 'appbar'; d.innerHTML = '<a class="back" href="#" title="金曜の夜のリーグ" style="width:30px;flex:none"><span class="back-t">‹ 金曜の夜のリーグ</span></a>'; document.querySelector('main').appendChild(d);`],
+  ['見出しの ‹戻る が …で切れるのに title が無い（HDR280）', ['text'], `const d = document.createElement('header'); d.className = 'appbar'; d.innerHTML = '<a class="back" href="#" style="width:90px;flex:none"><span class="back-t">‹ 金曜の夜の長い長いリーグ</span></a>'; document.querySelector('main').appendChild(d);`],
 ];
 // BAND の壊し：帯の下へ固定した釦／帯の分の空きを外して頁の一番下の釦を帯の下へ
 const BAND_BREAKS = [
