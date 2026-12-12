@@ -509,6 +509,8 @@ html.mj-swband-on .nm-gate { padding-bottom: calc(16px + var(--mj-swband-h)); }
 .li.r-pay > span.minus, .li.r-pay > .r-pay-to { min-width: 0; white-space: normal; overflow-wrap: anywhere; } /* 精算の「払う人 → 受ける人」 */
 .li.r-pay { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto; } /* NAMEALL2（280 WebKit で受ける人が 8px でも切れた）：払う人の列を 70px 固定から幅に合わせる＝受ける人は → の分だけ広く・精算の名前は全部同じ大きさ（data-nmg） */
 .li.r-pay > .r-pay-to { display: flex; align-items: center; gap: 4px; white-space: nowrap; } .li.r-pay > .r-pay-to > .nm5 { flex: 0 1 auto; } /* NAMEALL：狭い幅（280）では受ける人の名前の箱が縮む＝5字までは fitNm5 が字を縮めて全部見せる */
+.li.r-pay { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; } .li.r-pay > span.minus, .li.r-pay > .r-pay-to { flex: 0 1 auto; } .li.r-pay > .r-pay-n { margin-left: auto; max-width: 100%; min-width: 0; white-space: nowrap; } /* BIG8（12-12 司さん「1,000万もみとかないかんやろが」）：名前と額が1行に入らない時は額を次の段の右へ送る（名前を額で潰さない）＝格子をやめて折り返す並び */
+.r-card-top { flex-wrap: wrap; } .r-card-top > .r-card-big { margin-left: auto; max-width: 100%; min-width: 0; white-space: nowrap; } /* BIG8：1人ずつの札も同じ＝名前と額が入らない時は額を次の段の右へ・それでも入らない額は fitNums が縮める */
 .r-mochi-li > .b, .r-hist-what, .r-mbrow > .row-name { min-width: 0; overflow-wrap: anywhere; }
 .chips button { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
 .r-tc th { white-space: normal; }

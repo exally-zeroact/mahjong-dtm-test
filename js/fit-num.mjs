@@ -31,6 +31,17 @@ function needG(e, gap) {
   const w = textW(e); return w ? w + gapOf(e, gap) : need(e); // 小数のまま（切り上げると 1px 足りないと数え、3人の表が箱より 6px 広がった＝12-12 n7b room/3p-big 280）
 }
 function cwF(e) { if (!e.clientWidth) return 0; const s = getComputedStyle(e); return e.getBoundingClientRect().width - (parseFloat(s.borderLeftWidth) || 0) - (parseFloat(s.borderRightWidth) || 0); }
+function colsOf(t) { const r0 = (t.tHead && t.tHead.rows[0]) || t.rows[0]; return r0 ? r0.cells.length : 0; }
+function shrinkTo(e, min, avF) { // 字の実の幅が avF() に入るまで縮める（折れた字は一番長い行で測る）
+  for (let i = 0; i < 6; i++) {
+    const w = avF(), sw = textW(e);
+    if (!w || sw <= w + 0.01) return;
+    const fs = parseFloat(getComputedStyle(e).fontSize);
+    const nf = Math.max(min, Math.floor(fs * w / sw * 10) / 10);
+    if (nf >= fs) return;
+    e.style.fontSize = nf + "px";
+  }
+}
 function shrink(e, min, gap) {
   for (let i = 0; i < 3; i++) { // 中の小さい字（pt・!）は縮まない＝割り算は1回で合わないことがある
     const w = gap ? cwF(e) : e.clientWidth, sw = needG(e, gap); // gap の時は升の幅も小数で比べる
@@ -44,7 +55,7 @@ function shrink(e, min, gap) {
 // NAMEALL6（12-12 司さん「桁が増えても大丈夫か」）：点を打つ欄（input）は、入った字（無ければ勧めの字）が欄の内側に入らない時だけ字を縮める（下限 min）。
 // input の字の幅は scrollWidth に出ない作りがある＝欄と同じ字の形の span で測る。打つたび・区切りを付けた後に呼ぶ
 let fitCv = null, fitRo = null; const fitSeen = new WeakMap(); // NAMEALL6：欄の幅が後から変わる（鍵盤が出る・幅が変わる）時も測り直す
-export function fitInp(els, min = 11) {
+export function fitInp(els, min = 8) { // BIG8（12-12）：−12,345,678,900 が 280 の欄（102px）に入るよう下限 11→8
   if (typeof document === "undefined") return;
   if (!fitRo && typeof ResizeObserver !== "undefined") fitRo = new ResizeObserver((es) => { for (const x of es) { const e = x.target, m = fitSeen.get(e); if (!e.isConnected) { fitRo.unobserve(e); continue; } if (m && m.w !== e.clientWidth) fitInp([e], m.min); } });
   if (!fitCv || !fitCv.isConnected) { fitCv = document.createElement("span"); document.documentElement.appendChild(fitCv); } // body の外＝autoNm5 の見張りを起こさない
@@ -85,6 +96,7 @@ export function fitNums(root, sel, opts, again) {
   const space = !!(opts && opts.space), grow = !!(opts && opts.grow);
   // NAMEALL7：gap＝隣の字との間（px）・same＝同じ表の中の字は全部同じ大きさ（一番縮めた升に揃える＝長い数だけ小さい・短い数だけ大きいを作らない）
   const gap = opts && opts.gap > 0 ? opts.gap : 0, same = !!(opts && opts.same);
+  const fitCols = opts && opts.fitCols > 0 ? opts.fitCols : 0, hardMin = opts && opts.hardMin > 0 ? opts.hardMin : min; // BIG7
   const els = [...root.querySelectorAll(sel)];
   for (const e of els) { e.style.fontSize = ""; e.style.whiteSpace = ""; e.style.overflowWrap = ""; e.style.wordBreak = ""; e.style.maxWidth = ""; e.style.marginLeft = ""; e.style.marginRight = ""; } // 先に全部戻してから測る（1つずつ戻して測ると升ごとに描き直しが走る）
   if (same) { // 先に升ごとに縮め、表ごとに一番小さい大きさへ揃える（揃えた後に入らない升だけ下の道へ）
@@ -106,6 +118,20 @@ export function fitNums(root, sel, opts, again) {
         e.style.maxWidth = ""; e.style.marginLeft = e.style.marginRight = "";
       }
     }
+    // BIG7（12-12 司さん「1,000,000PT代は大丈夫か」「1,000万もみとかないかんやろが」）：fitCols 列までの表（4人まで＝頭の列＋4）は横に流さない＝
+    // 下限（min）でも入らない時は hardMin まで縮める（空白で折れる物は先に 升−間 の幅で空白の所で折ってから縮める・数の途中では折らない）
+    const ft = fitCols && e.closest("table");
+    if (ft && colsOf(ft) <= fitCols) {
+      if (space && gap) {
+        e.style.whiteSpace = "normal"; e.style.overflowWrap = "normal"; e.style.wordBreak = "normal";
+        const av = cwF(e) - gapOf(e, gap); e.style.maxWidth = av + "px"; e.style.marginLeft = e.style.marginRight = "auto";
+        shrinkTo(e, hardMin, () => av);
+        if (textW(e) <= av + 0.01) continue;
+        e.style.maxWidth = ""; e.style.marginLeft = e.style.marginRight = "";
+      }
+      shrink(e, hardMin, gap);
+      if (needG(e, gap) <= (gap ? cwF(e) : e.clientWidth)) continue;
+    }
     const t = grow && e.closest("table");
     if (t) { // 空白で折れる物は折ったまま・空白の無い数は1行のまま（nowrap）で、表を広げる
       if (!space) e.style.whiteSpace = "nowrap";
@@ -113,6 +139,10 @@ export function fitNums(root, sel, opts, again) {
       continue;
     }
     e.style.whiteSpace = "normal"; e.style.overflowWrap = "anywhere";
+  }
+  if (same && fitCols) { // 縮めた後も同じ表の数は同じ大きさ（一番小さい升に揃える・小さくするだけ＝入っていた物は入ったまま）
+    const byT = new Map(); for (const e of els) { const t = e.closest("table") || root; if (!byT.has(t)) byT.set(t, []); byT.get(t).push(e); }
+    for (const [, es] of byT) { const m = Math.min(...es.map((e) => parseFloat(getComputedStyle(e).fontSize))); for (const e of es) if (parseFloat(getComputedStyle(e).fontSize) > m) e.style.fontSize = m + "px"; }
   }
   for (const [t, px] of lack) { // 先頭の列（回）は幅が決まっている＝残りの列に同じだけ足す
     const cols = Math.max(1, ((t.tHead && t.tHead.rows[0]) || t.rows[0]).cells.length - 1);

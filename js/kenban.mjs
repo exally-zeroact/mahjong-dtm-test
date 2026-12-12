@@ -59,7 +59,7 @@ function keysHtml(spec) {
 // NAMEALL6（12-12）：input の字の幅は scrollWidth に出ない（1,234,500 が欄を越えても縮まなかった）＝fit-num の fitInp（欄と同じ字の形で測る）に任せる
 export function fitInput(x) {
   if (!x || !x.style || typeof getComputedStyle !== 'function') return;
-  fitInp([x], 11);
+  fitInp([x], 8); // BIG8：下限 11→8（10桁も欄に入る）
 }
 export function fitBox(x) {
   if (x && x.classList && x.classList.contains('r-er-v')) { fitInput(x); return; }

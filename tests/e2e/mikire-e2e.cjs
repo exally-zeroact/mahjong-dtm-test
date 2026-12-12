@@ -188,7 +188,7 @@ function rpcFake(fn, args, uid) {
   if (fn === 'mj_my_rules') return { ok: true, rules: {} };
   if (fn === 'mj_room_create') { const rid = 'new' + (DB.size + 1); mkRoom(rid, { names: [], name: args.p_name || '対局', kind: args.p_name ? 'shared' : 'solo' }); return { ok: true, room_id: rid, kind: args.p_name ? 'shared' : 'solo', channel_key: 'ch-' + rid }; }
   if (fn === 'mj_room_join') return { ok: false, err: 'mismatch' };
-  if (fn === 'mj_account') return args.p_what === 'my_stats' ? (CFG.fxBig ? big10(clone(FX)) : CFG.fx10 ? ren10(clone(FX)) : clone(CFG.fxMix ? FXMIX : FX)) : { ok: false, err: 'bad' };
+  if (fn === 'mj_account') return args.p_what === 'my_stats' ? (CFG.fxBig || CFG.fxBig7 || CFG.fxBig8 ? big10(clone(FX)) : CFG.fx10 ? ren10(clone(FX)) : clone(CFG.fxMix ? FXMIX : FX)) : { ok: false, err: 'bad' };
   if (fn === 'mj_my_names') return { ok: true, rev: 0, groups: [] };
   return { ok: true };
 }
@@ -520,7 +520,11 @@ function SHAPE() {
 /* ── 状態の並び（page／state）。db＝偽の倉庫と CFG・ls＝端末の控え・url・ready＝出たかの印・act＝作った後に押す物 ── */
 const LGID = U(900), LGID2 = U(901), LGID3 = U(902);
 const BIG4 = [[1234500, -999900, -67200, -67400], [-999900, 1234500, -67400, -67200], [-67200, -67400, 1234500, -999900], [-67400, -999900, -67200, 1234500]], BIG3 = [[1234500, -999900, -129600], [-999900, 1234500, -129600], [-129600, -999900, 1234500]]; // NAMEALL6（12-12 司さん「桁が増えても大丈夫か」）：素点 1,234,500／−999,900（合計は決まりの通り・同点を作らない＝tie:kamicha で ton_order が無いと半荘が数えられず戦績が空になる）
-const cellsOf = (n, i) => CFG.big ? (n === 4 ? BIG4[i % 4] : BIG3[i % 3]) : (n === 4 ? [[123400, -45600, 30000, -7800], [40000, 30000, 20000, 10000], [-99900, 150000, 25000, 24900], [52300, 31200, 11800, 4700]][i % 4] : [[150000, -30000, -15000], [50000, 35000, 20000], [-80000, 120000, 65000]][i % 3]);
+// BIG7（12-12 司さん「1,000,000PT代は大丈夫か？」）：素点 1,234,567,800／−1,098,765,400＝pt 7桁（+1,234,537.8）・レート 1000 で額 10桁。合計は持ち点×人数（4人 100,000・3人 105,000）・同点なし
+const BIG7_4 = [[1234567800, -1098765400, -67851000, -67851400], [-1098765400, 1234567800, -67851400, -67851000], [-67851000, -67851400, 1234567800, -1098765400], [-67851400, -1098765400, -67851000, 1234567800]], BIG7_3 = [[1234567800, -1098765400, -135697400], [-1098765400, 1234567800, -135697400], [-135697400, -1098765400, 1234567800]];
+// BIG8（12-12 司さん「1,000万もみとかないかんやろが」）：素点 12,345,678,900／−10,987,654,300＝pt 8桁（+12,345,648.9）・レート 100 で額 10桁（+1,234,564,890）
+const BIG8_4 = [[1999999900, -1899999900, -49949900, -49950100], [1999999900, -1899999900, -49949900, -49950100], [1999999900, -1899999900, -49949900, -49950100], [1999999900, -1899999900, -49949900, -49950100]], BIG8_3 = [[1999999900, -1899999900, -99895000], [1999999900, -1899999900, -99895000], [1999999900, -1899999900, -99895000]]; // BIG8 直し：素点は倉庫の限界 ±20億まで（lib/safe-int M）＝同じ並びを毎回にして計・戦績の合計で pt 8桁（6半荘で 12,0xx,xxx）・額はレート 100 で 10桁・同点なし（同点は上家の順が要る）
+const cellsOf = (n, i) => CFG.big8 ? (n === 4 ? BIG8_4[i % 4] : BIG8_3[i % 3]) : CFG.big7 ? (n === 4 ? BIG7_4[i % 4] : BIG7_3[i % 3]) : CFG.big ? (n === 4 ? BIG4[i % 4] : BIG3[i % 3]) : (n === 4 ? [[123400, -45600, 30000, -7800], [40000, 30000, 20000, 10000], [-99900, 150000, 25000, 24900], [52300, 31200, 11800, 4700]][i % 4] : [[150000, -30000, -15000], [50000, 35000, 20000], [-80000, 120000, 65000]][i % 3]);
 function roomOps(n, names, { tables = 1, hanchans = 12, league = null, pool = 0 } = {}) { // pool＝1卓目の半荘ごとに座る人を pool 人の中で回す（列＝その卓に出た全員）
   const ops = [], S1 = U(1);
   ops.push({ op: 'session_add', session_id: S1, date: TODAY, rate: league ? league.rules.rate : 1000, ...(league ? { league_id: league.league_id } : {}) });
@@ -536,11 +540,11 @@ function roomOps(n, names, { tables = 1, hanchans = 12, league = null, pool = 0 
 const ctlRoom = (rid) => { const R = DB.get(rid); return { room_id: rid, kind: R.kind, name: R.name, role: 'kan', owner: true, rules: R.rules, channel_key: 'ch-' + rid, at: 1 }; };
 const lsRooms = (...rids) => ({ ['mj-rooms:' + ME]: rids.map(ctlRoom), ['mj-named:' + ME]: '1' });
 const BIGK = Number(process.env.BIGK || 155); // 半荘の数＝8×BIGK
-const big10 = (d) => { for (const row of d.rows) { for (const ss of row.st.sessions || []) ss.rate = 1000; const hs = row.st.hanchans || [], add = []; for (let k = 1; k < BIGK; k++) for (const h of hs) add.push({ ...clone(h), hanchan_id: h.hanchan_id.slice(0, -4) + String(k).padStart(4, '0'), no: h.no + k * 100 }); hs.push(...add); hs.forEach((h, i) => { h.cells = h.cells.length === 4 ? BIG4[i % 4].slice() : BIG3[i % 3].slice(); h.cell_ver = h.cells.map(() => 1); }); } return d; }; // NAMEALL6：半荘 1,240・素点 1,234,500／−999,900・レート 1000（戦績の数の箱が長い桁で切れない・はみ出さない）
+const big10 = (d) => { for (const row of d.rows) { for (const ss of row.st.sessions || []) ss.rate = CFG.fxBig8 ? 100 : 1000; const hs = row.st.hanchans || [], add = []; for (let k = 1; k < (CFG.fxBig7 || CFG.fxBig8 ? 1 : BIGK); k++) for (const h of hs) add.push({ ...clone(h), hanchan_id: h.hanchan_id.slice(0, -4) + String(k).padStart(4, '0'), no: h.no + k * 100 }); hs.push(...add); hs.forEach((h, i) => { h.cells = CFG.fxBig8 ? (h.cells.length === 4 ? BIG8_4[i % 4].slice() : BIG8_3[i % 3].slice()) : CFG.fxBig7 ? (h.cells.length === 4 ? BIG7_4[i % 4].slice() : BIG7_3[i % 3].slice()) : h.cells.length === 4 ? BIG4[i % 4].slice() : BIG3[i % 3].slice(); h.cell_ver = h.cells.map(() => 1); }); } return d; }; // NAMEALL6：半荘 1,240・素点 1,234,500／−999,900・レート 1000（戦績の数の箱が長い桁で切れない・はみ出さない）
 const ren10 = (d) => { for (const row of d.rows) for (const m of row.st.members || []) if (m.name === LONG[0]) m.name = '山田太郎左衛門之助丸'; return d; }; // NAMEALL5：人の頁の題が10字（真ん中には入らず ‹戻る の右からなら入る長さ）
 const named = { ['mj-named:' + ME]: '1' };
-const R4big = () => RL.rulesOk({ ...RL.defaultRules(4), rate: 1000, chip_pt10: 20, tobi_pt: 30 }).rules;
-const R3big = () => RL.rulesOk({ ...RL.defaultRules(3), rate: 1000, chip_pt10: 20 }).rules;
+const R4big = () => RL.rulesOk({ ...RL.defaultRules(4), rate: CFG.big8 ? 100 : 1000, chip_pt10: 20, tobi_pt: 30 }).rules;
+const R3big = () => RL.rulesOk({ ...RL.defaultRules(3), rate: CFG.big8 ? 100 : 1000, chip_pt10: 20 }).rules;
 function room4(rid, names, o) { mkRoom(rid, { names, rules: R4big(), name: o && o.roomName || LONGROOM }); seed(rid, roomOps(4, names, o)); }
 function room3(rid, names, o) { mkRoom(rid, { names, rules: R3big(), name: o && o.roomName || LONGROOM }); seed(rid, roomOps(3, names, o)); }
 function leagueRoom(rid, n, names = LONG) {
@@ -581,6 +585,10 @@ const STATES = [
   { page: 'room', state: '4p-long-many', db: () => { room4('r4', LONG, { tables: 3, hanchans: 14 }); histOf(DB.get('r4')); }, ls: () => lsRooms('r4'), url: T('?room=r4'), ready: roomReady, sweep: true },
   { page: 'room', state: '4p-big', db: () => { CFG.big = true; room4('r4b', LONG, { hanchans: 6 }); }, ls: () => lsRooms('r4b'), url: T('?room=r4b'), ready: roomReady, sweep: true }, // NAMEALL6：点の表・計の札・精算を長い桁で
   { page: 'room', state: '3p-big', db: () => { CFG.big = true; room3('r3b', LONG, { hanchans: 6 }); }, ls: () => lsRooms('r3b'), url: T('?room=r3b'), ready: roomReady, sweep: false },
+  { page: 'room', state: '4p-big7', db: () => { CFG.big7 = true; room4('r4b7', LONG, { hanchans: 6 }); }, ls: () => lsRooms('r4b7'), url: T('?room=r4b7'), ready: roomReady, sweep: true }, // BIG7：点の表・計・窓の札・精算を pt 7桁で
+  { page: 'room', state: '3p-big7', db: () => { CFG.big7 = true; room3('r3b7', LONG, { hanchans: 6 }); }, ls: () => lsRooms('r3b7'), url: T('?room=r3b7'), ready: roomReady, sweep: true },
+  { page: 'room', state: '4p-big8', db: () => { CFG.big8 = true; room4('r4b8', LONG, { hanchans: 6 }); }, ls: () => lsRooms('r4b8'), url: T('?room=r4b8'), ready: roomReady, sweep: true }, // BIG8：pt 8桁・額 10桁
+  { page: 'room', state: '3p-big8', db: () => { CFG.big8 = true; room3('r3b8', LONG, { hanchans: 6 }); }, ls: () => lsRooms('r3b8'), url: T('?room=r3b8'), ready: roomReady, sweep: true },
   { page: 'room', state: '4p-6ppl', db: () => { room4('r46', LONG, { hanchans: 8, pool: 6 }); }, ls: () => lsRooms('r46'), url: T('?room=r46'), ready: roomReady, sweep: true }, // MIKIRE 止め S2：1卓に6人が出た＝表が6列（280 で順位と点の字）
   { page: 'room', state: '3p-long-many', db: () => { room3('r3', LONG, { tables: 2, hanchans: 12 }); }, ls: () => lsRooms('r3'), url: T('?room=r3'), ready: roomReady, sweep: true },
   { page: 'room', state: '4p-keypad', db: () => { room4('r4k', LONG, { hanchans: 3 }); }, ls: () => lsRooms('r4k'), url: T('?room=r4k'), ready: roomReady, act: async (pg) => { await pg.click('#rAdd'); await pg.waitForSelector('[data-c="0"]'); await pg.click('[data-c="0"]'); await pg.waitForSelector('#eKp:not([hidden])'); for (const k of ['neg', '1', '2', '3', '4', '5', '6', '7', '8', '9']) await clickIf(pg, '#eKp [data-kp="' + k + '"]'); } , sweep: true },
@@ -600,14 +608,20 @@ const STATES = [
   { page: 'league', state: 'create-form', db: () => { leagueRoom('lg4', 4); }, ls: () => lsRooms('lg4'), url: 'league.html', ready: '#lAdd', act: async (pg) => { await pg.click('#lAdd'); await pg.waitForSelector('#vForm:not([hidden]) input, #vPick:not([hidden]) [data-pick]'); if (await pg.$('#vPick:not([hidden]) [data-pick]')) { await pg.click('#vPick [data-pick]'); await pg.waitForSelector('#vForm:not([hidden]) input'); } await sleep(300); }, sweep: true },
   { page: 'league', state: 'edit-form', db: () => { leagueRoom('lg4', 4); }, ls: () => lsRooms('lg4'), url: 'league.html', ready: '[data-edit]:not([disabled])', act: async (pg) => { await pg.click('[data-edit]:not([disabled])'); await pg.waitForSelector('#vForm:not([hidden]) input'); await sleep(300); }, sweep: true },
   { page: 'league', state: 'tochu-big', db: () => { CFG.big = true; leagueRoom('lg4', 4); }, ls: () => lsRooms('lg4'), url: T('?room=lg4&league=' + LGID + '&view=1&from=list'), ready: roomReady + ', #vRoom .r-white, #vRoom .r-red', sweep: true }, // NAMEALL6：リーグの途中経過・順位の合計を長い桁で
+  { page: 'league', state: 'tochu-big7', db: () => { CFG.big7 = true; leagueRoom('lg4', 4); }, ls: () => lsRooms('lg4'), url: T('?room=lg4&league=' + LGID + '&view=1&from=list'), ready: roomReady + ', #vRoom .r-white, #vRoom .r-red', sweep: true }, // BIG7
+  { page: 'league', state: 'tochu-big8', db: () => { CFG.big8 = true; leagueRoom('lg4', 4); }, ls: () => lsRooms('lg4'), url: T('?room=lg4&league=' + LGID + '&view=1&from=list'), ready: roomReady + ', #vRoom .r-white, #vRoom .r-red', sweep: true }, // BIG8
   { page: 'league', state: 'tochu-view', db: () => leagueRoom('lg4', 4), ls: () => lsRooms('lg4'), url: T('?room=lg4&league=' + LGID + '&view=1&from=list'), ready: roomReady + ', #vRoom .r-white, #vRoom .r-red', sweep: true },
   // 戦績
   { page: 'senseki', state: 'main', db: () => {}, ls: named, url: 'senseki.html', ready: '#sRank, #sEmpty', sweep: true },
   { page: 'senseki', state: 'mix', db: () => { CFG.fxMix = true; }, ls: named, url: 'senseki.html', ready: '#sRank, #sEmpty', sweep: false },
   { page: 'senseki', state: 'person', db: () => {}, ls: named, url: 'senseki.html', ready: '[data-person]', act: async (pg) => { await pg.click('[data-person]'); await pg.waitForSelector('.s-grp, #sPerson, [data-pl]'); await sleep(300); }, sweep: true },
   { page: 'senseki', state: 'person-10ji', db: () => { CFG.fx10 = true; }, ls: named, url: 'senseki.html', ready: '[data-person]', act: async (pg) => { await pg.locator('tr[data-person]').filter({ hasText: '山田太郎左衛門之助丸' }).first().click(); await pg.waitForSelector('.s-grp, #sPerson, [data-pl]'); await sleep(300); }, sweep: false }, // NAMEALL5（12-12 コンサル：人の頁 280 の題が右に空きがあるのに…）＝10字の名前の人の頁（一番上の行は りゅうのすけ で真ん中に入る）
-  { page: 'senseki', state: 'main-big', db: () => { CFG.fxBig = true; }, ls: named, url: 'senseki.html', ready: '#sRank, #sEmpty', sweep: false }, // NAMEALL6：長い桁
+  { page: 'senseki', state: 'main-big', db: () => { CFG.fxBig = true; }, ls: named, url: 'senseki.html', ready: '#sRank', sweep: false }, // NAMEALL6：長い桁
   { page: 'senseki', state: 'person-big', db: () => { CFG.fxBig = true; }, ls: named, url: 'senseki.html', ready: '[data-person]', act: async (pg) => { await pg.click('[data-person]'); await pg.waitForSelector('.s-grp, #sPerson, [data-pl]'); await sleep(300); }, sweep: true }, // NAMEALL6：人の頁の数の箱（合計・平均順位・半荘）を長い桁で
+  { page: 'senseki', state: 'main-big7', db: () => { CFG.fxBig7 = true; }, ls: named, url: 'senseki.html', ready: '#sRank', sweep: true }, // BIG7：戦績の合計 pt 7桁
+  { page: 'senseki', state: 'person-big7', db: () => { CFG.fxBig7 = true; }, ls: named, url: 'senseki.html', ready: '[data-person]', act: async (pg) => { await pg.click('[data-person]'); await pg.waitForSelector('.s-grp, #sPerson, [data-pl]'); await sleep(300); }, sweep: true }, // BIG7：人の頁（合計・レート別・相手・履歴）
+  { page: 'senseki', state: 'main-big8', db: () => { CFG.fxBig8 = true; }, ls: named, url: 'senseki.html', ready: '#sRank', sweep: true }, // BIG8
+  { page: 'senseki', state: 'person-big8', db: () => { CFG.fxBig8 = true; }, ls: named, url: 'senseki.html', ready: '[data-person]', act: async (pg) => { await pg.click('[data-person]'); await pg.waitForSelector('.s-grp, #sPerson, [data-pl]'); await sleep(300); }, sweep: true }, // BIG8
   // 道具（他の席の物も測る）
   { page: 'tensu', state: 'default', db: () => {}, ls: {}, url: 'tensu.html', ready: 'main', sweep: true },
   { page: 'hayami', state: 'default', db: () => {}, ls: {}, url: 'hayami.html', ready: 'main', sweep: true },

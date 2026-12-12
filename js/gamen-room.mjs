@@ -1279,8 +1279,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (LG && isL() && !shut() && !lgGone()) h += lgEndHtml('r'); // LEAGUE-SHUURYOU §2(a)：L・終えていない時はいつも（半荘の無い日でも）・［対局を中断］の下
     el.innerHTML = h;
     fitNums(el, '.r-w-big'); // 4g
-    fitNums(el, '.r-hyou td b', { min: 9, grow: true, gap: 6, same: true }); // 4g＋MIKIRE S2：表の点は数の途中で折らない＝9px まで縮め、それでも入らない時は表を広げて横に流す
-    fitNums(el, '.r-hyou td small', { min: 9, space: true, grow: true, gap: 6, same: true }); // NAMEALL7 直し（12-12 n7d：280 の 4人の表で「4位 −999,900」が 10px でも間 6px が取れず表が箱より 5px 広がった＝点の b と同じ 9px まで）// MIKIRE S2：順位と点（1位 −99,900）は空白の所でだけ折る // NAMEALL6：10px より小さくせず、入らない時は「1位」と点を2段に（隣の列とくっつけない）
+    fitNums(el, '.r-hyou td b', { min: 9, grow: true, gap: 6, same: true, fitCols: 5, hardMin: 6 }); // 4g＋MIKIRE S2：表の点は数の途中で折らない＝9px まで縮め、それでも入らない時は表を広げて横に流す
+    fitNums(el, '.r-hyou td small', { min: 9, space: true, grow: true, gap: 6, same: true, fitCols: 5, hardMin: 6 }); // NAMEALL7 直し（12-12 n7d：280 の 4人の表で「4位 −999,900」が 10px でも間 6px が取れず表が箱より 5px 広がった＝点の b と同じ 9px まで）// MIKIRE S2：順位と点（1位 −99,900）は空白の所でだけ折る // NAMEALL6：10px より小さくせず、入らない時は「1位」と点を2段に（隣の列とくっつけない）
     fitFive(el, '.r-hyou', 'thead .nm'); // NAMEWRAP v3（12-11 司さん）：表の頭の名前は5字が1行に入る大きさ・6字からは…（2行にしない）
     const wrap = el.querySelector('.r-hyou-wrap');
     if (wrap) wrap.scrollTop = wrap.scrollHeight;
@@ -3212,7 +3212,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       }
       h += errLine + closeArea('今の中身で対局終了し直す');
       if (!partial) h += '<button class="btn btn-line" id="sSnap">終えた時のまま見る</button>';
-      el.innerHTML = h; wireSeisanAll(d, settles.length); if (R_) wireResult(); return; // L7 E21：満額の道でも結果の釦を配線
+      el.innerHTML = h; fitNums(el, ".r-card-big"); fitNums(el, ".r-pay-n"); wireSeisanAll(d, settles.length); if (R_) wireResult(); return; // L7 E21：満額の道でも結果の釦を配線
     }
     if (!viewSnap) {
       h += goBtn;
@@ -3257,7 +3257,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       h += errLine + closeArea('対局終了');
       h += lgEndSid(d.sid) ? (isL() ? '<p class="r-hint" id="sLgHint">' + LG_HINT + '</p>' : '') : '<p class="r-hint">対局終了すると、次に開いた時は新しい対局になる（この対局の点は消えない）。単位は点（円は出さない）。</p>';
     }
-    el.innerHTML = h;
+    el.innerHTML = h; fitNums(el, ".r-card-big"); fitNums(el, ".r-pay-n"); // BIG8：10桁の額（−12,345,678,900）も札・精算の行に入る大きさ
     wireSeisanAll(d, settles.length);
     if (R_) wireResult(); // L7 E21：満額の道でも［途中経過］#tAgain を配線
     // A27 §1：部屋の頁の［対局終了］＝この頁の［対局終了］を押したのと同じ（入っていない物があれば確かめ・無ければ締めてホーム）。次の手で、その時の頁の釦を引き直して押す（古い d で配線を続けない）
