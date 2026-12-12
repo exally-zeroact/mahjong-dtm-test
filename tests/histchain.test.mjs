@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { emptyState, applyOps } from '../lib/room-state.mjs';
+import { emptyState, applyOps, tableChain } from '../lib/room-state.mjs';
 import { defaultRules } from '../lib/rules.mjs';
 import { nameKey } from '../lib/name-key.mjs';
 
@@ -51,6 +51,22 @@ function build() {
   const link = (a, b) => { st.tables.find((t) => t.table_id === a).next_table_id = b; };
   link('t1', 't2'); link('t4', 't5'); link('t5', 't6'); link('t7', 't8'); link('t9', 't10'); link('t11', 't12');
   st = apply(st, [{ op: 'table_edit', table_id: 't7', voided: true }]);
+  const { settles, ...rest } = st; void settles;
+  return rest;
+}
+/* 壊れた鎖（倉庫の形では起きない・lib の守り）：s6 12-14 tA→tX・tB→tX（前が2つ＝部屋の画面 tableChain は後に並ぶ tB を前にする）／s7 12-15 tR1→tR2→tR3→tR1（輪）
+ *   各卓 1回 +100（35000）。期待：12/14＝tA 1回 +100・tB＋tX 2回 +200（@tB）／12/15＝輪は1行 3回 +300（@tR1） */
+function build2() {
+  let st = emptyState(); st.rules = R4;
+  const T = ['tA', 'tB', 'tX', 'tR1', 'tR2', 'tR3'];
+  st = apply(st, [
+    ...[['m1', 'つかさ'], ['m2', '森川'], ['m3', 'C'], ['m4', 'D']].map(([member_id, name]) => ({ op: 'member_add', member_id, name })),
+    { op: 'session_add', session_id: 's6', date: '2026-12-14', rate: 100, place: '雀荘' }, { op: 'session_add', session_id: 's7', date: '2026-12-15', rate: 100, place: '雀荘' },
+    ...T.map((id) => ({ op: 'table_add', table_id: id, session_id: id[1] === 'R' ? 's7' : 's6', label: '卓1' })),
+    ...T.map((id) => hs('h' + id, id, P4, [35000, 27000, 23000, 15000])),
+  ]);
+  const link = (a, b) => { st.tables.find((t) => t.table_id === a).next_table_id = b; };
+  link('tA', 'tX'); link('tB', 'tX'); link('tR1', 'tR2'); link('tR2', 'tR3'); link('tR3', 'tR1');
   const { settles, ...rest } = st; void settles;
   return rest;
 }
@@ -119,6 +135,16 @@ async function run(L, quiet) {
   const mb = L.mergeBlocks(v2p([{ room_id: 'r1', kind: 'shared', name: '金曜会', side: 'in', st }]), [[KT], [KY]]);
   const bs = mb.ok ? mb.blocks.map((b) => b.date + ' ' + b.label + ' @' + b.table_id) : null;
   ok('止めの卓：鎖は1つ（12/01 卓1 は1回だけ・12/07 も1回）', bs && bs.filter((x) => x.startsWith('2026-12-01 卓1')).length === 1 && bs.filter((x) => x.startsWith('2026-12-07')).length === 1 && bs.filter((x) => x.startsWith('2026-12-01 卓2')).length === 1, J(bs));
+
+  if (!quiet) console.log('■ 壊れた鎖（前が2つ・輪）');
+  const st2 = build2();
+  const g2 = L.myStats(v1p([inRow(st2)]), { mode: 'pt' }).groups?.[4];
+  const r2 = g2 ? L.histTables([g2], '4') : [];
+  ok('前が2つ：部屋の画面と同じ組（12/14 tB＋tX＝1行 2回 +200・tA は別の1行）', J(sig(r2.filter((r) => r.date === '2026-12-14')).sort()) === J(['2026-12-14 卓1 1回 100 @tA', '2026-12-14 卓1 2回 200 @tB']), J(sig(r2)));
+  const hx = r2.find((r) => r.games.some((x) => x.hanchan_id === 'htX'));
+  ok('前が2つ：tX の行の鎖の頭＝部屋の画面の頭（tableChain の先頭）', hx && hx.games.every((x) => x.chain_id === tableChain(st2, 'tX')[0]), J([hx?.games.map((x) => x.chain_id), tableChain(st2, 'tX')[0]]));
+  ok('輪：1行 3回 +300（12/15・@tR1）', J(sig(r2.filter((r) => r.date === '2026-12-15'))) === J(['2026-12-15 卓1 3回 300 @tR1']), J(sig(r2)));
+  ok('壊れた鎖：行の和＝g.v（600）', g2 && r2.reduce((a, r) => a + r.v, 0) === g2.v && g2.v === 600, J([g2?.v, sig(r2)]));
   return { p, f };
 }
 
@@ -136,6 +162,8 @@ if (!self) {
     ['出た後の卓を鎖でまとめない', 'if (seenT.has(hd)) continue;', ''],
     ['止めの卓を鎖でまとめない', 'if (seenB.has(bk)) return;', ''],
     ['半荘に鎖の頭を付けない', 'at: { ...at, chain_id: hd }', 'at'],
+    ['前が2つで先の方を前にする（部屋の画面と違う）', 'if (t.next_table_id != null) prev.set(', 'if (t.next_table_id != null && !prev.has(t.next_table_id)) prev.set('],
+    ['輪をまとめない（止まった所を頭）', 'if (ring) h = up.reduce(', 'if (false) h = up.reduce('],
   ];
   let p = 0, f = 0;
   console.log('[histchain --self-test] lib をわざと壊して赤になるか');
