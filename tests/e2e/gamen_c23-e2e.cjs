@@ -331,13 +331,15 @@ async function run(br, port) {
       const lg = clone(FX.ra), lrow = lg.rows[0];
       lrow.name = '金曜会'; for (const s of lrow.st.sessions) if (s.session_id === t1.session_id) s.league_id = LA;
       lrow.leagues = [{ league_id: LA, name: '金曜リーグ', date_from: null, date_to: null, created_at: '2026-11-20T01:05:00Z' }];
-      for (const [nm, d, lgId, word] of [['1人で入力', solo, null, '1人で入力'], ['リーグでない部屋', FX.ra, null, row0.name], ['リーグ', lg, LA, '金曜会']]) {
+      for (const [nm, d, lgId, word] of [['1人で入力', solo, null, '1人で入力'], ['リーグでない部屋', FX.ra, null, row0.name], ['リーグ', lg, LA, '金曜リーグ']]) { // LGHIST：リーグの卓は部屋名でなくリーグ名
         const pg = await open('T10' + word, [d]);
         await toPerson(pg);
         await pg.click('details[data-acc="hist"] summary');
         const g = await goOf(pg);
         ok('T10 ' + nm + '＝行と字の <a> が卓を見るだけの URL', !!g && g[0] === want(lgId) && g[1] === want(lgId) && g[2].includes(word) && g[2].includes('卓1'), [g, want(lgId)]);
         ok('T10 ' + nm + '＝押して開く1行（.s-open）は無い', !(await has(pg, '.s-hist .s-open')));
+        const tag = await pg.evaluate(() => { const tr = [...document.querySelectorAll('.s-hist [data-hist]')].find((x) => x.textContent.includes('卓1')); const t = tr && tr.querySelector('a .s-lgtag'); return t ? t.textContent : null; });
+        ok('T10 ' + nm + '＝LGHIST（12-12 司さん「リーグって分かるように」）：' + (lgId ? '［リーグ］の札＋リーグ名・部屋名は出さない' : '札は無い'), lgId ? tag === 'リーグ' && g[2].includes('リーグ金曜リーグ・卓1') && !g[2].includes('金曜会') : tag === null, [tag, g && g[2]]);
         if (nm === 'リーグ') continue;
         await pg.route('**/taikyoku.html*', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<p>t</p>' }));
         await pg.click('.s-hist [data-hist]:has-text("卓1") td:nth-child(2)'); // 字の <a> でない所を押す
