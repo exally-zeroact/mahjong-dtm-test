@@ -69,7 +69,16 @@ if (typeof window !== 'undefined') window.addEventListener('resize', lwFit);
 // 人を縦に並べる形（.r-stk：回ごとに「名前 pt 順位 素点」を1人1行・入らなければ順位と素点は次の段の右）にする。幅が変わったら測り直す（広くなれば表に戻る）
 const HYOU_B = { min: 10, grow: true, gap: 6, same: true, fitCols: 5, hardMin: 10 }, HYOU_S = { min: 10, space: true, grow: true, gap: 6, same: true, fitCols: 5, hardMin: 10 };
 // 数を合わせ（表か縦の形かを決め）、その後で頭の名前を5字の大きさにする＝描いた時・幅が変わった時・字が届いた時は必ずこの順
-function hyouAll(root) { hyouFit(root); fitFive(root, '.r-hyou', 'thead .nm'); }
+function hyouAll(root) {
+  hyouFit(root); fitFive(root, '.r-hyou', 'thead .nm');
+  // BIG8-YOMU 直し：頭の名前が「先頭5字＋…」で 8px より小さくなる表（280 のリーグ等）は、数と同じく人を縦に並べる形にする
+  if (!root || typeof root.querySelectorAll !== 'function') return;
+  for (const t of root.querySelectorAll('table.r-hyou:not(.r-stk)')) if ([...t.querySelectorAll('thead .nm')].some((e) => e.getClientRects().length && parseFloat(getComputedStyle(e).fontSize) < 8)) hyouStk(t);
+}
+function hyouStk(t) {
+  t.classList.add('r-stk'); t.style.minWidth = '';
+  for (const e of t.querySelectorAll('td b, td small')) { e.style.fontSize = ''; e.style.whiteSpace = ''; e.style.overflowWrap = ''; e.style.wordBreak = ''; e.style.maxWidth = ''; e.style.marginLeft = ''; e.style.marginRight = ''; }
+}
 function hyouFit(root) {
   if (!root || typeof root.querySelectorAll !== 'function') return;
   for (const t of root.querySelectorAll('table.r-hyou')) { t.classList.remove('r-stk'); t.style.minWidth = ''; }
@@ -78,8 +87,22 @@ function hyouFit(root) {
   for (const t of root.querySelectorAll('table.r-hyou')) {
     const w = t.closest('.r-hyou-wrap');
     if (!t.style.minWidth && !(w && w.scrollWidth > w.clientWidth + 0.5)) continue;
-    t.classList.add('r-stk'); t.style.minWidth = '';
-    for (const e of t.querySelectorAll('td b, td small')) { e.style.fontSize = ''; e.style.whiteSpace = ''; e.style.overflowWrap = ''; e.style.wordBreak = ''; e.style.maxWidth = ''; e.style.marginLeft = ''; e.style.marginRight = ''; }
+    hyouStk(t);
+  }
+  // BIG8-YOMU 直し（12-12 コンサル nm8-room-440：2列目の「4位 −1,899,999,900」だけ2段＝行の高さがそろわない）：表の形の表で、
+  // 小さい字（n位 素点）が1段の升と2段の升が混ざる時は、その表の空白のある升を全部「順位の下に数」の2段にそろえる
+  for (const t of root.querySelectorAll('table.r-hyou:not(.r-stk)')) {
+    const sm = [...t.querySelectorAll('td small')].filter((e) => e.getClientRects().length);
+    const lines = (e) => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].filter((q) => q.width > 0.5).map((q) => Math.round(q.top))).size; };
+    const mixed = [...t.querySelectorAll('tbody tr')].some((tr) => { const ls = [...tr.querySelectorAll('td small')].filter((e) => e.getClientRects().length).map(lines); return ls.length > 1 && Math.min(...ls) !== Math.max(...ls); });
+    if (!mixed) continue;
+    for (const e of sm) {
+      const n = e.firstChild, s = e.textContent || '', i = s.indexOf(' ');
+      if (i < 0 || !n || n.nodeType !== 3 || e.childNodes.length !== 1) continue;
+      const w = (a0, b0) => { const r = document.createRange(); r.setStart(n, a0); r.setEnd(n, b0); return r.getBoundingClientRect().width; };
+      e.style.whiteSpace = 'normal'; e.style.overflowWrap = 'normal'; e.style.wordBreak = 'normal';
+      e.style.maxWidth = (Math.max(w(0, i), w(i + 1, s.length)) + 0.5) + 'px'; e.style.marginLeft = e.style.marginRight = 'auto';
+    }
   }
 }
 if (typeof window !== 'undefined') { let hr = 0; window.addEventListener('resize', () => { if (!hr) hr = requestAnimationFrame(() => { hr = 0; hyouAll(document); }); }); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => hyouAll(document)); }

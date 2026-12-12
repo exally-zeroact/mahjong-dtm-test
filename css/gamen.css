@@ -72,6 +72,7 @@
 /* 0回目の名前の列（押すと人を選ぶ）＝15px の字・高さ36・押す所は ::after で44 */
 .r-nm { position: relative; width: 100%; padding: 0 2px; font: inherit; font-size: 15px; font-weight: 700; border: 0; border-radius: 8px; background: transparent; color: var(--c-ji); height: auto; min-height: 36px; line-height: 1.2; white-space: normal; }
 .r-hyou .nm { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; word-break: keep-all; line-height: 1.5; } /* NAMEWRAP v3（12-11 司さん）：名前は1行・js の fitFive が5字の入る大きさにする・6字からは…（2行にしない） */
+.r-hyou .nm { margin-left: auto; margin-right: auto; } .nm-cut::after { content: "\2026"; color: transparent; } /* BIG8-YOMU 直し：6字からの名前の箱（先頭5字＋…の幅）は升の真ん中・後ろの見えない全角の空きで…を必ず出す（js/fit-num.mjs capNm6） */
 .r-nm::after { content: ""; position: absolute; inset: -4px 0; }
 .r-nm-add { font-size: 14px; background: var(--c-seg); color: var(--c-kon); }
 .r-hyou td small { display: block; margin-top: 2px; font-size: 11px; line-height: 1.2; color: var(--c-ji-usui); white-space: nowrap; } /* MIKIRE S2：数の途中で折らない＝入らない時は js/fit-num.mjs が縮め、空白の所で折る */

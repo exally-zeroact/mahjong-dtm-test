@@ -286,7 +286,7 @@ function MEASURE(fitSel) {
   };
   let lwFz = null;
   // NAMEALL（12-11 テスト版 280 の点を入れる行で名前の欄が 0 幅に潰れた＝見えない物は他の測りが飛ばす）：名前の箱が潰れて字が見えないのは赤
-  for (const e of body.querySelectorAll('.nm5')) { if (!(e.textContent || '').trim() || !e.parentElement || !vis.has(e.parentElement)) continue; const s0 = S(e); if (s0.display === 'none' || s0.visibility === 'hidden') continue; const w0 = e.getBoundingClientRect().width; if (w0 < 0.5 * parseFloat(s0.fontSize)) push('name5', e, '名前の箱が潰れて字が見えない（幅 ' + r1(w0) + 'px）'); const tight = e.matches(TIGHT); const mw = parseFloat(s0.maxWidth); if (tight && !(mw <= 5 * parseFloat(s0.fontSize) + 2.5)) push('nm5max', e, '名前の箱の最大幅が5字分を越える（' + s0.maxWidth + '）＝6字からも…にならない'); const t6 = (e.textContent || '').trim(); if (tight && [...t6].length > 5) { const rg6 = document.createRange(); rg6.selectNodeContents(e); if (rg6.getBoundingClientRect().width <= e.getBoundingClientRect().width + 0.05) push('name6full', e, '6字からの名前「' + t6 + '」が…にならず全部出る'); } if (!tight) { // 12-11 21:05 司さん「この画面は名前長くてもはいるやろが」：広い所で、行に全部入るのに…で切る＝赤
+  for (const e of body.querySelectorAll('.nm5')) { if (!(e.textContent || '').trim() || !e.parentElement || !vis.has(e.parentElement)) continue; const s0 = S(e); if (s0.display === 'none' || s0.visibility === 'hidden') continue; const w0 = e.getBoundingClientRect().width; if (w0 < 0.5 * parseFloat(s0.fontSize)) push('name5', e, '名前の箱が潰れて字が見えない（幅 ' + r1(w0) + 'px）'); const tight = e.matches(TIGHT); const mw = parseFloat(s0.maxWidth); if (tight && !(mw <= 6 * parseFloat(s0.fontSize) + 2.5)) push('nm5max', e, '名前の箱の最大幅が5字＋…分を越える（' + s0.maxWidth + '）＝6字からも…にならない'); const t6 = (e.textContent || '').trim(); if (tight && [...t6].length > 5) { const rg6 = document.createRange(); rg6.selectNodeContents(e); if (rg6.getBoundingClientRect().width <= e.getBoundingClientRect().width + 0.05 && !(e.scrollWidth > e.clientWidth)) push('name6full', e, '6字からの名前「' + t6 + '」が…にならず全部出る'); } if (!tight) { // 12-11 21:05 司さん「この画面は名前長くてもはいるやろが」：広い所で、行に全部入るのに…で切る＝赤
       const rgF = document.createRange(); rgF.selectNodeContents(e); const fw = rgF.getBoundingClientRect().width, eb = e.getBoundingClientRect();
       if (fw > eb.width + 0.5) { // NAMEALL3（コンサル：箱の最大幅で測ると切れても「入らない」になる）：最大幅を外してみて、字が全部出て、上の箱（6段）の中に収まり（釦は scrollWidth に出ない）画面も横にはみ出さなければ「入るのに切った」
         const cR = (x) => x.getBoundingClientRect().right - parseFloat(S(x).borderRightWidth) - parseFloat(S(x).paddingRight); const anc = []; for (let a = e.parentElement, k = 0; a && a !== body && k < 6; a = a.parentElement, k++) anc.push([a, a.scrollWidth - a.clientWidth, eb.right <= cR(a) + 0.5]); // 前に名前が中に収まっていた箱は、外した後も収まる事（はみ出しを元から持つ箱＝戦績の数の行 でも見る）
@@ -324,6 +324,8 @@ function MEASURE(fitSel) {
   };
   const ownText = (e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
   const outBy = new Set();
+  // smallrows＝表の形の点の表で、同じ行の「n位 素点」が 1行の列と 2行の列が混ざる（行の高さがそろわない・nm8-room-440 の2列目だけ折れた）
+  for (const e of body.querySelectorAll('table.r-hyou:not(.r-stk)')) if (e.getClientRects().length) for (const tr of e.querySelectorAll('tbody tr')) { const ls = [...tr.querySelectorAll('td small')].map((x) => { const rg = document.createRange(); rg.selectNodeContents(x); return new Set([...rg.getClientRects()].filter((q) => q.width > 0.5).map((q) => Math.round(q.top))).size; }); if (ls.length > 1 && Math.min(...ls) !== Math.max(...ls)) { push('smallrows', tr, '同じ行の「n位 素点」が ' + ls.join('/') + ' 行（そろわない）'); break; } }
   for (const e of els) {
     if (!vis.has(e)) continue;
     const b = e.getBoundingClientRect(), s = S(e);
@@ -400,6 +402,18 @@ function MEASURE(fitSel) {
       }
       // BIG8-YOMU（12-12）tinyname＝点の表の頭の名前の字が 8px（名前の下限 NM5_MIN）未満は赤（fitFive が前の…の幅を外さず測り直し、幅が変わるたびに 8.2→4.4px と縮み続けた）
       if (e.matches('.r-hyou thead .nm') && (e.textContent || '').trim()) { const fn = parseFloat(S(e).fontSize); if (fn < 7.95) push('tinyname', e, '表の頭の名前「' + e.textContent.trim() + '」の字が ' + Math.round(fn * 10) / 10 + 'px（8px 未満）'); }
+      // BIG8-YOMU 直し（12-12 コンサル nm8-room-390「やま…」「りゅう…」）name5cut＝表の頭・順位の表の名前は 5字（＋6字からは…）が必ず入る＝先頭5字（6字からは＋「…」）が名前の箱より広いと赤／namegap＝頭の名前の字が升の内側の端から 3px 未満（隣の名前とくっつく）
+      if (e.matches('.r-hyou thead .nm, .r-tc .nm5') && (e.textContent || '').trim()) {
+        const t5 = [...e.textContent.trim()], es = S(e), n0 = e.firstChild;
+        if (n0 && n0.nodeType === 3) {
+          const rg5 = document.createRange(); rg5.setStart(n0, 0); rg5.setEnd(n0, t5.slice(0, 5).join('').length);
+          const cvx = document.createElement('canvas').getContext('2d'); cvx.font = [es.fontStyle, es.fontWeight, es.fontSize, es.fontFamily].join(' ');
+          const need = rg5.getBoundingClientRect().width + (t5.length > 5 ? cvx.measureText('…').width : 0);
+          if (need > e.clientWidth + 0.5) push('name5cut', e, '名前「' + t5.join('') + '」の先頭5字' + (t5.length > 5 ? '＋…' : '') + '（' + r1(need) + 'px）が箱 ' + e.clientWidth + 'px に入らない');
+          const th = e.closest('th');
+          if (th && e.matches('.r-hyou thead .nm')) { const rgA = document.createRange(); rgA.selectNodeContents(e); const rb = rgA.getBoundingClientRect(), tb = th.getBoundingClientRect(), eb = e.getBoundingClientRect(), ov = rb.width > e.clientWidth + 0.5, L = ov ? eb.left : rb.left, R = ov ? eb.right : rb.right; /* はみ出す（…で切れる）名前は見えるのは箱の中だけ */ if (L - tb.left < 2.95 || tb.right - R < 2.95) push('namegap', e, '表の頭の名前「' + t5.join('') + '」が升の端から ' + r1(Math.min(L - tb.left, tb.right - R)) + 'px（3px 未満＝隣とくっつく）'); }
+        }
+      }
       // BIG8-YOMU（12-12 コンサル：280 の部屋の表で 8桁の pt が 7px＝読めない）tinynum＝数（2字以上）の字が 10px 未満は赤・numcomma＝pt（小数1桁の数）が 1,000 以上で「,」が無いのは赤（素点・額は「,」付き＝そろえる）
       const fz = parseFloat(S(e).fontSize);
       for (const n of e.childNodes) {
@@ -463,7 +477,7 @@ function MEASURE(fitSel) {
                   else if (bs.textOverflow !== 'ellipsis') push('namecut', p, '6字からの名前「' + nm + '」が…なしで切れる');
                   else if (!((p.closest('[title]') || {}).title || '').includes(nm)) push('nametitle', p, '…で切れた名前「' + nm + '」に title が無い');
                 }
-                else if ([...nm].length > 5 && !p.closest('.nm5') && bx.matches('.r-hyou thead .nm')) push('name6full', p, '6字からの名前「' + nm + '」が…にならず全部出る'); // 12-11 NOW35：名前だけの所は 6字から…（.nm5 は上で数える）
+                else if ([...nm].length > 5 && !p.closest('.nm5') && bx.matches('.r-hyou thead .nm') && !(bx.scrollWidth > bx.clientWidth)) push('name6full', p, '6字からの名前「' + nm + '」が…にならず全部出る'); // 12-11 NOW35：名前だけの所は 6字から…（.nm5 は上で数える）
               }
             }
           }
@@ -804,6 +818,9 @@ function whereCss(sel) {
 /* ── 自分の確かめ（わざと壊す） ── */
 const BREAKS = [
   ['10px 未満の数（BIG8-YOMU）', ['tinynum'], `const d = document.createElement('p'); d.style.cssText = 'font-size:7px'; d.textContent = '+12,000,059.4'; document.querySelector('main').appendChild(d);`],
+  ['表の頭の6字の名前が5字未満で…になる（BIG8-YOMU 直し）', ['name5cut'], `const d = document.createElement('table'); d.className = 'r-hyou'; d.style.width = '300px'; d.innerHTML = '<thead><tr><th><span class="nm" style="font-size:15px;max-width:56px">りゅうのすけ</span></th></tr></thead>'; document.querySelector('main').appendChild(d);`],
+  ['表の頭の名前が升の端にくっつく（BIG8-YOMU 直し）', ['namegap'], `const d = document.createElement('table'); d.className = 'r-hyou'; d.style.cssText = 'width:120px;table-layout:fixed'; d.innerHTML = '<thead><tr><th style="padding:0;width:120px;text-align:left"><span class="nm" style="display:block;font-size:16px;text-align:left">こっちゃん</span></th></tr></thead>'; document.querySelector('main').appendChild(d);`],
+  ['同じ行の「n位 素点」の行数がそろわない（BIG8-YOMU 直し）', ['smallrows'], `const d = document.createElement('table'); d.className = 'r-hyou'; d.style.cssText = 'width:200px;table-layout:fixed'; d.innerHTML = '<tbody><tr><td><small style="white-space:normal;width:40px;display:block">4位 −1,899,999,900</small></td><td><small>1位 9</small></td></tr></tbody>'; document.querySelector('main').appendChild(d);`],
   ['表の頭の名前が 8px 未満（BIG8-YOMU）', ['tinyname'], `const d = document.createElement('table'); d.className = 'r-hyou'; d.innerHTML = '<thead><tr><th><span class="nm" style="font-size:4.4px">こっちゃん</span></th></tr></thead>'; document.querySelector('main').appendChild(d);`],
   ['「,」の無い pt（BIG8-YOMU）', ['numcomma'], `const d = document.createElement('p'); d.textContent = '計 +12000059.4'; document.querySelector('main').appendChild(d);`],
   ['600px の箱（横へ流れる・画面を越える）', ['hscroll', 'out'], `const d = document.createElement('div'); d.style.cssText = 'width:600px;height:20px;background:red'; d.textContent = 'x'; document.querySelector('main').appendChild(d);`],

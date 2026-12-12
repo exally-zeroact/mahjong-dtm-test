@@ -204,16 +204,17 @@ export function fitFive(root, tableSel, nameSel) {
   for (const t of root.querySelectorAll(tableSel)) {
     const nms = [...t.querySelectorAll(nameSel)];
     if (!nms.length) continue;
-    for (const e of nms) { e.style.fontSize = ""; e.style.maxWidth = ""; } // BIG8-YOMU：前に付けた…の幅（capNm6）も外してから測る＝外さないと測り直すたびに名前が縮み続けた（4.4px・12-12）
+    for (const e of nms) { e.style.fontSize = ""; e.style.maxWidth = ""; e.classList.remove("nm-cut"); } // BIG8-YOMU：前に付けた…の幅（capNm6）も外してから測る＝外さないと測り直すたびに名前が縮み続けた（4.4px・12-12）
     const cs = getComputedStyle(nms[0]);
     const base = parseFloat(cs.fontSize);
     const avail = Math.min(...nms.map((e) => e.clientWidth).filter((w) => w > 0));
     if (!(avail > 0) || !isFinite(avail)) continue;
     cv5 = cv5 || document.createElement("canvas").getContext("2d");
     cv5.font = [cs.fontStyle, cs.fontWeight, base + "px", cs.fontFamily].join(" ");
-    const w5 = Math.max(cv5.measureText("あああああ").width, cv5.measureText("ＭＭＭＭＭ").width);
+    // BIG8-YOMU 直し（12-12 コンサル「やま…」「りゅう…」）：6字からは「先頭5字＋…」が入る大きさ（…の幅も足す）・升の端と 3px あける（下の -5）
+    const w5 = Math.max(cv5.measureText("あああああ").width, cv5.measureText("ＭＭＭＭＭ").width) + cv5.measureText("…").width;
     if (!(w5 > 0)) continue;
-    const fs = Math.min(base, Math.floor(base * (avail - 1) / w5 * 10) / 10);
+    const fs = Math.min(base, Math.floor(base * (avail - 5) / w5 * 10) / 10); // 両端 2.5px（WebKit は字の幅が canvas より僅かに広い＝-3 では 3px を割った）
     if (fs < base) for (const e of nms) e.style.fontSize = fs + "px";
     capNm6(nms); // NOW35：表の頭も 6字からは…
   }
@@ -233,7 +234,8 @@ export function fitNm5(root) {
   const rw = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().width; };
   for (const es of groups.values()) {
     const keep = es.map((e) => e.textContent);
-    for (const e of es) e.textContent = "あああああ";
+    const tight = es.some((e) => e.matches(NM5_TIGHT)); // BIG8-YOMU 直し：5字で切る所は「先頭5字＋…」が入る大きさ（測る間は css の 5em の上限を外す）
+    for (const e of es) { e.textContent = tight ? "あああああ…" : "あああああ"; if (tight) e.style.maxWidth = "none"; }
     const pr = (e) => { const p = e.parentElement, b = p.getBoundingClientRect(), cs = getComputedStyle(p); return b.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight); };
     const cut = () => es.some((e) => { const b = e.getBoundingClientRect(); return rw(e) > b.width + 0.05 || b.right > pr(e) + 0.05; }); // 名前の箱の中で切れる／名前の箱が親の箱からはみ出す
     let f = parseFloat(getComputedStyle(es[0]).fontSize) || 14;
@@ -242,18 +244,20 @@ export function fitNm5(root) {
   }
   // 12-11 NOW35（りゅうのすけ が 280 の札で全部出た）：かなの小さい字（ゅ・ょ）は全角より細い＝6字でも 5em に入る。決めは字の数（6字から…）なので、
   // 6字からの名前は箱の幅を「頭の5字の幅」にして…を必ず出す（字の大きさを決めた後に測る）
-  for (const e of els) e.style.maxWidth = "";
+  for (const e of els) { e.style.maxWidth = ""; e.classList.remove("nm-cut"); }
   capNm6(els.filter((e) => e.matches(NM5_TIGHT)));
 }
 // 6字からの名前の箱の最大幅を「頭の5字の幅」にする（…が必ず出る）。名前の箱（overflow:hidden・ellipsis）に、字の大きさを決めた後に呼ぶ
 export function capNm6(els) {
   for (const e of els) {
-    e.style.maxWidth = "";
+    e.style.maxWidth = ""; e.classList.remove("nm-cut");
     const n = e.firstChild, t = e.textContent || "", cs = [...t];
     if (cs.length <= 5 || !n || n.nodeType !== 3 || e.childNodes.length !== 1) continue;
     const r = document.createRange(); r.setStart(n, 0); r.setEnd(n, cs.slice(0, 5).join("").length);
-    const w5 = r.getBoundingClientRect().width, cap = 5 * parseFloat(getComputedStyle(e).fontSize) + 2;
-    e.style.maxWidth = Math.min(w5, cap) + "px";
+    // BIG8-YOMU 直し（12-12 コンサル「りゅう…」）：箱＝先頭5字＋「…」の幅（前は5字の幅だけ＝…の置き場が無く字が落ちて2〜3字になった）。
+    // 6字目が…より細い・同じ幅でも…が出るように、後ろに見えない全角の空き（.nm-cut::after）を足して必ずはみ出させる
+    const s = getComputedStyle(e); cv5 = cv5 || document.createElement("canvas").getContext("2d"); cv5.font = [s.fontStyle, s.fontWeight, s.fontSize, s.fontFamily].join(" ");
+    e.style.maxWidth = (r.getBoundingClientRect().width + cv5.measureText("…").width + 0.5) + "px"; e.classList.add("nm-cut");
   }
 }
 // 12-11 NOW35（戦績 280 で［4人打/ち］が字の途中で2行）：並んだ釦（.seg）の字は 1行（css の nowrap）・入らない時は組の釦を全部同じだけ
