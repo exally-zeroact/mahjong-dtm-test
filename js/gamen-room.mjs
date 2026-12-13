@@ -755,14 +755,17 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   // C4 §3：卓を選ぶ所（ensureTable・repick・closedTable・startShared）は★鎖の最後の卓★（区切った前の卓は回を直す時だけ・回の卓のまま）
   const chainLast = (t) => { if (!t) return null; const ch = tableChain(st, t.table_id); return st.tables.find((x) => x.table_id === ch[ch.length - 1]) || t; };
   // LGFIX v4 F4：［再開］で開く卓＝この端末がこのリーグで最後に開いていた卓（今の日・取り消していない時）。見るだけ・終えた部屋は覚えない
-  const lastLgTable = (sid) => { if (!LASTT) return null; let id = null; try { id = localStorage.getItem(LASTT); } catch { return null; } const t = id ? st.tables.find((x) => x.table_id === id) : null; return t && !t.voided && t.session_id === sid ? t : null; };
+  // STOPTAKU（STOPTAKU_sadame v4）：やめた卓の印＝鎖の最後の卓の stopped だけを見る（帯の stopped 変数と別）
+  const stopT = (t) => { const lt = chainLast(t); return !!(lt && lt.stopped === true); };
+  const liveHead = (sid) => dayHeads(sid).find((t) => !stopT(t)) || null; // やめていない1つ目の卓（全部やめた日は null＝今まで通り）
+  const lastLgTable = (sid) => { if (!LASTT) return null; let id = null; try { id = localStorage.getItem(LASTT); } catch { return null; } const t = id ? st.tables.find((x) => x.table_id === id) : null; return t && !t.voided && t.session_id === sid && !(stopT(t) && liveHead(sid)) ? t : null; }; // STOPTAKU：最後に開いた卓をやめていれば、やめていない卓を先に
   function setTable(t) { if (t && LASTT && !VIEW) { try { localStorage.setItem(LASTT, t.table_id); } catch { /* 覚えられなくても1つ目を開く */ } }
     table = chainLast(t); R = table ? table.rules : baseRules(); n = R.players; kieru = R.kyotaku_end === 'kieru'; }
   const tOf = (tid) => chainLast(st.tables.find((x) => x.table_id === tid) || null); // 結んだ卓（入力・人を選ぶ）の今の鎖の最後
   // その日の卓（区切った鎖は頭だけ・取り消した卓は出さない）＝［卓1］［卓2］…の並び（倉庫の st の順）
   const dayHeads = (sid) => st.tables.filter((t) => t.session_id === sid && !t.voided && !st.tables.some((x) => x.next_table_id === t.table_id));
   // その日の1つ目の卓（取り消していない卓を先に）
-  const firstTable = (sid) => dayHeads(sid)[0] || st.tables.find((t) => t.session_id === sid) || null;
+  const firstTable = (sid) => liveHead(sid) || dayHeads(sid)[0] || st.tables.find((t) => t.session_id === sid) || null; // STOPTAKU：やめていない卓を先に
   // D2：mj_read 'league' はそのリーグの日だけを返し、日に league_id を付けない（schema.sql の st.sessions）＝リーグの対局の頁では在る日は全部リーグの日
   const lgSess = (s) => !!s && (!!LG || (typeof s.league_id === 'string' && !!s.league_id));
   const lgDay = (t) => lgSess(t && st.sessions.find((x) => x.session_id === t.session_id));
@@ -2803,7 +2806,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (!LG || !pt || !lgDay(pt)) return mp;
     const mine = tableChain(st, pt.table_id)[0];
     for (const t of dayHeads(pt.session_id)) {
-      if (t.table_id === mine) continue;
+      if (t.table_id === mine || stopT(t)) continue; // STOPTAKU：やめた卓の席は数えない（「卓2」の札を出さない）
       const lt = chainLast(t), k = lt && lt.rules && Number.isInteger(lt.rules.players) ? lt.rules.players : 0;
       const b = k ? baseSeats(st, t.table_id, k).seats : null;
       if (b) for (const m of b) if (!mp.has(m)) mp.set(m, t.label || '卓');
@@ -2827,22 +2830,25 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const r = swapPlayers(t.rules, k, null); if (k === 3) delete r.yon3; return r;
   }
   const cp0 = (r) => JSON.parse(JSON.stringify(r));
+  // STOPTAKU 付ける1：人を0にした卓のうち、鎖に取り消していない半荘が在るか鎖の最後の席が空でない・まだやめていない卓＝table_edit stopped（組の頭）
+  const lwStopOps = (p) => p.lwT.filter((x) => !(p.lw[x.tid] || []).length).map((x) => tOf(x.tid)).filter((t) => t && !stopT(t) && ((t.seats || []).length || tableChain(st, t.table_id).some((c) => st.hanchans.some((h) => h.table_id === c && !h.voided)))).map((t) => ({ op: 'table_edit', table_id: t.table_id, stopped: true }));
   function lwOps(p, nx) { // 人を入れた卓（3人か4人）ごとに：人数が違えば table_rules→続きの卓／nx は table_next／席が違えば table_seats。続きの卓の id は頁ごとに1回（押し直しは同じ id＝同じ op_id）
-    const ops = []; p.lwNid = p.lwNid || {};
+    const ops = lwStopOps(p); p.lwNid = p.lwNid || {}; // STOPTAKU 付ける2：他に送る物が0でも印だけの組を送る（呼ぶ側は ops.length で見る）
     for (const x of p.lwT) {
       const ms = p.lw[x.tid] || []; if (ms.length < LW_MIN) continue;
       const t = tOf(x.tid); if (!t || !t.rules) continue;
+      const st0 = stopT(t); // STOPTAKU 付ける3：やめた卓に人を入れた＝同じ席でも table_seats を送る（倉庫が印を外す）
       let to = t.table_id, cut = false;
       const nid = p.lwNid[t.table_id] || (p.lwNid[t.table_id] = uuid());
       const same = ms.length === t.rules.players;
-      if (same && !nx && cn(t.seats || []) === cn(ms)) continue;
+      if (same && !nx && cn(t.seats || []) === cn(ms) && !st0) continue;
       // 止め3：人数が同じでも先に同じルールの table_rules（倉庫も lib も「鎖の最後でない＝conflict next」を先に見て、同じルールなら何も作らず ok）＝他の端末が先に区切った卓へ黙って席を書かない
       // CI l2 L9/L12：［次の対局へ］（nx）で人数が同じ卓は今まで通りの nextOps＝[table_next, table_seats（替えた卓だけ）]・table_rules は送らない（table_next が倉庫で「鎖の最後でない＝conflict next」を先に見る）
-      if (same && nx) { ops.push(...nextOps(t, p.lwNx.at[x.tid] ?? curKai(st, t.table_id) + 1, ms.slice())); continue; }
+      if (same && nx) { const no = nextOps(t, p.lwNx.at[x.tid] ?? curKai(st, t.table_id) + 1, ms.slice()); if (st0 && !no.some((o) => o.op === 'table_seats')) no.push({ op: 'table_seats', table_id: t.table_id, seats: ms.slice() }); ops.push(...no); continue; }
       ops.push({ op: 'table_rules', table_id: t.table_id, new_table_id: nid, rules: same ? cp0(t.rules) : lwRule(t, ms.length) });
       if (!same) { to = nid; cut = true; }
       if (nx) ops.push({ op: 'table_next', table_id: to, kai: p.lwNx.at[x.tid] ?? curKai(st, t.table_id) + 1 });
-      if (cut || cn(t.seats || []) !== cn(ms)) ops.push({ op: 'table_seats', table_id: to, seats: ms.slice() });
+      if (cut || st0 || cn(t.seats || []) !== cn(ms)) ops.push({ op: 'table_seats', table_id: to, seats: ms.slice() });
     }
     return ops;
   }
@@ -2857,7 +2863,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       if (!k) continue;
       p.lwT.push({ tid: lt.table_id, k }); if (p.lwNx && !(lt.table_id in p.lwNx.at)) p.lwNx.at[lt.table_id] = lt.table_id === p.tid && p.nx ? p.nx.kai : curKai(st, lt.table_id) + 1; /* 設計前 taiketsu 止め4：次の回戦の番号は開いた時に卓ごとに止める（他の端末が先に進めたら conflict＝二重に進めない） */
       if (lt.table_id === p.tid) { p.lw[lt.table_id] = p.seats; continue; }
-      if (!p.lw[lt.table_id]) { const b = baseSeats(st, t.table_id, k).seats; p.lw[lt.table_id] = (b || []).filter(actOf).slice(0, k); fresh.push(lt.table_id); }
+      if (!p.lw[lt.table_id]) { const b = stopT(lt) ? [] : baseSeats(st, t.table_id, k).seats; // STOPTAKU：やめた卓は空（古い席を下書きに入れない）
+        p.lw[lt.table_id] = (b || []).filter(actOf).slice(0, k); fresh.push(lt.table_id); }
     }
     // SIM L（12-13 コンサルの頼み）：1枚の頁で人を0にした（やめた）卓の倉庫の席は古いまま＝他の卓へ動いた人が2つの卓に出る。開いた卓の席を先に、今入れた卓からは他の卓に居る人を外す（足りない卓は［始める］の前に「あと n 人」で止まる＝同じ人を2つの卓で進めない）
     //   外すのは「その卓の最後の半荘に居て、その後に他の卓で打った人」だけ（やめた卓から動いた人＝倉庫の席が古い）。他の端末が卓の席に入れただけの重なり（L9）は今まで通り両方に出して赤い1行で知らせる
