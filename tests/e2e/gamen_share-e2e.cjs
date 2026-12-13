@@ -395,20 +395,20 @@ async function run(br, port) {
     });
     // S12c〜e LGNOLID（12-13）：リーグの部屋を ?league 無しで開いた（招待の URL・?room= だけ＝ホームの札）＝リーグの表で開き直す／リーグでない日の方が新しい部屋はふつうのまま
     await step('S12c', async () => {
-      const TF = HEX('k4-db'), TG = HEX('k5-db');
+      const TF = HEX('k4-db'), TG = HEX('k5-db'), U0 = '00000000-0000-4000-8000-0000000000a0', U1 = '00000000-0000-4000-8000-0000000000a1'; // 倉庫の league_id は uuid（lib は形の悪い id を見ない）
       const L = (id, d, x = {}) => ({ league_id: id, name: 'Kリーグ', created_at: d + 'T03:00:00Z', version: 1, l: false, ...x });
-      mkRoom('k4', { url_token: TF, name: '近藤', leagues: [L('L0', '2019-12-01', { ended_at: '2019-12-31T03:00:00Z' }), L('L1', '2020-01-01')] });
-      mkRoom('k5', { table: true, url_token: TG, name: '近藤2', leagues: [L('L1', '2020-01-01')] });
+      mkRoom('k4', { url_token: TF, name: '近藤', leagues: [L(U0, '2019-12-01', { ended_at: '2019-12-31T03:00:00Z' }), L(U1, '2020-01-01')] });
+      mkRoom('k5', { table: true, url_token: TG, name: '近藤2', leagues: [L(U1, '2020-01-01')] });
       const C = await device('S12c', 'u3', 'zz', {}, { url: `http://127.0.0.1:${port}/r/${TF}` });
-      const wc = await waitFor(async () => calls('S12c', 'mj_read').some((x) => x.args.p_room_id === 'k4' && x.args.p_what === 'league' && (x.args.p_args || {}).league_id === 'L1'), 6000);
-      await open(C.pg, '#vRoom .r-top'); await sleep(300);
+      await open(C.pg, '#vRoom .r-top');
+      const wc = await waitFor(async () => calls('S12c', 'mj_read').some((x) => x.args.p_room_id === 'k4' && x.args.p_what === 'league' && (x.args.p_args || {}).league_id === U1), 6000); await sleep(500);
       const uc = await C.pg.evaluate(() => location.pathname + location.search);
-      ok('S12c リーグの部屋の ?league の無い招待 URL＝続いているリーグ（L1）の表で開く（URL は ?room=k4&league=L1）', calls('S12c', 'mj_room_join').length === 1 && wc >= 0 && uc === '/taikyoku.html?room=k4&league=L1', { uc, wc });
+      ok('S12c リーグの部屋の ?league の無い招待 URL＝続いているリーグ（U1）の表で開く（URL は ?room=k4&league=U1）', calls('S12c', 'mj_room_join').length === 1 && wc >= 0 && uc === '/taikyoku.html?room=k4&league=' + U1, { uc, wc });
       const E = await device('S12e', 'u2', 'zz', {}, { url: `http://127.0.0.1:${port}/taikyoku.html?room=k4` });
-      const we = await waitFor(async () => calls('S12e', 'mj_read').some((x) => x.args.p_room_id === 'k4' && x.args.p_what === 'league' && (x.args.p_args || {}).league_id === 'L1'), 6000);
-      await open(E.pg, '#vRoom .r-top'); await sleep(300);
+      await open(E.pg, '#vRoom .r-top');
+      const we = await waitFor(async () => calls('S12e', 'mj_read').some((x) => x.args.p_room_id === 'k4' && x.args.p_what === 'league' && (x.args.p_args || {}).league_id === U1), 6000); await sleep(500);
       const ue = await E.pg.evaluate(() => location.pathname + location.search);
-      ok('S12e ?room= だけ（ホームの札）でもリーグの表で開く（URL は ?room=k4&league=L1）', we >= 0 && ue === '/taikyoku.html?room=k4&league=L1', { ue, we });
+      ok('S12e ?room= だけ（ホームの札）でもリーグの表で開く（URL は ?room=k4&league=U1）', we >= 0 && ue === '/taikyoku.html?room=k4&league=' + U1, { ue, we });
       const D = await device('S12d', 'u2', 'zz', {}, { url: `http://127.0.0.1:${port}/taikyoku.html?room=k5` });
       await open(D.pg, '#vRoom .r-top');
       await waitFor(async () => calls('S12d', 'mj_read').filter((x) => x.args.p_room_id === 'k5' && x.args.p_what === 'room').length >= 1, 4000); await sleep(800);
