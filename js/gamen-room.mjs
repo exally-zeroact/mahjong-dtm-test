@@ -290,7 +290,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   const kumiDraft = new Map(); // 12-02 総当たり2 P1：組替えの選ぶ頁で［始める］の前に ‹ で戻った時の選びかけ（卓の id → 席・端末の中だけ）
   const seatDraft = new Map(); // 12-07 SIM R3：ふつうの部屋で［人を替える］→選ぶ→（［始める］の前でも後でも）点を入れずに戻った時の選んだ席（卓の id → { seats, han＝その時の鎖の半荘の数 }・端末の中だけ・半荘が増えたら使わない）
   const chainHan = (tid) => seenN(tid); // 12-07 本番前 taiketsu 止め：取り消した半荘も数える（増えるだけ）＝他の端末が取り消して入れ直しても数が戻らず、取り消した席を出さない
-  const toRoom = () => { if (picking && picking.reK === 'new' && picking.tid) kumiDraft.set(picking.tid, picking.seats.slice()); else if (picking && !picking.only && !picking.nx && picking.tid && tOf(picking.tid) && !lgDay(tOf(picking.tid)) && picking.seats.length) seatDraft.set(picking.tid, { seats: picking.seats.slice(), han: chainHan(picking.tid) }); if (entry && !entry.hanchan_id && entry.picked && tOf(entry.tid) && !lgDay(tOf(entry.tid))) seatDraft.set(entry.tid, { seats: entry.seats.slice(), han: chainHan(entry.tid) }); tKai = null; takuDel = null; endAsk = false; lgAsk = false; lgOk = false; page = 'room'; entry = null; picking = null; viewSnap = false; confirming = false; closeErr = null; pmErr = null; fixing = null; ruleCtl = null; ruleMsg = null; ruleMem = null; ruleMemSeq++; ruleMemo = false; hist = null; histSeq++; histMsg = null; histWait = null; render(); };
+  let rirekiBack = false; // RIREKI：対局履歴の［n回］から開いた点の頁＝戻る・直した後は対局履歴へ
+  const toRoom = () => { if (picking && picking.reK === 'new' && picking.tid) kumiDraft.set(picking.tid, picking.seats.slice()); else if (picking && !picking.only && !picking.nx && picking.tid && tOf(picking.tid) && !lgDay(tOf(picking.tid)) && picking.seats.length) seatDraft.set(picking.tid, { seats: picking.seats.slice(), han: chainHan(picking.tid) }); if (entry && !entry.hanchan_id && entry.picked && tOf(entry.tid) && !lgDay(tOf(entry.tid))) seatDraft.set(entry.tid, { seats: entry.seats.slice(), han: chainHan(entry.tid) }); tKai = null; takuDel = null; endAsk = false; lgAsk = false; lgOk = false; page = rirekiBack && page === 'edit' ? 'rireki' : 'room'; rirekiBack = false; entry = null; picking = null; viewSnap = false; confirming = false; closeErr = null; pmErr = null; fixing = null; ruleCtl = null; ruleMsg = null; ruleMem = null; ruleMemSeq++; ruleMemo = false; hist = null; histSeq++; histMsg = null; histWait = null; render(); };
 
   if (!room.rules) {
     bar(FROM_HIST ? { back: '戦績', onBack: toHist, title: '対局' } : { back: 'ホーム', title: '対局' });
@@ -447,7 +448,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     rerender();
   }
   // 置き換えた後に描くのは room・seisan・rules の頁だけ（edit・pick は入れ物・focus・打ちかけを壊さない＝出る時に描く・v2 止め2）
-  function rerender() { if (!dead && page === 'seisan' && fixing && el.querySelector('#sFixV')) return; /* A11-v2-1：［直す］の欄を打っている間は描き直さない（出る時・［入れる］で描く） */ if (!dead && page === 'hist') { render(); return; } if (!dead && ['room', 'seisan', 'rules', 'tochu'].includes(page)) render(); } // D3：途中経過も合図の読み直しごとに引き直す
+  function rerender() { if (!dead && page === 'seisan' && fixing && el.querySelector('#sFixV')) return; /* A11-v2-1：［直す］の欄を打っている間は描き直さない（出る時・［入れる］で描く） */ if (!dead && page === 'hist') { render(); return; } if (!dead && ['room', 'seisan', 'rules', 'tochu', 'rireki'].includes(page)) render(); } // D3：途中経過も合図の読み直しごとに引き直す
   function tagKey() { return [liveTag(), staleRead(), stopped, gateNote, startMsg, outbox.length, heldInfo(outbox) && heldInfo(outbox).why, !!tblGone(), ndAt(), !!room.closed, closingOn(), closeBusy, leaveOn(), lgEnded(), headUnknown()].join('|'); } // LEAGUE-SHUURYOU v11 S1(a)：確かめの字が変われば描き直す
   function refreshTag() { if (!dead && tagKey() !== shownTag) rerender(); }
 
@@ -1266,7 +1267,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       if (!['seisan', 'tochu'].includes(page) || (closedHold() && page === 'tochu')) { page = 'seisan'; result = true; endAsk = false; lgAsk = false; lgOk = false; confirming = false; viewSnap = false; }
     }
     // 終えた部屋の頁は room・seisan・rules だけ（他に居たら room へ・B3b-1 §3）
-    if (shut() && !['room', 'seisan', 'rules', 'tochu', ...(VIEW ? [] : ['hist'])].includes(page)) { page = 'room'; entry = null; picking = null; } // 5v：見るだけは変更履歴（取り消しの書き）へ行かない
+    if (shut() && !['room', 'seisan', 'rules', 'tochu', 'rireki', ...(VIEW ? [] : ['hist'])].includes(page)) { page = 'room'; entry = null; picking = null; } // 5v：見るだけは変更履歴（取り消しの書き）へ行かない
     if (closedObi) closedObi(!!room.closed && !closedHold()); // 足し①の帯が出る時は「見ることはできます」の帯を外す（帯は1枚）
     if (prefill && openPrefill()) return;
     if (page === 'edit') return renderEdit();
@@ -1275,6 +1276,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (page === 'seisan') { if (result) return renderSeisan(dOf(), 'result'); if (table && !lgEndSid(table.session_id)) return renderSeisan(table.session_id); page = 'room'; } // LGFIX v4 F5：リーグの途中は精算の頁を出さない // v8：sid の元は2つ（結果の印＝D・他＝今の卓の日）・卓が無ければ部屋の頁
     if (page === 'rules') return renderRules();
     if (page === 'hist') return renderHist();
+    if (page === 'rireki') return renderRireki();
     if (page === 'tochu') return renderTochu();
     // ［点数］＝点数計算（記録しない道具・tensu.html）へ。卓のルールを ?r= に、戻り先を ?from= に渡す（tensu.js の頭の取り決め）
     const ten = '/tensu.html?r=' + encodeURIComponent(JSON.stringify(R)) // 総当たり2 3v：リーグでない部屋もルールを変えた後は鎖の最後の卓のルール（room.rules は作った時のまま）
@@ -1294,7 +1296,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     // SHARE v2.1 §2-1：bar の下の右寄せに［共有］（部屋なしは持ち主で端末だけの写しが無い時・shared は開いた部屋）。VIEW・終えた部屋は出さない
     const shareOk = !!onShare && !shut() && !(room.kind === 'solo' && (room.owner !== true || st.needs_upload));
     const topB = (LG && table ? '<button type="button" class="btn-s" id="rTochu">途中経過</button>' : '') + (shareOk ? '<button type="button" class="btn-s" id="rShareTop"' + (shareWait ? ' disabled' : '') + '>共有</button>' : '');
-    let h = viewDayHtml() + (topB ? '<div class="r-tochu-top">' + topB + '</div>' : '') + (shareOk && shareMsg ? '<p class="r-check bad" id="rShareMsg">' + esc(shareMsg) + '</p>' : '') + takuHtml() + '<div class="r-top"><span>' + esc(md(v.date)) + '・' + rateText(v.rate) + '</span>' + liveTag() + '</div>' + bandsHtml() + noteHtml; // v7.1 §3（12-02）：名前の帯（F7 v4 M3）は外した＝戦績は名前ごと・本人を決めない
+    let h = viewDayHtml() + (topB ? '<div class="r-tochu-top">' + topB + '</div>' : '') + (shareOk && shareMsg ? '<p class="r-check bad" id="rShareMsg">' + esc(shareMsg) + '</p>' : '') + takuHtml() + '<div class="r-top"><span>' + esc(md(v.date)) + '・' + rateText(v.rate) + '</span>' + liveTag() + (rirekiOk() ? '<button type="button" class="btn-s" id="rRireki">対局履歴</button>' : '') + '</div>' + bandsHtml() + noteHtml; // v7.1 §3（12-02）：名前の帯（F7 v4 M3）は外した＝戦績は名前ごと・本人を決めない
     if (isAlt(table)) h += '<div class="r-white" id="rAltObi">' + esc(playersLabel(chainLast(table).rules)) + 'の卓（リーグのもう一方のルール）</div>';
     h += mochiHtml(v); // mochi §4・§6-1：▾ は表の有る無しに関わらず点の表の上（右）
     // 5w §3・§4：リーグの日の卓は今の回戦（鎖の最後の卓の kai）の半荘だけ（▾ なし）・見るだけは全回戦を縦に（見出し「N回戦」）。窓と精算は卓の全部のまま（司さん 12-04「リーグ全体でやれや」）
@@ -1317,9 +1319,6 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     else if (pmErr) h += '<p class="r-check bad" id="rPmErr">' + esc(pmErr) + '</p>';
     // LGFIX v4 F5b（本番前 taiketsu S1・12-06）：戦績の［内容］（見るだけ）で終えたリーグ＝通しの精算（結果の画面と同じ体・書かない）を後から見る道。本番の戦績［精算を見る］を残す
     if (VIEW && lgEnded()) h += '<button class="btn btn-line" id="rLgRes">精算を見る（誰が誰に）</button>';
-    // KAIMAE（12-13 司さん「リーグ戦得点の修正すらできんやん」）：リーグの日は表が今の回戦だけ＝［次の対局へ］の後に前の回戦の半荘を直す道が無かった。
-    //   前の回戦を「N回戦」の見出しで下に並べる（新しい回戦が上）。行の［n回］は今の表と同じ直す釦（終えた部屋は押せない）。画面だけ・送る op は今のまま
-    if (!VIEW) { const rsM = kaiList(); if (rsM.length >= 2) { const mae = rsM.slice(0, -1).reverse().map((r) => { const t = renderTable({ ...kaiView(v, r), noMochi: true }); return t ? '<p class="sec r-kai-h" data-kai="' + r.no + '">' + r.no + '回戦</p>' + t : ''; }).join(''); if (mae) h += '<div class="r-kai-mae" id="rKaiMae">' + mae + '</div>'; } }
     // A27 §1（司さん 11-26「ここに出すなら対局終了ボタンやろが」）：頁の一番下は［対局終了］＝精算の頁の［対局終了］と同じ道（出す条件も同じ・押したら精算の頁で押す）
     // L §1 A23：リーグの日は［リーグを終了］＝L だけ（L でない人は ‹ で戻る）・その日のどの卓かに回が在れば出す・下に字
     // 12-04：終えた後も［対局終了］を出す（精算を見る道がここだけになった）。終えた後に押す＝結果の画面へ（変わっていれば「今の中身で対局終了し直す」）
@@ -1393,8 +1392,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   const lgOn = (tid) => { const t = tid ? st.tables.find((x) => x.table_id === tid) : null; return !!(LG && t && lgDay(t)); };
   const kaiList = () => (table && lgOn(table.table_id) ? rounds(st, table.table_id) : []);
   // v：鎖の表（chainView）→ その回戦（r＝無ければ今の回戦）の半荘と人だけ・計＝その回戦の和。回戦1つ・リーグでない日＝v のまま
-  function kaiView(v, r0) {
-    const rs = kaiList();
+  function kaiView(v, r0, rs0) {
+    const rs = rs0 || kaiList(); // RIREKI：対局履歴は卓ごとの rounds を渡す
     if (rs.length < 2) return v;
     const r = r0 || rs[rs.length - 1], ids = new Set(r.hanchanIds);
     const rows = v.rows.filter((x) => ids.has(x.hanchan_id));
@@ -1404,6 +1403,41 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const total10 = Object.fromEntries(people.map((p) => p.member_id).map((m) => [m, rows.reduce((a, x) => (x.ok && !x.voided && x.by[m] && x.by[m].pt10 !== null ? a + x.by[m].pt10 : a), 0)]));
     // TBLPPL（定め v1 §2・§3）：席の人（seatPeople＝今の卓の席）を列に足すのは今の回戦（番号が最後の回戦と同じ）だけ＝見るだけの過去の回戦はその回戦に出た人だけ
     return { ...v, rows, people, total10, seatPeople: r.no === rs[rs.length - 1].no ? v.seatPeople : [] }; // ★=== で比べない（rounds() は呼ぶたびに作り直す・見るだけの r0 は render の rsV の要素）★
+  }
+  /* RIREKI（12-13 18:46 司さん「緑丸の所に［対局履歴］釦・1回戦に2卓あるならその履歴（何卓でも）を中で見れるように」）：
+   *   卓の頁は今の回戦だけ。［対局履歴］＝今日の全部の回戦 × 全部の卓（鎖で分かれた卓は1つ）の半荘の表。行の［n回］＝今の「点を直す」頁（直したら履歴へ戻る）。画面だけ・送る op は今のまま（cell_set） */
+  function rirekiDay() {
+    if (!table) return [];
+    const sid = table.session_id;
+    return dayHeads(sid).map((t) => { const rs = rounds(st, t.table_id); return { t, rs, live: rs.reduce((a, r) => a + r.liveIds.length, 0) }; });
+  }
+  // 出す時：今日のどれかの卓に前の回戦が在る（回戦2つ以上で半荘が在る）・リーグの日は半荘の在る卓が2つ以上
+  function rirekiOk() {
+    if (!table) return false;
+    const d = rirekiDay();
+    if (d.some((x) => x.rs.length >= 2 && x.live > 0)) return true;
+    return lgDay(table) && d.filter((x) => x.live > 0).length >= 2;
+  }
+  function renderRireki() {
+    bar({ back: '対局', onBack: () => { page = 'room'; render(); }, title: '対局履歴' });
+    shownTag = tagKey();
+    const d = rirekiDay(), K = d.reduce((a, x) => Math.max(a, x.rs.length), 0), many = d.length >= 2 || LG;
+    let h = '';
+    for (let no = 1; no <= K; no++) {
+      let g = '';
+      for (const x of d) {
+        const r = x.rs[no - 1];
+        if (!r || !r.liveIds.length) continue;
+        const tb = renderTable({ ...kaiView(chainView(st, x.t.table_id), r, x.rs), tid: x.t.table_id, noMochi: true });
+        if (!tb) continue;
+        const alt = isAlt(chainLast(x.t));
+        g += (many ? '<p class="r-rk-t" data-tk="' + esc(x.t.table_id) + '">' + esc(x.t.label || '卓') + (alt ? '<small>（' + esc(playersLabel(chainLast(x.t).rules)) + '）</small>' : '') + '</p>' : '') + tb;
+      }
+      if (g) h += '<section class="r-rk-kai" data-kai="' + no + '">' + (K >= 2 ? '<p class="sec r-kai-h">' + no + '回戦</p>' : '') + g + '</section>';
+    }
+    el.innerHTML = bandsHtml() + '<div class="r-rireki" id="rRirekiPg">' + (h || '<p class="r-hint">半荘なし</p>') + '</div>';
+    wireBands();
+    for (const b of el.querySelectorAll('#rRirekiPg .r-no')) b.onclick = () => { if (shut()) return; const t = st.tables.find((y) => y.table_id === b.dataset.t); if (!t) return; setTable(t); rirekiBack = true; startEntry(b.dataset.h); };
   }
   /* §5（v2.3 §1）半荘の名は次の3つだけで作る（「回目」「回」を番号に付ける所はここだけ＝試験の字の門）
    *   hanText(tid, hid, no)＝半荘の名。リーグの日＝(回戦が2つ以上なら「N回戦 」)＋回戦の中の M＋「回目」。でない日・hanPos が無い＝no（無ければ鎖の通し番号）＋「回目」・どれも無い＝null
@@ -1849,7 +1883,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     return colOrder(v, v.people.slice());
   }
   function renderTable(v) {
-    const mo = !v.noMochi && (mochiAny(v) || chipAny(v)) ? mochiBy(v) : null; // KAIMAE：前の回戦の表は対局前の行を出さない（今の回戦の表に1回だけ） // mochi §4①：0 でない対局前の得点が在る時だけ一番上の行（4k：チップだけでも）
+    const mo = !v.noMochi && (mochiAny(v) || chipAny(v)) ? mochiBy(v) : null; // RIREKI：対局履歴の表は対局前の行を出さない（卓の頁の表に1回だけ） // mochi §4①：0 でない対局前の得点が在る時だけ一番上の行（4k：チップだけでも）
+    const tt = v.tid || table.table_id; // RIREKI：対局履歴の頁は卓ごとに v.tid（今の卓でない卓の表も出す）
     const liveN = v.rows.filter((r) => !r.voided).length; // DUPVOID §2：取り消した回だけの卓は「半荘なし」
     if (!liveN && !mo) return '';
     const moP = mo ? Object.fromEntries((v.windows || []).map((w) => [w.member_id, (mo[w.member_id] || 0) - chipIn10(v, w)])) : null; // 紙の pt だけ
@@ -1860,7 +1895,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (moC) h += '<tr class="r-mochi" id="rMochiChipRow"><th><small>対局前のチップ</small></th>' + ppl.map((p) => { const x = moC[p.member_id] || 0; return '<td data-nm="' + esc(p.name) + '"><b class="' + sign(x) + '">' + fmtCnt(x) + '</b><small>枚</small></td>'; }).join('') + '</tr>'; // 4k §1-7
     for (const r of v.rows) {
       if (r.voided) continue; // DUPVOID §2：取り消した回は表に出さない（戻すのは変更履歴の［取り消す］）
-      h += '<tr class="' + (r.voided ? 'r-void' : '') + '"><th><button class="r-no" data-h="' + esc(r.hanchan_id) + '"' + (shut() ? ' disabled aria-label="' + esc(hanText(table.table_id, r.hanchan_id, r.no)) + '"' : ' aria-label="' + esc(hanText(table.table_id, r.hanchan_id, r.no)) + 'を直す"') + '>' + rowText(table.table_id, r.hanchan_id, r.no) + '</button></th>'; // 終えた部屋は直す頁へ入らない
+      h += '<tr class="' + (r.voided ? 'r-void' : '') + '"><th><button class="r-no" data-h="' + esc(r.hanchan_id) + '" data-t="' + esc(tt) + '"' + (shut() ? ' disabled aria-label="' + esc(hanText(tt, r.hanchan_id, r.no)) + '"' : ' aria-label="' + esc(hanText(tt, r.hanchan_id, r.no)) + 'を直す"') + '>' + rowText(tt, r.hanchan_id, r.no) + '</button></th>'; // 終えた部屋は直す頁へ入らない
       for (const p of ppl) {
         const c = r.by[p.member_id];
         if (!c) { h += '<td class="r-na" data-nm="' + esc(p.name) + '">—</td>'; continue; }
@@ -3589,6 +3624,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (q('#rTakuAlt')) q('#rTakuAlt').onclick = () => addTaku('alt');
     if (q('#rTakuAlt2')) q('#rTakuAlt2').onclick = () => addTaku('alt2');
     if (q('#rTochu')) q('#rTochu').onclick = () => { page = 'tochu'; render(); };
+    if (q('#rRireki')) q('#rRireki').onclick = () => { page = 'rireki'; render(); }; // RIREKI
     if (q('#rShareTop')) q('#rShareTop').onclick = async () => { // SHARE v2.1 §2-4：2度押しは1回（押している間は止める）
       if (shareWait) return;
       shareWait = true; shareMsg = null; render();

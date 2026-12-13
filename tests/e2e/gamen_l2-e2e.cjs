@@ -380,10 +380,9 @@ async function run(br, port) {
     const dbKai = (rid, tid) => (DB.get(rid).st.tables.find((t) => t.table_id === tid) || {}).kai;
     const hKai = (rid, hid) => { const h = DB.get(rid).st.hanchans.find((x) => x.hanchan_id === hid); return h ? (h.kai === undefined ? 1 : h.kai) : null; };
     const names = (ms) => ms.map((m) => NAMES[M.indexOf(m)]);
-    // KAIMAE：今の回戦の表だけを数える（前の回戦の表＝#rKaiMae は maeNos で別に数える）
-    const heads = (pg) => pg.evaluate(() => [...document.querySelectorAll('#vRoom .r-hyou thead th')].filter((e) => !e.closest('#rKaiMae')).slice(1).map((e) => e.textContent));
-    const nos = (pg) => pg.evaluate(() => [...document.querySelectorAll('#vRoom .r-hyou .r-no')].filter((e) => !e.closest('#rKaiMae')).map((e) => e.textContent));
-    const maeNos = (pg) => pg.evaluate(() => [...document.querySelectorAll('#rKaiMae .r-hyou .r-no')].map((e) => e.textContent));
+    const heads = (pg) => pg.evaluate(() => [...document.querySelectorAll('#vRoom .r-hyou thead th')].slice(1).map((e) => e.textContent));
+    const nos = (pg) => pg.evaluate(() => [...document.querySelectorAll('#vRoom .r-hyou .r-no')].map((e) => e.textContent));
+    const rkNos = (pg) => pg.evaluate(() => [...document.querySelectorAll('#rRirekiPg .r-rk-kai')].map((k) => k.dataset.kai + ':' + [...k.querySelectorAll('.r-rk-t')].map((t) => t.textContent + '=' + [...(t.nextElementSibling ? t.nextElementSibling.querySelectorAll('.r-no') : [])].map((b) => b.textContent).join(',')).join('|')));
     const tcNames = (pg) => pg.evaluate(() => [...document.querySelectorAll('#tTables .r-tc-t [data-tk]')].map((e) => e.textContent));
     const tcRows = (pg, i) => pg.evaluate((k) => { const tb = document.querySelectorAll('#tTables table')[k]; return tb ? [...tb.querySelectorAll('tr[data-m]')].map((e) => e.dataset.m) : null; }, i);
     // 計＝行の和（人ごと）：tbody の各行の人の列（td の中の数）と tfoot の計を比べる
@@ -503,16 +502,20 @@ async function run(br, port) {
       await waitFor(async () => (await txt(A.pg, '#rAdd')) === '2回戦 1回目の点を入れる', 5000);
       ok('L9 卓の頁＝新しい回戦の空の表（頭＝選んだ人・行なし）・釦は「2回戦 1回目の点を入れる」・倉庫の kai 2', (await txt(A.pg, '#rAdd')) === '2回戦 1回目の点を入れる' && JSON.stringify(await heads(A.pg)) === JSON.stringify(names(P2)) && (await nos(A.pg)).length === 0 && dbKai('l9', T(1)) === 2, [await txt(A.pg, '#rAdd'), await heads(A.pg), await nos(A.pg), dbKai('l9', T(1))]);
       ok('L9 空の回戦は［次の対局へ］を押せない', await A.pg.$eval('#rNext', (b) => b.disabled));
-      // KAIMAE（12-13 司さん「リーグ戦得点の修正すらできんやん」）：［次の対局へ］の後も前の回戦が下に出て、そこから直せる
-      ok('L9 KAIMAE 前の回戦＝下に「1回戦」の見出しと3行（1回・2回・3回）', JSON.stringify(await maeNos(A.pg)) === JSON.stringify(['1回', '2回', '3回']) && JSON.stringify(await A.pg.evaluate(() => [...document.querySelectorAll('#rKaiMae .r-kai-h')].map((e) => e.textContent))) === JSON.stringify(['1回戦']), await maeNos(A.pg));
-      await A.pg.click('#rKaiMae .r-no[data-h="' + U(391) + '"]'); await A.pg.waitForSelector('[data-c="0"]');
-      ok('L9 KAIMAE 前の回戦の1回を押す＝直す頁', ((await title(A.pg)) || '').includes('直す'), await title(A.pg));
+      // RIREKI（12-13 司さん「［対局履歴］釦・1回戦に2卓あるならその履歴（何卓でも）を中で見れる」）：卓の頁は今の回戦だけ・前の回戦は［対局履歴］から見て直す
+      ok('L9 RIREKI 卓の頁に前の回戦の表は出さない・［対局履歴］釦が日付の行の右', !(await A.pg.$('#rKaiMae')) && !!(await A.pg.$('.r-top #rRireki')) && (await txt(A.pg, '#rRireki')) === '対局履歴', await txt(A.pg, '#rRireki'));
+      await A.pg.click('#rRireki'); await A.pg.waitForSelector('#rRirekiPg');
+      ok('L9 RIREKI 押す＝頁「対局履歴」・1回戦に卓1（1回・2回・3回）と卓2の表・2回戦は半荘なし＝出さない', (await title(A.pg)) === '対局履歴' && JSON.stringify(await A.pg.evaluate(() => [...document.querySelectorAll('#rRirekiPg .r-kai-h')].map((e) => e.textContent))) === JSON.stringify(['1回戦']) && (await rkNos(A.pg))[0].startsWith('1:卓1=1回,2回,3回|卓2='), await rkNos(A.pg));
+      await A.pg.click('#rRirekiPg .r-no[data-h="' + U(391) + '"]'); await A.pg.waitForSelector('[data-c="0"]');
+      ok('L9 RIREKI 卓1の1回を押す＝直す頁', ((await title(A.pg)) || '').includes('直す'), await title(A.pg));
       await put(A.pg, 0, 39000); await put(A.pg, 1, 31000); await kpk(A.pg, 'ok'); await A.pg.click('#eOk');
       await waitFor(() => opsOf('L9', 'cell_set').length >= 2, 5000);
       const kcs = opsOf('L9', 'cell_set');
-      ok('L9 KAIMAE［直す］＝その半荘へ cell_set 2つ（39000・31000）・ok', kcs.length === 2 && kcs.every((o) => o.hanchan_id === U(391)) && kcs.map((o) => o.value).join() === '39000,31000' && writes('L9').filter((w) => w.ops.some((o) => o.op === 'cell_set')).every((w) => w.res && w.res.ok === true), kcs);
-      await waitFor(async () => (await txt(A.pg, '#rAdd')) === '2回戦 1回目の点を入れる', 5000);
-      ok('L9 KAIMAE 直した後は卓の頁（今の回戦は空のまま・前の回戦に直した点）', (await nos(A.pg)).length === 0 && (await A.pg.evaluate(() => document.querySelector('#rKaiMae') ? document.querySelector('#rKaiMae').textContent : '')).includes('39,000'), await nos(A.pg));
+      ok('L9 RIREKI［直す］＝その半荘へ cell_set 2つ（39000・31000）・ok', kcs.length === 2 && kcs.every((o) => o.hanchan_id === U(391)) && kcs.map((o) => o.value).join() === '39000,31000' && writes('L9').filter((w) => w.ops.some((o) => o.op === 'cell_set')).every((w) => w.res && w.res.ok === true), kcs);
+      await A.pg.waitForSelector('#rRirekiPg');
+      ok('L9 RIREKI 直した後は対局履歴へ戻る・直した点（39,000）', (await title(A.pg)) === '対局履歴' && (await A.pg.$eval('#rRirekiPg', (e) => e.textContent)).includes('39,000'), await title(A.pg));
+      await A.pg.click('#barBack'); await A.pg.waitForSelector('#rAdd');
+      ok('L9 RIREKI ‹ 対局＝卓の頁（今の回戦は空のまま）', (await txt(A.pg, '#rAdd')) === '2回戦 1回目の点を入れる' && (await nos(A.pg)).length === 0, await txt(A.pg, '#rAdd'));
       await shot(A.pg, 'l9_next');
       await A.pg.click('#rAdd'); await A.pg.waitForSelector('[data-c="0"]');
       ok('L9 点の頁の題＝「2回戦 1回目の点を入れる」', (await title(A.pg)) === '2回戦 1回目の点を入れる', await title(A.pg));
@@ -872,7 +875,7 @@ const MUT = [
   { file: G, from: "if (e.tSeats && lgDay(tOf(e.tid)) && isL()) {", to: 'if (lgDay(tOf(e.tid))) {', name: 'L でない人の［人を替える］でも卓の席を送る（L3）', only: 'L3' },
   { file: G, from: "'<p class=\"r-hint\" id=\"pOnly\">この半荘だけ</p>'", to: "''", name: '「この半荘だけ」を出さない（L3）', only: 'L3' },
   { file: G, from: "(!p.only && nonL(tOf(p.tid)) ?", to: '(!p.only ?', name: 'L にも「この半荘だけ」（L2）', only: 'L2' },
-  { file: G, from: "['room', 'seisan', 'rules', 'tochu'].includes(page)) render(); }", to: "['room', 'seisan', 'rules'].includes(page)) render(); }", name: '途中経過を読み直しで描き直さない（L7）', only: 'L7' },
+  { file: G, from: "['room', 'seisan', 'rules', 'tochu', 'rireki'].includes(page)) render(); }", to: "['room', 'seisan', 'rules', 'rireki'].includes(page)) render(); }", name: '途中経過を読み直しで描き直さない（L7）', only: 'L7' },
   { file: G, from: "for (const x of r.rows) {", to: 'for (const x of r.rows.slice().reverse()) {', name: '全体の順位を逆に並べる（L7）', only: 'L7' },
   { file: G, from: "const r = leagueRank(st, { rank_by: rb, complete: lgDone });", to: 'const r = leagueRank(st, { rank_by: rb, complete: true });', name: '読めなくても数を出す（L8）', only: 'L8' },
   { file: G, from: "|| ln !== loadNote || ld !== lgDone) rerender();", to: '|| ln !== loadNote) rerender();', name: '読めなかった時に途中経過を描き直さない（L8）', only: 'L8' },
@@ -905,7 +908,9 @@ const MUT = [
   { file: G, from: 'seatPeople: r.no === rs[rs.length - 1].no ? v.seatPeople : [] };', to: 'seatPeople: r === rs[rs.length - 1] ? v.seatPeople : [] };', name: 'TBLPPL 今の回戦の判定を === に戻す（見るだけで足さない・L15p）', only: 'L15p' },
   { file: G, from: "if (rsV.length >= 2) h +=", to: 'if (false) h +=', name: '見るだけで回戦を縦に並べない（L15）', only: 'L15' },
   { file: G, from: "return (p.many ? k + '回戦 ' : '') + m + '回目';", to: "return m + '回目';", name: '次の半荘の名に回戦を付けない（L9）', only: 'L9' },
-  { file: G, from: "if (mae) h += '<div class=\"r-kai-mae\" id=\"rKaiMae\">' + mae + '</div>';", to: '', name: 'KAIMAE 前の回戦を出さない（L9）', only: 'L9' },
+  { file: G, from: "(rirekiOk() ? '<button type=\"button\" class=\"btn-s\" id=\"rRireki\">対局履歴</button>' : '')", to: "''", name: 'RIREKI［対局履歴］釦を出さない（L9）', only: 'L9' },
+  { file: G, from: "if (!r || !r.liveIds.length) continue;", to: "if (!r || !r.liveIds.length || x !== d[0]) continue;", name: 'RIREKI 対局履歴に1つ目の卓だけ（L9）', only: 'L9' },
+  { file: G, from: "page = rirekiBack && page === 'edit' ? 'rireki' : 'room';", to: "page = 'room';", name: 'RIREKI 直した後に対局履歴へ戻らない（L9）', only: 'L9' },
   { file: G, from: '    // LGFIX v3 F1：リーグの日に［対局を中断］は出さない（中断は作らない・司さん 12-06）', to: "    if (table && lgEndSid(sid) && isL()) h += '<button class=\"btn btn-main\" id=\"rEnd\">対局を中断</button>';", name: 'F1 リーグの日の L に［対局を中断］を戻す（L4・L5）', only: 'L4,L5' },
   { file: G, from: "(endN || lgEndSid(sid) ? '' :", to: "(endN ? '' :", name: 'F5 リーグの日に［精算を見る］を出す（L4・L6）', only: 'L4,L6' },
   { file: G, from: "if (LG && isL() && !shut() && !lgGone()) h += lgEndHtml('r');", to: "if (LG && isL() && !shut() && !lgGone()) h += lgEndHtml('r') + '<button class=\"btn btn-line\" id=\"rZ\">x</button>';", name: 'F1 頁の下に［リーグを終了］の後の釦（L4）', only: 'L4' },
