@@ -216,7 +216,7 @@ html.mj-swband-on .nm-gate { padding-bottom: calc(16px + var(--mj-swband-h)); }
 .tg[aria-checked="true"]::after { left: 21px; }
 .uma-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: 100%; padding: 6px 0; }
 .uma-row label { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; color: var(--c-ji-usui); }
-.uma-row .box { width: 100%; }
+.uma-row .box { width: 100%; padding: 0 2px; } /* UMABOX（12-13 SIM-ZEN B）：280 幅の4人で「−999」(50px) が箱の中 45px に入らず「−99」で切れていた＝左右の余白 6→2px（中 53px） */
 /* ウマの［±］（iPhone の数字鍵盤に − が無い・司さん 11-21）＝14px の字→高さ36・押す所は ::after で44 */
 /* ホーム（home_v154 ①） */
 .h-brand { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; max-width: 640px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 12px) 20px 0; }
