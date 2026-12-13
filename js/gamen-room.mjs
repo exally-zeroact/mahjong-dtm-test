@@ -1307,6 +1307,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     // 終えた部屋は［n回目の点を入れる］を出さない・終える送りの最中（closing）は押せない形
     if (!shut() && !(LG && !table && !isL())) h += '<button class="btn btn-main r-add" id="rAdd"' + (closingOn() ? ' disabled' : '') + '>' + addText(v) + '</button>'; // L でない入は日が開くまで出さない
     h += nextBtnHtml(v);
+    if (!LG && table && !lgDay(table) && !shut() && canRule() && v.rows.some((r) => !r.voided)) h += '<button class="btn btn-line" id="rLwSwapN"' + (closingOn() ? ' disabled' : '') + '>人を替える</button>'; // LGSWAP 2本目（ふつうの部屋）：点が入った後も卓の人を1枚で替える（3人⇔4人も・同じ鎖・点はそのまま）
     h += staleHtml(); // 窓の上（2d §3 読めない時）
     // B1：席だけの卓（行がまだ無い）も窓と ± を出す＝並べは seatWin（画面だけ）。✓ と［精算を見る］は今まで通り windows が在る時だけ
     if (v.windows.length || v.seatPeople.length) h += renderWindows(v);
@@ -2811,7 +2812,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   }
   /* LGTAKUWAKE（12-11 司さん「同じ画面で卓1と卓2その他も選べるように・卓1おしてから人を選んで卓2おして…変えたときは卓1おして変えたい人を押したら外す」）
    *   リーグの日の人を選ぶ頁＝上に［卓1］［卓2］…（日の卓・何卓でも）。押した卓に人を入れる。その卓の人を押す＝外す。他の卓の人を押す＝この卓へ移す（1行で知らせる）。札には入っている卓の印 */
-  const lwOn = (p) => { const t = p && tOf(p.tid); return !!(LG && t && lgDay(t) && !p.only && p.lwOk && isL()); }; /* 設計前 taiketsu 止め1・2：1枚の頁は L の人だけ・打った点を持たない道（次の対局へ／人を決める／席が決まらない始め＝lwOk）だけ。［人を替える］・ルール替え・消した人・選び直し・L でない人は今までの卓ごとの頁 */
+  const lwOn = (p) => { const t = p && tOf(p.tid); return !!(t && !p.only && p.lwOk && ((LG && lgDay(t) && isL()) || (p.lwSwap && !lgDay(t)))); }; /* LGSWAP 2本目：ふつうの部屋は［人を替える］（lwSwap）の時だけ1枚の頁 */ /* 設計前 taiketsu 止め1・2：1枚の頁は L の人だけ・打った点を持たない道（次の対局へ／人を決める／席が決まらない始め＝lwOk）だけ。［人を替える］・ルール替え・消した人・選び直し・L でない人は今までの卓ごとの頁 */
   /* LGSWAP（mahjong-lgswap-sadame v2・12-13 司さん「全部メンバーを直せるようにしろや」）：1枚の卓分けでは人数が3人⇔4人で替わってよい。
    *   人数が替わる卓＝同じ鎖の table_rules（続きの卓・回戦と半荘はそのまま）＋続きの卓に table_seats。卓を消す（table_edit voided）・卓を足すは使わない */
   const LW_MIN = 3, LW_MAX = 4;
@@ -2820,6 +2821,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     // 止め4：①は替える前の写しの他の卓で同じ人数の卓が全部同じルールの時だけ（4人と4人3打ち・別のレートが混ざる時は②へ）
     const os = dayHeads(t.session_id).map(chainLast).filter((x) => x && x.table_id !== t.table_id && x.rules && x.rules.players === k);
     if (os.length && os.every((x) => cn(x.rules) === cn(os[0].rules))) return cp(os[0].rules);
+    if (!lgDay(t)) { const m = ruleMem && ruleMem !== 'loading' ? ruleMem.memory[k === 3 ? '3' : '4'] : null; const r = swapPlayers(t.rules, k, m && typeof m === 'object' ? m : null); delete r.yon3; return r; } // S2-1（c）：ふつうの部屋＝A20 の途中の人数替えと同じ（その人の覚え・無ければ既定）。読めない／読み中は lwGoAll が送らない
     const d = dayOf(t.session_id), lg = lgInfo && lgInfo.league;
     for (const c of k === 3 ? ['3'] : ['4', '4y']) { const r = [d && d.rules, d && d.rules_alt, d && d.rules_alt2, lg && lg.rules, lg && lg.rules_alt, lg && lg.rules_alt2].find((x) => x && comboOf(x) === c); if (r) return cp(r); }
     const r = swapPlayers(t.rules, k, null); if (k === 3) delete r.yon3; return r;
@@ -2885,11 +2887,21 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   // ［対局を始める］（v5・仮＝OK の後に定めと taiketsu）：人を入れた卓を全部始める。
   //   L の人＝埋まった全卓の席を1回の送りで卓の席へ（替えた卓だけ）→ 卓の頁（各卓は［n回目の点を入れる］でその席が出る＝nextSeats）。どの卓を選んでいたかで飛ぶ先を変えない
   //   L でない人＝卓の席は送れない（D2 §3 止め1）＝選んでいる卓だけ今までの［始める］（点の頁へ）・ほかの卓も埋めていたら字で止める
+  // S2-1：ふつうの部屋で人数が替わる卓が在る時の覚えの待ち（読み中／読めない＝字・送らない）。リーグの日・人数が同じだけ＝null
+  function lwMemWait(p) {
+    const ch = p.lwT.filter((x) => { const t = tOf(x.tid), ms = p.lw[x.tid] || []; return t && t.rules && !lgDay(t) && ms.length >= LW_MIN && ms.length !== t.rules.players; });
+    if (!ch.length) return null;
+    if (ruleMem === null || ruleMem === 'loading') { if (ruleMem === null) loadRuleMem(); return '前のルールを読んでいます。少し待ってもう一度押してください。'; }
+    if (ch.some((x) => ruleMem.memory[(p.lw[x.tid] || []).length === 3 ? '3' : '4'] === 'bad')) { loadRuleMem(); return '前のルールが読めません。電波を確かめてもう一度押してください。'; }
+    return null;
+  }
+  // S2-2：ふつうの部屋で席を替えた卓（送った table_seats）＝[鎖の最後の id, 席]（端末の中だけ・半荘が増えたら使わない）
+  const lwKeep = (p, ops) => ops.filter((o) => o.op === 'table_seats').map((o) => [o.table_id, o.seats.slice()]).filter(([id]) => { const h = p.lwT.find((x) => x.tid === id || (p.lwNid || {})[x.tid] === id); const ht = h && tOf(h.tid); return !!ht && !lgDay(ht); });
   function lwGoAll() {
     const p = picking; if (!p || !p.lwT || lwShort(p)) return;
     if (p.lwNx) { lwNextAll(p); return; }
     const err = el.querySelector('#pErr'), full = p.lwT.filter((x) => (p.lw[x.tid] || []).length === x.k);
-    if (!isL()) {
+    if (!isL() && !p.lwSwap) {
       if (full.some((x) => x.tid !== p.tid)) { err.textContent = 'ほかの卓はその卓の端末で始めてください（この端末は' + lwLab(p.tid) + 'だけ始められます）'; return; }
       const g = el.querySelector('#pGo'); g.disabled = false; g.click(); return;
     }
@@ -2899,8 +2911,10 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       for (const x of full) { pickedK.add(x.tid); kumiDraft.delete(x.tid); seatDraft.delete(x.tid); }
       picking = null; toRoom(); return;
     }
+    const memWait = lwMemWait(p); if (memWait) { err.textContent = memWait; return; } // S2-1：ふつうの部屋で人数が替わる卓が在る時、覚えが読めるまで送らない（既定へ黙って落とさない＝お金）
     const ops = lwOps(p, false);
-    const done = () => { for (const x of full) { pickedK.add(x.tid); kumiDraft.delete(x.tid); seatDraft.delete(x.tid); } for (const id of Object.values(p.lwNid || {})) pickedK.add(id); picking = null; if (table) setTable(table); toRoom(); };
+    const keep = lwKeep(p, ops); // S2-2：押した端末の次の［n回目の点を入れる］は替えた席（ふつうの部屋・seatDraft）
+    const done = () => { for (const x of full) { pickedK.add(x.tid); kumiDraft.delete(x.tid); seatDraft.delete(x.tid); } for (const id of Object.values(p.lwNid || {})) pickedK.add(id); picking = null; if (table) setTable(table); for (const [id, seats] of keep) seatDraft.set(id, { han: chainHan(id), seats }); toRoom(); };
     if (ops.length) { lwDirect(p, ops, done); return; } // LGSWAP：席を替える組はいつも直送（table_rules の門が要る）
     done();
   }
@@ -3620,6 +3634,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     for (const b of el.querySelectorAll('[data-tk]')) b.onclick = () => { nextNote = null; pickTaku(b.dataset.tk); }; // 5w §3：卓の表はいつも今の回戦
     // LGMIX §4（12-08）：もう一方のルール（rules_alt／rules_alt2）の在る日は［＋卓］で組を選ぶ・無い日はすぐ主の卓
     if (q('#rLwSwap')) q('#rLwSwap').onclick = () => { if (writeBlocked() || shut() || !table) return; const t = tOf(table.table_id); const s0 = (baseSeats(st, t.table_id, t.rules.players).seats || []).filter(actOf); picking = pickOf({ seats: s0, lwOk: true, lwSwap: true }); entry = null; page = 'pick'; render(); };
+    if (q('#rLwSwapN')) q('#rLwSwapN').onclick = () => { if (writeBlocked() || shut() || !table || !canRule()) return; if (ruleMem === null) loadRuleMem(); /* S2-1：人数が替わる時の覚え（A20 と同じ） */ const id = table.table_id, sd = seatDraft.get(id); const s0 = ((sd && sd.han === chainHan(id) ? sd.seats : null) || lastSeats() || preSeats() || []).filter(actOf); picking = pickOf({ seats: s0.slice(), lwOk: true, lwSwap: true }); entry = null; page = 'pick'; render(); };
     if (q('#rTakuAdd')) q('#rTakuAdd').onclick = () => { if (writeBlocked()) return; if (altsOf(table.session_id).length) { takuPick = !takuPick; render(); return; } addTaku(null); };
     if (q('#rTakuMain')) q('#rTakuMain').onclick = () => addTaku(null);
     if (q('#rTakuAlt')) q('#rTakuAlt').onclick = () => addTaku('alt');
