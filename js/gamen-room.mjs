@@ -2796,8 +2796,9 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       const same = ms.length === t.rules.players;
       if (same && !nx && cn(t.seats || []) === cn(ms)) continue;
       // 止め3：人数が同じでも先に同じルールの table_rules（倉庫も lib も「鎖の最後でない＝conflict next」を先に見て、同じルールなら何も作らず ok）＝他の端末が先に区切った卓へ黙って席を書かない
-      // CI l2 L9/L12：［次の対局へ］（nx）で人数が同じ卓は table_rules を送らない＝table_next が倉庫で「鎖の最後でない＝conflict next」を先に見る（今まで通りの1組）
-      if (!(same && nx)) ops.push({ op: 'table_rules', table_id: t.table_id, new_table_id: nid, rules: same ? cp0(t.rules) : lwRule(t, ms.length) });
+      // CI l2 L9/L12：［次の対局へ］（nx）で人数が同じ卓は今まで通りの nextOps＝[table_next, table_seats（替えた卓だけ）]・table_rules は送らない（table_next が倉庫で「鎖の最後でない＝conflict next」を先に見る）
+      if (same && nx) { ops.push(...nextOps(t, p.lwNx.at[x.tid] ?? curKai(st, t.table_id) + 1, ms.slice())); continue; }
+      ops.push({ op: 'table_rules', table_id: t.table_id, new_table_id: nid, rules: same ? cp0(t.rules) : lwRule(t, ms.length) });
       if (!same) { to = nid; cut = true; }
       if (nx) ops.push({ op: 'table_next', table_id: to, kai: p.lwNx.at[x.tid] ?? curKai(st, t.table_id) + 1 });
       if (cut || cn(t.seats || []) !== cn(ms)) ops.push({ op: 'table_seats', table_id: to, seats: ms.slice() });
