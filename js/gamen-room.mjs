@@ -2804,7 +2804,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     }
     return ops;
   }
-  const lwH = { busy: false, msg: null, p: null }; // LGSWAP：人数が替わる卓が在る時の直送（table_rules は並びに積まない）
+  const lwH = { busy: false, msg: null, p: null, words: { closed: 'この部屋は終わりました（終えています）。人は替えられません。', upload: 'この端末の点をまだ部屋に入れていません。入れてから、もう一度押してください。', offline: '電波がつながってから、もう一度［対局を始める］を押してください。' } }; // LGSWAP：人数が替わる卓が在る時の直送（table_rules は並びに積まない）
   const lwLab = (tid) => { const t = st.tables.find((x) => x.table_id === tid); const hd = t && st.tables.find((x) => x.table_id === tableChain(st, tid)[0]); return (hd && hd.label) || (t && t.label) || '卓'; };
   function lwInit(p) {
     const pt = tOf(p.tid); if (p.tid !== pt.table_id) p.tid = pt.table_id;
@@ -2839,8 +2839,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (p.lwNx) { const yet = p.lwT.filter((x) => (p.lw[x.tid] || []).length && !lwKaiDone(x.tid)); /* 設計前 taiketsu 止め3：人を入れた卓だけ数える（空の卓・取り消しだけの卓で全部止めない） */ if (yet.length) return yet.map((x) => lwLab(x.tid) + 'の' + curKai(st, x.tid) + '回戦').join('・') + 'の点がまだです'; }
     const used = p.lwT.filter((x) => (p.lw[x.tid] || []).length);
     if (!used.length) return '卓を押して人を入れてください';
-    const lack = used.filter((x) => p.lw[x.tid].length < Math.min(x.k, LW_MIN));
-    return lack.length ? lack.map((x) => lwLab(x.tid) + 'があと' + (Math.min(x.k, LW_MIN) - p.lw[x.tid].length) + '人').join('・') : null;
+    const need = (x) => p.lwSwap ? Math.min(x.k, LW_MIN) : x.k; /* 本番前 taiketsu 止め1：人数を替えてよいのは［人を替える］から開いた時だけ・始め／人を決める／次の対局へは今まで通り満員 */ const lack = used.filter((x) => p.lw[x.tid].length < need(x));
+    return lack.length ? lack.map((x) => lwLab(x.tid) + 'があと' + (need(x) - p.lw[x.tid].length) + '人').join('・') : null;
   }
   // ［対局を始める］（v5・仮＝OK の後に定めと taiketsu）：人を入れた卓を全部始める。
   //   L の人＝埋まった全卓の席を1回の送りで卓の席へ（替えた卓だけ）→ 卓の頁（各卓は［n回目の点を入れる］でその席が出る＝nextSeats）。どの卓を選んでいたかで飛ぶ先を変えない
@@ -2852,6 +2852,12 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (!isL()) {
       if (full.some((x) => x.tid !== p.tid)) { err.textContent = 'ほかの卓はその卓の端末で始めてください（この端末は' + lwLab(p.tid) + 'だけ始められます）'; return; }
       const g = el.querySelector('#pGo'); g.disabled = false; g.click(); return;
+    }
+    if (!p.lwSwap) { // 本番前 taiketsu 止め1：1回戦の始め・人を決める＝今まで通り並びに積む（電波なし・点の送り待ちでも始められる）。直送は［人を替える］だけ
+      const ops0 = full.map((x) => ({ op: 'table_seats', table_id: x.tid, seats: p.lw[x.tid].slice() })).filter((o) => { const t = tOf(o.table_id); return t && cn(t.seats || []) !== cn(o.seats); });
+      if (ops0.length) { const r = commit(ops0); if (!r.ok) { err.textContent = r.msg || '卓の席を残せませんでした。もう一度押してください。'; return; } }
+      for (const x of full) { pickedK.add(x.tid); kumiDraft.delete(x.tid); seatDraft.delete(x.tid); }
+      picking = null; toRoom(); return;
     }
     const ops = lwOps(p, false);
     const done = () => { for (const x of full) { pickedK.add(x.tid); kumiDraft.delete(x.tid); seatDraft.delete(x.tid); } for (const id of Object.values(p.lwNid || {})) pickedK.add(id); picking = null; if (table) setTable(table); toRoom(); };
@@ -2876,7 +2882,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   function lwSeat(mid) { // 選んだ卓へすぐ入れる。満員の卓は押しても入れない（5人目は無い）。入れて満員になったら次の空いた卓を選ぶ
     const p = picking, s = p.seats;
     if (s.includes(mid)) { s.splice(s.indexOf(mid), 1); return true; }
-    if (s.length >= LW_MAX) return false; // LGSWAP：3人の卓にも4人目を入れられる（始める時に同じ鎖で人数を替える）
+    if (s.length >= (p.lwSwap ? LW_MAX : p.n)) return false; // LGSWAP：［人を替える］の時だけ3人の卓にも4人目を入れられる（同じ鎖で人数を替える）・他の道は今まで通り p.n まで（本番前 taiketsu 止め1）
     for (const tid of p.lwT.map((x) => x.tid)) { const o = p.lw[tid]; if (tid !== p.tid && o && o.includes(mid)) o.splice(o.indexOf(mid), 1); }
     s.push(mid);
     if (s.length >= p.n) { const i = p.lwT.findIndex((x) => x.tid === p.tid), nx = p.lwT.slice(i + 1).concat(p.lwT.slice(0, i)).find((x) => (p.lw[x.tid] || []).length < x.k); if (nx) { lwTo(nx.tid); return false; } }
@@ -3573,7 +3579,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (q('#rDay')) q('#rDay').onchange = (e) => { viewSid = e.target.value; setTable(closedTable()); render(); }; // 5v §3
     for (const b of el.querySelectorAll('[data-tk]')) b.onclick = () => { nextNote = null; pickTaku(b.dataset.tk); }; // 5w §3：卓の表はいつも今の回戦
     // LGMIX §4（12-08）：もう一方のルール（rules_alt／rules_alt2）の在る日は［＋卓］で組を選ぶ・無い日はすぐ主の卓
-    if (q('#rLwSwap')) q('#rLwSwap').onclick = () => { if (writeBlocked() || shut() || !table) return; const t = tOf(table.table_id); const s0 = (baseSeats(st, t.table_id, t.rules.players).seats || []).filter(actOf); picking = pickOf({ seats: s0, lwOk: true }); entry = null; page = 'pick'; render(); };
+    if (q('#rLwSwap')) q('#rLwSwap').onclick = () => { if (writeBlocked() || shut() || !table) return; const t = tOf(table.table_id); const s0 = (baseSeats(st, t.table_id, t.rules.players).seats || []).filter(actOf); picking = pickOf({ seats: s0, lwOk: true, lwSwap: true }); entry = null; page = 'pick'; render(); };
     if (q('#rTakuAdd')) q('#rTakuAdd').onclick = () => { if (writeBlocked()) return; if (altsOf(table.session_id).length) { takuPick = !takuPick; render(); return; } addTaku(null); };
     if (q('#rTakuMain')) q('#rTakuMain').onclick = () => addTaku(null);
     if (q('#rTakuAlt')) q('#rTakuAlt').onclick = () => addTaku('alt');

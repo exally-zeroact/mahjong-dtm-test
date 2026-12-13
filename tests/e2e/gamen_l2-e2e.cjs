@@ -609,6 +609,24 @@ async function run(br, port) {
       }
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
+    // L20 LGSWAP 本番前 taiketsu 止め1：リーグの日の1回戦の始め（席が未定）は今まで通り並びに積む＝電波なしでも［対局を始める］で卓の頁へ・つながったら table_seats が届く（直送は［人を替える］だけ）
+    if (want('L20')) try { NM = 'L20';
+      mkRoom('l20'); mkLeague('l20', { league_id: LID, rules: LR4 });
+      seed('l20', [day(S1), tb(T(1), S1, '卓1')]);
+      const A = await device('L20', 'u1', seedOf('u1', 'l20'), { fakeOff: true });
+      await openL(A.pg, 'l20'); await A.pg.click('#rAdd'); await A.pg.waitForSelector('#pLwGo');
+      await A.pg.evaluate(() => { window.__on = false; });
+      for (const m of M.slice(0, 4)) await tapPick(A.pg, m);
+      await A.pg.click('#pLwGo');
+      const gone = await waitFor(async () => !(await has(A.pg, '#pLwGo')), 4000);
+      const e = await txt(A.pg, '#pErr');
+      ok('L20 電波なしで1回戦の［対局を始める］＝卓の頁へ（選ぶ頁に「電波…」「送っています」で止まらない）・まだ送らない', gone >= 0 && opsOf('L20', 'table_seats').length === 0 && opsOf('L20', 'table_rules').length === 0, { gone, e, w: writes('L20').map((w) => w.ops) });
+      await A.pg.evaluate(() => { window.__on = true; window.dispatchEvent(new Event('online')); });
+      await waitFor(() => opsOf('L20', 'table_seats').length > 0, 8000);
+      const ts = opsOf('L20', 'table_seats');
+      ok('L20 つながったら table_seats{卓1, 選んだ4人} が届く・table_rules は送らない', ts.length === 1 && ts[0].table_id === T(1) && JSON.stringify(ts[0].seats) === JSON.stringify(M.slice(0, 4)) && opsOf('L20', 'table_rules').length === 0, writes('L20').map((w) => w.ops));
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
+
     // L13 STALEPT（5w v3.6 止め1 を置き換え）：入れる人（L でない）が点の頁を開いている間に L が［次の対局へ］→ 保存＝前の回戦の点はどこにも入れず止めて知らせる
     //   卓1＝写しが古いまま保存→倉庫が kai_old→組ごと消えて部屋の帯に打った点（2回戦に開いた半荘が在っても入らない＝止め1）／
     //   卓2＝合図で読み直してから［人を替える］を挟んで保存→押す前に止まる・字・頁に残る・［対局に戻る］で帯・帯は開き直しても残り ✕ で閉じる
@@ -830,6 +848,7 @@ async function run(br, port) {
 
 const G = 'js/gamen-room.mjs';
 const MUT = [
+  { file: G, from: "if (!p.lwSwap) { // 本番前 taiketsu 止め1", to: 'if (false) { //', name: 'LGSWAP 1回戦の始めも直送（電波なしで始められない・L20）', only: 'L20' },
   { file: G, from: " + (at ? ' data-at=\"' + esc(at) + '\"' : '') + ", to: ' + ', name: 'LGSEATMARK：札に卓の印を付けない（L9b）', only: 'L9b' },
   { file: G, from: "    else if (k === 'ok' && page === 'pick' && picking) paintElse();", to: '', name: 'LGSEATMARK：合図の読み直しで札を塗り直さない（L9b）', only: 'L9b' },
   { file: G, from: "if (b) for (const m of b) if (!mp.has(m)) mp.set(m,", to: 'if (b) for (const m of b.slice(0, 2)) if (!mp.has(m)) mp.set(m,', name: 'LGSEATMARK：3人の卓の3人目に印が無い（L9b）', only: 'L9b' },
