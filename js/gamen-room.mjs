@@ -3331,13 +3331,19 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   const ratesText = (rates) => (rates.length > 1 ? 'レートは卓ごと' : rateText(rates.length ? rates[0] : null));
   const keiText = (kei) => Object.keys(kei).map(Number).sort((a, b) => a - b).map((r) => fmtPt(kei[r]) + 'pt × ' + r.toLocaleString('ja-JP')).join(' ＋ ');
   // SETSUMEI v3 N1：bun＝リーグ終了の窓の文の形（「卓2 の2回目の点がまだです（…）」・末尾の「。」は呼ぶ側）。既定は今の行の形のまま
+  // 卓の名＝鎖の頭の卓の名（m.table は開催の全卓の中の順＝ルール変更の続きの卓も数える・それを字に出すと卓1の続きが「卓3」になった）
+  function missTaku(m, sid) {
+    const t = st.tables.filter((x) => x.session_id === sid)[(m.table || 1) - 1];
+    const hd = t ? st.tables.find((x) => x.table_id === tableChain(st, t.table_id)[0]) : null;
+    return (hd && hd.label) || (t && t.label) || '卓' + m.table;
+  }
   function missingText(m, many, sid, bun) {
     if (bun) {
       let t = missingText(m, false, sid, false);
       if (m.no) { t = t.replace('＝', 'の'); if (m.why === 'cells') t = t.replace('点がまだ', '点がまだです'); else if (m.why === 'sum' || m.why === 'order') t += 'です'; }
-      return (many ? '卓' + m.table + ' の' : '') + t.replace(/。$/, '');
+      return (many ? missTaku(m, sid) + ' の' : '') + t.replace(/。$/, '');
     }
-    const pre = many ? '卓' + m.table + '：' : '';
+    const pre = many ? missTaku(m, sid) + '：' : '';
     if (m.no) {
       // C4 §5a：鎖の卓の回は通し番号で呼ぶ（m.table は開催の卓の順・m.no は卓の中の no）
       const t = st.tables.filter((x) => x.session_id === sid)[(m.table || 1) - 1];
