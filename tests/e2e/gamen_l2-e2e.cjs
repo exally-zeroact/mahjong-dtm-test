@@ -646,6 +646,44 @@ async function run(br, port) {
       ok('L20 つながったら table_seats{卓1, 選んだ4人} が届く・table_rules は送らない', ts.length === 1 && ts[0].table_id === T(1) && JSON.stringify(ts[0].seats) === JSON.stringify(M.slice(0, 4)) && opsOf('L20', 'table_rules').length === 0, writes('L20').map((w) => w.ops));
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
+    // L21 STOPTAKU（STOPTAKU_sadame v4）：1枚の頁で卓2の人を0にした＝卓2 に印（table_edit stopped）だけを送る・卓1 は同じ席で送らない・卓2 の釦は残る・［次の対局へ］の頁は卓2 が空・同じ人を戻すと table_seats（同じ席でも）で印が外れる
+    if (want('L21')) try { NM = 'L21';
+      const P = M.slice(0, 4), Q = M.slice(4, 8);
+      mkRoom('l21'); mkLeague('l21', { league_id: LID, rules: LR4 });
+      seed('l21', [day(S1), tb(T(1), S1, '卓1'), tb(T(2), S1, '卓2'), seats(T(1), P), seats(T(2), Q)]); kaiOn('l21');
+      seed('l21', [H(U(421), T(1), P, [40000, 30000, 20000, 10000]), H(U(422), T(2), Q, [40000, 30000, 20000, 10000])]);
+      const dbT = (tid) => DB.get('l21').st.tables.find((t) => t.table_id === tid) || {};
+      const A = await device('L21', 'u1', seedOf('u1', 'l21'));
+      await openL(A.pg, 'l21'); await A.pg.waitForSelector('#rLwSwap');
+      const lwRows = () => A.pg.evaluate(() => [...document.querySelectorAll('#pLwList li')].map((l) => [...l.querySelectorAll('[data-lwout]')].map((b) => b.dataset.lwout)));
+      await A.pg.click('#rLwSwap'); await A.pg.waitForSelector('#pLwGo');
+      ok('L21 ［人を替える］の頁＝卓1 と卓2 に今の席', JSON.stringify(await lwRows()) === JSON.stringify([P, Q]), await lwRows());
+      for (const m of Q) await A.pg.$eval('#pLwList [data-lwout="' + m + '"][data-from="' + T(2) + '"]', (b) => b.click());
+      const w0 = writes('L21').length;
+      await A.pg.click('#pLwGo'); await A.pg.waitForSelector('#rAdd');
+      await waitFor(() => writes('L21').length > w0, 5000);
+      const g1 = writes('L21').slice(w0);
+      ok('L21 卓2 を0人・卓1 は同じ席＝1組 [table_edit{卓2, stopped true}] だけ・ok・倉庫の卓2 に印', g1.length === 1 && JSON.stringify(g1[0].ops) === JSON.stringify([{ op: 'table_edit', table_id: T(2), stopped: true }]) && g1[0].res && g1[0].res.ok === true && dbT(T(2)).stopped === true && !dbT(T(1)).stopped, g1.map((w) => ({ ops: w.ops, res: w.res })));
+      await waitFor(async () => (await tabs(A.pg)).length === 2, 3000);
+      ok('L21 卓2 の釦は残る（卓は消さない）・半荘はそのまま', JSON.stringify((await tabs(A.pg)).map((x) => x.tid)) === JSON.stringify([T(1), T(2)]) && DB.get('l21').st.hanchans.filter((h) => !h.voided).length === 2, await tabs(A.pg));
+      await A.pg.waitForSelector('#rNext'); await A.pg.click('#rNext'); await A.pg.waitForSelector('#pLwGo');
+      ok('L21［次の対局へ］の頁＝卓1 は今の4人・やめた卓2 は空（古い席を入れない）・「卓2」の印の札なし', JSON.stringify(await lwRows()) === JSON.stringify([P, []]) && (await A.pg.evaluate(() => [...document.querySelectorAll('[data-at="卓2"]')].length)) === 0, await lwRows());
+      await A.pg.click('#barBack'); await A.pg.waitForSelector('#rAdd');
+      await tapTab(A.pg, T(2)); await waitFor(async () => (await onTab(A.pg)) === T(2), 4000);
+      ok('L21 やめた卓2 の釦も押せる・点を入れる釦が在る', (await onTab(A.pg)) === T(2) && (await has(A.pg, '#rAdd')), await onTab(A.pg));
+      const w1 = writes('L21').length;
+      await A.pg.click('#rLwSwap'); await A.pg.waitForSelector('#pLwGo');
+      ok('L21 もう一度［人を替える］＝やめた卓2 は空のまま', JSON.stringify((await lwRows())[1]) === '[]', await lwRows());
+      await A.pg.$eval('#pLwList [data-ptk="' + T(2) + '"].r-tk', (b) => b.click());
+      for (const m of Q) await tapPick(A.pg, m);
+      ok('L21 卓2 に前と同じ4人', JSON.stringify((await lwRows())[1]) === JSON.stringify(Q), await lwRows());
+      await A.pg.click('#pLwGo'); await A.pg.waitForSelector('#rAdd');
+      await waitFor(() => writes('L21').length > w1, 5000);
+      const g2 = writes('L21').slice(w1), o2 = g2.flatMap((w) => w.ops), ts2 = o2.filter((o) => o.op === 'table_seats');
+      ok('L21 同じ席でも卓2 へ table_seats（倉庫が印を外す）・卓1 は送らない・印の op は無い・ok・倉庫の卓2 の印が消える', g2.length === 1 && g2[0].res && g2[0].res.ok === true && ts2.length === 1 && ts2[0].table_id === T(2) && JSON.stringify(ts2[0].seats) === JSON.stringify(Q) && !o2.some((o) => o.table_id === T(1)) && !o2.some((o) => o.op === 'table_edit') && !dbT(T(2)).stopped, g2.map((w) => ({ ops: w.ops, res: w.res })));
+      await shot(A.pg, 'l21_stoptaku');
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
+
     // L13 STALEPT（5w v3.6 止め1 を置き換え）：入れる人（L でない）が点の頁を開いている間に L が［次の対局へ］→ 保存＝前の回戦の点はどこにも入れず止めて知らせる
     //   卓1＝写しが古いまま保存→倉庫が kai_old→組ごと消えて部屋の帯に打った点（2回戦に開いた半荘が在っても入らない＝止め1）／
     //   卓2＝合図で読み直してから［人を替える］を挟んで保存→押す前に止まる・字・頁に残る・［対局に戻る］で帯・帯は開き直しても残り ✕ で閉じる
@@ -867,6 +905,10 @@ async function run(br, port) {
 
 const G = 'js/gamen-room.mjs';
 const MUT = [
+  { file: G, from: 'const ops = lwStopOps(p); p.lwNid', to: 'const ops = []; p.lwNid', name: 'STOPTAKU 人を0にした卓に印を送らない（L21）', only: 'L21' },
+  { file: G, from: 'cn(t.seats || []) === cn(ms) && !st0) continue;', to: 'cn(t.seats || []) === cn(ms)) continue;', name: 'STOPTAKU やめた卓に同じ席を入れても送らない（印が残る・L21）', only: 'L21' },
+  { file: G, from: 'const b = stopT(lt) ? [] : baseSeats(st, t.table_id, k).seats;', to: 'const b = baseSeats(st, t.table_id, k).seats;', name: 'STOPTAKU ［次の対局へ］の下書きにやめた卓の古い席（L21）', only: 'L21' },
+  { file: G, from: 'const s0 = stopT(t) ? [] : (baseSeats(st, t.table_id, t.rules.players).seats', to: 'const s0 = (baseSeats(st, t.table_id, t.rules.players).seats', name: 'STOPTAKU やめた卓から［人を替える］を開くと古い席（L21）', only: 'L21' },
   { file: G, from: "if (!p.lwSwap) { // 本番前 taiketsu 止め1", to: 'if (false) { //', name: 'LGSWAP 1回戦の始めも直送（電波なしで始められない・L20）', only: 'L20' },
   { file: G, from: " + (at ? ' data-at=\"' + esc(at) + '\"' : '') + ", to: ' + ', name: 'LGSEATMARK：札に卓の印を付けない（L9b）', only: 'L9b' },
   { file: G, from: "    else if (k === 'ok' && page === 'pick' && picking) paintElse();", to: '', name: 'LGSEATMARK：合図の読み直しで札を塗り直さない（L9b）', only: 'L9b' },
