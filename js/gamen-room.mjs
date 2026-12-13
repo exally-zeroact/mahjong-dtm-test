@@ -1436,6 +1436,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       if (g) h += '<section class="r-rk-kai" data-kai="' + no + '">' + (K >= 2 ? '<p class="sec r-kai-h">' + no + '回戦</p>' : '') + g + '</section>';
     }
     el.innerHTML = bandsHtml() + '<div class="r-rireki" id="rRirekiPg">' + (h || '<p class="r-hint">半荘なし</p>') + '</div>';
+    hyouAll(el); // RIREKI 直し（実機の絵）：卓の頁と同じく描いた時に表の数と頭の名前（5字）を合わせる＝無いと幅が変わるまで「こっち…」
     wireBands();
     for (const b of el.querySelectorAll('#rRirekiPg .r-no')) b.onclick = () => { if (shut()) return; const t = st.tables.find((y) => y.table_id === b.dataset.t); if (!t) return; setTable(t); rirekiBack = true; startEntry(b.dataset.h); };
   }

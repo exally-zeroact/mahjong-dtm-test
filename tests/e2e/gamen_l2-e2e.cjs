@@ -504,7 +504,11 @@ async function run(br, port) {
       ok('L9 空の回戦は［次の対局へ］を押せない', await A.pg.$eval('#rNext', (b) => b.disabled));
       // RIREKI（12-13 司さん「［対局履歴］釦・1回戦に2卓あるならその履歴（何卓でも）を中で見れる」）：卓の頁は今の回戦だけ・前の回戦は［対局履歴］から見て直す
       ok('L9 RIREKI 卓の頁に前の回戦の表は出さない・［対局履歴］釦が日付の行の右', !(await A.pg.$('#rKaiMae')) && !!(await A.pg.$('.r-top #rRireki')) && (await txt(A.pg, '#rRireki')) === '対局履歴', await txt(A.pg, '#rRireki'));
+      await A.pg.setViewportSize({ width: 280, height: 653 }); await A.pg.waitForTimeout(400); // RIREKI 直し：幅を変えずに開いた時も表の数と頭の名前を合わせる（hyouAll）
       await A.pg.click('#rRireki'); await A.pg.waitForSelector('#rRirekiPg');
+      { const rkFit = () => A.pg.evaluate(() => [...document.querySelectorAll('#rRirekiPg table.r-hyou')].map((t) => (t.classList.contains('r-stk') ? 's' : 't') + [...t.querySelectorAll('thead .nm, td b, td small')].map((e) => getComputedStyle(e).fontSize).join()).join('|')); const f0 = await rkFit(); await A.pg.evaluate(() => window.dispatchEvent(new Event('resize'))); await A.pg.waitForTimeout(400); const f1 = await rkFit();
+        ok('L9 RIREKI 280 で開いた時の表（縦の形・字の大きさ）＝幅が変わって合わせ直した後と同じ', !!f0 && f0 === f1, [f0, f1]); }
+      await A.pg.setViewportSize({ width: 390, height: 844 }); await A.pg.waitForTimeout(400);
       ok('L9 RIREKI 押す＝頁「対局履歴」・1回戦に卓1（1回・2回・3回）と卓2の表・2回戦は半荘なし＝出さない', (await title(A.pg)) === '対局履歴' && JSON.stringify(await A.pg.evaluate(() => [...document.querySelectorAll('#rRirekiPg .r-kai-h')].map((e) => e.textContent))) === JSON.stringify(['1回戦']) && (await rkNos(A.pg))[0].startsWith('1:卓1=1回,2回,3回|卓2='), await rkNos(A.pg));
       await A.pg.click('#rRirekiPg .r-no[data-h="' + U(391) + '"]'); await A.pg.waitForSelector('[data-c="0"]');
       ok('L9 RIREKI 卓1の1回を押す＝直す頁', ((await title(A.pg)) || '').includes('直す'), await title(A.pg));
@@ -910,6 +914,7 @@ const MUT = [
   { file: G, from: "return (p.many ? k + '回戦 ' : '') + m + '回目';", to: "return m + '回目';", name: '次の半荘の名に回戦を付けない（L9）', only: 'L9' },
   { file: G, from: "(rirekiOk() ? '<button type=\"button\" class=\"btn-s\" id=\"rRireki\">対局履歴</button>' : '')", to: "''", name: 'RIREKI［対局履歴］釦を出さない（L9）', only: 'L9' },
   { file: G, from: "if (!r || !r.liveIds.length) continue;", to: "if (!r || !r.liveIds.length || x !== d[0]) continue;", name: 'RIREKI 対局履歴に1つ目の卓だけ（L9）', only: 'L9' },
+  { file: G, from: "    hyouAll(el); // RIREKI 直し", to: '    // x', name: 'RIREKI 対局履歴を描いた時に表を合わせない（L9）', only: 'L9' },
   { file: G, from: "page = rirekiBack && page === 'edit' ? 'rireki' : 'room';", to: "page = 'room';", name: 'RIREKI 直した後に対局履歴へ戻らない（L9）', only: 'L9' },
   { file: G, from: '    // LGFIX v3 F1：リーグの日に［対局を中断］は出さない（中断は作らない・司さん 12-06）', to: "    if (table && lgEndSid(sid) && isL()) h += '<button class=\"btn btn-main\" id=\"rEnd\">対局を中断</button>';", name: 'F1 リーグの日の L に［対局を中断］を戻す（L4・L5）', only: 'L4,L5' },
   { file: G, from: "(endN || lgEndSid(sid) ? '' :", to: "(endN ? '' :", name: 'F5 リーグの日に［精算を見る］を出す（L4・L6）', only: 'L4,L6' },
