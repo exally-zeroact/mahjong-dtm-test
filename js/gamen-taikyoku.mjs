@@ -310,7 +310,7 @@ function roomOpts(room, share, note, lid) {
   return { me, room, showShare: share, onShare, bar, relogin, note, ...(lid ? { league: { league_id: lid } } : {}), view: viewQ, ...(viewQ && fromList && lid ? { fromList: true, page: 'tochu' } : {}),
     ...(viewQ ? { sid: viewArg.sid, tid: viewArg.tid, fromHist, sk: viewArg.sk } : {}), // HISTVIEW §3
     closedObi: (on) => { if (on) obi(CLOSED_OBI, 'warn'); else if ($('obi').textContent === CLOSED_OBI) obi(''); },
-    reopen: (n) => openRoom(rid, n, lid) };
+    reopen: (n) => openRoom(rid, n, lid), toLeague: lid ? undefined : (l) => openRoom(rid, undefined, l) }; // LGNOLID
 }
 /* rules の無い端末（join・一覧から入った）＝mountRoom の前に mj_read（2d §3・B3b-1 約束④）。
  * 読めるまで「部屋のルールを読んでいます」＋［もう一度］・10秒ごと（頁が見えている間・mountRoom の外で回す）。

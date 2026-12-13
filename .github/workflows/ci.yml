@@ -178,6 +178,10 @@ jobs:
         run: node tests/histchain.test.mjs
       - name: HISTCHAIN の壊し（--self-test・lib の写しを壊して赤）
         run: node tests/histchain.test.mjs --self-test
+      - name: LGNOLID ?league 無しで開いたリーグの部屋がどのリーグの表を開くか（lib/room-league.mjs pickRoomLeague）＝手で出した期待値
+        run: node tests/room-league.test.mjs
+      - name: LGNOLID の壊し（--self-test・lib の写しを壊して赤）
+        run: node tests/room-league.test.mjs --self-test
       - name: LGNOROOM 人に見せない部屋のパスと自動の部屋名（lib/share-pass.mjs・部屋なしの［共有］とリーグの隠れた部屋で同じ物）＝node の crypto で別に出した期待値
         run: node tests/share-pass.test.mjs
       - name: 4k 対局前のチップ・祝儀（枚×1枚の pt10 を対局前の得点に畳む・窓・精算・内訳・戦績・門）＝手で出した期待値（sw2_4k_mochichip_sadame v2 §2）

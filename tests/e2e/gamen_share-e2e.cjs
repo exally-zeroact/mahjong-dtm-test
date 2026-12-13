@@ -48,10 +48,10 @@ const HEX = (s) => crypto.createHash('md5').update(s).digest('hex');   // 決ま
 const SHA = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const roleOf = (R, uid) => (uid === R.owner ? 'owner' : R.roles[uid] || null);
 const TODAY = (() => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); })();
-function mkRoom(rid, { kind = 'shared', closed = false, url_token = null, from_share = false, name, table = false } = {}) {
+function mkRoom(rid, { kind = 'shared', closed = false, url_token = null, from_share = false, name, table = false, leagues = [] } = {}) {
   let st = LIB.emptyState(); st.rules = RULES;
   if (table) { const x = LIB.applyOps(st, [{ op: 'session_add', session_id: 's-' + rid, date: TODAY, rate: 100 }, { op: 'table_add', table_id: 't-' + rid, session_id: 's-' + rid, label: '卓1' }], { roomRules: RULES, now: NOW(), role: 'kan' }); if (!x.ok) throw new Error('mkRoom の卓が入らない ' + JSON.stringify(x.res)); st = x.state; st.rules = RULES; }   // 終えた・見るだけの頁は卓が無いと #rEmpty で早く返る＝［共有］の行まで来させる
-  DB.set(rid, { kind, name: name || (kind === 'solo' ? '対局' : '会' + rid), closed, read_ver: 1, channel_key: 'ch-' + rid, st, results: new Map(), roles: { u2: 'nyu' }, owner: 'u1', url_token, from_share });
+  DB.set(rid, { kind, name: name || (kind === 'solo' ? '対局' : '会' + rid), closed, read_ver: 1, channel_key: 'ch-' + rid, st, results: new Map(), roles: { u2: 'nyu' }, owner: 'u1', url_token, from_share, leagues });
 }
 function mjRead(uid, a) {
   const R = DB.get(a.p_room_id);
@@ -63,7 +63,7 @@ function mjRead(uid, a) {
   const room = { kind: R.kind, role, owner: role === 'owner', closed: R.closed, rules: RULES, channel_key: R.channel_key,
     url_token: !R.closed && ['owner', 'kan', 'nyu'].includes(role) ? R.url_token : null, from_share: R.from_share, ...(R.kind === 'shared' ? { name: R.name } : {}) };
   if (a.p_what === 'league') return { ok: true, read_ver: R.read_ver, room, st: o, days: [], league: { league_id: args.league_id, name: 'リーグ', date_from: TODAY, date_to: TODAY, rank_by: 'pt', min_games: 0, players_main: 4, rules: RULES, rules_alt: null, version: 1, voided: false, l: false } };
-  return { ok: true, read_ver: R.read_ver, room, st: o, leagues: [] };
+  return { ok: true, read_ver: R.read_ver, room, st: o, leagues: clone(R.leagues || []) }; // LGNOLID：部屋のリーグ（mkRoom の leagues）
 }
 function shareShape(op) {   // 倉庫の門と同じ（§1-2）：鍵・字の形・hash
   const keys = Object.keys(op).sort().join(',');
@@ -391,7 +391,29 @@ async function run(br, port) {
       const B = await device('S12b', 'u3', 'zz', {}, { url: `http://127.0.0.1:${port}/r/${TE}` });
       await open(B.pg, '#vRoom .r-top');
       const ub = await B.pg.evaluate(() => location.pathname + location.search);
-      ok('S12b ?league の無い URL＝リーグにしない（URL は ?room=k3 だけ・リーグを読まない）', ub === '/taikyoku.html?room=k3' && !calls('S12b', 'mj_read').some((x) => x.args.p_what === 'league'), ub);
+      ok('S12b リーグの無い部屋の ?league の無い URL＝リーグにしない（URL は ?room=k3 だけ・リーグを読まない）', ub === '/taikyoku.html?room=k3' && !calls('S12b', 'mj_read').some((x) => x.args.p_what === 'league'), ub);
+    });
+    // S12c〜e LGNOLID（12-13）：リーグの部屋を ?league 無しで開いた（招待の URL・?room= だけ＝ホームの札）＝リーグの表で開き直す／リーグでない日の方が新しい部屋はふつうのまま
+    await step('S12c', async () => {
+      const TF = HEX('k4-db'), TG = HEX('k5-db');
+      const L = (id, d, x = {}) => ({ league_id: id, name: 'Kリーグ', created_at: d + 'T03:00:00Z', version: 1, l: false, ...x });
+      mkRoom('k4', { url_token: TF, name: '近藤', leagues: [L('L0', '2019-12-01', { ended_at: '2019-12-31T03:00:00Z' }), L('L1', '2020-01-01')] });
+      mkRoom('k5', { table: true, url_token: TG, name: '近藤2', leagues: [L('L1', '2020-01-01')] });
+      const C = await device('S12c', 'u3', 'zz', {}, { url: `http://127.0.0.1:${port}/r/${TF}` });
+      const wc = await waitFor(async () => calls('S12c', 'mj_read').some((x) => x.args.p_room_id === 'k4' && x.args.p_what === 'league' && (x.args.p_args || {}).league_id === 'L1'), 6000);
+      await open(C.pg, '#vRoom .r-top'); await sleep(300);
+      const uc = await C.pg.evaluate(() => location.pathname + location.search);
+      ok('S12c リーグの部屋の ?league の無い招待 URL＝続いているリーグ（L1）の表で開く（URL は ?room=k4&league=L1）', calls('S12c', 'mj_room_join').length === 1 && wc >= 0 && uc === '/taikyoku.html?room=k4&league=L1', { uc, wc });
+      const E = await device('S12e', 'u2', 'zz', {}, { url: `http://127.0.0.1:${port}/taikyoku.html?room=k4` });
+      const we = await waitFor(async () => calls('S12e', 'mj_read').some((x) => x.args.p_room_id === 'k4' && x.args.p_what === 'league' && (x.args.p_args || {}).league_id === 'L1'), 6000);
+      await open(E.pg, '#vRoom .r-top'); await sleep(300);
+      const ue = await E.pg.evaluate(() => location.pathname + location.search);
+      ok('S12e ?room= だけ（ホームの札）でもリーグの表で開く（URL は ?room=k4&league=L1）', we >= 0 && ue === '/taikyoku.html?room=k4&league=L1', { ue, we });
+      const D = await device('S12d', 'u2', 'zz', {}, { url: `http://127.0.0.1:${port}/taikyoku.html?room=k5` });
+      await open(D.pg, '#vRoom .r-top');
+      await waitFor(async () => calls('S12d', 'mj_read').filter((x) => x.args.p_room_id === 'k5' && x.args.p_what === 'room').length >= 1, 4000); await sleep(800);
+      const ud = await D.pg.evaluate(() => location.pathname + location.search);
+      ok('S12d リーグでない日（今日）の方が新しい部屋＝ふつうのまま（URL は ?room=k5・リーグを読まない）', ud === '/taikyoku.html?room=k5' && !calls('S12d', 'mj_read').some((x) => x.args.p_what === 'league'), ud);
     });
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 6).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
@@ -427,6 +449,9 @@ const MUT = [
   { file: GT, from: ": share ? () => showMade(room, null, '共有', lid) : null; // SHARE v2.1 §2-1", to: ": share ? () => showMade(room, null, '共有') : null; // SHARE v2.1 §2-1", name: '頁の上の［共有］にリーグを渡さない（SHARELG）', only: 'S10' },
   { file: GT, from: "urlJoin(ent.token, new URLSearchParams(location.search).get('league') || undefined)", to: "urlJoin(ent.token)", name: 'URL のリーグを読まない（SHARELG）', only: 'S12' },
   { file: GT, from: "  openRoom(res.room_id, undefined, lid);\n}", to: "  openRoom(res.room_id);\n}", name: '入った後にリーグで開かない（SHARELG）', only: 'S12' },
+  { file: GR, from: "      if (lid) { LG_SWITCHED.add(uid + ':' + rid); toLeague(lid); return 'gone'; }", to: "", name: '?league 無しのリーグの部屋をリーグで開き直さない（LGNOLID）', only: 'S12c' },
+  { file: GT, from: "toLeague: lid ? undefined : (l) => openRoom(rid, undefined, l) }; // LGNOLID", to: "}; // LGNOLID", name: '開き直しの口を渡さない（LGNOLID）', only: 'S12c' },
+  { file: GR, from: "sessions: d.st && Array.isArray(d.st.sessions) ? d.st.sessions : [],", to: "sessions: [],", name: 'リーグでない日を見ない（LGNOLID）', only: 'S12c' },
   { file: GT, from: "$('btnToRoom').onclick = () => openRoom(room.room_id, undefined, lid);", to: "$('btnToRoom').onclick = () => openRoom(room.room_id);", name: '［対局に戻る］でリーグを落とす（SHARELID）', only: 'S10' },
   { file: GT, from: "onBack: () => openRoom(room.room_id, undefined, lid), title: title", to: "onBack: () => openRoom(room.room_id), title: title", name: '‹ 対局でリーグを落とす（SHARELID）', only: 'S10' },
   { file: GR, from: "&& r.url_token !== room.token) patch.token = r.url_token;", to: "&& !room.token) patch.token = r.url_token;", name: '控えの token を倉庫の字より先にする', only: 'S9' },

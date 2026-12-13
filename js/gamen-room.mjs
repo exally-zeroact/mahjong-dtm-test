@@ -38,6 +38,7 @@ import { poolMap, seatBusy } from '../lib/read-pool.mjs'; // 4l：倉庫の読�
 import { orderCovered } from '../lib/needs-order.mjs'; // A13 §6：保存した人が見た同点の組だけ ton_order が効く
 import { nameKey } from '../lib/name-key.mjs';
 import { leaguesAllOk } from '../lib/list-safe.mjs'; // ONEBAD N5
+import { pickRoomLeague } from '../lib/room-league.mjs'; // LGNOLID
 import { leagueRank, tableChains, tableRank, completeOf } from '../lib/league-rank.mjs'; // D3（d3_sadame v1.3）：リーグの途中経過
 import { nextSeats, baseSeats, rounds, hanPos, newPos, hasKai, curKai } from '../lib/league-round.mjs'; // L A23（l_sadame v1.3 §1 A23）：リーグの日の次の半荘の人（卓の席 t.seats が正・他の卓と重なれば選ぶ）
 import { meiboErr, nameCheck, memberOp, memberUse, offText, pressOp } from '../lib/meibo.mjs'; // 8b A25r（a25r_sadame v2.1）：対局の画面の［名簿を直す］＝リーグの名簿と同じ部品
@@ -109,6 +110,7 @@ if (typeof window !== 'undefined') { let hr = 0; window.addEventListener('resize
 const POLL_MS = 10000;               // 読み直し（頁が見えている間だけ）
 const STALE_MS = 30000;              // 最後に倉庫の物を入れてからこれを越えたら「最新を読めていません」
 const SENT_MAX_MS = 6 * 24 * 3600e3; // op_results は7日で掃除（schema.sql:1162）＝送った印から6日を越えた未決の先頭は送らずに held stale
+const LG_SWITCHED = new Set(); // LGNOLID：?league 無しで開いたリーグの部屋をリーグの表へ移すのは部屋ごとに1回まで（その後でふつうの部屋へ戻った人はそのまま）
 const SHARE_REOPENED = new Set(); // SHARE v2.1 §2-5：控え solo→倉庫 shared の開き直しは部屋ごとに1回まで（写しが通らない時も回らない）
 const offline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
 /* mj_read を直に呼ぶ（gamen-core の rpc() は data だけで error・status を落とす＝約束⑤と同じ形）。返し＝{data,error,status} か {error} */
@@ -195,7 +197,7 @@ export function closeErrText(r) {
   return errText(r || {});
 }
 const SETTLED_T = 'この日は終わっています。卓は消せません'; // L §1 A25：締めたリーグの日の卓（err settled・l_sadame v1.3）
-export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, relogin, note, closedObi, reopen, league, view, fromList, sid: vSid, tid: vTid, fromHist, sk }) {
+export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, relogin, note, closedObi, reopen, league, view, fromList, sid: vSid, tid: vTid, fromHist, sk, toLeague }) {
   leaveRoom();
   const uid = me.id, rid = room.room_id;
   // D2：リーグの対局は写し・並びを部屋と別の鍵に置く（部屋の写しとリーグの日を混ぜない）
@@ -637,6 +639,11 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (room.gone === true) { room.gone = false; patchRoom(uid, rid, { gone: false }); } // A6 §1：読めた＝部屋は在る（戻された）＝gone を外す（same の読みでも）
     if (d.same) { lastIn = Date.now(); return 'same'; }
     roomInfo(d.room); // ★closed は写しを置き換える前に控えへ（約束⑦）・rules も控えへ（約束④）
+    // LGNOLID（12-13）：?league 無しで開いた部屋がリーグの部屋＝写しを置き換えずにリーグの表で開き直す（shared は開いても何も作らない＝空の今日の卓を残さない）
+    if (!LG && !VIEW && toLeague && Array.isArray(d.leagues) && d.leagues.length && !LG_SWITCHED.has(uid + ':' + rid)) {
+      const lid = pickRoomLeague({ room, leagues: d.leagues, sessions: d.st && Array.isArray(d.st.sessions) ? d.st.sessions : [], daysOf: (l) => { try { const o = JSON.parse(localStorage.getItem(LINFO(uid, l)) || 'null'); return o && Array.isArray(o.days) ? o.days : []; } catch { return []; } } });
+      if (lid) { LG_SWITCHED.add(uid + ':' + rid); toLeague(lid); return 'gone'; }
+    }
     if (LG) { const li = saveLeagueInfo(uid, LG, d, rid); if (li) lgInfo = li; } // D2：L か・リーグの版・その日の版（置き換えない時も新しくする）
     if (st.needs_upload) return 'skip';              // 端末だけの写し＝2e まで倉庫の物で上書きしない
     if (closedHold()) return 'skip';                 // 約束③
@@ -718,6 +725,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (dead) return;
     const ln = loadNote, ld = lgDone, we = lgEnded(); // LEAGUE-SHUURYOU v10 止めA：この読みで初めて ended_at を見た＝skip でも描き直す
     const k = takeRead(res);
+    if (dead) return; // LGNOLID：読みの中でリーグの表へ開き直した（toLeague）＝前の組は描かない
     if (firstWait && !(k === 'skip' && syncAgain)) firstDone(k); // 4i：unloaded の1回目の読み直し（:506）は待つ
     if (k === 'ok') entryFollow(); // A20 §1-2：入力中の読み直し＝鎖の最後の人数・ルールに付いて行く
     if (k === 'ok' && page === 'pick' && picking && picking.shownAct !== actKey()) renderPick(); // 8b §1-7：人を選ぶ頁も読み直しに付いて行く（別の端末で消した・戻した人）
