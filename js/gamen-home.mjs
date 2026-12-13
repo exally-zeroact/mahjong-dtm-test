@@ -57,6 +57,8 @@ const delRow = (x) => !!x.deleted_at || x.gone === true; // A6 の門
 const nameOf = roomLabel; // 名の無い部屋・部屋なしの置き名＝do the math（gamen-core）
 /* LGSHARE（12-13 司さん）：隠れたリーグの部屋はリーグの名で出す（「リーグ名 ebdb1」を出さない）。lx＝控えの行（token を持つ時がある） */
 const cardName = (uid, r, lx) => lgNameOfRoom(uid, { room_id: r.room_id, name: r.name, token: (lx && lx.token) || r.token }) || nameOf(r);
+/* LGSHARE-DB（lgshare_db_sadame v1.1 §3 S1）：倉庫の行に lg_name の鍵が在れば★倉庫を正★（null でも控えへ落ちない＝どの端末でも同じ）。鍵の無い古い倉庫だけ控え */
+const dbName = (uid, r, lx) => (Object.prototype.hasOwnProperty.call(r, 'lg_name') ? (typeof r.lg_name === 'string' && r.lg_name.trim() ? r.lg_name.trim() : nameOf(r)) : cardName(uid, r, lx));
 // ── A28 ［消す］（a28_sadame v1.1 §2）＋ A32（a32_sadame v1.1・司さん 11-29「消す押したらすぐ消せやぼけ」）──
 // 確かめの［消す］で印（mj-pending-delete＝部屋の頁と同じ印・送り直しは同じ op_id）を書いたら★その場でカードを出さない★。送りは裏で。
 // 電波・倉庫の不調・ログイン切れ（net・offline・busy・server・internal・mj_session・mj_reauth・返し無し）は★字も釦もログインも出さず★印を残す＝
@@ -235,7 +237,7 @@ function localCard(uid, r) {
 const countsText = (r) => [md(typeof r.last_date === 'string' ? r.last_date : ''), r.hanchan_n > 0 ? '半荘' + r.hanchan_n + '回目まで' : '', r.member_n > 0 ? r.member_n + '人' : ''].filter(Boolean).join(' ・ ');
 function dbCard(uid, r, lx) {
   const lv = r.kind !== 'solo' && r.owner === false ? { kan: r.role === 'kan' } : null; // RULEKESU §2：倉庫の行が持ち主でないと言う時だけ［出る］（倉庫の owner を控えの古い not_owner より先に見る＝持ち主に［出る］を出さない）
-  return card(r.room_id, cardName(uid, r, lx), countsText(r), null, r.owner === true && !(lx && lx.not_owner), lv); // A28：倉庫の owner（mj_my_rooms）
+  return card(r.room_id, dbName(uid, r, lx), countsText(r), null, r.owner === true && !(lx && lx.not_owner), lv); // A28：倉庫の owner（mj_my_rooms）
 }
 /* 並べるカードの html の列。rows＝倉庫の行（null＝読めない＝控えで出す）。t0＝その読みを始めた時刻（§2.1） */
 function cardsOf(uid, rows, t0) {

@@ -2066,11 +2066,11 @@ begin
            'name', case when q.kind = 'shared' then q.name end, 'role', q.role, 'closed', q.closed_at is not null,
            'created_at', q.created_at, 'last_write_at', q.last_write_at,
            'last_date', q.last_date, 'hanchan_n', coalesce(c.hn, 0), 'member_n', coalesce(c.mn, 0),
-           'owner', q.owner_user_id is not distinct from v_me)
+           'owner', q.owner_user_id is not distinct from v_me, 'lg_name', lg.name)
            || case when v_del then pg_catalog.jsonb_build_object('deleted_at', q.dd, 'undo_until', q.dd + interval '7 days') else '{}'::jsonb end
            order by q.t desc, q.id desc), '[]'::jsonb)
     into v_rooms
-    from ((select x.id, x.kind, x.name, x.closed_at, x.created_at, x.last_write_at, a.role, x.owner_user_id,
+    from ((select x.id, x.kind, x.name, x.closed_at, x.created_at, x.last_write_at, a.role, x.owner_user_id, x.url_token,
                  coalesce(x.last_write_at, x.created_at) as t, ls.id as sid, ls.date as last_date, null::timestamptz as dd
             from mahjong.room_accounts a join mahjong.rooms x on x.id = a.room_id
             left join lateral (select s.id, s.date from mahjong.sessions s
@@ -2085,7 +2085,7 @@ begin
            order by coalesce(x.last_write_at, x.created_at) desc, x.id desc
            limit p_limit)
           union all
-          (select x.id, x.kind, x.name, x.closed_at, x.created_at, x.last_write_at, 'owner'::text, x.owner_user_id,
+          (select x.id, x.kind, x.name, x.closed_at, x.created_at, x.last_write_at, 'owner'::text, x.owner_user_id, x.url_token,
                  x.deleted_at as t, ls.id as sid, ls.date as last_date, x.deleted_at as dd
             from mahjong.rooms x
             left join lateral (select s.id, s.date from mahjong.sessions s
@@ -2096,6 +2096,13 @@ begin
              and (p_before_at is null or (x.deleted_at, x.id) < (p_before_at, p_before_id))
            order by x.deleted_at desc, x.id desc
            limit p_limit)) q
+    -- LGSHARE-DB（lgshare_db_sadame v1.1 §2）：隠れたリーグの部屋（名が「… 16進5字」で終わり・url_token が在ればその頭5字と同じ＝lib/lg-room-name.mjs isHiddenName）だけ、
+    -- voided でない一番新しいリーグの名（ended も含む）。普通の部屋・リーグの無い部屋は null。limit の後の q だけを引く（3万部屋でも返す行の数だけ）。
+    left join lateral (select l.name from mahjong.leagues l
+                        where q.kind = 'shared' and q.name ~ '^.+ [0-9a-f]{5}$'
+                          and (q.url_token is null or pg_catalog.right(q.name, 5) = pg_catalog.left(q.url_token, 5))
+                          and l.room_id = q.id and not l.voided
+                        order by l.created_at desc, l.id desc limit 1) lg on true
     left join lateral (select coalesce(t.chain_head, t.id) as h from mahjong.tables t
                         where t.session_id = q.sid
                         order by (case when not t.voided

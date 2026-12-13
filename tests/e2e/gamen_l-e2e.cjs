@@ -177,7 +177,7 @@ let mjWrite = async function (dev, uid, a) {
   const res = { ok: true, read_ver: R.read_ver }; R.results.set(a.p_op_id, res); return res;
 }
 function myRooms(uid) {
-  return { ok: true, rooms: [...DB.entries()].filter(([, R]) => roleOf(R, uid)).map(([rid, R], i) => ({ room_id: rid, kind: R.kind, name: R.name, role: roleOf(R, uid), closed: R.closed, created_at: new Date(Date.UTC(2026, 0, 1) + i * 1000).toISOString(), last_write_at: null })) };
+  return { ok: true, rooms: [...DB.entries()].filter(([, R]) => roleOf(R, uid)).map(([rid, R], i) => ({ room_id: rid, kind: R.kind, name: R.name, role: roleOf(R, uid), closed: R.closed, created_at: new Date(Date.UTC(2026, 0, 1) + i * 1000).toISOString(), last_write_at: null, ...('lg_name' in R ? { lg_name: R.lg_name } : {}) })) };   // LGSHARE-DB：倉庫が lg_name を返す形（R に鍵が在る時だけ＝鍵の無い古い倉庫も試せる）
 }
 const srv = http.createServer(async (q, r) => {
   let u = decodeURIComponent(q.url.split('?')[0]);
@@ -404,6 +404,22 @@ async function run(br, port) {
       await openList(A.pg);
       const lg = await A.pg.evaluate(() => ({ v: localStorage.getItem('mj-lgroom:u1:ra'), txt: document.querySelector('#vList').textContent }));
       ok('L3 隠れた部屋はリーグの名を控え、部屋の名は出さない', lg.v === '金曜リーグ' && !lg.txt.includes('ebdb1'), lg);
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
+
+    // L3b LGSHARE-DB（lgshare_db_sadame v1.1 §3 S1・§4）：ホームのカードは倉庫の lg_name を正に＝控えの空い端末でもリーグの名・倉庫が null なら控えの古い名へ落ちない
+    if (want('L3b')) try { NM = 'L3b';
+      const card = async (pg) => { await pg.goto(`http://127.0.0.1:${port}/index.html`); await pg.waitForSelector('.h-card[data-rid="ra"] .h-r'); return txt(pg, '.h-card[data-rid="ra"] .h-r'); };
+      DB.clear(); mkRoom('ra'); Object.assign(DB.get('ra'), { name: '金曜リーグ ebdb1', lg_name: '金曜リーグ' });
+      const A = await device('A3b', 'u1');
+      const t1 = await card(A.pg);
+      ok('L3b ① 控えの空い端末でも倉庫の lg_name（リーグの名）', t1 === '金曜リーグ', t1);
+      DB.get('ra').lg_name = null;
+      await A.pg.evaluate(() => localStorage.setItem('mj-lgroom:u1:ra', '古いリーグ'));
+      const t2 = await card(A.pg);
+      ok('L3b ② 倉庫が lg_name null なら控えの古い名でなく部屋の名', t2 === '金曜リーグ ebdb1', t2);
+      delete DB.get('ra').lg_name;
+      const t3 = await card(A.pg);
+      ok('L3b ③ 鍵の無い古い倉庫は控え（一覧が置いた名）', t3 === '古いリーグ', t3);
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
     // L4 A25 名前を直す（member_rename・同じ名は dup の字・点は人に付いたまま）
@@ -759,6 +775,8 @@ const MUT = [
   { file: G, from: "h += '<section class=\"lg-room\" data-room=\"' + esc(rid) + '\"><div class=\"list\">';", to: "h += '<section class=\"lg-room\" data-room=\"' + esc(rid) + '\"><h3 class=\"sec lg-heya\" data-heya>部屋 ' + esc(roomName(x)) + '</h3><div class=\"list\">';", name: 'LGSHARE 見出し「部屋 ○○」を戻す（L3）', only: 'L3' },
   { file: G, from: "if (me && allL.length === 1 && isHiddenName(roomName(x))) rememberLgRoom(me.id, rid, allL[0].name);", to: '', name: 'LGSHARE 隠れた部屋のリーグの名を控えない（L3）', only: 'L3' },
   { file: G, from: "if (me && allL.length === 1 && isHiddenName(roomName(x)))", to: "if (me && allL.length === 1)", name: 'LGSHARE ふつうの部屋もリーグの名で控える（L3）', only: 'L3' },
+  { file: 'js/gamen-home.mjs', from: "return card(r.room_id, dbName(uid, r, lx),", to: "return card(r.room_id, cardName(uid, r, lx),", name: 'LGSHARE-DB 倉庫の lg_name を見ない（L3b）', only: 'L3b' },
+  { file: 'js/gamen-home.mjs', from: "r.lg_name.trim() : nameOf(r)) : cardName(uid, r, lx));", to: "r.lg_name.trim() : cardName(uid, r, lx)) : cardName(uid, r, lx));", name: 'LGSHARE-DB 倉庫が null の時に控えへ落ちる（L3b）', only: 'L3b' },
   { file: G, from: "rosterSend(b.dataset.r, b.dataset.rnok, 'rename', memberOp.rename(b.dataset.rnok, c.name));", to: '', name: '名前を直すを送らない（L4）', only: 'L4' },
   { file: G, from: "if (kind === 'rename' && typeof ed.old === 'string' && op && op.op === 'member_rename') namesRename(me.id, ed.old, op.name);", to: '', name: 'A33 直しても前に使った名前を替えない（L4）', only: 'L4' },
   { file: 'lib/meibo.mjs', from: "  if (e === 'dup') return MEIBO_ERR.dup;\n", to: '', name: '名の dup に字を出さない（L4）', only: 'L4' },
