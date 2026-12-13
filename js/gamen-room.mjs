@@ -1434,8 +1434,10 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
         if (!r || !r.liveIds.length) continue;
         const tb = renderTable({ ...kaiView(chainView(st, x.t.table_id), r, x.rs), tid: x.t.table_id, noMochi: true });
         if (!tb) continue;
-        const alt = isAlt(chainLast(x.t));
-        g += (many ? '<p class="r-rk-t" data-tk="' + esc(x.t.table_id) + '">' + esc(x.t.label || '卓') + (alt ? '<small>（' + esc(playersLabel(chainLast(x.t).rules)) + '）</small>' : '') + '</p>' : '') + tb;
+        // RIREKI 直し5（コンサル 12-13・絵の気づき①）：見出しの組の名は鎖の最後でなく、その回戦の半荘が打たれた卓（鎖の中の卓）の組＝回戦の途中で替えたら「4人→4人3打ち」
+        const kt = []; for (const id of r.liveIds) { const hh = (st.hanchans || []).find((y) => y.hanchan_id === id), tt = hh && st.tables.find((y) => y.table_id === hh.table_id); if (tt && !kt.includes(tt)) kt.push(tt); }
+        const alt = kt.some((y) => isAlt(y)), kl = [...new Set(kt.map((y) => playersLabel(y.rules)))].join('→');
+        g += (many ? '<p class="r-rk-t" data-tk="' + esc(x.t.table_id) + '">' + esc(x.t.label || '卓') + (alt ? '<small>（' + esc(kl) + '）</small>' : '') + '</p>' : '') + tb;
       }
       if (g) h += '<section class="r-rk-kai" data-kai="' + no + '">' + (K >= 2 ? '<p class="sec r-kai-h">' + no + '回戦</p>' : '') + g + '</section>';
     }

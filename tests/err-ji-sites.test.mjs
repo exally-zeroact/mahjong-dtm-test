@@ -62,7 +62,7 @@ const KEEP = [
   ["js/gamen-room.mjs","const goBtn = s.missing.length && ended ? '<div class=\"r-red\" id=\"sMiss\"><b>まだ精算できない所があります（' + s.missing.length + ' か所）。精算は出ません</b>' + s.missing.map((m) => '<span>・' + esc(mt(m)) + '</span>').join('') + '</div>' // v7：終えたリーグは #sGo を出さない（行だけ）"], // SETSUMEI v2（数だけの括弧）
   ["js/gamen-room.mjs",": s.missing.length ? '<button class=\"r-red r-red-btn\" id=\"sGo\"><b>まだ精算できない所があります（' + s.missing.length + ' か所）</b>' + s.missing.map((m) => '<span>・' + esc(mt(m)) + '</span>').join('') + '<span class=\"r-link\">押すとその場所へ</span></button>' : '';"], // SETSUMEI v2（数だけの括弧）
   ["js/gamen-room.mjs","? '<button class=\"btn btn-line\" id=\"sBack\">戻って入れる</button><p class=\"r-check bad\" id=\"sCloseQ\">まだ精算できない所があります（' + s.missing.length + ' か所）。このまま終えると、この対局の精算は出ません。</p><button class=\"btn btn-main\" id=\"sClose2\"' + cz + bz + '>' + endW(d.sid, '対局終了') + '</button>'"], // SETSUMEI v2（数だけの括弧）
-  ["js/gamen-room.mjs","g += (many ? '<p class=\"r-rk-t\" data-tk=\"' + esc(x.t.table_id) + '\">' + esc(x.t.label || '卓') + (alt ? '<small>（' + esc(playersLabel(chainLast(x.t).rules)) + '）</small>' : '') + '</p>' : '') + tb;"], // RIREKI 対局履歴の卓の見出し（卓の名＋（3人）等＝playersLabel の字だけ）
+  ["js/gamen-room.mjs","g += (many ? '<p class=\"r-rk-t\" data-tk=\"' + esc(x.t.table_id) + '\">' + esc(x.t.label || '卓') + (alt ? '<small>（' + esc(kl) + '）</small>' : '') + '</p>' : '') + tb;"], // RIREKI 対局履歴の卓の見出し（卓の名＋（3人）等＝playersLabel の字だけ）
 ];
 // [file, 直す前の字]＝自己確認で足す（4o_table_v5.json の FIX）
 const OLD = [
