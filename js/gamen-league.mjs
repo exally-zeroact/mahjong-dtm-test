@@ -19,6 +19,7 @@
  */
 import { needLogin, showLogin, rpc, errText, sb, $, esc, uuid, namesRename, rememberRoom } from './gamen-core.mjs';
 import { newToken, tokenHash, TOKEN_RE } from '../lib/url-token.mjs'; // LGNOROOM：リーグの隠れた部屋の URL の token
+import { rememberLgRoom, isHiddenName } from '../lib/lg-room-name.mjs'; // LGSHARE：ホームの続きの部屋をリーグの名で出す控え
 import { sharePass } from '../lib/share-pass.mjs'; // LGNOROOM：部屋なしの［共有］と同じ人に見せないパス
 import { rulesOk, defaultRules } from '../lib/rules.mjs';
 import { setBack, fitBar, backTap } from './appbar.mjs'; // 4j
@@ -228,7 +229,7 @@ function renderList() {
   for (const rid of order) {
     const x = rooms.get(rid);
     if (!x.read) {
-      if (x.err) h += '<h3 class="sec">' + esc(roomName(x)) + '</h3><div class="list"><div class="li" data-rerr="' + esc(rid) + '"><span class="err">' + esc(errText({ err: x.err })) + '</span><button class="btn-s" type="button" data-reread="' + esc(rid) + '">読み直す</button></div></div>';
+      if (x.err) h += '<div class="list"><div class="li" data-rerr="' + esc(rid) + '"><span class="err">' + esc(errText({ err: x.err })) + '</span><button class="btn-s" type="button" data-reread="' + esc(rid) + '">読み直す</button></div></div>';
       continue;
     }
     const R = x.read.room;
@@ -236,13 +237,16 @@ function renderList() {
     const live = leaguesShown(x.read.leagues).filter((l) => !l.voided && !l.ended_at); // ONEBAD N4：形の悪いリーグは一覧に出さない・LEAGUE-SHUURYOU §5：終えたリーグは一覧から消す（戦績には残る）
     liveAll += live.length;
     if (!live.length) continue;
-    h += '<section class="lg-room" data-room="' + esc(rid) + '"><h3 class="sec lg-heya" data-heya>部屋 ' + esc(roomName(x)) + (closed ? '<small class="lg-owari" data-owari>終わった部屋</small>' : '') + '</h3><div class="list">';
+    // LGSHARE（12-13 司さん「リーグから入ったら部屋は関係ない」）：見出しの「部屋 ○○」は出さない・終わった部屋は行の下の字に
+    const allL = leaguesShown(x.read.leagues).filter((l) => !l.voided);
+    if (me && allL.length === 1 && isHiddenName(roomName(x))) rememberLgRoom(me.id, rid, allL[0].name);
+    h += '<section class="lg-room" data-room="' + esc(rid) + '"><div class="list">';
     for (const l of live) {
       // A24（11-27 23時）：一覧に同じ名前が2つ以上並ぶ時は作った日時を添えて見分ける（倉庫が created_at を返す時だけ）
       const twin = (nameN.get(nk(l)) || 0) > 1;
       const made = twin && l.created_at ? '作った ' + mdhm(l.created_at) : '';
       // 5x：期間は出さない／12-04 夜（CI 赤 gA 63・コンサル絵5）：下の字は部分ごとに1行で縦に積む（1つの字で折り返すと名前の欄の箱が字より広く残り［設定を変える］が字から離れる）・字（textContent）は前と同じ「 ・ 」つなぎ
-      const subH = [playersText(l), made].filter(Boolean).map((t) => '<span class="lg-sb">' + esc(t) + '</span>').join('<span class="lg-sep"> ・ </span>');
+      const subH = [playersText(l), made].filter(Boolean).map((t) => '<span class="lg-sb">' + esc(t) + '</span>').join('<span class="lg-sep"> ・ </span>') + (closed ? '<span class="lg-sep"> ・ </span><span class="lg-sb lg-owari" data-owari>終わった部屋</span>' : '');
       h += '<div class="li lg-row" data-lg="' + esc(l.league_id) + '"><span class="lg-l"><span class="row-name">' + esc(l.name) + '</span><span class="row-sub">' + subH + '</span></span><span class="lg-btns">';
       if (owner && !closed && l.l !== true) h += '<button class="btn-s" type="button" data-own="' + esc(l.league_id) + '" data-r="' + esc(rid) + '">自分を L にする</button>';
       if (!closed) h += '<button class="btn-s" type="button" data-edit="' + esc(l.league_id) + '" data-r="' + esc(rid) + '"' + (l.l === true ? '' : ' disabled') + '>設定を変える</button>';

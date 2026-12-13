@@ -287,8 +287,8 @@ html.mj-swband-on .nm-gate { padding-bottom: calc(16px + var(--mj-swband-h)); }
 .li-v { flex-wrap: wrap; justify-content: flex-end; }
 #pCand > .btn { margin-top: 8px; }
 /* リーグ（D1・絵 mahjong_league_v157 ①・一覧は今の部品の型＝.list・.li・.btn-s・.sec） */
-.lg-owari { margin-left: 8px; font-size: 12px; font-weight: 600; }
-.lg-heya { font-size: 12px; font-weight: 600; } /* A24③ 見出しは「部屋 ○○」と小さく・行の主はリーグの名 */
+.lg-owari { font-weight: 600; }
+.lg-room { margin-top: 12px; } /* LGSHARE：見出し「部屋 ○○」を出さない＝リーグの組どうしの間だけ空ける */
 .lg-roster .lg-mem { flex-wrap: wrap; }
 .lg-roster .lg-mem .row-name { min-width: 0; white-space: nowrap; } /* NAMEWRAP 12-11：名前は1行／NAMEALL：最大幅は .nm5（5字分）に任せる（100% で上書きして6字からも全部出ていた） */
 .lg-roster .lg-ed { flex-wrap: wrap; gap: 8px; }

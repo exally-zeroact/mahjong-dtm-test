@@ -730,6 +730,19 @@ async function run(br, port) {
       await L.pg.click('#barBack'); await waitFor(async () => L.pg.url().includes('/senseki.html'), 5000);
       ok('T16 リーグの ‹ も /senseki.html?sk=', new URL(L.pg.url()).pathname === '/senseki.html' && new URL(L.pg.url()).searchParams.get('sk') === SK, L.pg.url());
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
+    // T17 LGSHARE（12-13 司さん「リーグの共有が別の部屋みたいに見える」）：リーグの卓の［共有］＝見出し「リーグ名」・リーグの名・パスの行なし・URL に ?league=（隠れた部屋もふつうの部屋も）
+    if (want('T17')) try { NM = 'T17';
+      const TK = 'ab12c' + '0'.repeat(27);
+      for (const [rid, nm] of [['r17', '金曜リーグ ab12c'], ['r17b', '近藤']]) {
+        mkRoom(rid); DB.get(rid).name = nm; mkLeague(rid, { league_id: LID, rules: LR4 });
+        seed(rid, [day(S1), tb(T(171), S1, '卓1')]);
+        const A = await device('A17' + rid, 'u1', { ['mj-rooms:u1']: [{ ...ctlRoom(rid, 'u1'), name: nm, token: TK }] });
+        await openL(A.pg, rid); await A.pg.waitForSelector('#rShareTop');
+        await A.pg.click('#rShareTop'); await A.pg.waitForSelector('#vMade:not([hidden])');
+        const v = await A.pg.evaluate(() => ({ lb: document.getElementById('mLabel').textContent, nm: document.getElementById('mName').textContent, ph: document.getElementById('mPass').hidden, url: document.getElementById('mUrl').textContent, txt: document.getElementById('vMade').textContent }));
+        ok('T17 ' + nm + '：見出しは「リーグ名」・名はリーグの名・パスの行なし・部屋の名を出さない・URL にリーグ', v.lb === 'リーグ名' && v.nm === '金曜リーグ' && v.ph === true && v.url.includes('?league=' + LID) && !v.txt.replace(v.url, '').includes(nm), v);
+      }
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 6).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
   return { pass, fail, bad, hold };
@@ -737,6 +750,9 @@ async function run(br, port) {
 
 const G = 'js/gamen-room.mjs';
 const MUT = [
+  { file: 'js/gamen-taikyoku.mjs', from: "$('mLabel').textContent = lgN ? 'リーグ名' : '部屋名';", to: "$('mLabel').textContent = '部屋名';", name: 'LGSHARE 見出しを「部屋名」のまま（T17）', only: 'T17' },
+  { file: 'js/gamen-taikyoku.mjs', from: "const shown = lgN || room.name || '';", to: "const shown = room.name || '';", name: 'LGSHARE 部屋の名を出す（T17）', only: 'T17' },
+  { file: 'js/gamen-taikyoku.mjs', from: "$('mPass').hidden = room.from_share === true || !!lgN;", to: "$('mPass').hidden = room.from_share === true;", name: 'LGSHARE パスの行を出す（T17）', only: 'T17' },
   { file: G, from: '  const keep = (k, v) => { if (!VIEW) save(k, v); };', to: '  const keep = (k, v) => { save(k, v); };', name: '5v S2 見るだけでも写し・並びを保存する（T15）', only: 'T15' },
   { file: G, from: '    if (VIEW) return; // 5v S2', to: '    if (false) return; //', name: '5v S2 見るだけでも並びを送る（T15）', only: 'T15' },
   { file: G, from: "return VIEW ? h.replace(/<button\\b[^>]*>[\\s\\S]*?<\\/button>/g, '') : h;", to: 'return h;', name: '5v S1 見るだけでも帯に釦（T15）', only: 'T15' },

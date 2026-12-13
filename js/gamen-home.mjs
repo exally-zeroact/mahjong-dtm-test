@@ -15,6 +15,7 @@
  */
 import { currentUser, showLogin, logout, myRooms, patchRoom, forgetRoom, rpc, errText, uuid, esc, $, sb, roomLabel, afterLogin } from './gamen-core.mjs';
 import { pageKey } from '../lib/list-safe.mjs'; // ONEBAD N6
+import { lgNameOfRoom } from '../lib/lg-room-name.mjs'; // LGSHARE
 import { applyDel } from './heya-modosu.mjs';
 import * as LgOut from '../lib/league-out.mjs'; // LEAGUE-SHUURYOU §5：この端末に残ったリーグの送れていない点の帯（league.html と同じ部品） // 消した一覧の印合わせ（帯は出さない）
 import { cardCounts, migrateState, gateText, roomEnded } from '../lib/room-state.mjs';
@@ -54,6 +55,8 @@ const PAGE = 50;
 const WAIT_MS = 8000; // 1頁の返しをこれだけ待って来なければ控えで出す（後から全部読めたら替える）
 const delRow = (x) => !!x.deleted_at || x.gone === true; // A6 の門
 const nameOf = roomLabel; // 名の無い部屋・部屋なしの置き名＝do the math（gamen-core）
+/* LGSHARE（12-13 司さん）：隠れたリーグの部屋はリーグの名で出す（「リーグ名 ebdb1」を出さない）。lx＝控えの行（token を持つ時がある） */
+const cardName = (uid, r, lx) => lgNameOfRoom(uid, { room_id: r.room_id, name: r.name, token: (lx && lx.token) || r.token }) || nameOf(r);
 // ── A28 ［消す］（a28_sadame v1.1 §2）＋ A32（a32_sadame v1.1・司さん 11-29「消す押したらすぐ消せやぼけ」）──
 // 確かめの［消す］で印（mj-pending-delete＝部屋の頁と同じ印・送り直しは同じ op_id）を書いたら★その場でカードを出さない★。送りは裏で。
 // 電波・倉庫の不調・ログイン切れ（net・offline・busy・server・internal・mj_session・mj_reauth・返し無し）は★字も釦もログインも出さず★印を残す＝
@@ -226,13 +229,13 @@ function localCard(uid, r) {
   const lt = lastTable(uid, r.room_id);
   const v = lt && !lt.gate ? lt : null;
   const lv = r.kind !== 'solo' && r.not_owner === true ? { kan: r.role === 'kan' } : null; // RULEKESU §2 止め2：控えは not_owner が在る時だけ「持ち主でない」と分かる
-  return card(r.room_id, nameOf(r), v ? countsText(v) : '', lt && lt.gate, r.owner === true && !r.not_owner, lv);
+  return card(r.room_id, cardName(uid, r, r), v ? countsText(v) : '', lt && lt.gate, r.owner === true && !r.not_owner, lv);
 }
 /* 倉庫の行から（a15_sadame §1.3 の last_date・hanchan_n・member_n） */
 const countsText = (r) => [md(typeof r.last_date === 'string' ? r.last_date : ''), r.hanchan_n > 0 ? '半荘' + r.hanchan_n + '回目まで' : '', r.member_n > 0 ? r.member_n + '人' : ''].filter(Boolean).join(' ・ ');
-function dbCard(r, lx) {
+function dbCard(uid, r, lx) {
   const lv = r.kind !== 'solo' && r.owner === false ? { kan: r.role === 'kan' } : null; // RULEKESU §2：倉庫の行が持ち主でないと言う時だけ［出る］（倉庫の owner を控えの古い not_owner より先に見る＝持ち主に［出る］を出さない）
-  return card(r.room_id, nameOf(r), countsText(r), null, r.owner === true && !(lx && lx.not_owner), lv); // A28：倉庫の owner（mj_my_rooms）
+  return card(r.room_id, cardName(uid, r, lx), countsText(r), null, r.owner === true && !(lx && lx.not_owner), lv); // A28：倉庫の owner（mj_my_rooms）
 }
 /* 並べるカードの html の列。rows＝倉庫の行（null＝読めない＝控えで出す）。t0＝その読みを始めた時刻（§2.1） */
 function cardsOf(uid, rows, t0) {
@@ -247,7 +250,7 @@ function cardsOf(uid, rows, t0) {
   const ids = new Set(rows.map((r) => r.room_id));
   for (const x of myRooms(uid)) if (x && delRow(x) && ids.has(x.room_id)) patchRoom(uid, x.room_id, { gone: false, deleted_at: null }); // 倉庫が返す＝消した印は古い（§1.2）
   const head = local.filter((x) => !ids.has(x.room_id) && unsent(uid, x.room_id, copyOf(uid, x.room_id))); // 送っていない部屋（送れば倉庫の並びになる）
-  return [...head.map((x) => localCard(uid, x)), ...rows.map((r) => dbCard(r, lx.get(r.room_id)))];
+  return [...head.map((x) => localCard(uid, x)), ...rows.map((r) => dbCard(uid, r, lx.get(r.room_id)))];
 }
 /* 倉庫を before で最後まで。返し＝{ok:true, rows}｜{ok:false, err}｜null（古い読み）。onPage＝頁を頼む前に呼ぶ（時間切れの時計を回し直す） */
 async function readAll(seq, onPage, deleted) {

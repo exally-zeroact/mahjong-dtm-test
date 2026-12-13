@@ -12,6 +12,7 @@ import { setBack, fitBar, backTap } from './appbar.mjs'; // 4j：‹戻る と�
 import { mountRules, ruleKeyErr } from './gamen-rules.mjs';
 import { pickStart } from './rules-memory.mjs';
 import { newToken, tokenHash, urlEntry } from '../lib/url-token.mjs'; // urlEntry：/r/#i=（招待・ID-TSUNAGU §3）｜/r/<token>｜切れた /r/…（URLBROKEN）
+import { leagueNameOf, lgNameOfRoom } from '../lib/lg-room-name.mjs'; // LGSHARE
 import { sha256Hex, sharePass, shareName } from '../lib/share-pass.mjs'; // LGNOROOM：部屋なしの［共有］とリーグの隠れた部屋で同じ物
 import { mountRoom, readRoom, readLeague, saveLeagueInfo, hasLeagueInfo, markSynced, leaveRoom } from './gamen-room.mjs'; // 静的 import（sw が先に持てる形・麻雀-計算 の相談 11-20）
 
@@ -134,9 +135,13 @@ function made(room, pass) { if (room.kind === 'solo') openRoom(room.room_id); el
 /* pass あり＝作った直後（‹ ルール設定・［この設定で対局を始める］）／pass なし＝対局の［ルール］の下から（‹ 対局・［対局に戻る］）。title＝SHARE §2-3 の［共有］から（題「共有」） */
 function showMade(room, pass, title, lid) {
   leaveRoom(); // SHARE v2.1：部屋の頁から［共有］で来た時、部屋の頁の読み・描き直しを止める（止めないと題が「対局」に戻る）。［対局に戻る］で openRoom が開き直す
-  $('mName').textContent = room.name || '';
+  // LGSHARE（12-13 司さん）：リーグから（lid）・隠れたリーグの部屋は、部屋の名とパスを出さずリーグの名だけ（URL にリーグが付く＝パスは要らない）
+  const lgN = pass ? null : lid ? (leagueNameOf(me.id, lid) || lgNameOfRoom(me.id, room) || (room.name || '').replace(/ [0-9a-f]{5}$/, '')) : lgNameOfRoom(me.id, room);
+  const shown = lgN || room.name || '';
+  $('mLabel').textContent = lgN ? 'リーグ名' : '部屋名';
+  $('mName').textContent = shown;
   $('mPass').textContent = pass ? 'パス ' + '●'.repeat(Math.min(pass.length, 12)) + '（作った時に打った物）' : 'パスは作った時に打った物';
-  $('mPass').hidden = room.from_share === true; // SHARE §2-3：［共有］で shared にした部屋は誰もパスを打っていない＝パスの行を出さない
+  $('mPass').hidden = room.from_share === true || !!lgN; // SHARE §2-3：［共有］で shared にした部屋は誰もパスを打っていない＝パスの行を出さない
   const url = room.token ? roomUrl(room.token) + (lid ? '?league=' + encodeURIComponent(lid) : '') : ''; // SHARELG（12-08）：リーグの卓の［共有］は URL にリーグを付ける（無いと URL で入った人の頁がリーグの卓にならない＝名前・リーグの点が出ない）
   $('mUrl').textContent = url || 'URL と QR は部屋を作った端末で出せます'; // SHARE §2-3：URL の元が無い（古い部屋を別の端末で）＝1行
   $('mQr').innerHTML = url ? qrSvg(url) : '';
@@ -149,7 +154,7 @@ function showMade(room, pass, title, lid) {
     sharing = true; busy($('btnCopy'), true);
     try {
       if (navigator.share) {
-        try { await navigator.share({ title: room.name || '麻雀', text: room.name || '', url }); return; }
+        try { await navigator.share({ title: shown || '麻雀', text: shown, url }); return; }
         catch (e) { if (e && e.name === 'AbortError') return; } // やめた＝何もしない・共有が使えない＝写す
       }
       try { await navigator.clipboard.writeText(url); $('btnCopy').textContent = '写しました'; }
