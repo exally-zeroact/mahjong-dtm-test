@@ -1321,6 +1321,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (LG && isL() && !shut() && !lgGone()) h += lgEndHtml('r'); // LEAGUE-SHUURYOU §2(a)：L・終えていない時はいつも（半荘の無い日でも）・［対局を中断］の下
     el.innerHTML = h;
     fitNums(el, '.r-w-big'); // 4g
+    fitNums(el, '.r-cnt'); // LGCHIPALL：280 で「+99」「−100」が［−］［＋］の間に入らない時だけ字を縮める（数の箱は 28px より細くしない）
     hyouAll(el); // BIG8-YOMU（12-12 コンサル「読めん」）：表の数は 10px より小さくしない＝4人の表に入らない時は人を縦に並べる形（.r-stk）
     const wrap = el.querySelector('.r-hyou-wrap');
     if (wrap) wrap.scrollTop = wrap.scrollHeight;
@@ -1903,10 +1904,10 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
         const per = perOf(v, kind);
         const val = ten ? w[kind + 'Big'] : w[kind + 'Pt10'];
         const valText = val === 0 ? '0' : (ten ? fmt(val) : fmtPt(val));
-        h += '<div class="r-w-k">' + label + '<span>1枚＝' + unit(per) + '</span></div><div class="r-w-row">' +
+        h += '<div class="r-w-k">' + label + '<span>1枚＝' + unit(per) + '</span></div><div class="r-w-row"><span class="r-w-pmg">' + // LGCHIPALL：［−］数［＋］は1つの塊（280 で［＋］だけ次の行へ落ちない）・入らない時は数の字を縮める（fitNums '.r-cnt'）
           (shut() ? '' : '<button class="r-pm" data-m="' + esc(w.member_id) + '" data-k="' + kind + '" data-a="-1"' + pmOff + ' aria-label="' + esc(w.name) + 'の' + label + 'を減らす">−</button>') + // 終えた部屋は［−］［＋］を出さない
           '<span class="r-cnt">' + fmtCnt(w[kind]) + '</span>' +
-          (shut() ? '' : '<button class="r-pm" data-m="' + esc(w.member_id) + '" data-k="' + kind + '" data-a="1"' + pmOff + ' aria-label="' + esc(w.name) + 'の' + label + 'を増やす">＋</button>') +
+          (shut() ? '' : '<button class="r-pm" data-m="' + esc(w.member_id) + '" data-k="' + kind + '" data-a="1"' + pmOff + ' aria-label="' + esc(w.name) + 'の' + label + 'を増やす">＋</button>') + '</span>' +
           '<span class="r-w-val ' + (val === 0 ? 'zero' : sign(val)) + '">' + valText + '</span></div>';
       }
       // mochi §1-9【4.2 単位】：卓のレートか紙のレートが無い時は大きい数に足さず別の行（pt と点を1つの数にしない）
