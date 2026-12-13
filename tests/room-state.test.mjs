@@ -1636,5 +1636,64 @@ console.log('■ CHIPVIEW（12-08 chipview_sadame v1）：枚の種が1つでも
   const stOk = cvRun([cx('m1', 'chip', 2), cx('m2', 'chip', -2), cx('m3', 'shugi', 1), cx('m4', 'shugi', -1)]);
   ok('CHIPVIEW 全部合う卓は今まで通り枚を足す（540/60/−190/−410）', !same(stOk, OK4) && sessionSeisan(stOk, 's1').missing.length === 0, same(stOk, OK4));
 }
+console.log('■ STOPTAKU やめた卓の印 stopped（STOPTAKU_sadame v4＝倉庫と同じ答え）');
+{
+  const LG = '0b9d2f1e-5c4a-4e8b-9f3d-2a1c7e6b5d41', NT = '00000000-0000-4000-8000-0000000000f7';
+  const E = (r) => (r.ok ? 'ok' : r.res.err + (r.res.at ? '@' + (typeof r.res.at === 'object' ? J(r.res.at) : r.res.at) : ''));
+  const T = (x, id = 't1') => x.tables.find((t) => t.table_id === id);
+  const go = (x, ops, o = {}) => { const r = applyOps(x, ops, { now: '2026-12-13T21:00:00+09:00', ...o }); if (!r.ok) throw new Error('STOPTAKU の台が当たらない：' + J(r.res)); return r.state; };
+  const stop = (x, tid = 't1') => go(x, [{ op: 'table_edit', table_id: tid, stopped: true }]);
+  const lg = () => { const x = structuredClone(base()); x.sessions.find((y) => y.session_id === 's1').league_id = LG; x.tables.find((t) => t.table_id === 't1').kai = 1; return x; };
+  const s0 = base();
+  // table_edit の門
+  const a1 = stop(s0);
+  ok('STOPTAKU table_edit stopped true → 写しに stopped:true', T(a1).stopped === true);
+  const a0 = go(a1, [{ op: 'table_edit', table_id: 't1', stopped: false }]);
+  ok('STOPTAKU table_edit stopped false → 鍵ごと消える（倉庫の読みは true の時だけ出す）', !Object.hasOwn(T(a0), 'stopped') && J(a0) === J(s0), J(T(a0)));
+  ok('STOPTAKU stopped の型違い（字・1・null・[]）は bad@stopped', ['true', 1, null, []].every((v) => E(applyOps(s0, [{ op: 'table_edit', table_id: 't1', stopped: v }])) === 'bad@stopped'));
+  ok('STOPTAKU 同じ値（false→false・true→true）は写しを変えない', J(go(s0, [{ op: 'table_edit', table_id: 't1', stopped: false }])) === J(s0) && J(stop(a1)) === J(a1));
+  ok('STOPTAKU table_edit は他の鍵を変えずに stopped だけ（label・rules・seats そのまま）', T(a1).label === T(s0).label && J(T(a1).rules) === J(T(s0).rules) && J(T(a1).seats) === J(T(s0).seats));
+  const lgS = (() => { const x = lg(); x.settles = [{ session_id: 's1', rev: 1, at: '2026-12-13T20:00:00+09:00', content: {}, used: {}, missing: [] }]; return x; })();
+  ok('STOPTAKU 締めたリーグの日でも stopped は付けられる（締めの門は voided だけ）', E(applyOps(lgS, [{ op: 'table_edit', table_id: 't1', stopped: true }])) === 'ok' && E(applyOps(lgS, [{ op: 'table_edit', table_id: 't1', voided: true }])) === 'settled');
+  ok('STOPTAKU 型違いは締めの門より先（bad@stopped）', E(applyOps(lgS, [{ op: 'table_edit', table_id: 't1', voided: true, stopped: 'x' }])) === 'bad@stopped');
+  // 自動で外す：table_seats（席が替わる・同じ席）
+  const SE2 = ['m2', 'm1', 'm3', 'm4'];
+  const b1 = go(a1, [{ op: 'table_seats', table_id: 't1', seats: SE2 }]);
+  ok('STOPTAKU table_seats（席が替わる）で印が外れる・席は入る', !Object.hasOwn(T(b1), 'stopped') && J(T(b1).seats) === J(SE2));
+  const seated = go(s0, [{ op: 'table_seats', table_id: 't1', seats: SEATS }]);
+  const b2 = go(stop(seated), [{ op: 'table_seats', table_id: 't1', seats: SEATS }]);
+  ok('STOPTAKU table_seats（前と同じ席）でも印が外れる・席はそのまま', !Object.hasOwn(T(b2), 'stopped') && J(T(b2).seats) === J(SEATS) && J(b2) === J(seated));
+  ok('STOPTAKU table_seats が bad（人数違い）なら印はそのまま', E(applyOps(a1, [{ op: 'table_seats', table_id: 't1', seats: ['m1', 'm2'] }])) === 'bad@seats');
+  // hanchan_start
+  const c1 = go(a1, [hs('h1', [40000, 30000, 20000, 10000])]);
+  ok('STOPTAKU hanchan_start で印が外れる', !Object.hasOwn(T(c1), 'stopped'));
+  const c2 = go(c1, [{ op: 'table_edit', table_id: 't1', stopped: true }]);
+  ok('STOPTAKU hanchan_start の同じ id の再送では外さない', T(go(c2, [hs('h1', [40000, 30000, 20000, 10000])])).stopped === true);
+  const c3 = stop(go(s0, [hs('h1', [40000, null, 20000, 10000])]));
+  ok('STOPTAKU hanchan_start が conflict open（開いた回）なら印はそのまま', E(applyOps(c3, [hs('h2', [40000, 30000, 20000, 10000])])).startsWith('conflict') && T(c3).stopped === true);
+  // table_next（リーグの日）
+  const k1 = go(lg(), [hs('h1', [40000, 30000, 20000, 10000])]);
+  const k2 = go(stop(k1), [{ op: 'table_next', table_id: 't1', kai: 2 }]);
+  ok('STOPTAKU table_next で印が外れる・kai 2', !Object.hasOwn(T(k2), 'stopped') && T(k2).kai === 2);
+  ok('STOPTAKU table_next が conflict（古い kai）なら印はそのまま', (() => { const x = stop(k2); return E(applyOps(x, [{ op: 'table_next', table_id: 't1', kai: 2 }])).startsWith('conflict') && T(x).stopped === true; })());
+  // table_rules（区切り）
+  const d0 = stop(go(s0, [hs('h1', [40000, 30000, 20000, 10000])]));
+  const d1 = go(d0, [{ op: 'table_rules', table_id: 't1', new_table_id: NT, rules: { ...rules, uma: [30, 10, -10, -30] } }], { direct: true, role: 'kan' });
+  ok('STOPTAKU table_rules の区切り：前の卓も続きの卓も印なし', !Object.hasOwn(T(d1), 'stopped') && !Object.hasOwn(T(d1, NT), 'stopped') && T(d1).next_table_id === NT);
+  const d2 = go(d0, [{ op: 'table_rules', table_id: 't1', new_table_id: NT, rules }], { direct: true, role: 'kan' });
+  ok('STOPTAKU table_rules が同じルール（区切らない）なら印はそのまま', T(d2).stopped === true && !T(d2, NT));
+  // 印は鎖の最後に付ける＝前の卓に付いた印は区切りで外れ、続きの卓に付けた印は続きの卓だけ
+  const d3 = stop(d1, NT);
+  ok('STOPTAKU 続きの卓（鎖の最後）に付けた印は続きの卓だけ', T(d3, NT).stopped === true && !Object.hasOwn(T(d3), 'stopped'));
+  // お金：精算は stopped の有無で同じ（期待値）
+  const m0 = go(s0, [hs('h1', [40000, 30000, 20000, 10000]), hs('h2', [10000, 20000, 30000, 40000])]);
+  const m1 = stop(m0);
+  const q0 = sessionSeisan(m0, 's1'), q1 = sessionSeisan(m1, 's1');
+  ok('STOPTAKU 精算の数は stopped の有無で同じ（tableView・sessionSeisan）', J(q0) === J(q1) && J(tableView(m0, 't1')) === J(tableView(m1, 't1')), J(q1));
+  // 手で：1回目 40000/30000/20000/10000・2回目 逆＝m1 は (+10＋オカ20＋ウマ20)＋(−20−20)＝+10pt・m2 は (0＋10)＋(−10−10)＝−10pt・1pt＝100
+  ok('STOPTAKU やめた卓の精算（期待値）＝+10/−10/−10/+10 pt・1000点ずつ m2→m1・m3→m4・足りない物なし', J(q1.pt10) === J({ m1: 100, m2: -100, m3: -100, m4: 100 }) && J(q1.pay) === J([{ from: 'm2', to: 'm1', ten: 1000 }, { from: 'm3', to: 'm4', ten: 1000 }]) && q1.missing.length === 0, J(q1));
+  ok('STOPTAKU 写しの門は stopped を見ない（roomGate ok）', roomGate(m1).mode === 'ok');
+  ok('STOPTAKU KEYS_OF.table_edit に stopped', KEYS_OF('table_edit').includes('stopped'), J(KEYS_OF('table_edit')));
+}
 console.log(`\n${p} passed, ${f} failed`);
 process.exitCode = f ? 1 : 0;
