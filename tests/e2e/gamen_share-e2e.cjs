@@ -362,6 +362,13 @@ async function run(br, port) {
         await A.pg.click('#rShareTop');
         await A.pg.waitForSelector('#vMade:not([hidden])');
         ok('S10 リーグの［共有］（' + dev + '）＝倉庫の url_token の URL＋?league=（SHARELG）・書かない', URLOK(await txt(A.pg, '#mUrl'), TD + '?league=L1') && writes(dev).length === 0, await txt(A.pg, '#mUrl'));
+        // SHARELID（12-13 司さん「送ったら何も入ってない部屋になった」）：共有の画面から戻ってもリーグの卓（owner＝［対局に戻る］・nyu＝‹ 対局）
+        const way = dev === 'S10o' ? '#btnToRoom' : '#barBack';
+        const n0 = calls(dev, 'mj_read').length;
+        await A.pg.click(way); await A.pg.waitForSelector('#vRoom:not([hidden])');
+        const lr = await waitFor(async () => calls(dev, 'mj_read').slice(n0).some((x) => x.args.p_what === 'league' && (x.args.p_args || {}).league_id === 'L1'), 4000);
+        const u = await A.pg.evaluate(() => location.pathname + location.search);
+        ok('S10 共有から戻る（' + way + '）＝リーグの卓のまま（URL に league・リーグを読む）', u === '/taikyoku.html?room=k1&league=L1' && lr >= 0, { u, lr });
       }
     });
     // S11 SHARETITLE（SIM-ZEN G2 NG5）：在る部屋の［部屋名と URL］＝題「共有」（「部屋ができた」と出さない）
@@ -420,6 +427,8 @@ const MUT = [
   { file: GT, from: ": share ? () => showMade(room, null, '共有', lid) : null; // SHARE v2.1 §2-1", to: ": share ? () => showMade(room, null, '共有') : null; // SHARE v2.1 §2-1", name: '頁の上の［共有］にリーグを渡さない（SHARELG）', only: 'S10' },
   { file: GT, from: "urlJoin(ent.token, new URLSearchParams(location.search).get('league') || undefined)", to: "urlJoin(ent.token)", name: 'URL のリーグを読まない（SHARELG）', only: 'S12' },
   { file: GT, from: "  openRoom(res.room_id, undefined, lid);\n}", to: "  openRoom(res.room_id);\n}", name: '入った後にリーグで開かない（SHARELG）', only: 'S12' },
+  { file: GT, from: "$('btnToRoom').onclick = () => openRoom(room.room_id, undefined, lid);", to: "$('btnToRoom').onclick = () => openRoom(room.room_id);", name: '［対局に戻る］でリーグを落とす（SHARELID）', only: 'S10' },
+  { file: GT, from: "onBack: () => openRoom(room.room_id, undefined, lid), title: title", to: "onBack: () => openRoom(room.room_id), title: title", name: '‹ 対局でリーグを落とす（SHARELID）', only: 'S10' },
   { file: GR, from: "&& r.url_token !== room.token) patch.token = r.url_token;", to: "&& !room.token) patch.token = r.url_token;", name: '控えの token を倉庫の字より先にする', only: 'S9' },
 ];
 

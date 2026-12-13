@@ -162,9 +162,9 @@ function showMade(room, pass, title, lid) {
     } finally { sharing = false; busy($('btnCopy'), false); }
   };
   $('btnToRoom').textContent = pass ? 'この設定で対局を始める' : '対局に戻る';
-  $('btnToRoom').onclick = () => openRoom(room.room_id);
+  $('btnToRoom').onclick = () => openRoom(room.room_id, undefined, lid); // SHARELID（12-13 司さん「送ったら何も入ってない部屋になった」）：リーグの卓から来た［共有］は戻る時もリーグの卓へ（lid を落とすとリーグでない今日の空の卓が開いた）
   show('vMade');
-  bar(pass ? { back: 'ルール設定', onBack: () => show('vRules'), title: '部屋ができた' } : { back: '対局', onBack: () => openRoom(room.room_id), title: title || '部屋ができた' });
+  bar(pass ? { back: 'ルール設定', onBack: () => show('vRules'), title: '部屋ができた' } : { back: '対局', onBack: () => openRoom(room.room_id, undefined, lid), title: title || '部屋ができた' });
 }
 /* ── SHARE v2.1 §2-4：部屋なしの［共有］（room_share）。控え PSHARE＝{op_id, token, name}＝電波で切れても同じ op_id で送り直す。返し＝部屋の頁に出す字（'' は出さない） ── */
 const PSHARE = (rid) => 'mj-pshare:' + me.id + ':' + rid;
