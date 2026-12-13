@@ -2851,14 +2851,17 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   function lwInit(p) {
     const pt = tOf(p.tid); if (p.tid !== pt.table_id) p.tid = pt.table_id;
     if (!p.lw) { p.lw = {}; p.lwK = {}; if (p.nx) p.lwNx = { kai: p.nx.kai, at: {} }; } // 2回戦から：卓を替えても「次の回戦」の頁のまま（lwTo は卓ごとの nx を入れ替える）
-    p.lwT = [];
+    p.lwT = []; const fresh = [];
     for (const t of dayHeads(pt.session_id)) {
       const lt = chainLast(t), k = lt && lt.rules && Number.isInteger(lt.rules.players) ? lt.rules.players : 0;
       if (!k) continue;
       p.lwT.push({ tid: lt.table_id, k }); if (p.lwNx && !(lt.table_id in p.lwNx.at)) p.lwNx.at[lt.table_id] = lt.table_id === p.tid && p.nx ? p.nx.kai : curKai(st, lt.table_id) + 1; /* 設計前 taiketsu 止め4：次の回戦の番号は開いた時に卓ごとに止める（他の端末が先に進めたら conflict＝二重に進めない） */
       if (lt.table_id === p.tid) { p.lw[lt.table_id] = p.seats; continue; }
-      if (!p.lw[lt.table_id]) { const b = baseSeats(st, t.table_id, k).seats; p.lw[lt.table_id] = (b || []).filter(actOf).slice(0, k); }
+      if (!p.lw[lt.table_id]) { const b = baseSeats(st, t.table_id, k).seats; p.lw[lt.table_id] = (b || []).filter(actOf).slice(0, k); fresh.push(lt.table_id); }
     }
+    // SIM L（12-13 コンサルの頼み）：1枚の頁で人を0にした（やめた）卓の倉庫の席は古いまま＝他の卓へ動いた人が2つの卓に出る。開いた卓の席を先に、今入れた卓からは他の卓に居る人を外す（足りない卓は［始める］の前に「あと n 人」で止まる＝同じ人を2つの卓で進めない）
+    const used = new Set(p.seats); for (const x of p.lwT) if (x.tid !== p.tid && !fresh.includes(x.tid)) for (const m of p.lw[x.tid] || []) used.add(m);
+    for (const id of fresh) { p.lw[id] = p.lw[id].filter((m) => !used.has(m)); for (const m of p.lw[id]) used.add(m); }
   }
   function lwAt(p) { const mp = new Map(); for (const { tid } of p.lwT) for (const m of p.lw[tid] || []) if (!mp.has(m)) mp.set(m, lwLab(tid)); for (const m of p.seats) mp.set(m, lwLab(p.tid)); return mp; }
   function renderLw(p) {
@@ -2896,7 +2899,9 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     return null;
   }
   // S2-2：ふつうの部屋で席を替えた卓（送った table_seats）＝[鎖の最後の id, 席]（端末の中だけ・半荘が増えたら使わない）
-  const lwKeep = (p, ops) => ops.filter((o) => o.op === 'table_seats').map((o) => [o.table_id, o.seats.slice()]).filter(([id]) => { const h = p.lwT.find((x) => x.tid === id || (p.lwNid || {})[x.tid] === id); const ht = h && tOf(h.tid); return !!ht && !lgDay(ht); });
+  //   席を送った卓に加え、送らなくても前の半荘の席と違う卓も（t.seats と同じ＝送りは無いが、前の半荘は［n回目］の［人を替える］で別の人だった時）
+  const lwLast = (tid) => { const ch = tableChain(st, tid), hs = ch.flatMap((c) => st.hanchans.filter((h) => h.table_id === c && !h.voided)); return hs.length ? hs[hs.length - 1].seats : null; };
+  const lwKeep = (p, ops) => { const out = []; for (const x of p.lwT) { const t = tOf(x.tid), ms = p.lw[x.tid] || []; if (!t || !t.rules || lgDay(t) || ms.length < LW_MIN) continue; const to = ms.length !== t.rules.players ? (p.lwNid || {})[t.table_id] : t.table_id; if (!to) continue; const ls = lwLast(t.table_id); if (ops.some((o) => o.op === 'table_seats' && o.table_id === to) || !ls || cn(ls) !== cn(ms)) out.push([to, ms.slice()]); } return out; };
   function lwGoAll() {
     const p = picking; if (!p || !p.lwT || lwShort(p)) return;
     if (p.lwNx) { lwNextAll(p); return; }
@@ -3634,7 +3639,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     for (const b of el.querySelectorAll('[data-tk]')) b.onclick = () => { nextNote = null; pickTaku(b.dataset.tk); }; // 5w §3：卓の表はいつも今の回戦
     // LGMIX §4（12-08）：もう一方のルール（rules_alt／rules_alt2）の在る日は［＋卓］で組を選ぶ・無い日はすぐ主の卓
     if (q('#rLwSwap')) q('#rLwSwap').onclick = () => { if (writeBlocked() || shut() || !table) return; const t = tOf(table.table_id); const s0 = (baseSeats(st, t.table_id, t.rules.players).seats || []).filter(actOf); picking = pickOf({ seats: s0, lwOk: true, lwSwap: true }); entry = null; page = 'pick'; render(); };
-    if (q('#rLwSwapN')) q('#rLwSwapN').onclick = () => { if (writeBlocked() || shut() || !table || !canRule()) return; if (ruleMem === null) loadRuleMem(); /* S2-1：人数が替わる時の覚え（A20 と同じ） */ const id = table.table_id, sd = seatDraft.get(id); const s0 = ((sd && sd.han === chainHan(id) ? sd.seats : null) || lastSeats() || preSeats() || []).filter(actOf); picking = pickOf({ seats: s0.slice(), lwOk: true, lwSwap: true }); entry = null; page = 'pick'; render(); };
+    if (q('#rLwSwapN')) q('#rLwSwapN').onclick = () => { if (writeBlocked() || shut() || !table || !canRule()) return; if (ruleMem === null) loadRuleMem(); /* S2-1：人数が替わる時の覚え（A20 と同じ） */ const id = table.table_id, sd = seatDraft.get(id), t = tOf(id), ls = lastSeats(); const tS = t && t.rules && Array.isArray(t.seats) && t.seats.length === t.rules.players && t.seats.every(actOf) && !liveIn(t.table_id) && (!ls || ls.length !== t.rules.players) ? t.seats : null; /* SIM N3：人数を替えた後（鎖の最後に半荘なし）は卓の席＝前の半荘の人数の席を出さない（押すと黙って人数が戻る） */ const s0 = ((sd && sd.han === chainHan(id) ? sd.seats : null) || tS || ls || preSeats() || []).filter(actOf); picking = pickOf({ seats: s0.slice(), lwOk: true, lwSwap: true }); entry = null; page = 'pick'; render(); };
     if (q('#rTakuAdd')) q('#rTakuAdd').onclick = () => { if (writeBlocked()) return; if (altsOf(table.session_id).length) { takuPick = !takuPick; render(); return; } addTaku(null); };
     if (q('#rTakuMain')) q('#rTakuMain').onclick = () => addTaku(null);
     if (q('#rTakuAlt')) q('#rTakuAlt').onclick = () => addTaku('alt');
