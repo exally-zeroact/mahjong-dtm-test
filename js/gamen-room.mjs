@@ -3170,7 +3170,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (needReN()) return reNPick(); // A20 §1-2
     const { n, kieru } = eRules();
     e.shownR = cn(eRules().R); e.shownK = eShape();
-    bar({ back: '対局', onBack: toRoom, title: e.hanchan_id ? hanText(e.tid, e.hanchan_id, e.no) + 'の点を直す' : newText(e.tid, e.kai0) + 'の点を入れる' }); // 5w §5（v2.3 §1 止めA）
+    bar({ back: rirekiBack ? '対局履歴' : '対局', onBack: toRoom, title: e.hanchan_id ? hanText(e.tid, e.hanchan_id, e.no) + 'の点を直す' : newText(e.tid, e.kai0) + 'の点を入れる' }); // 5w §5（v2.3 §1 止めA）
     let h = '';
     {
       const c = liveCalc();

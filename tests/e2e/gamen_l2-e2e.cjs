@@ -511,7 +511,7 @@ async function run(br, port) {
       await A.pg.setViewportSize({ width: 390, height: 844 }); await A.pg.waitForTimeout(400);
       ok('L9 RIREKI 押す＝頁「対局履歴」・1回戦に卓1（1回・2回・3回）と卓2の表・2回戦は半荘なし＝出さない', (await title(A.pg)) === '対局履歴' && JSON.stringify(await A.pg.evaluate(() => [...document.querySelectorAll('#rRirekiPg .r-kai-h')].map((e) => e.textContent))) === JSON.stringify(['1回戦']) && (await rkNos(A.pg))[0].startsWith('1:卓1=1回,2回,3回|卓2='), await rkNos(A.pg));
       await A.pg.click('#rRirekiPg .r-no[data-h="' + U(391) + '"]'); await A.pg.waitForSelector('[data-c="0"]');
-      ok('L9 RIREKI 卓1の1回を押す＝直す頁', ((await title(A.pg)) || '').includes('直す'), await title(A.pg));
+      ok('L9 RIREKI 卓1の1回を押す＝直す頁・戻る釦は「対局履歴」', ((await title(A.pg)) || '').includes('直す') && ((await txt(A.pg, '#barBack')) || '').includes('対局履歴'), [await title(A.pg), await txt(A.pg, '#barBack')]);
       await put(A.pg, 0, 39000); await put(A.pg, 1, 31000); await kpk(A.pg, 'ok'); await A.pg.click('#eOk');
       await waitFor(() => opsOf('L9', 'cell_set').length >= 2, 5000);
       const kcs = opsOf('L9', 'cell_set');
@@ -914,6 +914,7 @@ const MUT = [
   { file: G, from: "return (p.many ? k + '回戦 ' : '') + m + '回目';", to: "return m + '回目';", name: '次の半荘の名に回戦を付けない（L9）', only: 'L9' },
   { file: G, from: "(rirekiOk() ? '<button type=\"button\" class=\"btn-s\" id=\"rRireki\">対局履歴</button>' : '')", to: "''", name: 'RIREKI［対局履歴］釦を出さない（L9）', only: 'L9' },
   { file: G, from: "if (!r || !r.liveIds.length) continue;", to: "if (!r || !r.liveIds.length || x !== d[0]) continue;", name: 'RIREKI 対局履歴に1つ目の卓だけ（L9）', only: 'L9' },
+  { file: G, from: "bar({ back: rirekiBack ? '対局履歴' : '対局', onBack: toRoom,", to: "bar({ back: '対局', onBack: toRoom,", name: 'RIREKI 対局履歴から開いた直す頁の戻る釦を「対局」のまま（L9）', only: 'L9' },
   { file: G, from: "    hyouAll(el); // RIREKI 直し", to: '    // x', name: 'RIREKI 対局履歴を描いた時に表を合わせない（L9）', only: 'L9' },
   { file: G, from: "page = rirekiBack && page === 'edit' ? 'rireki' : 'room';", to: "page = 'room';", name: 'RIREKI 直した後に対局履歴へ戻らない（L9）', only: 'L9' },
   { file: G, from: '    // LGFIX v3 F1：リーグの日に［対局を中断］は出さない（中断は作らない・司さん 12-06）', to: "    if (table && lgEndSid(sid) && isL()) h += '<button class=\"btn btn-main\" id=\"rEnd\">対局を中断</button>';", name: 'F1 リーグの日の L に［対局を中断］を戻す（L4・L5）', only: 'L4,L5' },
