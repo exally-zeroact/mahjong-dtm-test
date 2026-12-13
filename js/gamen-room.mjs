@@ -2857,25 +2857,14 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   function lwInit(p) {
     const pt = tOf(p.tid); if (p.tid !== pt.table_id) p.tid = pt.table_id;
     if (!p.lw) { p.lw = {}; p.lwK = {}; if (p.nx) p.lwNx = { kai: p.nx.kai, at: {} }; } // 2回戦から：卓を替えても「次の回戦」の頁のまま（lwTo は卓ごとの nx を入れ替える）
-    p.lwT = []; const fresh = [];
+    p.lwT = [];
     for (const t of dayHeads(pt.session_id)) {
       const lt = chainLast(t), k = lt && lt.rules && Number.isInteger(lt.rules.players) ? lt.rules.players : 0;
       if (!k) continue;
       p.lwT.push({ tid: lt.table_id, k }); if (p.lwNx && !(lt.table_id in p.lwNx.at)) p.lwNx.at[lt.table_id] = lt.table_id === p.tid && p.nx ? p.nx.kai : curKai(st, lt.table_id) + 1; /* 設計前 taiketsu 止め4：次の回戦の番号は開いた時に卓ごとに止める（他の端末が先に進めたら conflict＝二重に進めない） */
       if (lt.table_id === p.tid) { p.lw[lt.table_id] = p.seats; continue; }
       if (!p.lw[lt.table_id]) { const b = stopT(lt) ? [] : baseSeats(st, t.table_id, k).seats; // STOPTAKU：やめた卓は空（古い席を下書きに入れない）
-        p.lw[lt.table_id] = (b || []).filter(actOf).slice(0, k); fresh.push(lt.table_id); }
-    }
-    // SIM L（12-13 コンサルの頼み）：1枚の頁で人を0にした（やめた）卓の倉庫の席は古いまま＝他の卓へ動いた人が2つの卓に出る。開いた卓の席を先に、今入れた卓からは他の卓に居る人を外す（足りない卓は［始める］の前に「あと n 人」で止まる＝同じ人を2つの卓で進めない）
-    //   外すのは「その卓の最後の半荘に居て、その後に他の卓で打った人」だけ（やめた卓から動いた人＝倉庫の席が古い）。他の端末が卓の席に入れただけの重なり（L9）は今まで通り両方に出して赤い1行で知らせる
-    const hsI = st.hanchans.map((h, i) => ({ h, i })).filter(({ h }) => !h.voided), kO = (h) => (Number.isInteger(h.kai) ? h.kai : 1);
-    const nwr = (a, b) => { if (kO(a.h) !== kO(b.h)) return kO(a.h) > kO(b.h); const ca = Date.parse(a.h.created_at), cb = Date.parse(b.h.created_at); if (!Number.isNaN(ca) && !Number.isNaN(cb) && ca !== cb) return ca > cb; return a.i > b.i; };
-    const lastIn = (tid) => { const ch = tableChain(st, tid); let b = null; for (const x of hsI) if (ch.includes(x.h.table_id) && (!b || nwr(x, b))) b = x; return b; };
-    const used = new Set(p.seats); for (const x of p.lwT) if (x.tid !== p.tid && !fresh.includes(x.tid)) for (const m of p.lw[x.tid] || []) used.add(m);
-    for (const id of fresh) {
-      const lh = lastIn(id), ch = tableChain(st, id);
-      const moved = (m) => !!lh && (lh.h.seats || []).includes(m) && hsI.some((x) => !ch.includes(x.h.table_id) && (x.h.seats || []).includes(m) && nwr(x, lh));
-      p.lw[id] = p.lw[id].filter((m) => !(used.has(m) && moved(m))); for (const m of p.lw[id]) used.add(m);
+        p.lw[lt.table_id] = (b || []).filter(actOf).slice(0, k); }
     }
   }
   function lwAt(p) { const mp = new Map(); for (const { tid } of p.lwT) for (const m of p.lw[tid] || []) if (!mp.has(m)) mp.set(m, lwLab(tid)); for (const m of p.seats) mp.set(m, lwLab(p.tid)); return mp; }

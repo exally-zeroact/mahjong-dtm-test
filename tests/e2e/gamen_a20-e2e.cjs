@@ -477,6 +477,25 @@ async function run(br, port) {
       ok('N11 1本入った後に読み直しても選び直し', (await waitFor(() => has(pg, '#pReN'), 8000)) >= 0 && (await rn(pg)) === KAE('4人3打ち'), await txt(pg, '#title'));
     }
     // E 覚えが読めない時に人数を押す＝既定＋帯（黙らない）
+    // W LGSWAP 2本目 本番前 taiketsu 止め2（お金）：ふつうの部屋の［人を替える］→1枚の頁で4人→3人＝覚えのルールが読めない間は table_rules を送らない（既定のウマ・持ち点へ黙って落とさない）・字が出る／読めたら覚えのルールで送る
+    if (want('W')) {
+      MEMO = { ok: false, err: 'net' };
+      mkRoomR('w1', [...base(RULES), H1], RULES);
+      const A = await device('W1', 'u1', seedOf('u1', 'w1'));
+      await openR(A.pg, 'w1'); await A.pg.waitForSelector('#rLwSwapN', { timeout: 8000 }); await sleep(450);
+      await A.pg.click('#rLwSwapN'); await A.pg.waitForSelector('#pLwGo', { timeout: 8000 }); await sleep(300);
+      await A.pg.$eval('#pLwList [data-lwout="m4"]', (b) => b.click());
+      const w0 = writes('W1').length;
+      await A.pg.click('#pLwGo'); await sleep(600);
+      ok('W 覚えが読めない：［対局を始める］で何も送らない・字「前のルールが読めません。電波を確かめてもう一度押してください。」・頁のまま', writes('W1').length === w0 && (await txt(A.pg, '#pErr')) === '前のルールが読めません。電波を確かめてもう一度押してください。' && (await has(A.pg, '#pLwGo')), { w: writes('W1').length - w0, e: await txt(A.pg, '#pErr') });
+      const U3 = [25, 5, -30];
+      MEMO = { ok: true, rules: { 3: { ...R3(), uma: U3, start_pts: 40000, return_pts: 40000 } }, last: 4 };
+      await A.pg.click('#pLwGo'); await sleep(600); // 押した時に読み直し（まだ読み中なら字で止まる）
+      if (!opsOf('W1', 'table_rules').length) { await sleep(600); await A.pg.click('#pLwGo'); }
+      await waitFor(() => opsOf('W1', 'table_rules').length > 0, 5000);
+      const tr = opsOf('W1', 'table_rules')[0];
+      ok('W 読めた後：table_rules は3人・ウマと持ち点は覚えの値（既定でない）・1回だけ', !!tr && tr.rules.players === 3 && JSON.stringify(tr.rules.uma) === JSON.stringify(U3) && tr.rules.start_pts === 40000 && opsOf('W1', 'table_rules').length === 1, tr && tr.rules);
+    }
     if (want('E')) {
       MEMO = { ok: false, err: 'net' };
       mkRoomR('e1', [...base(RULES), H1], RULES);
@@ -524,6 +543,8 @@ const MUT = [
   { file: G, from: "      pickedK.add(t.table_id);", to: '      ', name: 'NINZUU §3：［始める］の印を付けない（N4）', only: 'N' },
   { file: G, from: " || (entry.K && comboOf(t.rules) !== entry.K)", to: '', name: 'NINZUU §4：入力中に組が替わっても選び直さない（N5・N11）', only: 'N' },
   { file: GR, from: "if (midGame) { const x = swapPlayers(r, n, m);", to: 'if (midGame && false) { const x = swapPlayers(r, n, m);', name: 'mountRules が midGame を見ない（A）', only: 'A' },
+  { file: G, from: "const memWait = lwMemWait(p); if (memWait) { err.textContent = memWait; return; }", to: 'const memWait = null;', name: 'LGSWAP2 止め2：覚えが読めなくても送る（W）', only: 'W' },
+  { file: G, from: "if (ch.some((x) => ruleMem.memory[(p.lw[x.tid] || []).length === 3 ? '3' : '4'] === 'bad')) {", to: 'if (false) {', name: 'LGSWAP2 止め2：読めない覚えを見ない（W）', only: 'W' },
   { file: G, from: 'const chainHan = (tid) => seenN(tid);', to: 'const chainHan = (tid) => { const ch = tableChain(st, tid); return st.hanchans.filter((h) => ch.includes(h.table_id) && !h.voided).length; };', name: '本番前止め：取り消した半荘を数えない（他の端末の取り消し＋入れ直しで田中が戻る）（N4g）', only: 'N' },
 ];
 
