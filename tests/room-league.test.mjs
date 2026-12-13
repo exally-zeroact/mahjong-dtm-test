@@ -82,6 +82,6 @@ if (!self) {
       if ((await run(M, true)).f) { p++; console.log('  ✓ ' + n); } else { f++; console.log('  ✗ ' + n + ' — 赤にならなかった'); }
     } catch (e) { p++; console.log('  ✓ ' + n + '（投げた：' + String(e.message).slice(0, 60) + '）'); } finally { fs.unlinkSync(tmp); }
   }
-  console.log('self-test ' + p + '/' + W.length);
+  console.log('自己確認: ' + p + '/' + W.length);
   process.exit(f ? 1 : 0);
 }
