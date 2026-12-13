@@ -1317,6 +1317,9 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     else if (pmErr) h += '<p class="r-check bad" id="rPmErr">' + esc(pmErr) + '</p>';
     // LGFIX v4 F5b（本番前 taiketsu S1・12-06）：戦績の［内容］（見るだけ）で終えたリーグ＝通しの精算（結果の画面と同じ体・書かない）を後から見る道。本番の戦績［精算を見る］を残す
     if (VIEW && lgEnded()) h += '<button class="btn btn-line" id="rLgRes">精算を見る（誰が誰に）</button>';
+    // KAIMAE（12-13 司さん「リーグ戦得点の修正すらできんやん」）：リーグの日は表が今の回戦だけ＝［次の対局へ］の後に前の回戦の半荘を直す道が無かった。
+    //   前の回戦を「N回戦」の見出しで下に並べる（新しい回戦が上）。行の［n回］は今の表と同じ直す釦（終えた部屋は押せない）。画面だけ・送る op は今のまま
+    if (!VIEW) { const rsM = kaiList(); if (rsM.length >= 2) { const mae = rsM.slice(0, -1).reverse().map((r) => { const t = renderTable({ ...kaiView(v, r), noMochi: true }); return t ? '<p class="sec r-kai-h" data-kai="' + r.no + '">' + r.no + '回戦</p>' + t : ''; }).join(''); if (mae) h += '<div class="r-kai-mae" id="rKaiMae">' + mae + '</div>'; } }
     // A27 §1（司さん 11-26「ここに出すなら対局終了ボタンやろが」）：頁の一番下は［対局終了］＝精算の頁の［対局終了］と同じ道（出す条件も同じ・押したら精算の頁で押す）
     // L §1 A23：リーグの日は［リーグを終了］＝L だけ（L でない人は ‹ で戻る）・その日のどの卓かに回が在れば出す・下に字
     // 12-04：終えた後も［対局終了］を出す（精算を見る道がここだけになった）。終えた後に押す＝結果の画面へ（変わっていれば「今の中身で対局終了し直す」）
@@ -1846,7 +1849,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     return colOrder(v, v.people.slice());
   }
   function renderTable(v) {
-    const mo = mochiAny(v) || chipAny(v) ? mochiBy(v) : null; // mochi §4①：0 でない対局前の得点が在る時だけ一番上の行（4k：チップだけでも）
+    const mo = !v.noMochi && (mochiAny(v) || chipAny(v)) ? mochiBy(v) : null; // KAIMAE：前の回戦の表は対局前の行を出さない（今の回戦の表に1回だけ） // mochi §4①：0 でない対局前の得点が在る時だけ一番上の行（4k：チップだけでも）
     const liveN = v.rows.filter((r) => !r.voided).length; // DUPVOID §2：取り消した回だけの卓は「半荘なし」
     if (!liveN && !mo) return '';
     const moP = mo ? Object.fromEntries((v.windows || []).map((w) => [w.member_id, (mo[w.member_id] || 0) - chipIn10(v, w)])) : null; // 紙の pt だけ
