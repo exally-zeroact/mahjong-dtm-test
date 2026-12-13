@@ -1542,8 +1542,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const del = takuCan(sid);
     if (canAdd || del) h += '<span class="r-tk-end">'; // TKDEL（12-12 コンサル）：［＋卓］と［消す］は1かたまり＝折れる時も離れない
     if (canAdd) h += '<button type="button" class="r-tk r-tk-add" id="rTakuAdd"' + (altsOf(sid).length ? ' aria-expanded="' + takuPick + '"' : '') + (closingOn() ? ' disabled' : '') + '>＋卓</button>';
-    if (canAdd && !st.settles.some((x) => x.session_id === sid)) h += '<button type="button" class="btn-s r-tk-del" id="rLwSwap"' + (closingOn() ? ' disabled' : '') + '>人を替える</button>'; // LGSWAP：いつでも全卓の人を1枚で替える（3人⇔4人も・同じ鎖・卓は消さない）
     if (del) h += '<button type="button" class="btn-s lg-del-s r-tk-del" id="rTkDel">消す</button>'; // LEAGUE-SHUURYOU §3・TKDEL：字は全画面の［消す］にそろえる（12-06 KESU）・形は .btn-s
+    if (canAdd && !st.settles.some((x) => x.session_id === sid)) h += '<button type="button" class="btn-s r-tk-del" id="rLwSwap"' + (closingOn() ? ' disabled' : '') + '>人を替える</button>'; // LGSWAP（CI l2 L10：［消す］は［＋卓］のすぐ右のまま＝［人を替える］はその右）：いつでも全卓の人を1枚で替える（3人⇔4人も・同じ鎖・卓は消さない）
     if (canAdd || del) h += '</span>';
     h += '</div>';
     const alts = canAdd && takuPick && !closingOn() ? altsOf(sid) : [];
@@ -2796,7 +2796,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       const same = ms.length === t.rules.players;
       if (same && !nx && cn(t.seats || []) === cn(ms)) continue;
       // 止め3：人数が同じでも先に同じルールの table_rules（倉庫も lib も「鎖の最後でない＝conflict next」を先に見て、同じルールなら何も作らず ok）＝他の端末が先に区切った卓へ黙って席を書かない
-      ops.push({ op: 'table_rules', table_id: t.table_id, new_table_id: nid, rules: same ? cp0(t.rules) : lwRule(t, ms.length) });
+      // CI l2 L9/L12：［次の対局へ］（nx）で人数が同じ卓は table_rules を送らない＝table_next が倉庫で「鎖の最後でない＝conflict next」を先に見る（今まで通りの1組）
+      if (!(same && nx)) ops.push({ op: 'table_rules', table_id: t.table_id, new_table_id: nid, rules: same ? cp0(t.rules) : lwRule(t, ms.length) });
       if (!same) { to = nid; cut = true; }
       if (nx) ops.push({ op: 'table_next', table_id: to, kai: p.lwNx.at[x.tid] ?? curKai(st, t.table_id) + 1 });
       if (cut || cn(t.seats || []) !== cn(ms)) ops.push({ op: 'table_seats', table_id: to, seats: ms.slice() });
