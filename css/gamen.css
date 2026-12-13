@@ -91,14 +91,12 @@
 .r-w-big { position: relative; margin-top: 2px; white-space: nowrap; font-size: 28px; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .r-w-big small { margin-left: 2px; font-size: 14px; font-weight: 600; }
 .r-w-big.dim { opacity: .45; }
-/* LGMOVEPT §4：家の卓でない人の窓（額の代わり・± の行は残す） */
-.r-w-away { margin-top: 6px; font-size: 15px; font-weight: 600; color: var(--c-ji-usui); line-height: 1.6; }
 .r-bang { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-left: 6px; vertical-align: middle; border-radius: 10px; font-size: 14px; font-weight: 800; background: var(--c-aka); color: var(--c-men); }
 .r-w-k { margin-top: 4px; font-size: 12px; color: var(--c-ji-usui); }
-.r-w-row { display: flex; align-items: center; gap: 2px; }
-.r-pm { position: relative; width: 36px; height: 36px; padding: 0; font: inherit; font-size: 14px; font-weight: 800; border: 0; border-radius: 10px; background: var(--c-seg); color: var(--c-kon); }
+.r-w-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; } /* LGCHIPALL：額が札の幅に入らない時は額だけ次の行の右へ（280 で 7桁の額が札の外へ出ていた）*/
+.r-pm { position: relative; flex-shrink: 0; width: 36px; height: 36px; padding: 0; font: inherit; font-size: 14px; font-weight: 800; border: 0; border-radius: 10px; background: var(--c-seg); color: var(--c-kon); }
 .r-pm::after { content: ""; position: absolute; inset: -4px -2px; }
-.r-cnt { width: 28px; text-align: center; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.r-cnt { flex-shrink: 0; min-width: 28px; text-align: center; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .r-w-val { margin-left: auto; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .r-check { margin: 0 2px; font-size: 13px; font-weight: 700; }
 .r-check.ok { color: var(--c-midori); }
@@ -510,6 +508,7 @@ html.mj-swband-on .nm-gate { padding-bottom: calc(16px + var(--mj-swband-h)); }
 .li { flex-wrap: wrap; } /* 左の名と右の釦が入らない幅では右を次の段へ（入る幅は今まで通り1段） */
 .li-sub > span.mini:first-child { flex: 1 1 auto; min-width: 0; white-space: normal; } /* レート等の小さい釦の並びは段で折り返す */
 @media (max-width: 299px) { .r-ent-tb .r-kam { min-width: 0; padding: 0 8px; } } /* 280幅で［飛び賞］の字が釦を越えていた */
+@media (max-width: 299px) { .r-w { padding-left: 6px; padding-right: 6px; } } /* LGCHIPALL：280 幅で札の中の［−］数［＋］（36＋28＋36＋間）が 2px 入らず釦が潰れていた */
 @media (max-width: 389px) { .r-ent-tb .r-er { grid-template-columns: auto auto minmax(0, 1fr); row-gap: 4px; padding-top: 8px; padding-bottom: 8px; } .r-ent-tb .r-er-n { grid-column: 1 / -1; } .r-ent-tb .r-kam { white-space: nowrap; } } /* NAMEALL（12-11 テスト版 280・320／CI の Linux の字で 360）：［飛び賞］［上家］と点の欄で名前の欄が 0 幅に潰れていた＝狭い幅では名前を行の上に1行で出す */
 /* MIKIRE 12-07 r4：名前の字は…や横流しで隠さず折り返す（数は切らない＝数の欄は nowrap のまま） */
 .li > span:first-child { flex: 0 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; } /* 行の左の名（部屋選び・リーグの部屋等）＝入らなければ右の釦を次の段へ送り、名は1段で折り返す */
