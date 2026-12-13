@@ -368,7 +368,7 @@ async function run(br, port) {
       const A = await device('A9d', 'u1', seedOf(['a9d']));
       await openR(A.pg, 'a9d'); await A.pg.waitForSelector('#rEnd'); await sleep(400);
       await toSeisan(A.pg);
-      const at = async (sel) => { const b = await A.pg.locator(sel).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+      const at = async (sel) => { await A.pg.locator(sel).scrollIntoViewIfNeeded(); const b = await A.pg.locator(sel).boundingBox(); /* 座標で押す＝画面の中に寄せてから測る（LGSWAP 2本目でふつうの部屋に［人を替える］が増え、［対局終了］が 844 の下へ出た） */ return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
       // 2つ目の押しは1つ目の座標で次の頁の釦へ直に送る（釦が同じ所に来るかは画面の高さで変わる＝R10d と同じ測り方）
       const tapAt = (sel, p) => A.pg.evaluate(({ sel, x, y }) => { const b = document.querySelector(sel); if (!b) return false; b.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y, detail: 1 })); return true; }, { sel, x: p.x, y: p.y });
       const p0 = await at('#rEnd'); const t0 = Date.now();

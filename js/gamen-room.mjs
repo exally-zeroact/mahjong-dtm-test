@@ -2860,8 +2860,16 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       if (!p.lw[lt.table_id]) { const b = baseSeats(st, t.table_id, k).seats; p.lw[lt.table_id] = (b || []).filter(actOf).slice(0, k); fresh.push(lt.table_id); }
     }
     // SIM L（12-13 コンサルの頼み）：1枚の頁で人を0にした（やめた）卓の倉庫の席は古いまま＝他の卓へ動いた人が2つの卓に出る。開いた卓の席を先に、今入れた卓からは他の卓に居る人を外す（足りない卓は［始める］の前に「あと n 人」で止まる＝同じ人を2つの卓で進めない）
+    //   外すのは「その卓の最後の半荘に居て、その後に他の卓で打った人」だけ（やめた卓から動いた人＝倉庫の席が古い）。他の端末が卓の席に入れただけの重なり（L9）は今まで通り両方に出して赤い1行で知らせる
+    const hsI = st.hanchans.map((h, i) => ({ h, i })).filter(({ h }) => !h.voided), kO = (h) => (Number.isInteger(h.kai) ? h.kai : 1);
+    const nwr = (a, b) => { if (kO(a.h) !== kO(b.h)) return kO(a.h) > kO(b.h); const ca = Date.parse(a.h.created_at), cb = Date.parse(b.h.created_at); if (!Number.isNaN(ca) && !Number.isNaN(cb) && ca !== cb) return ca > cb; return a.i > b.i; };
+    const lastIn = (tid) => { const ch = tableChain(st, tid); let b = null; for (const x of hsI) if (ch.includes(x.h.table_id) && (!b || nwr(x, b))) b = x; return b; };
     const used = new Set(p.seats); for (const x of p.lwT) if (x.tid !== p.tid && !fresh.includes(x.tid)) for (const m of p.lw[x.tid] || []) used.add(m);
-    for (const id of fresh) { p.lw[id] = p.lw[id].filter((m) => !used.has(m)); for (const m of p.lw[id]) used.add(m); }
+    for (const id of fresh) {
+      const lh = lastIn(id), ch = tableChain(st, id);
+      const moved = (m) => !!lh && (lh.h.seats || []).includes(m) && hsI.some((x) => !ch.includes(x.h.table_id) && (x.h.seats || []).includes(m) && nwr(x, lh));
+      p.lw[id] = p.lw[id].filter((m) => !(used.has(m) && moved(m))); for (const m of p.lw[id]) used.add(m);
+    }
   }
   function lwAt(p) { const mp = new Map(); for (const { tid } of p.lwT) for (const m of p.lw[tid] || []) if (!mp.has(m)) mp.set(m, lwLab(tid)); for (const m of p.seats) mp.set(m, lwLab(p.tid)); return mp; }
   function renderLw(p) {
