@@ -59,7 +59,7 @@
 .minus { color: var(--c-aka); }
 .zero { color: var(--c-ji); }
 .r-top { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--c-ji-usui); }
-.r-top .btn-s { margin-left: auto; }
+.r-top .btn-s { margin-left: auto; flex: none; white-space: nowrap; } .r-top > span { min-width: 0; } /* RIREKI 直し3（CI mikire-room-ch-1 labelsplit 280）：［対局履歴］の字は折らない・狭い時は日付の側が折れる */
 /* 表：計の行は下に固定・10回を越えたら表の中だけスクロール（見出し 40＋1行 56×10＋計 44） */
 .r-hyou-wrap { max-height: 644px; overflow: auto; -webkit-overflow-scrolling: touch; background: var(--c-men); border: 1px solid var(--c-sen); border-radius: 12px; }
 .r-rireki .r-hyou-wrap { max-height: none; } /* RIREKI：対局履歴の表は頁ごと流す（箱の中で「計」の帯に行が隠れない） */
