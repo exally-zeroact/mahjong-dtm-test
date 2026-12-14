@@ -60,7 +60,8 @@ function run() {
     ok('(A2) 卓2：こっちゃん +12,500', big(d2, 'e') === 12500 && !win(d2, 'e').away, J(win(d2, 'e')));
     const cv = chainView(x, 't1');
     ok('(A3) 移っていない日＝chainView の big・pt10 と同じ（卓1 の4人）', ['a', 'b', 'c', 'd'].every((m) => big(d1, m) === cv.windows.find((w) => w.member_id === m).big && win(d1, m).pt10 === cv.windows.find((w) => w.member_id === m).pt10));
-    ok('(A4) 卓1 に卓2 の人は出ない', !win(d1, 'e') && d1.windows.length === 4, J(d1.windows.map((w) => w.member_id)));
+    // LGZENIN v1.1：卓1 の頁にも卓2 の人を後ろに出す（other・額は日の和）
+    ok('(A4) 卓1 の窓＝卓1 の4人→卓2 の4人（other は卓2 の人だけ）', J(d1.windows.map((w) => w.member_id)) === J(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']) && d1.windows.every((w) => !!w.other === ['e', 'f', 'g', 'h'].includes(w.member_id)), J(d1.windows.map((w) => [w.member_id, w.other])));
   }
 
   // (B) 片方の卓だけ次の回へ（卓1 が先・こっちゃんを入れ たかしを外す）＝止め1（v1.3）
@@ -89,7 +90,7 @@ function run() {
     ok('(C2) 卓2：たかし +4,600', big(d2, 'b') === 4600 && !win(d2, 'b').away, J(win(d2, 'b')));
     ok('(C3) 卓1：たかしは窓が在り「卓2で表示」（S2＝± を直せる）', win(d1, 'b') && win(d1, 'b').away && win(d1, 'b').away.label === '卓2', J(win(d1, 'b')));
     ok('(C4) 卓2：こっちゃんは「卓1で表示」', win(d2, 'e') && win(d2, 'e').away.label === '卓1', J(win(d2, 'e')));
-    ok('(C5) 卓1 の並び＝今の席（つかさ・こっちゃん・りゅうき・たかお）→鎖に出た たかし', J(d1.windows.map((w) => w.member_id)) === J(['a', 'e', 'c', 'd', 'b']), J(d1.windows.map((w) => w.member_id)));
+    ok('(C5) 卓1 の並び＝今の席（つかさ・こっちゃん・りゅうき・たかお）→鎖に出た たかし', J(d1.windows.map((w) => w.member_id)) === J(['a', 'e', 'c', 'd', 'b', 'f', 'g', 'h']) && d1.windows.filter((w) => w.other).map((w) => w.member_id).join() === 'f,g,h', J(d1.windows.map((w) => w.member_id))); // LGZENIN：鎖に居ない f・g・h（卓2）は後ろ
     const allOk = Object.keys(NM).every((m) => { const home = [d1, d2].map((d) => win(d, m)).find((w) => w && !w.away); return home && home.big === kb(x, 's1', m); });
     ok('(C6) 全員の家の窓の額＝sessionBreakdown の Σ keiBig（その日の精算で払う額）', allOk, J(Object.keys(NM).map((m) => [m, kb(x, 's1', m)])));
     const homes = Object.keys(NM).map((m) => [d1, d2].filter((d) => { const w = win(d, m); return w && !w.away; }).length);
@@ -145,6 +146,30 @@ function run() {
     ok('(E3) たかしは卓1 で「卓2で表示」・卓2 で +4,600', win(d, 'b').away.label === '卓2' && big(leagueDayWindows(x, 't2'), 'b') === 4600);
   }
 
+  // (Z) LGZENIN v1.1（司さん 12-14「リーグやのになんで全員の名前が下にでてきてないん？」）：その日の全員・B は ± 無し・合計0
+  {
+    const x = real(st);
+    const d1 = leagueDayWindows(x, 't1');
+    const B = d1.windows.filter((w) => w.other);
+    // 卓2（返し25000・rate 100）：h2 e +6,000 f −1,900 g −2,000 h −2,100／h3 e +6,500 f −2,100 g −2,150 h −2,250
+    ok('(Z1) 卓1 の頁の B＝卓2 の4人・額は手で出した日の和', J(B.map((w) => [w.member_id, w.big])) === J([['e', 12500], ['f', -4000], ['g', -4150], ['h', -4350]]), J(B.map((w) => [w.member_id, w.big])));
+    ok('(Z2) B の札＝家の卓の名「卓2」・± の枚は全部0', B.every((w) => w.other.label === '卓2' && w.chip === 0 && w.shugi === 0 && w.yaki === 0 && w.tobi === 0), J(B));
+    ok('(Z3) 全員の札の額の和＝0', d1.windows.reduce((a, w) => a + w.big, 0) === 0, J(d1.windows.map((w) => w.big)));
+    ok('(Z4) 卓2 の頁からも同じ8人・卓1 の4人が B', J(leagueDayWindows(x, 't2').windows.filter((w) => w.other).map((w) => w.member_id)) === J(['a', 'b', 'c', 'd']));
+    // 止め1（taiketsu 12-14）：卓2 で座った半荘が取り消しだけでチップの行が残る人（よし）＝額に入る人は必ず札に出る
+    const y0 = must(must(st, [
+      { op: 'member_add', member_id: 'k', name: 'よし' },
+      { op: 'table_seats', table_id: 't2', seats: ['e', 'f', 'g', 'k'] },
+      { op: 'hanchan_start', hanchan_id: 'hk', table_id: 't2', seats: ['e', 'f', 'g', 'k'], cells: [40000, 25000, 20000, 15000] },
+      { op: 'extra_add', table_id: 't2', member_id: 'k', kind: 'chip', add: 1 },
+      { op: 'extra_add', table_id: 't2', member_id: 'e', kind: 'chip', add: -1 },
+    ]), [{ op: 'table_seats', table_id: 't2', seats: ['e', 'f', 'g', 'h'] }, { op: 'hanchan_void', hanchan_id: 'hk' }]); // 席から外し、座った半荘も取り消す＝チップの行だけ残る
+    const y = real(y0), e1 = leagueDayWindows(y, 't1');
+    const wk = win(e1, 'k');
+    ok('(Z5) 取り消した半荘だけ＋チップ1枚の よし＝卓1 の頁に B で +100（チップ1枚＝100）', wk && wk.other && wk.big === 100, J(wk));
+    ok('(Z6) その時も全員の和＝0・こっちゃん +12,400', e1.windows.reduce((a, w) => a + w.big, 0) === 0 && big(e1, 'e') === 12400, J(e1.windows.map((w) => [w.member_id, w.big])));
+  }
+
   console.log('\n' + p + ' passed, ' + f + ' failed');
   process.exit(f ? 1 : 0);
 }
@@ -158,6 +183,9 @@ function selfTest() {
     ['kai を見ない（半荘の新しさだけで家の卓）', 'if (kt !== kb) { if (kt > kb) best = t; continue; }', ''],
     ['別の日の卓も足す', 'const dayT = st.tables.filter((t) => t.session_id === sid && !t.voided);', 'const dayT = st.tables.filter((t) => !t.voided);'],
     ['区切った前の卓に残った席も見る', 'const ends = dayT.filter((t) => t.next_table_id == null);', 'const ends = dayT;'],
+    ['LGZENIN：日の他の卓の人を足さない', "  dayT.forEach((t, i) => {\r\n    for (const w of (dayV[i] ? dayV[i].windows : [])) if (!ids.includes(w.member_id)) ids.push(w.member_id);", "  dayT.forEach((t, i) => {\r\n    for (const w of []) if (!ids.includes(w.member_id)) ids.push(w.member_id); if (1) return;"],
+    ['LGZENIN：B を席だけから集める（額に入る人が漏れる＝止め1）', 'for (const w of (dayV[i] ? dayV[i].windows : [])) if (!ids.includes(w.member_id))', 'for (const w of []) if (!ids.includes(w.member_id))'],
+    ['LGZENIN：B に other を付けない', 'if (ii >= nA) {', 'if (false) {'],
   ];
   let red = 0;
   const dir = mkdtempSync(join(tmpdir(), 'lgmovept-'));

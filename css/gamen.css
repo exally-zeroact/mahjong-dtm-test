@@ -95,6 +95,7 @@
 .r-w-big.dim { opacity: .45; }
 .r-bang { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-left: 6px; vertical-align: middle; border-radius: 10px; font-size: 14px; font-weight: 800; background: var(--c-aka); color: var(--c-men); }
 .r-w-k { margin-top: 4px; font-size: 12px; color: var(--c-ji-usui); }
+.r-w-home { margin-top: 4px; font-size: 12px; color: var(--c-ji-usui); white-space: nowrap; } /* LGZENIN：他の卓の人の札＝家の卓の名だけ（± の行は無い） */
 .r-w-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; } /* LGCHIPALL：額が札の幅に入らない時は額だけ次の行の右へ（280 で 7桁の額が札の外へ出ていた）*/
 .r-w-pmg { display: flex; align-items: center; gap: 2px; min-width: 0; max-width: 100%; } /* LGCHIPALL：［−］数［＋］の塊（折れない）*/
 .r-pm { position: relative; flex-shrink: 0; width: 36px; height: 36px; padding: 0; font: inherit; font-size: 14px; font-weight: 800; border: 0; border-radius: 10px; background: var(--c-seg); color: var(--c-kon); }

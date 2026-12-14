@@ -924,6 +924,20 @@ async function run(br, port) {
       await toEntry(); await tap2(180, 300);
       ok('L19 0.7秒の内でも離れた所の押しは開く', !!(await A.pg.waitForSelector('#eOk', { timeout: 4000 }).catch(() => null)));
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
+    // L22 LGZENIN（lgzenin_sadame v1.1・司さん 12-14「リーグやのになんで全員の名前が下にでてきてないん？」）：リーグの卓の頁の下＝その日の全員・他の卓の人は日の額と家の卓の名だけ（± 無し）
+    if (want('L22')) try { NM = 'L22';
+      mkRoom('l22'); mkLeague('l22', { league_id: LID, rules: LR4 });
+      seed('l22', [day(S1), tb(T(1), S1, '卓1'), tb(T(2), S1, '卓2'), seats(T(1), M.slice(0, 4)), seats(T(2), M.slice(4, 8)), H(U(321), T(1), M.slice(0, 4), [40000, 30000, 20000, 10000]), H(U(322), T(2), M.slice(4, 8), [40000, 30000, 20000, 10000])]);
+      const A = await device('L22', 'u1', seedOf('u1', 'l22'));
+      await openL(A.pg, 'l22'); await A.pg.waitForSelector('#vRoom .r-mado .r-w');
+      const cs = await A.pg.$$eval('#vRoom .r-mado .r-w', (ws) => ws.map((w) => ({ n: (w.querySelector('.r-w-name') || {}).textContent, big: ((w.querySelector('.r-w-big') || {}).textContent || '').replace(/[^0-9,+\-−]/g, ''), o: w.classList.contains('r-w-other'), pm: w.querySelectorAll('.r-pm').length, k: w.querySelectorAll('.r-w-k').length, home: (w.querySelector('.r-w-home') || {}).textContent || null })));
+      const num = (s) => Number(String(s).replace(/,/g, '').replace('−', '-'));
+      const A4 = cs.filter((c) => !c.o), B4 = cs.filter((c) => c.o);
+      ok('L22 札は日の8人・卓1 の4人が先・卓2 の4人が後', cs.length === 8 && A4.map((c) => c.n).join() === NAMES.slice(0, 4).join() && B4.map((c) => c.n).join() === NAMES.slice(4, 8).join(), JSON.stringify(cs));
+      ok('L22 他の卓の人＝± の行も［−］［＋］も無い・家の卓「卓2」', B4.every((c) => c.pm === 0 && c.k === 0 && c.home === '卓2'), JSON.stringify(B4));
+      ok('L22 この卓の人は ± が残る', A4.every((c) => c.pm > 0), JSON.stringify(A4));
+      ok('L22 同じ点の卓2 の人の額＝卓1 の同じ席の人の額・全員の和0', B4.every((c, i) => c.big === A4[i].big && c.big !== '') && cs.reduce((a, c) => a + num(c.big), 0) === 0, JSON.stringify(cs.map((c) => c.big)));
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
   } catch (e) { fail++; bad.push('止まった: ' + String(e.message || e).split('\n').slice(0, 6).join(' | ')); }
   for (const c of ctxs) await c.close().catch(() => {});
   return { pass, fail, bad, hold };
@@ -931,6 +945,8 @@ async function run(br, port) {
 
 const G = 'js/gamen-room.mjs';
 const MUT = [
+  { file: 'lib/room-state.mjs', from: '  dayT.forEach((t, i) => {', to: '  [].forEach((t, i) => {', name: 'LGZENIN 他の卓の窓の人を足さない（L22）', only: 'L22' },
+  { file: G, from: "if (w.other) { h += (w.other.label", to: "if (false) { h += (w.other.label", name: 'LGZENIN 他の卓の人にも ± を出す（L22）', only: 'L22' },
   { file: G, from: 'const ops = lwStopOps(p); p.lwNid', to: 'const ops = []; p.lwNid', name: 'STOPTAKU 人を0にした卓に印を送らない（L21）', only: 'L21' },
   { file: G, from: 'cn(t.seats || []) === cn(ms) && !st0) continue;', to: 'cn(t.seats || []) === cn(ms)) continue;', name: 'STOPTAKU やめた卓に同じ席を入れても送らない（印が残る・L21）', only: 'L21' },
   { file: G, from: 'const b = stopT(lt) ? [] : baseSeats(st, t.table_id, k).seats;', to: 'const b = baseSeats(st, t.table_id, k).seats;', name: 'STOPTAKU ［次の対局へ］の下書きにやめた卓の古い席（L21）', only: 'L21' },
