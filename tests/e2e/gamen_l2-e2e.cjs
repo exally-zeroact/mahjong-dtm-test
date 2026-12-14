@@ -369,7 +369,7 @@ async function run(br, port) {
 
     // D3 の期待値＝偽の倉庫の st を lib（league-rank.test で期待値を確かめた物）に通した数。画面はその名・pt の並びをそのまま出す
     const fmt = (p) => (p > 0 ? '+' : p < 0 ? '−' : '') + (Math.abs(p) / 10).toFixed(1);
-    const want3 = (rid, all) => { const st = clone(DB.get(rid).st); for (const t of st.tables) if (!t.rules) t.rules = LR4; const r = LRK.leagueRank(st, { rank_by: 'pt', complete: true }); return r.ok ? r.rows.map((x) => x.name + ' ' + fmt(all ? x.pt10 : x.han10) + ' ' + x.n) : ['lib ' + r.err]; }; // CHIPUCHIWAKE v1.3：［ポイント］（初め）＝han10・［合計］＝pt10・並びはどちらも lib（ポイント）
+    const want3 = (rid, all) => { const st = clone(DB.get(rid).st); for (const t of st.tables) if (!t.rules) t.rules = LR4; const r = LRK.leagueRank(st, { rank_by: 'pt', complete: true, all: !!all }); return r.ok ? r.rows.map((x) => x.name + ' ' + fmt(all ? x.pt10 : x.han10) + ' ' + x.n) : ['lib ' + r.err]; }; // 直し2（司さん「並べなおせや」）：［合計］は合計の並び // CHIPUCHIWAKE v1.3：［ポイント］（初め）＝han10・［合計］＝pt10・並びはどちらも lib（ポイント）
     const allRows = (pg) => pg.evaluate(() => [...document.querySelectorAll('#tAll tr[data-m]')].map((tr) => { const td = tr.querySelectorAll('td'); return td[0].textContent.replace(/^\d+/, '') + ' ' + td[1].textContent + ' ' + td[2].textContent; }));
     const d3Seed = (rid) => { mkRoom(rid); mkLeague(rid, { league_id: LID, rules: LR4 });
       seed(rid, [day(S1), tb(T(1), S1, '卓1'), tb(T(2), S1, '卓2'), seats(T(1), M.slice(0, 4)), seats(T(2), M.slice(4, 8)),
@@ -440,13 +440,21 @@ async function run(br, port) {
       const ids = () => A.pg.evaluate(() => [...document.querySelectorAll('#tAll tr[data-m]')].map((tr) => tr.dataset.m));
       const g = await allRows(A.pg), w = want3('l7u'), gm = await ids();
       ok('L7U 初めは［ポイント］＝ポイントの並び（合計の並びでない）・数はポイント＝lib', JSON.stringify(g) === JSON.stringify(w) && JSON.stringify(gm) === JSON.stringify(byHan), { g, w, gm, byHan });
+      // CHIPUCHIWAKE 直し2（12-14 コンサル）：卓ごと＝［ポイント］は回戦の pt・［合計］は卓まるごと lib tableRank の pt10（チップ込み）・見出しは今見せている数の名
+      const tcAll = () => A.pg.evaluate(() => [...document.querySelectorAll('#tTables .r-tc-t')].map((t) => { const tb = t.nextElementSibling.querySelector('table'); return { hd: t.querySelector('[data-tk]').dataset.tk, th: [...tb.querySelectorAll('th')].map((e) => e.textContent), sel: !!t.querySelector('select'), rows: [...tb.querySelectorAll('tr[data-m]')].map((tr) => tr.dataset.m + ' ' + tr.querySelectorAll('td')[1].textContent) }; }));
+      const h1 = await txt(A.pg, '#tAll .r-tc-h'), tg1 = await tcAll();
+      ok('L7U 直し2［ポイント］＝見出し（ポイント・3半荘）・卓ごとの列の頭 pt', (h1 || '').includes('（ポイント・3半荘）') && tg1.length === 2 && tg1.every((x) => JSON.stringify(x.th) === JSON.stringify(['順位', 'pt'])), { h1, tg1 });
       await shot(A.pg, 'l7u_tochu_pt');
       await A.pg.click('#tRkv [data-rkv="all"]'); await sleep(100);
       const g2 = await allRows(A.pg), w2 = want3('l7u', true), gm2 = await ids(), th2 = await A.pg.evaluate(() => [...document.querySelectorAll('#tAll th')].map((e) => e.textContent));
-      ok('L7U［合計］＝数だけ合計に替わる・並びはポイントのまま・列の頭「合計」・［合計］が押された形', JSON.stringify(g2) === JSON.stringify(w2) && JSON.stringify(g2) !== JSON.stringify(g) && JSON.stringify(gm2) === JSON.stringify(gm) && JSON.stringify(th2) === JSON.stringify(['順位', '合計', '半荘']) && (await A.pg.$eval('#tRkv [data-rkv="all"]', (e) => e.getAttribute('aria-pressed'))) === 'true', { g2, w2, gm2, th2 });
+      ok('L7U［合計］＝合計で並べ直す（並びがポイントと違う＝byPt）・数は lib・列の頭「合計」・［合計］が押された形', JSON.stringify(g2) === JSON.stringify(w2) && JSON.stringify(g2) !== JSON.stringify(g) && JSON.stringify(gm2) === JSON.stringify(byPt) && JSON.stringify(gm2) !== JSON.stringify(gm) && JSON.stringify(th2) === JSON.stringify(['順位', '合計', '半荘']) && (await A.pg.$eval('#tRkv [data-rkv="all"]', (e) => e.getAttribute('aria-pressed'))) === 'true', { g2, w2, gm2, th2 });
+      const h2 = await txt(A.pg, '#tAll .r-tc-h'), tg2 = await tcAll();
+      const tw2 = tg2.map((x) => { const q = LRK.tableRank(st, x.hd, { all: true }); return q.ok ? q.rows.map((y) => y.member_id + ' ' + fmt(y.pt10)) : ['lib ' + q.err]; });
+      ok('L7U 直し2［合計］＝見出し（合計・3半荘）・卓ごとの列の頭「合計」・数は lib tableRank の pt10・卓2 はポイントと違う（チップ込み）', (h2 || '').includes('（合計・3半荘）') && tg2.length === 2 && tg2.every((x, i) => JSON.stringify(x.th) === JSON.stringify(['順位', '合計']) && !x.sel && JSON.stringify(x.rows) === JSON.stringify(tw2[i])) && JSON.stringify(tg2.map((x) => x.rows)) !== JSON.stringify(tg1.map((x) => x.rows)), { h2, tg2, tw2 });
       await shot(A.pg, 'l7u_tochu_all');
       await A.pg.click('#tRkv [data-rkv="han"]'); await sleep(100);
       ok('L7U［ポイント］に戻す＝初めと同じ', JSON.stringify(await allRows(A.pg)) === JSON.stringify(g), await allRows(A.pg));
+      ok('L7U 直し2［ポイント］に戻す＝見出しと卓ごとも初めと同じ', (await txt(A.pg, '#tAll .r-tc-h')) === h1 && JSON.stringify(await tcAll()) === JSON.stringify(tg1), await txt(A.pg, '#tAll .r-tc-h'));
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
     // L8 D3 読めない時（fail-closed）：数を1つも出さず「全部読めていません」＋［もう一度］→ since を付けずに読んで戻る
@@ -1011,7 +1019,12 @@ const MUT = [
   { file: 'lib/league-rank.mjs', from: "if (rank_by === 'pt') return (a, b) => b.han10 - a.han10;", to: "if (rank_by === 'pt') return (a, b) => b.pt10 - a.pt10;", name: 'CHIPUCHIWAKE 順位を合計で並べる（L7U）', only: 'L7U' },
   { file: G, from: "fmtPt(rkAll ? x.pt10 : x.han10) + '</td>'", to: "fmtPt(x.pt10) + '</td>'", name: 'CHIPUCHIWAKE［ポイント］でも合計を出す（L7U）', only: 'L7U' },
   { file: G, from: "const v = b.dataset.rkv === 'all'; if (v === rkAll) return; rkAll = v; render();", to: "const v = b.dataset.rkv === 'all'; if (v === rkAll) return; rkAll = v;", name: 'CHIPUCHIWAKE［合計］を押しても描き直さない（L7U）', only: 'L7U' },
-  { file: G, from: "const r = leagueRank(st, { rank_by: rb, complete: lgDone });", to: 'const r = leagueRank(st, { rank_by: rb, complete: true });', name: '読めなくても数を出す（L8）', only: 'L8' },
+  { file: G, from: "const rbH = rkAll && rb !== 'avg_rank'", to: "const rbH = false && rb !== 'avg_rank'", name: 'CHIPUCHIWAKE 直し2［合計］でも見出しはポイント（L7U）', only: 'L7U' },
+  { file: G, from: 'const r = leagueRank(st, { rank_by: rb, complete: lgDone, all: rkAll });', to: 'const r = leagueRank(st, { rank_by: rb, complete: lgDone });', name: 'CHIPUCHIWAKE 直し2［合計］でも全体をポイントで並べる（L7U）', only: 'L7U' },
+  { file: G, from: 'const tr = rkAll ? tableRank(st, hd, { all: true }) :', to: 'const tr = rkAll ? tableRank(st, hd) :', name: 'CHIPUCHIWAKE 直し2［合計］でも卓ごとをポイントで並べる（L7U）', only: 'L7U' },
+  { file: G, from: 'const tr = rkAll ? tableRank(st, hd, { all: true }) :', to: 'const tr = false ? tableRank(st, hd, { all: true }) :', name: 'CHIPUCHIWAKE 直し2［合計］でも卓ごとは回戦の pt（L7U）', only: 'L7U' },
+  { file: G, from: "<th>' + (rkAll ? '合計' : 'pt') + '</th></tr>'", to: "<th>pt</th></tr>'", name: 'CHIPUCHIWAKE 直し2 卓ごとの列の頭を替えない（L7U）', only: 'L7U' },
+  { file: G, from: "const r = leagueRank(st, { rank_by: rb, complete: lgDone, all: rkAll });", to: 'const r = leagueRank(st, { rank_by: rb, complete: true, all: rkAll });', name: '読めなくても数を出す（L8）', only: 'L8' },
   { file: G, from: "|| ln !== loadNote || ld !== lgDone) rerender();", to: '|| ln !== loadNote) rerender();', name: '読めなかった時に途中経過を描き直さない（L8）', only: 'L8' },
   { file: G, from: "readLeague(rid, LG, lgDone ? sn : null)", to: 'readLeague(rid, LG, sn)', name: '読めていない間も since を付ける（L8）', only: 'L8' },
   { file: G, from: "lgEndSid(sid) && !st.settles.some((x) => x.session_id === sid) && dayHeads(sid).length > 1;", to: 'lgEndSid(sid) && !st.settles.some((x) => x.session_id === sid);', name: '卓が1つの日も［卓を消す］（L10）', only: 'L10' },

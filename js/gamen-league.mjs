@@ -38,7 +38,7 @@ import * as LgOut from '../lib/league-out.mjs'; // LEAGUE-SHUURYOU §5：この�
 import { meiboErr, nameCheck, memberOp, memberUse, offText, pressOp, keepId } from '../lib/meibo.mjs';
 
 const LOGIN = new Set(['mj_reauth', 'mj_session']);
-const RANKS = [['pt', '合計pt'], ['avg_pt', '平均pt']];
+const RANKS = [['pt', 'ポイント'], ['avg_pt', '平均pt']];
 const RANK_OLD = ['avg_rank', '平均順位']; // 倉庫に在る（任意 a5）＝作る時は出さず、読んだ物だけ字で見せる
 const VIEWS = ['vLogin', 'vList', 'vForm'];
 

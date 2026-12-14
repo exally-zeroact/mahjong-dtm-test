@@ -123,6 +123,12 @@ async function run(L, quiet) {
   const q3 = L.leagueRank(st3, { rank_by: 'pt', complete: true }), Q3 = q3.ok ? by(q3) : {};
   ok('合計 m2 210＞m1 130 でもポイント m1 190＞m2 150＝m1 2位・m2 3位（並びはポイントだけ）', q3.ok && Q3.m1.pt10 === 130 && Q3.m2.pt10 === 210 && Q3.m1.han10 === 190 && Q3.m2.han10 === 150 && Q3.m1.rank === 2 && Q3.m2.rank === 3 && J(q3.rows.map((r) => r.member_id)) === J(['m5', 'm1', 'm2', 'm3', 'm6', 'm4']), J(q3.ok && q3.rows.map((r) => [r.member_id, r.pt10, r.han10, r.rank])));
   const a3 = L.leagueRank(st3, { rank_by: 'avg_pt', complete: true }), A3 = a3.ok ? by(a3) : {};
+  // 直し2（12-14 司さん「並べなおせや」）：all＝合計で並べる・順位の数もその並び
+  const q4 = L.leagueRank(st3, { rank_by: 'pt', complete: true, all: true }), Q4 = q4.ok ? by(q4) : {};
+  ok('all＝合計で並べる：m2 210＞m1 130＝m2 が m1 より上・順位の数も合計の並び', q4.ok && Q4.m2.rank < Q4.m1.rank && J(q4.rows.map((r) => r.member_id)) !== J(q3.rows.map((r) => r.member_id)) && q4.rows.every((r, i) => i === 0 || r.rank === null || q4.rows[i - 1].pt10 >= r.pt10), J(q4.ok && q4.rows.map((r) => [r.member_id, r.pt10, r.rank])));
+  const a4 = L.leagueRank(st3, { rank_by: 'avg_pt', complete: true, all: true }), A4 = a4.ok ? by(a4) : {};
+  ok('all の avg_pt も合計の平均（m2 210/4＞m1 130/4＝m2 が上）', a4.ok && A4.m2.rank < A4.m1.rank, J(a4.ok && a4.rows.map((r) => [r.member_id, r.pt10, r.n, r.rank])));
+  ok('all が true でない時はポイント（"true"・1 は合計にしない）', ['true', 1, undefined].every((v) => J(L.leagueRank(st3, { rank_by: 'pt', complete: true, all: v }).rows.map((r) => r.member_id)) === J(q3.rows.map((r) => r.member_id))));
   ok('avg_pt もポイントだけ（m1 190/4＞m2 150/4＝m1 が上）', a3.ok && A3.m1.rank < A3.m2.rank, J(a3.ok && a3.rows.map((r) => [r.member_id, r.han10, r.n, r.rank])));
   const mk = (rows) => L.leagueRank({ ...emptyState(), members: Object.entries(NAMES).map(([member_id, name]) => ({ member_id, name, active: true })), sessions: [], tables: [], hanchans: [], extras: [] }, { rank_by: 'pt', complete: true });
   ok('開催が0 → ok・rows 空', J(mk().rows) === '[]' && mk().count === 0);
@@ -136,6 +142,8 @@ async function run(L, quiet) {
   const TR = tr.ok ? by(tr) : {};
   ok('t5→t6 の鎖は取り消した t5 を数えない（m1 60・m2 40・m3 −40・m4 −60）', tr.ok && TR.m1.pt10 === 60 && TR.m2.pt10 === 40 && TR.m3.pt10 === -40 && TR.m4.pt10 === -60, J(tr.ok && tr.rows.map((r) => [r.member_id, r.pt10])));
   ok('卓の順位 1〜4', tr.ok && J(tr.rows.map((r) => r.rank)) === J([1, 2, 3, 4]));
+  { const st5 = build(); for (const e of st5.extras) if (e.table_id === 't1' && e.kind === 'chip') e.value = e.member_id === 'm1' ? -3 : 3; const p = L.tableRank(st5, 't1'), q = L.tableRank(st5, 't1', { all: true });
+    ok('tableRank all＝合計で並べる（ポイントの並びと違う形）・無しはポイント', p.ok && q.ok && J(p.rows.map((r) => r.member_id)) !== J(q.rows.map((r) => r.member_id)) && q.rows.every((r, i) => i === 0 || q.rows[i - 1].pt10 >= r.pt10) && p.rows.every((r, i) => i === 0 || p.rows[i - 1].han10 >= r.han10), J([p.ok && p.rows.map((r) => [r.member_id, r.han10, r.pt10]), q.ok && q.rows.map((r) => [r.member_id, r.pt10])])); }
   ok('詳細の回は t6 の1回だけ・no は 1 から', tr.ok && tr.view.rows.length === 1 && tr.view.rows[0].no === 1 && tr.view.rows[0].table_id === 't6', J(tr.ok && tr.view.rows.map((r) => [r.table_id, r.no])));
   const t1r = L.tableRank(st, 't1');
   ok('t1 の詳細の枚の数＝チップ m1 +2（取り消していない卓の和）', t1r.ok && t1r.view.windows.find((w) => w.member_id === 'm1').chip === 2);
@@ -176,6 +184,11 @@ if (!self) {
     ['extrasOk を見ずに枚を足す', 'a.pt10 += w.pt10;', 'a.pt10 += w.hanPt10 + w.chipPt10;'],
     ['CHIPUCHIWAKE：pt の並べを合計（pt10）に戻す', "if (rank_by === 'pt') return (a, b) => b.han10 - a.han10;", "if (rank_by === 'pt') return (a, b) => b.pt10 - a.pt10;"],
     ['CHIPUCHIWAKE：avg_pt の並べを合計（pt10）に戻す', "if (rank_by === 'avg_pt') return (a, b) => b.han10 * a.n - a.han10 * b.n;", "if (rank_by === 'avg_pt') return (a, b) => b.pt10 * a.n - a.pt10 * b.n;"],
+    ['直し2：all でも pt をポイントで並べる', "if (all && rank_by === 'pt') return (a, b) => b.pt10 - a.pt10;", "if (all && rank_by === 'pt') return (a, b) => b.han10 - a.han10;"],
+    ['直し2：all でも avg_pt をポイントで並べる', "if (all && rank_by === 'avg_pt') return (a, b) => b.pt10 * a.n - a.pt10 * b.n;", "if (all && rank_by === 'avg_pt') return (a, b) => b.han10 * a.n - a.han10 * b.n;"],
+    ['直し2：leagueRank が all を渡さない', 'cmpBy(rank_by, all), names)', 'cmpBy(rank_by), names)'],
+    ['直し2：tableRank が all を渡さない', "cmpBy('pt', opts.all === true)", "cmpBy('pt')"],
+    ['直し2：all を緩く読む', 'all = opts.all === true;', 'all = !!opts.all;'],
     ['取り消した卓を数える（全体）', "t.session_id === s.session_id && !t.voided", 't.session_id === s.session_id'],
     ['取り消した日を数える', "(st.sessions || []).filter((s) => !s.voided)", '(st.sessions || [])'],
     ['未入力を skipped に出さない', "if (m.what === undefined) skipped.push", 'if (false) skipped.push'],

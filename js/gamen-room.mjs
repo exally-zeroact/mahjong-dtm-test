@@ -927,7 +927,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const lgName = lg && typeof lg.name === 'string' && lg.name ? lg.name : ROOM_DEFAULT;
     let h = '';
     const rb = lg ? lg.rank_by : undefined;
-    const r = leagueRank(st, { rank_by: rb, complete: lgDone });
+    const r = leagueRank(st, { rank_by: rb, complete: lgDone, all: rkAll }); // 直し2（12-14 司さん「並べなおせや」）：［合計］は合計で並べる
     if (!r.ok) { // 門＝数を1つも出さない
       h += r.err === 'rank_by' ? '<div class="r-red" id="tRankBy"><b>この順位の付け方はこの版では出せません</b></div>'
         : '<div class="r-red" id="tUnloaded"><b>リーグの記録を全部読めていません。もう一度読み込んでください</b><button class="btn btn-main" id="tAgain">もう一度</button></div>';
@@ -935,7 +935,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     }
     const avg = rb === 'avg_pt' ? avgPtText : rb === 'avg_rank' ? avgRankText : null;
     h += '<div class="seg r-rkv" id="tRkv" role="group" aria-label="順位の表の数"><button type="button" data-rkv="han" aria-pressed="' + !rkAll + '">ポイント</button><button type="button" data-rkv="all" aria-pressed="' + rkAll + '">合計</button></div>'; // CHIPUCHIWAKE v1.3：同じ役の釦は同じ形（戦績の .seg と同じ）
-    h += '<div class="r-tc" id="tAll"><div class="r-tc-h">全体の順位　' + esc(lgName) + '（' + RB_HEAD[rb] + '・' + r.count + '半荘）</div><div class="r-tc-wrap"><table><tr><th>順位</th><th>' + (rkAll ? '合計' : 'ポイント') + '</th>' + (avg ? '<th>' + RB_HEAD[rb] + '</th>' : '') + '<th>半荘</th></tr>'; // CHIPUCHIWAKE v1.3（12-14 司さん）：［ポイント］［合計］で見せる数だけ替える（並びは lib のポイントのまま）
+    const rbH = rkAll && rb !== 'avg_rank' ? (rb === 'avg_pt' ? '平均（合計）' : '合計') : RB_HEAD[rb]; // CHIPUCHIWAKE 直し2（12-14 コンサル）：見出しは今見せている数の名（［合計］の時は「合計」）
+    h += '<div class="r-tc" id="tAll"><div class="r-tc-h">全体の順位　' + esc(lgName) + '（' + rbH + '・' + r.count + '半荘）</div><div class="r-tc-wrap"><table><tr><th>順位</th><th>' + (rkAll ? '合計' : 'ポイント') + '</th>' + (avg ? '<th>' + rbH + '</th>' : '') + '<th>半荘</th></tr>'; // CHIPUCHIWAKE v1.3（12-14 司さん）：［ポイント］［合計］で見せる数だけ替える（並びは lib のポイントのまま）
     for (const x of r.rows) {
       h += '<tr data-m="' + esc(x.member_id) + '"><td><span class="r-rk">' + (x.rank === null ? '' : x.rank) + '</span>' + N5(x.name) + '</td><td class="' + sign(rkAll ? x.pt10 : x.han10) + '">' + fmtPt(rkAll ? x.pt10 : x.han10) + '</td>' +
         (avg ? '<td>' + (x.n ? avg(x) : '') + '</td>' : '') + '<td>' + x.n + '</td></tr>';
@@ -1576,13 +1577,14 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
         const rs = rounds(st, hd), want = tKai && tKai.get(hd);
         const r = rs.length ? rs.find((x) => x.no === want) || rs[rs.length - 1] : null;
         const ids = r ? new Set(r.hanchanIds) : null;
-        const tr = tableRank({ ...st, hanchans: ids ? st.hanchans.filter((x) => ids.has(x.hanchan_id)) : st.hanchans, extras: [] }, hd);
+        // CHIPUCHIWAKE 直し2：［合計］の時は卓の鎖まるごと（チップ・祝儀は卓に1つ＝回戦に分けない）・回戦の選びは出さない・並びは lib のポイント（cmpBy pt＝han10）
+        const tr = rkAll ? tableRank(st, hd, { all: true }) : tableRank({ ...st, hanchans: ids ? st.hanchans.filter((x) => ids.has(x.hanchan_id)) : st.hanchans, extras: [] }, hd);
         if (!tr.ok) continue;
         const t = st.tables.find((x) => x.table_id === hd);
-        const sel = rs.length >= 2 ? '<select data-tkai="' + esc(hd) + '" aria-label="回戦">' + rs.map((x) => '<option value="' + x.no + '"' + (x === r ? ' selected' : '') + '>' + x.no + '回戦</option>').join('') + '</select>' : '';
-        h += '<div class="r-tc-t r-tc-hk"><span data-tk="' + esc(hd) + '">' + esc((t && t.label) || '卓') + '</span>' + sel + '</div><div class="r-tc-wrap"><table class="r-tc-mini"><tr><th>順位</th><th>pt</th></tr>'; // コンサル 12-01：1回戦＝1半荘＝回の列は pt と同じ数＝出さない
+        const sel = rkAll ? (rs.length >= 2 ? '<small>（全回戦）</small>' : '') : rs.length >= 2 ? '<select data-tkai="' + esc(hd) + '" aria-label="回戦">' + rs.map((x) => '<option value="' + x.no + '"' + (x === r ? ' selected' : '') + '>' + x.no + '回戦</option>').join('') + '</select>' : '';
+        h += '<div class="r-tc-t r-tc-hk"><span data-tk="' + esc(hd) + '">' + esc((t && t.label) || '卓') + '</span>' + sel + '</div><div class="r-tc-wrap"><table class="r-tc-mini"><tr><th>順位</th><th>' + (rkAll ? '合計' : 'pt') + '</th></tr>'; // コンサル 12-01：1回戦＝1半荘＝回の列は pt と同じ数＝出さない
         for (const x of tr.rows) {
-          if (r && rs.length >= 2 && !r.members.includes(x.member_id)) continue;
+          if (!rkAll && r && rs.length >= 2 && !r.members.includes(x.member_id)) continue;
           h += '<tr data-m="' + esc(x.member_id) + '"><td><span class="r-rk">' + (x.rank === null ? '' : x.rank) + '</span>' + N5(x.name) + '</td><td class="' + sign(x.pt10) + '">' + fmtPt(x.pt10) + '</td></tr>';
         }
         h += '</table></div>';
@@ -2003,13 +2005,10 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       for (const { kind, label } of KINDS) {
         if (!v.used[kind]) continue;
         const per = perOf(v, kind);
-        const val = ten ? w[kind + 'Big'] : w[kind + 'Pt10'];
-        const valText = val === 0 ? '0' : (ten ? fmt(val) : fmtPt(val));
         h += '<div class="r-w-k">' + label + '<span>1枚＝' + unit(per) + '</span></div><div class="r-w-row"><span class="r-w-pmg">' + // LGCHIPALL：［−］数［＋］は1つの塊（280 で［＋］だけ次の行へ落ちない）・入らない時は数の字を縮める（fitNums '.r-cnt'）
           (shut() ? '' : '<button class="r-pm" data-m="' + esc(w.member_id) + '" data-k="' + kind + '" data-a="-1"' + pmOff + ' aria-label="' + esc(w.name) + 'の' + label + 'を減らす">−</button>') + // 終えた部屋は［−］［＋］を出さない
           '<span class="r-cnt">' + fmtCnt(w[kind]) + '</span>' +
-          (shut() ? '' : '<button class="r-pm" data-m="' + esc(w.member_id) + '" data-k="' + kind + '" data-a="1"' + pmOff + ' aria-label="' + esc(w.name) + 'の' + label + 'を増やす">＋</button>') + '</span>' +
-          '<span class="r-w-val ' + (val === 0 ? 'zero' : sign(val)) + '">' + valText + '</span></div>';
+          (shut() ? '' : '<button class="r-pm" data-m="' + esc(w.member_id) + '" data-k="' + kind + '" data-a="1"' + pmOff + ' aria-label="' + esc(w.name) + 'の' + label + 'を増やす">＋</button>') + '</span></div>'; // CHIPUCHIWAKE 直し2（12-14 司さん「赤丸のところいらんやろ」）：［−］［＋］の横の額は出さない（祝儀などの行が持つ）
       }
       // mochi §1-9【4.2 単位】：卓のレートか紙のレートが無い時は大きい数に足さず別の行（pt と点を1つの数にしない）
       if (w.mochiSep) h += '<div class="r-w-k r-w-mochi">対局前の得点<span class="' + sign(w.mochiRate === null ? w.mochiPt10 : w.mochiYen) + '">' + (w.mochiRate === null ? fmtPt(w.mochiPt10) + 'pt' : fmt(w.mochiYen) + '点') + '</span></div>';

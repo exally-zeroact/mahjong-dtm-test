@@ -105,7 +105,6 @@
 .r-pm { position: relative; flex-shrink: 0; width: 36px; height: 36px; padding: 0; font: inherit; font-size: 14px; font-weight: 800; border: 0; border-radius: 10px; background: var(--c-seg); color: var(--c-kon); }
 .r-pm::after { content: ""; position: absolute; inset: -4px -2px; }
 .r-cnt { flex: 0 1 auto; min-width: 28px; padding: 0 2px; white-space: nowrap; overflow: hidden; text-align: center; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
-.r-w-val { margin-left: auto; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .r-check { margin: 0 2px; font-size: 13px; font-weight: 700; }
 .r-check.ok { color: var(--c-midori); }
 .r-check.bad { color: var(--c-aka); }
