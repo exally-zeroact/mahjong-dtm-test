@@ -516,7 +516,7 @@ jobs:
           - { name: a18, script: tests/e2e/gamen_a18-e2e.cjs, yuka: 6 }
           - { name: 32b_yaki, script: tests/e2e/gamen_32b_yaki-e2e.cjs, yuka: 13 }  # A29：部屋のやきとりの ± 行の分は a29 へ
           - { name: a29, script: tests/e2e/gamen_a29-e2e.cjs, yuka: 23 }  # A29 点の行の［焼鳥］釦（a29_yaki_sadame v1.1）
-          - { name: tobi, script: tests/e2e/gamen_tobi-e2e.cjs, yuka: 10 }
+          - { name: tobi, script: tests/e2e/gamen_tobi-e2e.cjs, yuka: 19 }  # TOBIWASURE 壊し +9
           - { name: b1, script: tests/e2e/gamen_b1-e2e.cjs, yuka: 10 }
           - { name: tblppl, script: tests/e2e/gamen_tblppl-e2e.cjs, yuka: 3 }  # TBLPPL 3人→4人3打ちで足した人の列（表）と計の「—」
           - { name: colorder, script: tests/e2e/gamen_colorder-e2e.cjs, yuka: 3 }  # COLORDER 人が入れ替わった後の表の列の並び

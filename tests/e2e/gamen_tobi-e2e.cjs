@@ -1,5 +1,6 @@
 // E1（A19・e_sadame v2）飛び賞＝点の行の［飛び賞］釦（押した人がもらう・何人でも）の画面の自己確認。node gamen_tobi-e2e.cjs <作業木> [--self] [--chromium]
-//   お金は「押さない時の一覧の pt」と「押した時の pt」の差で見る（ウマ・オカに左右されない）＝手で数えた値（tobi_pt 10 → 1回 pt10 100）
+//   お金は「飛び賞なし（t=0）の一覧の pt」と「押した時の pt」の差で見る（ウマ・オカに左右されない）＝手で数えた値（tobi_pt 10 → 1回 pt10 100）
+//   TOBIWASURE v1.1（12-15）：飛んだ人が居て押した印でお金が動かない時は［入れる］で止める＝押さない基準は t=0 で取る・H が止めを見る
 const http = require('http'), fs = require('fs'), path = require('path');
 const pw = require('playwright');
 const ROOT = path.resolve(process.argv[2]);
@@ -12,7 +13,7 @@ import { emptyState, applyOps } from '/lib/room-state.mjs';
 import { defaultRules } from '/lib/rules.mjs';
 const p = new URLSearchParams(location.search);
 const n = Number(p.get('n') || 4);
-const R = { ...defaultRules(n), rate: 50, chip_pt10: null, shugi_pt10: null, tobi: p.get('t') !== '0', tobi_pt: Number(p.get('pt') ?? 10), tobi_from: p.get('from') || 'busted' };
+const R = { ...defaultRules(n), rate: 50, chip_pt10: null, shugi_pt10: null, tobi: p.get('t') !== '0', tobi_pt: Number(p.get('pt') ?? 10), tobi_from: p.get('from') || 'busted', tobi_zero: p.get('z') !== '0' };
 if (n === 3) { R.start_pts = 45000; R.return_pts = 50000; }
 const mem = ['m1', 'm2', 'm3', 'm4'].slice(0, n), nm = ['山田', '鈴木', '佐藤', '高橋'];
 let st = emptyState(); st.rules = R;
@@ -62,7 +63,7 @@ async function run(br, port) {
   };
   const ptNums = (a) => (a && a.every((v) => v && v !== '—') ? a.map(toNum) : null);
   const delta = async (qs, n, cells, press) => {
-    const a = await open(qs); await enter(a.pg, cells, []); const p0 = await lastPt(a.pg, n); await a.ctx.close();
+    const a = await open((qs ? qs + '&' : '') + 't=0'); await enter(a.pg, cells, []); const p0 = await lastPt(a.pg, n); await a.ctx.close();
     const b = await open(qs); await enter(b.pg, cells, press); const p1 = await lastPt(b.pg, n); const h = await hs(b.pg); await b.ctx.close();
     const x0 = ptNums(p0), x1 = ptNums(p1);
     return { d: x0 && x1 ? x1.map((x, i) => x - x0[i]) : null, p0, p1, tobi_to: h && h.length ? h[h.length - 1].tobi_to : null };
@@ -96,13 +97,13 @@ async function run(br, port) {
       ok('C 4人 2人飛び 押す1：差 [0,+200,−100,−100]', JSON.stringify(x.d) === '[0,200,-100,-100]', x); }
     { const x = await delta('', 4, [70000, 50000, -5000, -15000], [2, 1]);
       ok('C 押す1,2：飛んだ人は払ってもらう [0,+200,0,−200]', JSON.stringify(x.d) === '[0,200,0,-200]', x); }
-    // D 誰も押さない＝0・待ちにしない・字も無い／押したが誰も飛んでいない＝0
-    { const { pg, ctx } = await open('');
+    // D 飛び賞の無いルールで飛んだ＝止めない・数が出る・字も無い／押したが誰も飛んでいない＝0（飛んだが押さないの止めは H）
+    { const { pg, ctx } = await open('t=0');
       await enter(pg, [50000, 30000, 25000, -5000], []);
       const lp = await lastPt(pg, 4);
-      ok('D 飛んだが押さない：一覧の回は数が出る（— でない・理由の行なし）', !!ptNums(lp) && (await pg.$$('.r-why')).length === 0, lp);
-      ok('D 押さない：飛び賞の字が部屋に無い', !/飛び賞/.test(await pg.locator('#app').innerText()));
-      const h = await hs(pg); ok('D 押さない：tobi_to を付けない', Object.keys(h[h.length - 1].tobi_to || {}).length === 0, h[h.length - 1].tobi_to);
+      ok('D 飛び賞なしで飛んだ：一覧の回は数が出る（— でない・理由の行なし）', !!ptNums(lp) && (await pg.$$('.r-why')).length === 0, lp);
+      ok('D 飛び賞なし：飛び賞の字が部屋に無い', !/飛び賞/.test(await pg.locator('#app').innerText()));
+      const h = await hs(pg); ok('D 飛び賞なし：tobi_to を付けない', Object.keys(h[h.length - 1].tobi_to || {}).length === 0, h[h.length - 1].tobi_to);
       await ctx.close(); }
     { const x = await delta('', 4, [40000, 30000, 20000, 10000], [0]);
       ok('D 誰も飛んでいない：押しても差0', JSON.stringify(x.d) === '[0,0,0,0]', x); }
@@ -140,11 +141,71 @@ async function run(br, port) {
       ok('G 精算の内訳・✓に飛び賞が無い', !/飛び賞/.test(subA), subA); }
     // G2 昔の tobi の行は 0＝行が無い時と同じ額
     { const a = await open('ex=1'); await a.pg.click('#rEnd'); await a.pg.waitForSelector('.r-card'); const x = await all(a.pg, '.r-card .r-card-big'); await a.ctx.close();
-      const b = await open('ex=0'); await b.pg.click('#rAdd'); await b.pg.waitForSelector('[data-c="0"]');
+      const b = await open('ex=0&t=0'); await b.pg.click('#rAdd'); await b.pg.waitForSelector('[data-c="0"]');
       for (const [i, v] of [50000, 30000, 25000, -5000].entries()) { await b.pg.click('[data-c="' + i + '"]'); await b.pg.keyboard.type(String(v)); }
       await b.pg.keyboard.press('Escape'); await b.pg.click('#eOk'); await b.pg.waitForSelector('table.r-hyou');
       await b.pg.click('#rEnd'); await b.pg.waitForSelector('.r-card'); const y = await all(b.pg, '.r-card .r-card-big'); await b.ctx.close();
       ok('G2 昔の tobi の行は 0（行の無い同じ回と同じ額）', x === y && !!x, [x, y]); }
+    // H TOBIWASURE v1.1：飛んだ人が居て押した印でお金が動かない＝［入れる］で止める（送らない・字・釦を見せる）・押したら通る
+    const typeIn = async (pg, cells) => { for (const [i, v] of cells.entries()) { await pg.click('[data-c="' + i + '"]'); await pg.keyboard.type(String(v)); } await pg.keyboard.press('Escape'); };
+    // 止めが壊れて頁が先へ進んでも例外にしない（壊しで名前の付いた確かめが落ちるように）：#eErr は無ければ null・［入れる］の後は表か止めの字のどちらかを待つ
+    const stopped = async (pg) => ({ err: await pg.evaluate(() => { const x = document.querySelector('#eErr'); return x ? x.textContent : null; }), vis: await pg.evaluate(() => { const x = document.querySelector('#eErr'); return x ? x.style.visibility : null; }), onEntry: (await pg.$$('[data-c="0"]')).length === 1, n: ((await hs(pg)) || []).length });
+    const okGo = async (pg) => { await pg.click('#eOk'); await pg.waitForFunction(() => !!document.querySelector('table.r-hyou') || !!(document.querySelector('#eErr') || {}).textContent); };
+    const NG0 = '飛び賞を押して下さい', NG1 = '飛ばした人の［飛び賞］を押して下さい';
+    { const { pg, ctx } = await open('');
+      await pg.click('#rAdd'); await pg.waitForSelector('[data-c="0"]'); await typeIn(pg, [50000, 30000, 25000, -5000]);
+      await pg.setViewportSize({ width: 390, height: 300 }); await pg.evaluate(() => window.scrollTo(0, 0)); // 短い画面＝釦を真ん中へ巻かないと見えない所から押す
+      await okGo(pg); let x = await stopped(pg);
+      ok('H1 押さない：止まる・字「' + NG0 + '」・送らない', x.err === NG0 && x.vis !== 'hidden' && x.onEntry && x.n === 0, x);
+      const inView = await pg.evaluate(() => { const r = document.querySelector('[data-tobi="0"]').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
+      ok('H1 飛んでいない一番上の［飛び賞］が画面の中', inView);
+      await pg.setViewportSize({ width: 390, height: 844 });
+      await okGo(pg); x = await stopped(pg);
+      ok('H1 2度押し：止めの字だけ・送らない', x.err === NG0 && x.onEntry && x.n === 0, x);
+      await pg.click('[data-tobi="3"]'); ok('H2 押すと止めの字を消す', (await pg.textContent('#eErr')) === '');
+      await okGo(pg); x = await stopped(pg);
+      ok('H2 飛んだ本人だけ押す：止まる・字「' + NG1 + '」', x.err === NG1 && x.onEntry && x.n === 0, x);
+      await pg.click('[data-tobi="0"]'); await pg.click('[data-tobi="0"]');
+      await okGo(pg); x = await stopped(pg);
+      ok('H3 押して外して本人だけに戻す：また止まる', x.err === NG1 && x.n === 0, x);
+      await pg.evaluate(() => { document.querySelector('#eErr').textContent = '他の端末が先に直しました'; });
+      await pg.click('[data-tobi="1"]');
+      ok('H4 止めでない字は押しても残す', (await pg.textContent('#eErr')) === '他の端末が先に直しました');
+      await okGo(pg);
+      const h = await hs(pg);
+      ok('H5 飛ばした人を押す：通る・tobi_to {r:[1,3]}', h.length === 1 && JSON.stringify(h[0].tobi_to) === '{"r":[1,3]}', h.map((y) => y.tobi_to));
+      // 直す道：印を外すと止まる・版は変えない
+      const id = h[0].hanchan_id;
+      await pg.click('.r-no[data-h="' + id + '"]'); await pg.waitForSelector('[data-tobi="1"]');
+      await pg.click('[data-tobi="1"]'); await okGo(pg); x = await stopped(pg);
+      const h2 = (await hs(pg))[0];
+      ok('H6 直す：飛ばした人の印を外すと止まる・送らない', x.err === NG1 && x.onEntry && JSON.stringify(h2.tobi_to) === '{"r":[1,3]}' && (h2.tobi_version || 1) === 1, [x, h2.tobi_to, h2.tobi_version]);
+      await ctx.close(); }
+    // H7 2人飛んで片方の行に印＝もう片方が払う＝通る
+    { const { pg, ctx } = await open('');
+      await pg.click('#rAdd'); await pg.waitForSelector('[data-c="0"]'); await typeIn(pg, [70000, 50000, -5000, -15000]);
+      await pg.click('[data-tobi="2"]'); await okGo(pg);
+      const h = await hs(pg); ok('H7 2人飛び・飛んだ片方を押す：通る {r:[2]}', h.length === 1 && JSON.stringify(h[0].tobi_to) === '{"r":[2]}', h.map((y) => y.tobi_to));
+      await ctx.close(); }
+    // H8 0点ちょうど：0 も飛びのルール＝止まる／0 は飛びでないルール＝通る
+    { const { pg, ctx } = await open('');
+      await pg.click('#rAdd'); await pg.waitForSelector('[data-c="0"]'); await typeIn(pg, [50000, 30000, 20000, 0]);
+      await okGo(pg); const x = await stopped(pg);
+      ok('H8 0点（0も飛び）：止まる', x.err === NG0 && x.n === 0, x);
+      await ctx.close(); }
+    for (const [qs, nm, cells] of [['z=0', '0点（0は飛びでない）', [50000, 30000, 20000, 0]], ['from=all', '払う先 全員', [50000, 30000, 25000, -5000]], ['t=0', '飛び賞なし', [50000, 30000, 25000, -5000]], ['pt=0', 'pt 0', [50000, 30000, 25000, -5000]], ['', '誰も飛んでいない', [40000, 30000, 20000, 10000]]]) {
+      const { pg, ctx } = await open(qs);
+      await pg.click('#rAdd'); await pg.waitForSelector('[data-c="0"]'); await typeIn(pg, cells);
+      await okGo(pg);
+      ok('H9 ' + nm + '：止めずに通る', ((await hs(pg)) || []).length === 1);
+      await ctx.close();
+    }
+    // H10 3人：飛んだが押さない＝止まる
+    { const { pg, ctx } = await open('n=3');
+      await pg.click('#rAdd'); await pg.waitForSelector('[data-c="0"]'); await typeIn(pg, [230000, 65000, -160000]);
+      await okGo(pg); const x = await stopped(pg);
+      ok('H10 3人 飛んだが押さない：止まる', x.err === NG0 && x.n === 0, x);
+      await ctx.close(); }
   } catch (e) { fail++; bad.push('例外 ' + String(e.message).split('\n')[0]); }
   return { pass, fail, bad };
 }
@@ -169,6 +230,15 @@ async function run(br, port) {
     // 窓に飛び賞の行を戻す＝E1 を戻す形：画面の KINDS（js/gamen-room.mjs:835）だけでは lib の used.tobi=false・tobiPt10=null（lib/room-state.mjs:1049-1050）と画面の !v.used[kind]（js/gamen-room.mjs:852）で行が出ない＝3か所＋精算の表の tobi_pt10（lib/room-state.mjs:1100）を一緒に戻す＝1枚の値が在り頁は落ちない＝G が行そのものを捕まえる（CI 45902498019 では tobi_pt10 が無く頁の例外で赤＝G は見ていなかった・KINDS だけは 45900985090 で緑のまま）
     ['窓に飛び賞の行を戻す', 'js/gamen-room.mjs', "{ kind: 'shugi', label: '祝儀' }];", "{ kind: 'shugi', label: '祝儀' }, { kind: 'tobi', label: '飛び賞' }];", [['lib/room-state.mjs', 'R.shugi_pt10 !== null, yaki: false, tobi: false };', 'R.shugi_pt10 !== null, yaki: false, tobi: true };'], ['lib/room-state.mjs', 'const tobiPt10 = null;', 'const tobiPt10 = 10;'], ['lib/room-state.mjs', 'yaki_pt10: yakiPt10, yakis:', 'yaki_pt10: yakiPt10, tobi_pt10: tobiPt10, yakis:']], 'G 窓に飛び賞の ± が無い'],
     ['釦を出す所を消す', 'js/gamen-room.mjs', "(tb ? '<button type=\"button\" class=\"r-kam r-tobi\" data-tobi", "(false ? '<button type=\"button\" class=\"r-kam r-tobi\" data-tobi"],
+    ['止めない（TOBIWASURE）', 'js/gamen-room.mjs', 'if (!bs.length || e.tobiR.some((s) => bs.some((b) => b !== s))) return false;', 'return false;', null, 'H1'],
+    ['飛んだ本人の印でも通す', 'js/gamen-room.mjs', 'e.tobiR.some((s) => bs.some((b) => b !== s))', 'e.tobiR.length', null, 'H2'],
+    ['2人飛びで飛んだ片方の印でも止める', 'js/gamen-room.mjs', 'e.tobiR.some((s) => bs.some((b) => b !== s))', 'e.tobiR.some((s) => !bs.includes(s))', null, 'H7'],
+    ['払う先「全員」でも止める', 'js/gamen-room.mjs', 'if (!tobiBtnOn()) return false;', 'if (!tobiUsed(eRules().R)) return false;', null, 'H9 払う先'],
+    ['押しても止めの字を消さない', 'js/gamen-room.mjs', "if (x && TOBI_NG.includes(x.textContent)) x.textContent = '';", "if (false) x.textContent = '';", null, 'H2 押すと'],
+    ['押すと他の字も消す', 'js/gamen-room.mjs', "if (x && TOBI_NG.includes(x.textContent)) x.textContent = '';", "if (x) x.textContent = '';", null, 'H4'],
+    ['字を取り違える（本人だけでも印0の字）', 'js/gamen-room.mjs', 'TOBI_NG[e.tobiR.length ? 1 : 0]', 'TOBI_NG[0]', null, 'H2'],
+    ['全員そろった時の止めを外す（新しい回・直す）', 'js/gamen-room.mjs', 'if (tobiStop(cells)) return;\n      return save1();', 'return save1();', null, 'H1'],
+    ['釦を画面へ出さない', 'js/gamen-room.mjs', "if (b) b.scrollIntoView({ block: 'center' });", "if (b) window.scrollTo(0, 99999);", null, 'H1 飛んでいない'],
     ['pt の字を戻す', 'js/gamen-room.mjs', "'の素点\"></div>').join('') + '</div>';", "'の素点\"><span class=\"r-er-p\" data-p=\"' + i + '\">+0.0</span></div>').join('') + '</div>';"],
   ];
   let red = 0;

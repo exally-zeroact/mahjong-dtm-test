@@ -179,9 +179,9 @@ async function run(br, port) {
     await pg.click('#eOk');
     const hs3 = await pg.evaluate(() => JSON.parse(localStorage.getItem('mj-room:u1:r1')).hanchans);
     ok('L 飛びなしで − のまま保存', hs3.length === 1 && hs3[0].cells.join() === '70000,78000,-43000', hs3.map((h) => h.cells));
-    // M 飛びありでも − を受ける（B2 から受け取りの段は無い＝そのまま入る）
+    // M 飛びありでも − を受ける（B2 から受け取りの段は無い＝そのまま入る）・TOBIWASURE（12-15）：飛び賞ルールで飛んだら飛ばした人の［飛び賞］を押してから入れる
     await open('n=3&seats=n3'); await pg.click('#rAdd');
-    await put(0, '70000'); await put(1, '78000'); await box(2).click(); await kpk('ok'); await pg.click('#eOk');
+    await put(0, '70000'); await put(1, '78000'); await box(2).click(); await kpk('ok'); await pg.click('[data-tobi="0"]'); await pg.click('#eOk');
     const hsM = await pg.evaluate(() => JSON.parse(localStorage.getItem('mj-room:u1:r1')).hanchans);
     ok('M 飛びありは − のまま入る・受け取りの段に行かない', hsM.length === 1 && hsM[0].cells.some((v) => v < 0) && !((await pg.locator('#app').innerText()) || '').includes('飛びました'), hsM.map((h) => h.cells));
     // N LASTTAP（12-11 司さん）：他の箱が全部数なら、残りの箱を押すと値が入っていても持ち点×人数−他の和に置き換わる（直しの後・［直す］・［上家］の後も）・打てば今まで通り

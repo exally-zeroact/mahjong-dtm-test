@@ -31,7 +31,7 @@
  *   入力・人を選ぶは開いた時の table_id に結ぶ（保存はその卓へ）・± のまとめの鍵は 卓|人|種（流す時もその卓へ）。
  * L でない入の1回目（§3 止め1）：リーグの日で L でない人は、半荘0本の卓でも table_seats を送らない（席は hanchan_start の seats だけ）。
  */
-import { snapContentOk, emptyState, applyOps, tableView, chainView, tableChain, leagueDayWindows, colOrder, needOf, WHO, sessionSeisan, sessionBreakdown, leagueSeisan, leagueBreakdown, tenChanged, tableRate, rateModeOf, checkEntry, pickSession, sessionSig, migrateState, readArgs, sessionOfRef, roomGate, gateText, orderIdx, canon, tobiUsed, yakiUsed, yakiR, yakiV, OPS_MAX, CELL_MAX, LOST_MAX, sameKey } from '../lib/room-state.mjs';
+import { snapContentOk, emptyState, applyOps, tableView, chainView, tableChain, leagueDayWindows, colOrder, needOf, WHO, sessionSeisan, sessionBreakdown, leagueSeisan, leagueBreakdown, tenChanged, tableRate, rateModeOf, checkEntry, pickSession, sessionSig, migrateState, readArgs, sessionOfRef, roomGate, gateText, orderIdx, canon, tobiUsed, bustedSeats, yakiUsed, yakiR, yakiV, OPS_MAX, CELL_MAX, LOST_MAX, sameKey } from '../lib/room-state.mjs';
 import { heldInfo, outboxStep, retryDelay, holdHead, dropHead, canSend, heldClosed, aizuSendV, aizuReadV, AIZU_GAP_MS, unholdBusy, heldAny, stripOldHuman } from '../lib/outbox.mjs';
 import { fromMarks, marksFromOrder, sameTie, tapMark, labels } from '../lib/kamicha.mjs';
 import { poolMap, seatBusy } from '../lib/read-pool.mjs'; // 4l：倉庫の読みの席（人ごとに同時4本）を踏まない並べ読み
@@ -3306,6 +3306,17 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   // A13 v2：［上家］の字と押した印は今の点と印から毎回引く（同じ点の組は点で変わる）
   // E1：［飛び賞］釦は飛び賞を使う卓（tobi true・tobi_pt≥1）で払う先が「飛ばした人」の時だけ（「全員」は今のまま・釦なし）
   function tobiBtnOn() { const R0 = eRules().R; return tobiUsed(R0) && R0.tobi_from === 'busted'; }
+  // TOBIWASURE v1.1（12-15 司さん「マイナスが出て飛び賞ルールなら入れる釦で飛び賞を押して下さいと出せ」）：飛んだ人が居て、押した印でお金が1つも動かない（印0・飛んだ本人の行だけ＝lib tobiPt の pt10 が全部0）なら止める
+  const TOBI_NG = ['飛び賞を押して下さい', '飛ばした人の［飛び賞］を押して下さい'];
+  function tobiStop(cells) {
+    if (!tobiBtnOn()) return false;
+    const e = entry, bs = bustedSeats(eRules().R, cells.map((x) => (Number.isNaN(x) ? null : x)));
+    if (!bs.length || e.tobiR.some((s) => bs.some((b) => b !== s))) return false;
+    const x = el.querySelector('#eErr'); x.textContent = TOBI_NG[e.tobiR.length ? 1 : 0]; x.style.visibility = '';
+    const b = [...el.querySelectorAll('[data-tobi]')].find((q) => !bs.includes(Number(q.dataset.tobi)));
+    if (b) b.scrollIntoView({ block: 'center' });
+    return true;
+  }
   // A29：［焼鳥］釦はやきとりを使う卓（yakitori true・yakitori_pt≥1＝lib yakiUsed）だけ
   function yakiBtnOn() { return yakiUsed(eRules().R); }
   function kamLabels() { const e = entry; return labels(eRules().R, e.cells.map(toInt), e.marks); }
@@ -3331,7 +3342,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       if (got.some((x) => Math.abs(x) > CELL_MAX)) return err('点は ±' + CELL_MAX.toLocaleString('ja-JP') + ' までです。');
       const lost = kieru ? toInt(e.lost || '0') : 0;
       if (Number.isNaN(lost) || lost < 0 || lost % 1000 !== 0 || lost > LOST_MAX) return err('消えた供託は0〜' + LOST_MAX.toLocaleString('ja-JP') + 'の1000点単位です。');
-      if (blank.some(Boolean)) { e.num = cells.map((x) => (Number.isNaN(x) ? null : x)); e.lostNum = lost; e.order = []; return save1(); } // E2 §2：合計と［上家］は全員そろってから
+      if (blank.some(Boolean)) { if (tobiStop(cells)) return; e.num = cells.map((x) => (Number.isNaN(x) ? null : x)); e.lostNum = lost; e.order = []; return save1(); } // E2 §2：合計と［上家］は全員そろってから
       const c = checkEntry(R, cells, lost);
       if (!c.ok && c.why === 'sum') return err('素点の合計が ' + diffText(c.diff) + 'です。');
       if (!c.ok) return err('点が読めません。打ち直してください。'); // 4o
@@ -3340,6 +3351,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       const k = c.needOrder ? fromMarks(R, cells, e.marks) : { need: false };
       if (k.need && !k.ok) return err('同じ点の人の［上家］を押してください。');
       e.order = k.need ? k.order : [];
+      if (tobiStop(cells)) return;
       return save1();
     }
   }
@@ -3826,6 +3838,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
         const i = Number(b.dataset.tobi);
         entry.tobiR = entry.tobiR.includes(i) ? entry.tobiR.filter((x) => x !== i) : [...entry.tobiR, i];
         b.setAttribute('aria-pressed', String(entry.tobiR.includes(i)));
+        const x = el.querySelector('#eErr'); if (x && TOBI_NG.includes(x.textContent)) x.textContent = ''; // TOBIWASURE §2：消すのはこの止めの字だけ
       };
     }
     // A13［上家］：押せば印・もう1回で外す。鍵盤が開いていても箱から focus を外さない（鍵盤を閉じない＝頁がずれず押した手が逃げない）
