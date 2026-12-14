@@ -1317,6 +1317,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     // 終えた部屋は［n回目の点を入れる］を出さない・終える送りの最中（closing）は押せない形
     if (!shut() && !(LG && !table && !isL())) h += '<button class="btn btn-main r-add" id="rAdd"' + (closingOn() ? ' disabled' : '') + '>' + addText(v) + '</button>'; // L でない入は日が開くまで出さない
     h += nextBtnHtml(v);
+    if (LG && isL() && !shut() && !lgGone()) h += lgEndHtml('r'); // LGENDPOS（コンサル 12-14）：［リーグを終了］は［次の対局へ］のすぐ下・人ごとの札の上（前は頁の一番下）。出す条件は LEAGUE-SHUURYOU §2(a) のまま（L・終えていない時はいつも・半荘の無い日でも）
     if (!LG && table && !lgDay(table) && !shut() && canRule() && v.rows.some((r) => !r.voided)) h += '<button class="btn btn-line" id="rLwSwapN"' + (closingOn() ? ' disabled' : '') + '>人を替える</button>'; // LGSWAP 2本目（ふつうの部屋）：点が入った後も卓の人を1枚で替える（3人⇔4人も・同じ鎖・点はそのまま）
     h += staleHtml(); // 窓の上（2d §3 読めない時）
     // B1：席だけの卓（行がまだ無い）も窓と ± を出す＝並べは seatWin（画面だけ）。✓ と［精算を見る］は今まで通り windows が在る時だけ
@@ -1339,7 +1340,6 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
         if (isL() && !writeBlocked() && !settled) h += takuGoneHtml(sid); // NEXT2 §3：頁の下は消した卓の［戻す］だけ（［卓Nを消す］は札の右の［…］）・L だけ・日が開いている時
       } else if (endN) h += '<button class="btn btn-main" id="rEnd"' + (closingOn() || goHome ? ' disabled' : '') + '>対局終了</button>';
     }
-    if (LG && isL() && !shut() && !lgGone()) h += lgEndHtml('r'); // LEAGUE-SHUURYOU §2(a)：L・終えていない時はいつも（半荘の無い日でも）・［対局を中断］の下
     el.innerHTML = h;
     fitNums(el, '.r-w-big'); // 4g
     fitNums(el, '.r-w-sv'); // CHIPUCHIWAKE：内訳の数が札に入らない時だけ縮める（入らなければ flex-wrap で数だけ下の行の右へ）

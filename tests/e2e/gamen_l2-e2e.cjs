@@ -330,7 +330,8 @@ async function run(br, port) {
       const v4 = (await vtxt(A.pg)) || '';
       ok('L4 L の卓の頁に［対局を中断］#rEnd・#rLgHint・［精算を見る］#rSeisan が無い（F1・F5）', !(await has(A.pg, '#rEnd')) && !(await has(A.pg, '#rLgHint')) && !(await has(A.pg, '#rSeisan')));
       ok('L4 「中断」「対局終了」「精算を見る」の字が0', !v4.includes('中断') && !v4.includes('対局終了') && !v4.includes('精算を見る'), v4.slice(0, 300));
-      ok('L4 頁の一番下の釦は［リーグを終了］', (await A.pg.evaluate(() => { const bs = [...document.querySelectorAll('#vRoom button')]; return bs.length ? bs[bs.length - 1].id : null; })) === 'rLgEnd' && (await txt(A.pg, '#rLgEnd')) === 'リーグを終了');
+      const pos4 = await A.pg.evaluate(() => { const xs = [...document.querySelectorAll('#vRoom button, #vRoom .r-mado')]; const i = xs.findIndex((x) => x.id === 'rLgEnd'), m = xs.findIndex((x) => x.classList.contains('r-mado')); return { prev: i > 0 ? xs[i - 1].id : null, i, m }; });
+      ok('L4 LGENDPOS［リーグを終了］は［次の対局へ］（無い時は点を入れる釦）のすぐ下・人ごとの札の上', (pos4.prev === 'rNext' || pos4.prev === 'rAdd') && pos4.m > pos4.i && (await txt(A.pg, '#rLgEnd')) === 'リーグを終了', JSON.stringify(pos4));
       await shot(A.pg, 'l4_end');
       await A.pg.click('#rLgEnd'); await A.pg.waitForSelector('#rLgEndAsk'); await sleep(300);
       ok('L4［リーグを終了］＝リーグを終える確かめ（卓を締める確かめでない）・何も送らない', !(await has(A.pg, '#rLgAsk')) && settles('L4').length === 0 && writes('L4').every((w) => !w.ops.some((o) => o.op === 'league_end' || o.op === 'settle_snap')));
@@ -1051,7 +1052,8 @@ const MUT = [
   { file: G, from: "page = rirekiBack && page === 'edit' ? 'rireki' : 'room';", to: "page = 'room';", name: 'RIREKI 直した後に対局履歴へ戻らない（L9）', only: 'L9' },
   { file: G, from: '    // LGFIX v3 F1：リーグの日に［対局を中断］は出さない（中断は作らない・司さん 12-06）', to: "    if (table && lgEndSid(sid) && isL()) h += '<button class=\"btn btn-main\" id=\"rEnd\">対局を中断</button>';", name: 'F1 リーグの日の L に［対局を中断］を戻す（L4・L5）', only: 'L4,L5' },
   { file: G, from: "(endN || lgEndSid(sid) ? '' :", to: "(endN ? '' :", name: 'F5 リーグの日に［精算を見る］を出す（L4・L6）', only: 'L4,L6' },
-  { file: G, from: "if (LG && isL() && !shut() && !lgGone()) h += lgEndHtml('r');", to: "if (LG && isL() && !shut() && !lgGone()) h += lgEndHtml('r') + '<button class=\"btn btn-line\" id=\"rZ\">x</button>';", name: 'F1 頁の下に［リーグを終了］の後の釦（L4）', only: 'L4' },
+  { file: G, from: "if (LG && isL() && !shut() && !lgGone()) h += lgEndHtml('r');", to: "if (LG && isL() && !shut() && !lgGone()) h += '<button class=\"btn btn-line\" id=\"rZ\">x</button>' + lgEndHtml('r');", name: 'LGENDPOS［次の対局へ］と［リーグを終了］の間に別の釦（L4）', only: 'L4' },
+  { file: G, from: '    h += nextBtnHtml(v);', to: "    h += nextBtnHtml(v) + '<div class=\"r-mado\"></div>';", name: 'LGENDPOS 人ごとの札が［リーグを終了］より上（L4）', only: 'L4' },
   { file: 'js/gamen-league.mjs', from: 'if (x.played && x.played.get(l.league_id) === true) h +=', to: 'if (false) h +=', name: 'F2 点が入ったリーグにも［途中経過］［再開］を出さない（L16）', only: 'L16' },
   { file: 'js/gamen-league.mjs', from: '&amp;view=1&amp;from=list">途中経過</a>', to: '">途中経過</a>', name: 'F2［途中経過］が見るだけでない（日を開く）（L16）', only: 'L16' },
   { file: 'js/gamen-league.mjs', from: 'if (r && r.ok === true && r.st) m.set(l.league_id, leaguePlayed(r.st));', to: 'm.set(l.league_id, !(r && r.ok === true && r.st) || leaguePlayed(r.st));', name: 'F2 読めないリーグに［途中経過］（L17）', only: 'L17' },
