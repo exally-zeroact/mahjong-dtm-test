@@ -936,7 +936,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const avg = rb === 'avg_pt' ? avgPtText : rb === 'avg_rank' ? avgRankText : null;
     h += '<div class="seg r-rkv" id="tRkv" role="group" aria-label="順位の表の数"><button type="button" data-rkv="han" aria-pressed="' + !rkAll + '">ポイント</button><button type="button" data-rkv="all" aria-pressed="' + rkAll + '">合計</button></div>'; // CHIPUCHIWAKE v1.3：同じ役の釦は同じ形（戦績の .seg と同じ）
     const rbH = rkAll && rb !== 'avg_rank' ? (rb === 'avg_pt' ? '平均（合計）' : '合計') : RB_HEAD[rb]; // CHIPUCHIWAKE 直し2（12-14 コンサル）：見出しは今見せている数の名（［合計］の時は「合計」）
-    h += '<div class="r-tc" id="tAll"><div class="r-tc-h">全体の順位　' + esc(lgName) + '（' + rbH + '・' + r.count + '半荘）</div><div class="r-tc-wrap"><table><tr><th>順位</th><th>' + (rkAll ? '合計' : 'ポイント') + '</th>' + (avg ? '<th>' + rbH + '</th>' : '') + '<th>半荘</th></tr>'; // CHIPUCHIWAKE v1.3（12-14 司さん）：［ポイント］［合計］で見せる数だけ替える（並びは lib のポイントのまま）
+    h += '<div class="r-tc" id="tAll"><div class="r-tc-h">全体の順位　' + esc(lgName) + '<span class="r-nw">（' + rbH + '・' + r.count + '半荘）</span></div><div class="r-tc-wrap"><table><tr><th>順位</th><th>' + (rkAll ? '合計' : 'ポイント') + '</th>' + (avg ? '<th>' + rbH + '</th>' : '') + '<th>半荘</th></tr>'; // CHIPUCHIWAKE v1.3（12-14 司さん）：［ポイント］［合計］で見せる数だけ替える（並びは lib のポイントのまま）
     for (const x of r.rows) {
       h += '<tr data-m="' + esc(x.member_id) + '"><td><span class="r-rk">' + (x.rank === null ? '' : x.rank) + '</span>' + N5(x.name) + '</td><td class="' + sign(rkAll ? x.pt10 : x.han10) + '">' + fmtPt(rkAll ? x.pt10 : x.han10) + '</td>' +
         (avg ? '<td>' + (x.n ? avg(x) : '') + '</td>' : '') + '<td>' + x.n + '</td></tr>';
@@ -1573,7 +1573,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       const date = (st.sessions.find((x) => x.session_id === sid) || {}).date;
       // 5w §4（v2.3 §3）：卓ごとの順位は卓ごとに［N回戦 ▾］（その卓の回戦が2つ以上の時）・初めはその卓の今の回戦・どの卓も出る。その回戦の人と半荘だけ・順位はその回戦の半荘の pt の和
       //   チップ・祝儀は回戦に分けられない（卓に1つ）＝ここでは出さない（全体の順位の「うちチップ等」に入っている）
-      h += '<div class="r-tc" id="tTables"><div class="r-tc-h">卓ごとの順位　' + esc(md(date)) + '</div>';
+      h += '<div class="r-tc" id="tTables"><div class="r-tc-h">卓ごとの順位　<span class="r-nw">' + esc(md(date)) + '</span></div>';
       for (const hd of heads) {
         const rs = rounds(st, hd), want = tKai && tKai.get(hd);
         const r = rs.length ? rs.find((x) => x.no === want) || rs[rs.length - 1] : null;
@@ -1602,7 +1602,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const n = tr.ok ? tr.view.rows.filter((r) => r.ok).length : 0;
     if (!tr.ok || !n) { el.innerHTML = h + '<p class="setsumei" id="tNone">まだ半荘がありません</p>'; wireTochu(); return; }
     h += '<div class="seg r-rkv" id="tRkv" role="group" aria-label="順位の表の数"><button type="button" data-rkv="han" aria-pressed="' + !rkAll + '">ポイント</button><button type="button" data-rkv="all" aria-pressed="' + rkAll + '">合計</button></div>';
-    h += '<div class="r-tc" id="tAll"><div class="r-tc-h">この対局の順位（' + (rkAll ? '合計' : 'ポイント') + '・' + n + '半荘）</div><div class="r-tc-wrap"><table><tr><th>順位</th><th>' + (rkAll ? '合計' : 'ポイント') + '</th><th>半荘</th></tr>';
+    h += '<div class="r-tc" id="tAll"><div class="r-tc-h">この対局の順位<span class="r-nw">（' + (rkAll ? '合計' : 'ポイント') + '・' + n + '半荘）</span></div><div class="r-tc-wrap"><table><tr><th>順位</th><th>' + (rkAll ? '合計' : 'ポイント') + '</th><th>半荘</th></tr>';
     for (const x of tr.rows) h += '<tr data-m="' + esc(x.member_id) + '"><td><span class="r-rk">' + (x.rank === null ? '' : x.rank) + '</span>' + N5(x.name) + '</td><td class="' + sign(rkAll ? x.pt10 : x.han10) + '">' + fmtPt(rkAll ? x.pt10 : x.han10) + '</td><td>' + x.n + '</td></tr>';
     el.innerHTML = h + '</table></div></div>'; wireTochu();
   }

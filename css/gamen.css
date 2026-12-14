@@ -380,6 +380,7 @@ html.mj-swband-on .nm-gate { padding-bottom: calc(16px + var(--mj-swband-h)); }
 .r-vday { display: flex; justify-content: flex-start; margin: 0 0 8px; } /* 5v §3：見るだけの日を選ぶ */
 .r-tc { margin: 0 0 12px; padding: 10px; background: var(--c-men); border: 1px solid var(--c-sen); border-radius: 12px; }
 .r-tc-h { margin-bottom: 6px; font-size: 14px; font-weight: 700; }
+.r-nw { display: inline-block; white-space: nowrap; } /* CHIPUCHIWAKE 直し3（12-15 コンサル）：見出しの（…・N半荘）と日付は途中で折らない＝まるごと次の行へ */
 .r-tc-t { margin: 10px 0 4px; font-size: 14px; font-weight: 700; }
 /* NEXT2（league_hyouji_sadame v1.1）：回戦を選ぶ欄（16px・高さ44＝iPhone は16px未満の選ぶ欄で頁が拡大する・app.css .opts select と同じ形）・卓の札の［…］と下の1行 */
 .r-kai { display: flex; justify-content: flex-end; margin: 0 0 8px; }

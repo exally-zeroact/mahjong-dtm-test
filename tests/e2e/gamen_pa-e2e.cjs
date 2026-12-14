@@ -316,7 +316,7 @@ async function run(br, port) {
 const GR = 'js/gamen-room.mjs';
 const MUT = [
   { file: GR, from: "const topB = (table && (LG || !MINE) ? '<button type=\"button\" class=\"btn-s\" id=\"rTochu\">", to: "const topB = (LG && table ? '<button type=\"button\" class=\"btn-s\" id=\"rTochu\">", name: 'TOCHU-FUTSUU［途中経過］はリーグだけ', only: 'P7' },
-  { file: GR, from: "この対局の順位（' + (rkAll ? '合計' : 'ポイント')", to: "この対局の順位（' + ('ポイント')", name: 'TOCHU-FUTSUU［合計］でも見出しはポイント', only: 'P7' },
+  { file: GR, from: "この対局の順位<span class=\"r-nw\">（' + (rkAll ? '合計' : 'ポイント')", to: "この対局の順位<span class=\"r-nw\">（' + ('ポイント')", name: 'TOCHU-FUTSUU［合計］でも見出しはポイント', only: 'P7' },
   { file: GR, from: "fmtPt(rkAll ? x.pt10 : x.han10) + '</td><td>' + x.n", to: "fmtPt(x.pt10) + '</td><td>' + x.n", name: 'TOCHU-FUTSUU［ポイント］でも合計を出す', only: 'P7' },
   { file: GR, from: 'const tr = head ? tableRank(st, head.table_id, { all: rkAll }) : { ok: false };', to: 'const tr = head ? tableRank({ ...st, extras: [] }, head.table_id, { all: rkAll }) : { ok: false };', name: 'TOCHU-FUTSUU 合計にチップを入れない', only: 'P7' },
   { file: GR, from: 'const tr = head ? tableRank(st, head.table_id, { all: rkAll }) : { ok: false };', to: 'const tr = head ? tableRank(st, head.table_id) : { ok: false };', name: 'TOCHU-FUTSUU［合計］でもポイントで並べる', only: 'P7' },
