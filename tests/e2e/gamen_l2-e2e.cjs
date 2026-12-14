@@ -418,6 +418,7 @@ async function run(br, port) {
       await A.pg.selectOption('[data-tkai="' + T(1) + '"]', '1'); await sleep(200);
       ok('L7 卓1 で1回戦を選ぶ＝1回戦の順位（山田が1位）・卓2 はそのまま', (await tcRows(A.pg, 0))[0] === M[0] && JSON.stringify(await tcNames(A.pg)) === JSON.stringify(['卓1', '卓2']) && (await tcRows(A.pg, 1))[0] === M[4], [await tcRows(A.pg, 0), await tcRows(A.pg, 1)]);
       ok('L7 赤帯（入っていない物）を出さない', !((await vtxt(A.pg)) || '').includes('入っていない物'));
+      ok('L7 YOMENAI 全部数えた日は下の1行を出さない', !(await has(A.pg, '#tSkip')) && !(await has(A.pg, '[data-tskip]')));
       await shot(A.pg, 'l7_tochu');
       seedAs('l7', 'u1', [H(U(364), T(2), M.slice(4, 8), [10000, 20000, 30000, 40000])]);
       const t0 = Date.now(); await aizu(A.pg, 'l7');
@@ -455,6 +456,25 @@ async function run(br, port) {
       await A.pg.click('#tRkv [data-rkv="han"]'); await sleep(100);
       ok('L7U［ポイント］に戻す＝初めと同じ', JSON.stringify(await allRows(A.pg)) === JSON.stringify(g), await allRows(A.pg));
       ok('L7U 直し2［ポイント］に戻す＝見出しと卓ごとも初めと同じ', (await txt(A.pg, '#tAll .r-tc-h')) === h1 && JSON.stringify(await tcAll()) === JSON.stringify(tg1), await txt(A.pg, '#tAll .r-tc-h'));
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
+
+    // L7S YOMENAI（12-15 コンサルの止め）：リーグの全体の順位・卓ごとの順位も、数えなかった半荘・合わないチップを表の下に1行（表は出したまま）
+    if (want('L7S')) try { NM = 'L7S';
+      d3SeedK('l7s');
+      seed('l7s', [H(U(365), T(2), M.slice(4, 8), [40000, 30000, 20000, 9000]), { op: 'extra_add', table_id: T(2), member_id: M[4], kind: 'chip', add: 10 }]); // 卓2 に素点の合計 99000 の半荘・チップ +10 だけ
+      const A = await device('L7S', 'u2', seedOf('u2', 'l7s'));
+      await openL(A.pg, 'l7s'); await A.pg.waitForSelector('#rTochu');
+      await A.pg.click('#rTochu'); await A.pg.waitForSelector('#tAll');
+      const st = clone(DB.get('l7s').st); for (const t of st.tables) if (!t.rules) t.rules = LR4;
+      const r = LRK.leagueRank(st, { rank_by: 'pt', complete: true });
+      ok('L7S 前提＝lib が卓2 の sum と extras を skipped に積む', r.ok && JSON.stringify(r.skipped.map((x) => x.table_id + ' ' + (x.what === 'hanchan' ? x.why : x.what))) === JSON.stringify([T(2) + ' sum', T(2) + ' extras']), r.skipped);
+      const BAD = '1半荘が読めません・合計は確定していません', EX = 'チップ等の合計が合いません・合計は確定していません';
+      const sk = () => A.pg.evaluate((t2) => ({ all: (document.querySelector('#tAll #tSkip') || {}).textContent || null, n: document.querySelectorAll('#tAll tr[data-m]').length, t: [...document.querySelectorAll('[data-tskip]')].map((e) => e.dataset.tskip + ' ' + e.textContent), t2 }), T(2));
+      const k1 = await sk();
+      ok('L7S［ポイント］＝全体の表は8人のまま・下に「1半荘が読めません・合計は確定していません」・卓ごとは卓2 の下だけ同じ1行（チップの行は無い）', k1.n === 8 && k1.all === BAD && JSON.stringify(k1.t) === JSON.stringify([T(2) + ' ' + BAD]), k1);
+      await A.pg.click('#tRkv [data-rkv="all"]'); await sleep(150);
+      const k2 = await sk();
+      ok('L7S［合計］＝全体も卓2 もチップ等の行が足される', k2.all === BAD + EX && JSON.stringify(k2.t) === JSON.stringify([T(2) + ' ' + BAD + EX]), k2);
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
     // L8 D3 読めない時（fail-closed）：数を1つも出さず「全部読めていません」＋［もう一度］→ since を付けずに読んで戻る
@@ -994,6 +1014,8 @@ async function run(br, port) {
 
 const G = 'js/gamen-room.mjs';
 const MUT = [
+  { file: G, from: "h += '</table></div>' + skipNote(r.skipped, 'tSkip') + '</div>';", to: "h += '</table></div></div>';", name: 'YOMENAI リーグの全体の順位で読めない半荘を黙って外す（L7S）', only: 'L7S' },
+  { file: G, from: "h += '</table></div>' + skipNote(tr.skipped).replace(", to: "h += '</table></div>' + ''.replace(", name: 'YOMENAI 卓ごとの順位で読めない半荘を黙って外す（L7S）', only: 'L7S' },
   { file: G, from: "const exBig = addS(w.big, -w.hanBig), sub =", to: "const exBig = addS(w.big, 0), sub =", name: 'CHIPUCHIWAKE 祝儀などを合計から引かない（L22U）', only: 'L22U' },
   { file: G, from: "h += sub('r-w-han', 'ポイント', w.hanBig) + sub('r-w-ex', '祝儀など', exBig);", to: "h += sub('r-w-ex', '祝儀など', exBig);", name: 'CHIPUCHIWAKE ポイントの行が無い（L22U）', only: 'L22U' },
   { file: 'lib/room-state.mjs', from: '  dayT.forEach((t, i) => {', to: '  [].forEach((t, i) => {', name: 'LGZENIN 他の卓の窓の人を足さない（L22）', only: 'L22' },

@@ -531,11 +531,11 @@ jobs:
           - { name: a20, script: tests/e2e/gamen_a20-e2e.cjs, yuka: 31 }  # LGSWAP2 止め2 W +2・NINZUU-START +2・NINZUU-KAE +7・全部いらん +2・本番前止め +2・総当たり2 P1 +2・本番前止め2 +1・SIM R3 +1
           - { name: 3x, script: tests/e2e/gamen_3x-e2e.cjs, yuka: 7 }  # 3x 消した人と同じ名＝同じ人か訊く（3x_sadame v2 S1-S11）・DUPNAME S10 +1（今いる名は赤1行・何も足さない）
           - { name: w2a, script: tests/e2e/gamen_w2a-e2e.cjs, yuka: 5 }
-          - { name: l2, script: tests/e2e/gamen_l2-e2e.cjs, yuka: 82 }  # CHIPUCHIWAKE 直し2 L7U +5・LGENDPOS L4 の壊し +1・CHIPUCHIWAKE L7U・L22U の壊し5本で 76・LGZENIN L22 +2・KAISENTAKU L15k +4（L15 の壊しは kaiTakuHtml へ）・LGTAKUWAKE：L9・L12 の壊しを nextOps/nextSend（1枚の頁と共通）へ・pElse は L9b で 65（WebKit 65/65）・LGSEATMARK L9b の壊し4本で 49・ 5w：L7・L9 を書き直し・L12〜L15 を足して 37・TBLPPL L15p の壊し2本で 39・NEXTOFF L12o の壊し2本で 41・STALEPT L13 の壊し4本で 45
+          - { name: l2, script: tests/e2e/gamen_l2-e2e.cjs, yuka: 84 }  # YOMENAI L7S +2・CHIPUCHIWAKE 直し2 L7U +5・LGENDPOS L4 の壊し +1・CHIPUCHIWAKE L7U・L22U の壊し5本で 76・LGZENIN L22 +2・KAISENTAKU L15k +4（L15 の壊しは kaiTakuHtml へ）・LGTAKUWAKE：L9・L12 の壊しを nextOps/nextSend（1枚の頁と共通）へ・pElse は L9b で 65（WebKit 65/65）・LGSEATMARK L9b の壊し4本で 49・ 5w：L7・L9 を書き直し・L12〜L15 を足して 37・TBLPPL L15p の壊し2本で 39・NEXTOFF L12o の壊し2本で 41・STALEPT L13 の壊し4本で 45
           - { name: l7, script: tests/e2e/gamen_l7-e2e.cjs, yuka: 45 }  # LEAGUE-SHUURYOU（定め v11.1 §8 L7 の画面の段）リーグを終える・結果の画面・終えた後の帯
           - { name: a25r, script: tests/e2e/gamen_a25r-e2e.cjs, yuka: 27 }  # FIX2 R16〜R20 の壊しで 27・A33 前に使った名前（a33_sadame v1.1）で +4
           - { name: 2b, script: tests/e2e/gamen_2b-e2e.cjs, yuka: 11 }
-          - { name: pa, script: tests/e2e/gamen_pa-e2e.cjs, yuka: 11 }  # TOCHU-FUTSUU P7 +5・P-a ± は押した時に並びへ（pa_sadame v1.2 §3）
+          - { name: pa, script: tests/e2e/gamen_pa-e2e.cjs, yuka: 15 }  # YOMENAI P8 +4・TOCHU-FUTSUU P7 +5・P-a ± は押した時に並びへ（pa_sadame v1.2 §3）
           - { name: pb, script: tests/e2e/gamen_pb-e2e.cjs, yuka: 10 }  # P-b 同じ名前の人で止まった時に点を捨てない（pb_sadame v5.1 §3）
           - { name: k2, script: tests/e2e/gamen_k2-e2e.cjs, yuka: 11 }  # K-2 変更履歴から取り消す（k2scr_sadame v3.1 §5）・3l F5 K8 で +2・3m F8 で +2・3l F5 再触り K8b で +1
           - { name: a30, script: tests/e2e/gamen_a30-e2e.cjs, yuka: 9 }  # A30 欄の字は全部 16px 以上（iPhone の拡大・司さん 11-29）

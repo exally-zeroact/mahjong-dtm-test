@@ -237,8 +237,27 @@ async function run(br, port) {
       await A.pg.click('#tRkv [data-rkv="all"]'); await sleep(150);
       const g2 = await rows(A.pg), h2 = await txt(A.pg, '#tAll .r-tc-h');
       ok('P7［合計］＝見出し（合計・2半荘）・数は lib の合計（チップ込み）・合計で並べ直す', h2 === 'この対局の順位（合計・2半荘）' && JSON.stringify(g2) === JSON.stringify(wantR(true)) && (await A.pg.$eval('#tRkv [data-rkv="all"]', (e) => e.getAttribute('aria-pressed'))) === 'true', { h2, g2, w: wantR(true) });
+      ok('P7 YOMENAI 全部数えた対局は下の1行を出さない', !(await has(A.pg, '#tSkip')));
       await A.pg.click('#barBack'); await roomReady(A.pg);
       ok('P7 戻る＝対局の頁', await has(A.pg, '#rTochu'));
+    });
+    // P8 YOMENAI（12-15 コンサルの止め＝読めない半荘・合わないチップを黙って外さない）：順位の表は出したまま、表の下に1行（点がまだ／読めません・合計は確定していません／チップ等は［合計］だけ）
+    await step('P8', async () => {
+      mkRoom('p8');
+      DB.get('p8').st = stOf([{ op: 'hanchan_start', hanchan_id: 'h2', table_id: 't1', seats: M, cells: [35000, 25000, 30000, 9000] }, { op: 'hanchan_start', hanchan_id: 'h3', table_id: 't1', seats: M, cells: [40000, null, null, null] },
+        { op: 'extra_add', table_id: 't1', member_id: 'm4', kind: 'chip', add: 10 }]); // h1 だけ数える・h2＝素点の合計 99000・h3＝点がまだ・チップ +10 だけ（合計が合わない）
+      const st = clone(DB.get('p8').st); for (const t of st.tables) if (!t.rules) t.rules = RULES;
+      const LRK = await import(pathToFileURL(path.join(ROOT, 'lib/league-rank.mjs')).href);
+      const tr = LRK.tableRank(st, 't1');
+      ok('P8 前提＝lib が h2（sum）・h3（cells）・チップ（extras）を skipped に積む', tr.ok && JSON.stringify(tr.skipped.map((x) => x.what === 'hanchan' ? x.why : x.what)) === JSON.stringify(['sum', 'cells', 'extras']), tr.skipped);
+      const A = await device('PA8', 'u1', seedOf('u1', [rowOf('p8', 'u1', 9)]));
+      await openR(A.pg, 'p8'); await roomReady(A.pg);
+      await A.pg.click('#rTochu'); await A.pg.waitForSelector('#tAll');
+      const n1 = await A.pg.evaluate(() => document.querySelectorAll('#tAll tr[data-m]').length), s1 = await txt(A.pg, '#tAll #tSkip');
+      ok('P8［ポイント］＝表は出したまま（4人・1半荘）・下に「1半荘は点がまだです（順位に入れていません）」「1半荘が読めません・合計は確定していません」・チップの行は無い', n1 === 4 && (await txt(A.pg, '#tAll .r-tc-h')) === 'この対局の順位（ポイント・1半荘）' && s1 === '1半荘は点がまだです（順位に入れていません）1半荘が読めません・合計は確定していません', { n1, s1 });
+      await A.pg.click('#tRkv [data-rkv="all"]'); await sleep(150);
+      const s2 = await txt(A.pg, '#tAll #tSkip');
+      ok('P8［合計］＝チップ等の合計が合いません・合計は確定していません も出る', s2 === s1 + 'チップ等の合計が合いません・合計は確定していません', s2);
     });
     await step('P2', async () => {
       mkRoom('p2');
@@ -320,6 +339,10 @@ const MUT = [
   { file: GR, from: "fmtPt(rkAll ? x.pt10 : x.han10) + '</td><td>' + x.n", to: "fmtPt(x.pt10) + '</td><td>' + x.n", name: 'TOCHU-FUTSUU［ポイント］でも合計を出す', only: 'P7' },
   { file: GR, from: 'const tr = head ? tableRank(st, head.table_id, { all: rkAll }) : { ok: false };', to: 'const tr = head ? tableRank({ ...st, extras: [] }, head.table_id, { all: rkAll }) : { ok: false };', name: 'TOCHU-FUTSUU 合計にチップを入れない', only: 'P7' },
   { file: GR, from: 'const tr = head ? tableRank(st, head.table_id, { all: rkAll }) : { ok: false };', to: 'const tr = head ? tableRank(st, head.table_id) : { ok: false };', name: 'TOCHU-FUTSUU［合計］でもポイントで並べる', only: 'P7' },
+  { file: GR, from: "el.innerHTML = h + '</table></div>' + skipNote(tr.skipped, 'tSkip') + '</div>'; wireTochu(); // YOMENAI", to: "el.innerHTML = h + '</table></div></div>'; wireTochu();", name: 'YOMENAI 普通の対局で読めない半荘を黙って外す', only: 'P8' },
+  { file: GR, from: "cells = hs.filter((x) => x.why === 'cells').length", to: "cells = hs.filter((x) => x.why === 'cellsX').length", name: 'YOMENAI 点がまだの半荘も読めないと言う', only: 'P8' },
+  { file: GR, from: "if (rkAll && list.some((x) => x.what === 'extras'))", to: "if (list.some((x) => x.what === 'extras'))", name: 'YOMENAI［ポイント］でもチップの行を出す', only: 'P8' },
+  { file: GR, from: "if (bad) t.push(bad + '半荘が読めません・合計は確定していません');", to: "", name: 'YOMENAI 読めない半荘の行が無い', only: 'P8' },
   { file: GR, from: "if (!st.needs_upload) { addOpen(table.table_id, mid, kind, add); keep(OUTR, outbox); }", to: "if (!st.needs_upload) { addOpen(table.table_id, mid, kind, add); }", name: '押した時に並びを保存しない（記憶だけ＝今の形）', only: 'P1,P2' },
   { file: GR, from: "    if (outbox[0].open) return; // P-a", to: "    // P-a", name: 'open の組でも送る', only: 'P2' },
   { file: GR, from: "if (!(last && last.open && !last.sent_at && !last.held))", to: "if (!(last && !last.sent_at && !last.held))", name: '閉じた組に足す', only: 'P4' },
