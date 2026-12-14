@@ -41,6 +41,7 @@ const KEEP = [
   ["js/gamen-room.mjs","catch (e) { res = { error: { message: String((e && e.message) || e) } }; }"],
   ["js/gamen-room.mjs","'<button class=\"btn btn-main\" id=\"rNdSend\">名前を変えて送る</button><button class=\"btn btn-line\" id=\"rNdDrop\">捨てる（' + nm + 'さんの点は入りません）</button></div>';"],
   ["js/gamen-room.mjs","h += '<div class=\"r-tc\" id=\"tAll\"><div class=\"r-tc-h\">全体の順位　' + esc(lgName) + '（' + rbH + '・' + r.count + '半荘）</div><div class=\"r-tc-wrap\"><table><tr><th>順位</th><th>' + (rkAll ? '合計' : 'ポイント') + '</th>' + (avg ? '<th>' + rbH + '</th>' : '') + '<th>半荘</th></tr>'; // CHIPUCHIWAKE v1.3（12-14 司さん）：［ポイント］［合計］で見せる数だけ替える（並びは lib のポイントのまま）"], // CHIPUCHIWAKE v1.3＋直し2 全体の順位の頭（名前・数だけ・切り替えで見出しだけ替わる）
+  ["js/gamen-room.mjs","h += '<div class=\"r-tc\" id=\"tAll\"><div class=\"r-tc-h\">この対局の順位（' + (rkAll ? '合計' : 'ポイント') + '・' + n + '半荘）</div><div class=\"r-tc-wrap\"><table><tr><th>順位</th><th>' + (rkAll ? '合計' : 'ポイント') + '</th><th>半荘</th></tr>';"], // TOCHU-FUTSUU v1 普通の対局の途中経過の頭（名前・数だけ）
   ["js/gamen-room.mjs","h += '<button type=\"button\" class=\"r-tk\" data-tk=\"' + esc(t.table_id) + '\" aria-pressed=\"' + (t.table_id === on) + '\">' + esc(t.label || '卓') + (alt ? '<small>（' + esc(playersLabel(chainLast(t).rules)) + '）</small>' : '') + '</button>';"],
   ["js/gamen-room.mjs","if (mb0) h += '<div class=\"r-red\" id=\"rMochiBack\"><b>' + esc(mb0.name) + 'さんは前に名簿から消した人です。同じ人ですか？</b></div><button type=\"button\" class=\"btn btn-main\" id=\"mBack\"' + (mochiBackH.busy ? ' disabled' : '') + '>同じ人（' + esc(mb0.name) + 'を戻す）</button><button type=\"button\" class=\"btn btn-line\" id=\"mOther\">別の人（名前を変えて登録 例：' + esc(mb0.name) + '2）</button>' + (mochiBackH.msg ? '<p class=\"err\" id=\"mBackErr\">' + esc(mochiBackH.msg) + '</p>' : '');"],
   ["js/gamen-room.mjs","const cellsWho = (hid, seats) => { const h = st.hanchans.find((x) => x.hanchan_id === hid); const nm = h && Array.isArray(seats) ? seats.map((i) => nameOf(h.seats[i])).filter(Boolean) : []; return nm.length ? '（' + nm.join('・') + '）' : ''; };"],
@@ -119,7 +120,7 @@ function leaks(files) {
   return out;
 }
 console.log('err-ji-sites（6つの形・js/ と lib/）');
-ok('KEEP は 43 行・OLD は 33 行', KEEP.length === 43 && OLD.length === 33, KEEP.length + '/' + OLD.length);
+ok('KEEP は 44 行・OLD は 33 行', KEEP.length === 44 && OLD.length === 33, KEEP.length + '/' + OLD.length);
 const tree = readTree();
 ok('js/ と lib/ を読んだ', Object.keys(tree).some((k) => k.startsWith('js/')) && Object.keys(tree).some((k) => k.startsWith('lib/')));
 const now = leaks(tree);

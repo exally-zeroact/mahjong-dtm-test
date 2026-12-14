@@ -1305,7 +1305,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     shownTag = tagKey();
     // SHARE v2.1 §2-1：bar の下の右寄せに［共有］（部屋なしは持ち主で端末だけの写しが無い時・shared は開いた部屋）。VIEW・終えた部屋は出さない
     const shareOk = !!onShare && !shut() && !(room.kind === 'solo' && (room.owner !== true || st.needs_upload));
-    const topB = (LG && table ? '<button type="button" class="btn-s" id="rTochu">途中経過</button>' : '') + (shareOk ? '<button type="button" class="btn-s" id="rShareTop"' + (shareWait ? ' disabled' : '') + '>共有</button>' : '');
+    const topB = (table && (LG || !MINE) ? '<button type="button" class="btn-s" id="rTochu">途中経過</button>' : '') /* TOCHU-FUTSUU v1：普通の対局にも（戦績の自分の回戦だけの見るだけ＝MINE は出さない） */ + (shareOk ? '<button type="button" class="btn-s" id="rShareTop"' + (shareWait ? ' disabled' : '') + '>共有</button>' : '');
     let h = viewDayHtml() + (topB ? '<div class="r-tochu-top">' + topB + '</div>' : '') + (shareOk && shareMsg ? '<p class="r-check bad" id="rShareMsg">' + esc(shareMsg) + '</p>' : '') + takuHtml() + '<div class="r-top"><span>' + esc(md(v.date)) + '・' + rateText(v.rate) + '</span>' + liveTag() + (rirekiOk() && !(VIEW && LG) ? '<button type="button" class="btn-s" id="rRireki">対局履歴</button>' : '') + '</div>' + bandsHtml() + noteHtml; // v7.1 §3（12-02）：名前の帯（F7 v4 M3）は外した＝戦績は名前ごと・本人を決めない
     if (isAlt(table)) h += '<div class="r-white" id="rAltObi">' + esc(playersLabel(chainLast(table).rules)) + 'の卓（リーグのもう一方のルール）</div>';
     h += mochiHtml(v); // mochi §4・§6-1：▾ は表の有る無しに関わらず点の表の上（右）
@@ -1562,6 +1562,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     else if (FROM_LIST) bar({ back: lg && typeof lg.name === 'string' && lg.name ? lg.name : ROOM_DEFAULT, onBack: toList, title: '途中経過' }); // LGFIX v4 F2
     else bar({ back: head ? head.label || '卓' : '対局', onBack: toRoom, title: '途中経過' });
     shownTag = tagKey();
+    if (!LG) { tochuFutsuu(head); return; } // TOCHU-FUTSUU v1（12-14 司さん「途中経過も普通の対局にもつけろ」）：この対局の順位だけ
     const lgName = lg && typeof lg.name === 'string' && lg.name ? lg.name : ROOM_DEFAULT;
     let h = '<div class="r-top"><span>' + esc(lgName) + '</span>' + liveTag() + '</div>' + bandsHtml();
     const rk = rankOut(); h += rk.h; // LGEND P2：結果の画面と同じ部品（順位の表は1か所＝壊しも1か所に当たる）
@@ -1592,6 +1593,18 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       h += '</div>';
     }
     el.innerHTML = h; wireTochu();
+  }
+  // TOCHU-FUTSUU v1（mahjong_tochufutsuu_sadame）：普通の対局＝この卓の鎖まるごとの順位（lib tableRank・チップ等込み）・［ポイント］［合計］は数だけ替える・並びは lib のポイント（cmpBy pt＝リーグと同じ1行）
+  function tochuFutsuu(head) {
+    const v = head ? chainView(st, head.table_id) : null;
+    let h = '<div class="r-top"><span>' + esc(md(v ? v.date : today())) + '・' + rateText(v ? v.rate : null) + '</span>' + liveTag() + '</div>' + bandsHtml();
+    const tr = head ? tableRank(st, head.table_id, { all: rkAll }) : { ok: false }; // 司さん「並べなおせや」：［合計］は合計で並べる
+    const n = tr.ok ? tr.view.rows.filter((r) => r.ok).length : 0;
+    if (!tr.ok || !n) { el.innerHTML = h + '<p class="setsumei" id="tNone">まだ半荘がありません</p>'; wireTochu(); return; }
+    h += '<div class="seg r-rkv" id="tRkv" role="group" aria-label="順位の表の数"><button type="button" data-rkv="han" aria-pressed="' + !rkAll + '">ポイント</button><button type="button" data-rkv="all" aria-pressed="' + rkAll + '">合計</button></div>';
+    h += '<div class="r-tc" id="tAll"><div class="r-tc-h">この対局の順位（' + (rkAll ? '合計' : 'ポイント') + '・' + n + '半荘）</div><div class="r-tc-wrap"><table><tr><th>順位</th><th>' + (rkAll ? '合計' : 'ポイント') + '</th><th>半荘</th></tr>';
+    for (const x of tr.rows) h += '<tr data-m="' + esc(x.member_id) + '"><td><span class="r-rk">' + (x.rank === null ? '' : x.rank) + '</span>' + N5(x.name) + '</td><td class="' + sign(rkAll ? x.pt10 : x.han10) + '">' + fmtPt(rkAll ? x.pt10 : x.han10) + '</td><td>' + x.n + '</td></tr>';
+    el.innerHTML = h + '</table></div></div>'; wireTochu();
   }
   function wireTochu() {
     const q = (s) => el.querySelector(s);

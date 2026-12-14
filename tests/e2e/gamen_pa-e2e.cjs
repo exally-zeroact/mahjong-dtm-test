@@ -216,6 +216,30 @@ async function run(br, port) {
       const o = await ls(A.pg, OUT('u1', 'p1'));
       ok('P1 送った後の並びは空・open の印は残らない', Array.isArray(o) && o.length === 0, o);
     });
+    // P7 TOCHU-FUTSUU v1（mahjong_tochufutsuu_sadame）：普通の対局にも［途中経過］・この対局の順位＝lib tableRank（［ポイント］han10・［合計］pt10）・並びはポイントのまま・戻るは対局へ
+    await step('P7', async () => {
+      mkRoom('p7');
+      DB.get('p7').st = stOf([{ op: 'hanchan_start', hanchan_id: 'h2', table_id: 't1', seats: M, cells: [35000, 25000, 30000, 10000] },
+        { op: 'extra_add', table_id: 't1', member_id: 'm4', kind: 'chip', add: 20 }, { op: 'extra_add', table_id: 't1', member_id: 'm1', kind: 'chip', add: -20 }]);
+      const st = clone(DB.get('p7').st); for (const t of st.tables) if (!t.rules) t.rules = RULES;
+      const LRK = await import(pathToFileURL(path.join(ROOT, 'lib/league-rank.mjs')).href);
+      const tr = LRK.tableRank(st, 't1'), trA = LRK.tableRank(st, 't1', { all: true });
+      const fmt = (p) => (p > 0 ? '+' : p < 0 ? '−' : '') + (Math.abs(p) / 10).toFixed(1);
+      const wantR = (all) => ((all ? trA : tr).ok ? (all ? trA : tr).rows.map((x) => x.name + ' ' + fmt(all ? x.pt10 : x.han10) + ' ' + x.n) : ['lib ' + tr.err]);
+      const rows = (pg) => pg.evaluate(() => [...document.querySelectorAll('#tAll tr[data-m]')].map((r) => { const td = r.querySelectorAll('td'); return td[0].textContent.replace(/^\d+/, '') + ' ' + td[1].textContent + ' ' + td[2].textContent; }));
+      const A = await device('PA7', 'u1', seedOf('u1', [rowOf('p7', 'u1', 9)]));
+      await openR(A.pg, 'p7'); await roomReady(A.pg);
+      ok('P7 普通の対局にも［途中経過］', (await txt(A.pg, '#rTochu')) === '途中経過');
+      await A.pg.click('#rTochu'); await A.pg.waitForSelector('#tAll');
+      const g = await rows(A.pg), h1 = await txt(A.pg, '#tAll .r-tc-h');
+      ok('P7 前提＝lib の順位が出せる・m4 のチップで合計の並びとポイントの並びが違う', tr.ok && trA.ok && JSON.stringify(tr.rows.map((x) => x.member_id)) !== JSON.stringify(trA.rows.map((x) => x.member_id)), [tr, trA]);
+      ok('P7［ポイント］＝この対局の順位（ポイント・2半荘）・数と並びは lib', h1 === 'この対局の順位（ポイント・2半荘）' && JSON.stringify(g) === JSON.stringify(wantR(false)) && !(await has(A.pg, '#tTables')), { h1, g, w: wantR(false) });
+      await A.pg.click('#tRkv [data-rkv="all"]'); await sleep(150);
+      const g2 = await rows(A.pg), h2 = await txt(A.pg, '#tAll .r-tc-h');
+      ok('P7［合計］＝見出し（合計・2半荘）・数は lib の合計（チップ込み）・合計で並べ直す', h2 === 'この対局の順位（合計・2半荘）' && JSON.stringify(g2) === JSON.stringify(wantR(true)) && (await A.pg.$eval('#tRkv [data-rkv="all"]', (e) => e.getAttribute('aria-pressed'))) === 'true', { h2, g2, w: wantR(true) });
+      await A.pg.click('#barBack'); await roomReady(A.pg);
+      ok('P7 戻る＝対局の頁', await has(A.pg, '#rTochu'));
+    });
     await step('P2', async () => {
       mkRoom('p2');
       const A = await device('PA2', 'u1', seedOf('u1', [rowOf('p2', 'u1', 9)]));
@@ -291,6 +315,11 @@ async function run(br, port) {
 
 const GR = 'js/gamen-room.mjs';
 const MUT = [
+  { file: GR, from: "const topB = (table && (LG || !MINE) ? '<button type=\"button\" class=\"btn-s\" id=\"rTochu\">", to: "const topB = (LG && table ? '<button type=\"button\" class=\"btn-s\" id=\"rTochu\">", name: 'TOCHU-FUTSUU［途中経過］はリーグだけ', only: 'P7' },
+  { file: GR, from: "この対局の順位（' + (rkAll ? '合計' : 'ポイント')", to: "この対局の順位（' + ('ポイント')", name: 'TOCHU-FUTSUU［合計］でも見出しはポイント', only: 'P7' },
+  { file: GR, from: "fmtPt(rkAll ? x.pt10 : x.han10) + '</td><td>' + x.n", to: "fmtPt(x.pt10) + '</td><td>' + x.n", name: 'TOCHU-FUTSUU［ポイント］でも合計を出す', only: 'P7' },
+  { file: GR, from: 'const tr = head ? tableRank(st, head.table_id, { all: rkAll }) : { ok: false };', to: 'const tr = head ? tableRank({ ...st, extras: [] }, head.table_id, { all: rkAll }) : { ok: false };', name: 'TOCHU-FUTSUU 合計にチップを入れない', only: 'P7' },
+  { file: GR, from: 'const tr = head ? tableRank(st, head.table_id, { all: rkAll }) : { ok: false };', to: 'const tr = head ? tableRank(st, head.table_id) : { ok: false };', name: 'TOCHU-FUTSUU［合計］でもポイントで並べる', only: 'P7' },
   { file: GR, from: "if (!st.needs_upload) { addOpen(table.table_id, mid, kind, add); keep(OUTR, outbox); }", to: "if (!st.needs_upload) { addOpen(table.table_id, mid, kind, add); }", name: '押した時に並びを保存しない（記憶だけ＝今の形）', only: 'P1,P2' },
   { file: GR, from: "    if (outbox[0].open) return; // P-a", to: "    // P-a", name: 'open の組でも送る', only: 'P2' },
   { file: GR, from: "if (!(last && last.open && !last.sent_at && !last.held))", to: "if (!(last && !last.sent_at && !last.held))", name: '閉じた組に足す', only: 'P4' },
