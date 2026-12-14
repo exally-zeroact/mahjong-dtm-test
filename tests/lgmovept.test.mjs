@@ -183,7 +183,7 @@ function selfTest() {
     ['kai を見ない（半荘の新しさだけで家の卓）', 'if (kt !== kb) { if (kt > kb) best = t; continue; }', ''],
     ['別の日の卓も足す', 'const dayT = st.tables.filter((t) => t.session_id === sid && !t.voided);', 'const dayT = st.tables.filter((t) => !t.voided);'],
     ['区切った前の卓に残った席も見る', 'const ends = dayT.filter((t) => t.next_table_id == null);', 'const ends = dayT;'],
-    ['LGZENIN：日の他の卓の人を足さない', "  dayT.forEach((t, i) => {\r\n    for (const w of (dayV[i] ? dayV[i].windows : [])) if (!ids.includes(w.member_id)) ids.push(w.member_id);", "  dayT.forEach((t, i) => {\r\n    for (const w of []) if (!ids.includes(w.member_id)) ids.push(w.member_id); if (1) return;"],
+    ['LGZENIN：日の他の卓の人を足さない', "    for (const w of (dayV[i] ? dayV[i].windows : [])) if (!ids.includes(w.member_id)) ids.push(w.member_id);", "    for (const w of []) if (!ids.includes(w.member_id)) ids.push(w.member_id); if (1) return;"],
     ['LGZENIN：B を席だけから集める（額に入る人が漏れる＝止め1）', 'for (const w of (dayV[i] ? dayV[i].windows : [])) if (!ids.includes(w.member_id))', 'for (const w of []) if (!ids.includes(w.member_id))'],
     ['LGZENIN：B に other を付けない', 'if (ii >= nA) {', 'if (false) {'],
   ];
