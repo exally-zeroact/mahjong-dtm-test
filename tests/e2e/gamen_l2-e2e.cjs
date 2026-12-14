@@ -749,8 +749,8 @@ async function run(br, port) {
       await A.pg.goto(`http://127.0.0.1:${port}/taikyoku.html?room=l15&league=${LID}&view=1`); await A.pg.waitForSelector('#vRoom .r-top');
       await waitFor(() => has(A.pg, '.r-kai-h'), 5000);
       const hk = await A.pg.evaluate(() => [...document.querySelectorAll('#vRoom .r-kai-h')].map((e) => e.textContent));
-      ok('L15 見出し＝1回戦・2回戦（縦）・表が2つ', JSON.stringify(hk) === JSON.stringify(['1回戦', '2回戦']) && (await A.pg.$$('#vRoom .r-hyou')).length === 2, hk);
-      ok('L15 行＝1回戦 1回／2回戦 1回・2回（回戦の中の番号）', JSON.stringify(await nos(A.pg)) === JSON.stringify(['1回', '1回', '2回']), await nos(A.pg));
+      ok('L15 見出し＝1回戦・2回戦（縦）・表は回戦の卓ごと（TAKUSWIPE：1回戦 卓1・卓2／2回戦 卓1＝3つ）', JSON.stringify(hk) === JSON.stringify(['1回戦', '2回戦']) && (await A.pg.$$('#vRoom .r-hyou')).length === 3, hk);
+      ok('L15 行＝1回戦 卓1 1回・卓2 1回／2回戦 卓1 1回・2回（回戦の中の番号）', JSON.stringify(await nos(A.pg)) === JSON.stringify(['1回', '1回', '1回', '2回']), await nos(A.pg));
       ok('L15 見るだけ＝入れる釦も［次の対局へ］も無い（L が開いても）・▾ なし', !(await has(A.pg, '#rAdd')) && !(await has(A.pg, '#rNext')) && !(await has(A.pg, '#vRoom select')));
       await shot(A.pg, 'l15_view');
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
