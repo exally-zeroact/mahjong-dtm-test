@@ -430,10 +430,12 @@ async function run(br, port) {
       const rr = (i) => (DB.get('r7').st.tables.find((t) => t.table_id === ta[i].table_id) || { rules: {} }).rules;
       ok('LGMIX T7 倉庫の卓5は 4人（yon3 無し）・卓6は 3人', rr(1).players === 4 && !rr(1).yon3 && rr(2).players === 3, [rr(1), rr(2)]);
       // 途中の人数替え（A35 §3-2）：主の卓1で［4人3打ち］を押すと始まりは rules_alt2（持ち点 35000）
+      await A.pg.waitForFunction(() => document.querySelectorAll('#rTaku [data-tk]').length === 6, null, { timeout: 8000 }).catch(() => {}); // 卓4〜6 を足した知らせが画面に届いてから（届く前に開くと、後の描き直しでルールの欄が閉じる＝CI の WebKit で値 ""・57c7c11 CI 49261164414）
       await tapTab(A.pg, T(1));
       await A.pg.click('#barR'); await A.pg.waitForSelector('#rRules');
       await A.pg.click('#rRules [data-players=\'"4y"\']');
       await A.pg.click('#rRules [data-open="ps"]'); await A.pg.waitForSelector('#rStart');
+      await A.pg.waitForFunction(() => ((document.getElementById('rStart') || {}).value || '') !== '', null, { timeout: 5000 }).catch(() => {}); // CI の WebKit で欄が出た直後に読むと値が "" の時がある（57c7c11 CI 49261164414）＝入るまで待つ（入らなければ下の ok が赤）
       const sp = await A.pg.evaluate(() => (document.getElementById('rStart') || {}).value || '');
       ok('LGMIX T7 リーグの日に途中で4人3打ちへ替えると持ち点はその日の rules_alt2（35,000）', sp.replace(/[^0-9]/g, '') === '35000', sp);
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
