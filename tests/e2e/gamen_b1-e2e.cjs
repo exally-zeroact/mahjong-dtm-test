@@ -127,10 +127,10 @@ async function run(br, port) {
     ['前の版の控えを書く', 'js/gamen-room.mjs', '      picking = null;\n      pickedK.add(t.table_id);', '      picking = null; save(SEATS(uid, rid), { table_id: table.table_id, seats });\n      pickedK.add(t.table_id);'],
     ['前の版の控えを消さない', 'js/gamen-room.mjs', 'try { localStorage.removeItem(SEATS(uid, rid)); }', 'try { }'],
     ['窓を windows だけで描く', 'js/gamen-room.mjs', 'for (const w of seatWin(v)) {', 'for (const w of v.windows) {'],
-    ['窓の門を windows だけに', 'js/gamen-room.mjs', 'if (v.windows.length || v.seatPeople.length) h += renderWindows(v);', 'if (v.windows.length) h += renderWindows(v);'],
+    ['窓の門を windows だけに', 'js/gamen-room.mjs', 'if (!MINE && (v.windows.length || v.seatPeople.length)) h += renderWindows(v);', 'if (!MINE && (v.windows.length)) h += renderWindows(v);'],
     ['並べを windows が先に', 'js/gamen-room.mjs', 'return colOrder(v, out);', 'return v.windows.slice().concat(v.seatPeople.filter((p) => !byId.has(p.member_id)).map(zero));'],
     ['半荘が在っても送る', 'js/gamen-room.mjs', 'if (!nonL(t) && (none(ch) || (none([t.table_id]) && cn(t.seats || []) !== cn(seats)))) {', 'if (!nonL(t)) {'],
-    ['席だけの卓で精算を出す', 'js/gamen-room.mjs', 'if (v.windows.length) h += renderCheck(v)', 'if (v.windows.length || v.seatPeople.length) h += renderCheck(v)'],
+    ['席だけの卓で精算を出す', 'js/gamen-room.mjs', 'if (v.windows.length && !MINE) h += renderCheck(v)', 'if ((v.windows.length || v.seatPeople.length) && !MINE) h += renderCheck(v)'],
     ['needs_upload でも並びに積む', 'js/gamen-room.mjs', 'if (!st.needs_upload) { outbox.push', 'if (true) { outbox.push'],
   ];
   let red = 0;
