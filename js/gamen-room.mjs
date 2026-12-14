@@ -1342,6 +1342,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     hyouAll(el); // BIG8-YOMU（12-12 コンサル「読めん」）：表の数は 10px より小さくしない＝4人の表に入らない時は人を縦に並べる形（.r-stk）
     const wrap = el.querySelector('.r-hyou-wrap');
     if (wrap) wrap.scrollTop = wrap.scrollHeight;
+    keepPressed(el); // TAKUSCROLL：卓の札の行は選んだ釦が見える所まで横に送る
     wireRoom(); wireBands(); wireLgEnd('r');
   }
   /* ── L §1 A25（l_sadame v1.3）：卓を消す・戻す＝L だけ・その日が締まっていない時（締めた日は頁の下を出さない＝釦も出ない）。
@@ -1437,9 +1438,9 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       const c = d.filter((x) => { const r = x.rs[no - 1]; return r && r.liveIds.length && (!MINE || r.liveIds.some((id) => MINE.has(id))); });
       if (!c.length) continue;
       const pk = kaiPick.get(no), x = c.find((y) => y.t.table_id === pk) || c.find((y) => y.t.table_id === on) || c[0];
-      const r = x.rs[no - 1];
-      const tb = (x.t.table_id === on ? renderTable(mineV(kaiView(v, r, x.rs))) : renderTable({ ...mineV(kaiView(chainView(st, x.t.table_id), r, x.rs)), tid: x.t.table_id, noMochi: true })) || '<p class="r-hint">半荘なし</p>'; // 開いた卓は今までの表（席の人・枚）のまま
-      h += '<section class="r-kt-kai" data-kai="' + no + '"><div class="r-kt-h"><p class="sec r-kai-h">' + no + '回戦</p><span class="r-kt-bs">' + c.map((y) => '<button type="button" class="btn-s r-kt" data-kai="' + no + '" data-tk="' + esc(y.t.table_id) + '" aria-pressed="' + (y === x) + '">' + esc(y.t.label || '卓') + '</button>').join('') + '</span></div>' + tb + '</section>';
+      // TAKUSWIPE（司さん 12-14「N回戦のよこのボタンはその卓の数字が出るようにだけして、卓はスクロールで動かして」）：横は今見えている卓の名だけ・点の表は1卓ずつ指で左右（wireKaiSw が名を替える）
+      const pg = c.map((y) => { const r = y.rs[no - 1]; const tb = (y.t.table_id === on ? renderTable(mineV(kaiView(v, r, y.rs))) : renderTable({ ...mineV(kaiView(chainView(st, y.t.table_id), r, y.rs)), tid: y.t.table_id, noMochi: true })) || '<p class="r-hint">半荘なし</p>'; return '<div class="r-kt-pg" data-tk="' + esc(y.t.table_id) + '" data-nm="' + esc(y.t.label || '卓') + '">' + tb + '</div>'; }).join(''); // 開いた卓は今までの表（席の人・枚）のまま
+      h += '<section class="r-kt-kai" data-kai="' + no + '"><div class="r-kt-h"><p class="sec r-kai-h">' + no + '回戦</p><span class="r-kt-nm" data-kai="' + no + '">' + esc(x.t.label || '卓') + '</span></div><div class="r-kt-sw" data-kai="' + no + '" data-at="' + esc(x.t.table_id) + '">' + pg + '</div></section>';
     }
     return h || '<p class="r-hint">半荘なし</p>';
   }
@@ -1600,15 +1601,23 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const cur = table ? table.session_id : null;
     return '<div class="r-vday"><select class="s-sel" id="rDay" aria-label="日を選ぶ">' + ss.map((s, i) => ({ s, i })).reverse().map(({ s, i }) => '<option value="' + esc(s.session_id) + '"' + (s.session_id === cur ? ' selected' : '') + '>' + esc(md(s.date) || (i + 1) + '日目') + (s.place ? `（${esc(s.place)}）` : '') + '</option>').join('') + '</select></div>';
   }
+  function keepPressed(root) {
+    for (const sc of root.querySelectorAll('#rTkSc')) {
+      const b = sc.querySelector('[aria-pressed="true"]'); if (!b || sc.scrollWidth <= sc.clientWidth + 1) continue;
+      const a = sc.getBoundingClientRect(), c = b.getBoundingClientRect();
+      if (c.left < a.left) sc.scrollLeft += c.left - a.left - 8; else if (c.right > a.right) sc.scrollLeft += c.right - a.right + 8;
+    }
+  }
   function takuHtml() {
     if (!LG || !table) return '';
     const sid = table.session_id, on = tableChain(st, table.table_id)[0];
     const heads = dayHeads(sid).filter((t) => { if (!MINE) return true; const ids = new Set(tableChain(st, t.table_id)); return st.hanchans.some((x) => ids.has(x.table_id) && !x.voided && MINE.has(x.hanchan_id)); }); // HISTMINE：その人が座っていない卓の札は出さない
-    let h = '<div class="r-taku" id="rTaku">';
+    let h = '<div class="r-taku" id="rTaku"><div class="r-tk-sc" id="rTkSc">'; // TAKUSCROLL（司さん 12-14「左右にスクロールで卓を動かせん？」）：卓の札は折り返さず1行・指で左右（選んだ卓は見える所へ寄せる・keepPressed）。［＋卓］［消す］［人を替える］は流れの外で隠れない
     for (const t of heads) {
       const alt = isAlt(chainLast(t));
       h += '<button type="button" class="r-tk" data-tk="' + esc(t.table_id) + '" aria-pressed="' + (t.table_id === on) + '">' + esc(t.label || '卓') + (alt ? '<small>（' + esc(playersLabel(chainLast(t).rules)) + '）</small>' : '') + '</button>';
     }
+    h += '</div>';
     const canAdd = isL() && !shut() && lgDay(table);
     const del = takuCan(sid);
     if (canAdd || del) h += '<span class="r-tk-end">'; // TKDEL（12-12 コンサル）：［＋卓］と［消す］は1かたまり＝折れる時も離れない
@@ -3685,7 +3694,11 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (q('#rTakuAlt2')) q('#rTakuAlt2').onclick = () => addTaku('alt2');
     if (q('#rTochu')) q('#rTochu').onclick = () => { page = 'tochu'; render(); };
     if (q('#rRireki')) q('#rRireki').onclick = () => { page = 'rireki'; render(); }; // RIREKI
-    for (const b of el.querySelectorAll('.r-kt')) b.onclick = () => { kaiPick.set(Number(b.dataset.kai), b.dataset.tk); render(); }; // KAISENTAKU
+    for (const sw of el.querySelectorAll('.r-kt-sw')) { // TAKUSWIPE：開いた時は選んだ卓の表へ送る・指で動かしたら横の卓の名と選んだ卓（読み直しまで）を替える
+      const no = Number(sw.dataset.kai), nm = el.querySelector('.r-kt-nm[data-kai="' + no + '"]'), pgs = [...sw.children];
+      const at = pgs.find((x) => x.dataset.tk === sw.dataset.at); if (at) sw.scrollLeft = at.offsetLeft - pgs[0].offsetLeft;
+      sw.onscroll = () => { const x = sw.scrollLeft; let best = pgs[0]; for (const q of pgs) if (Math.abs(q.offsetLeft - pgs[0].offsetLeft - x) < Math.abs(best.offsetLeft - pgs[0].offsetLeft - x)) best = q; if (nm && nm.textContent !== best.dataset.nm) nm.textContent = best.dataset.nm; kaiPick.set(no, best.dataset.tk); };
+    }
     if (q('#rShareTop')) q('#rShareTop').onclick = async () => { // SHARE v2.1 §2-4：2度押しは1回（押している間は止める）
       if (shareWait) return;
       shareWait = true; shareMsg = null; render();

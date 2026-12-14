@@ -739,9 +739,9 @@ async function run(br, port) {
       await P.pg.goto(urlM(U(1643)));
       await P.pg.waitForSelector('#rTaku [data-tk]'); await waitFor(async () => ((await txt(P.pg, '#vRoom')) || '').includes('44,100'), 6000); await sleep(600);
       const bodyM = (await txt(P.pg, '#vRoom')) || '';
-      const ktM = await P.pg.evaluate(() => [...document.querySelectorAll('#vRoom .r-kt')].map((b) => b.textContent));
+      const ktM = await P.pg.evaluate(() => [...document.querySelectorAll('#vRoom .r-kt-pg')].map((b) => b.dataset.nm)); // TAKUSWIPE：回戦の表の卓（左右に動かす頁）
       ok('T16 HISTMINE hs＝その人の半荘だけ（44,100 は出る・座っていない半荘 44,300 と卓2 の 46,200 は出ない）', bodyM.includes('44,100') && !bodyM.includes('44,300') && !bodyM.includes('46,200'), bodyM.slice(0, 300));
-      ok('T16 HISTMINE 座っていない卓（卓2）の札も回戦の横の釦も出さない', JSON.stringify((await tabs(P.pg)).map((x) => x.tid)) === JSON.stringify([T(81)]) && JSON.stringify(ktM) === JSON.stringify(['卓1']), [await tabs(P.pg), ktM]);
+      ok('T16 HISTMINE 座っていない卓（卓2）の札も回戦の表（左右の頁）も出さない', JSON.stringify((await tabs(P.pg)).map((x) => x.tid)) === JSON.stringify([T(81)]) && JSON.stringify(ktM) === JSON.stringify(['卓1']), [await tabs(P.pg), ktM]);
       ok('T16 HISTMINE 日を選ぶ・対局履歴の釦を出さない', !(await has(P.pg, '#rDay')) && !(await has(P.pg, '#rRireki')), [await has(P.pg, '#rDay'), await has(P.pg, '#rRireki')]);
       ok('T16 HISTMINE 表の列＝その半荘に座った4人・計＝その半荘の点', (await P.pg.$$eval('#vRoom .r-hyou thead th', (a) => a.length)) === 5, await P.pg.$$eval('#vRoom .r-hyou thead th', (a) => a.map((x) => x.textContent)));
       ok('T16 HISTMINE 表の下の ± の札・✓合計0 を出さない（札は卓の全部＝座っていない人が出る・12-14 本物の絵）', !(await has(P.pg, '#vRoom .r-mado')) && !(await has(P.pg, '#vRoom .r-check.ok')), [await has(P.pg, '#vRoom .r-mado'), await has(P.pg, '#vRoom .r-check.ok')]);
