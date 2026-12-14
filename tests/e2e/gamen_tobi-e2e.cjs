@@ -151,7 +151,7 @@ async function run(br, port) {
     // 止めが壊れて頁が先へ進んでも例外にしない（壊しで名前の付いた確かめが落ちるように）：#eErr は無ければ null・［入れる］の後は表か止めの字のどちらかを待つ
     const stopped = async (pg) => ({ err: await pg.evaluate(() => { const x = document.querySelector('#eErr'); return x ? x.textContent : null; }), vis: await pg.evaluate(() => { const x = document.querySelector('#eErr'); return x ? x.style.visibility : null; }), onEntry: (await pg.$$('[data-c="0"]')).length === 1, n: ((await hs(pg)) || []).length });
     const okGo = async (pg) => { await pg.click('#eOk'); await pg.waitForFunction(() => !!document.querySelector('table.r-hyou') || !!(document.querySelector('#eErr') || {}).textContent); };
-    const NG0 = '飛び賞を押して下さい', NG1 = '飛ばした人の［飛び賞］を押して下さい';
+    const NG0 = '飛び賞を押して下さい', NG1 = '飛ばした人の飛び賞を押して下さい';
     { const { pg, ctx } = await open('');
       await pg.click('#rAdd'); await pg.waitForSelector('[data-c="0"]'); await typeIn(pg, [50000, 30000, 25000, -5000]);
       await pg.setViewportSize({ width: 390, height: 300 }); await pg.evaluate(() => window.scrollTo(0, 0)); // 短い画面＝釦を真ん中へ巻かないと見えない所から押す

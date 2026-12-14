@@ -468,10 +468,10 @@ async function run(br, port) {
       const st = clone(DB.get('l7s').st); for (const t of st.tables) if (!t.rules) t.rules = LR4;
       const r = LRK.leagueRank(st, { rank_by: 'pt', complete: true });
       ok('L7S 前提＝lib が卓2 の sum と extras を skipped に積む', r.ok && JSON.stringify(r.skipped.map((x) => x.table_id + ' ' + (x.what === 'hanchan' ? x.why : x.what))) === JSON.stringify([T(2) + ' sum', T(2) + ' extras']), r.skipped);
-      const BAD = '1半荘が読めません・合計は確定していません', EX = 'チップ等の合計が合いません・合計は確定していません';
+      const BAD = '読めない半荘 1・合計は確定前', EX = 'チップ等の合計が合わない・確定前';
       const sk = () => A.pg.evaluate((t2) => ({ all: (document.querySelector('#tAll #tSkip') || {}).textContent || null, n: document.querySelectorAll('#tAll tr[data-m]').length, t: [...document.querySelectorAll('[data-tskip]')].map((e) => e.dataset.tskip + ' ' + e.textContent), t2 }), T(2));
       const k1 = await sk();
-      ok('L7S［ポイント］＝全体の表は8人のまま・下に「1半荘が読めません・合計は確定していません」・卓ごとは卓2 の下だけ同じ1行（チップの行は無い）', k1.n === 8 && k1.all === BAD && JSON.stringify(k1.t) === JSON.stringify([T(2) + ' ' + BAD]), k1);
+      ok('L7S［ポイント］＝全体の表は8人のまま・下に「読めない半荘 1・合計は確定前」・卓ごとは卓2 の下だけ同じ1行（チップの行は無い）', k1.n === 8 && k1.all === BAD && JSON.stringify(k1.t) === JSON.stringify([T(2) + ' ' + BAD]), k1);
       await A.pg.click('#tRkv [data-rkv="all"]'); await sleep(150);
       const k2 = await sk();
       ok('L7S［合計］＝全体も卓2 もチップ等の行が足される', k2.all === BAD + EX && JSON.stringify(k2.t) === JSON.stringify([T(2) + ' ' + BAD + EX]), k2);

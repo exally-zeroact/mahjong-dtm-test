@@ -254,10 +254,10 @@ async function run(br, port) {
       await openR(A.pg, 'p8'); await roomReady(A.pg);
       await A.pg.click('#rTochu'); await A.pg.waitForSelector('#tAll');
       const n1 = await A.pg.evaluate(() => document.querySelectorAll('#tAll tr[data-m]').length), s1 = await txt(A.pg, '#tAll #tSkip');
-      ok('P8［ポイント］＝表は出したまま（4人・1半荘）・下に「1半荘は点がまだです（順位に入れていません）」「1半荘が読めません・合計は確定していません」・チップの行は無い', n1 === 4 && (await txt(A.pg, '#tAll .r-tc-h')) === 'この対局の順位（ポイント・1半荘）' && s1 === '1半荘は点がまだです（順位に入れていません）1半荘が読めません・合計は確定していません', { n1, s1 });
+      ok('P8［ポイント］＝表は出したまま（4人・1半荘）・下に「点がまだの半荘 1・順位の外」「読めない半荘 1・合計は確定前」・チップの行は無い', n1 === 4 && (await txt(A.pg, '#tAll .r-tc-h')) === 'この対局の順位（ポイント・1半荘）' && s1 === '点がまだの半荘 1・順位の外読めない半荘 1・合計は確定前', { n1, s1 });
       await A.pg.click('#tRkv [data-rkv="all"]'); await sleep(150);
       const s2 = await txt(A.pg, '#tAll #tSkip');
-      ok('P8［合計］＝チップ等の合計が合いません・合計は確定していません も出る', s2 === s1 + 'チップ等の合計が合いません・合計は確定していません', s2);
+      ok('P8［合計］＝チップ等の合計が合わない・確定前 も出る', s2 === s1 + 'チップ等の合計が合わない・確定前', s2);
     });
     await step('P2', async () => {
       mkRoom('p2');
@@ -342,7 +342,7 @@ const MUT = [
   { file: GR, from: "el.innerHTML = h + '</table></div>' + skipNote(tr.skipped, 'tSkip') + '</div>'; wireTochu(); // YOMENAI", to: "el.innerHTML = h + '</table></div></div>'; wireTochu();", name: 'YOMENAI 普通の対局で読めない半荘を黙って外す', only: 'P8' },
   { file: GR, from: "cells = hs.filter((x) => x.why === 'cells').length", to: "cells = hs.filter((x) => x.why === 'cellsX').length", name: 'YOMENAI 点がまだの半荘も読めないと言う', only: 'P8' },
   { file: GR, from: "if (rkAll && list.some((x) => x.what === 'extras'))", to: "if (list.some((x) => x.what === 'extras'))", name: 'YOMENAI［ポイント］でもチップの行を出す', only: 'P8' },
-  { file: GR, from: "if (bad) t.push(bad + '半荘が読めません・合計は確定していません');", to: "", name: 'YOMENAI 読めない半荘の行が無い', only: 'P8' },
+  { file: GR, from: "if (bad) t.push('<b>読めない半荘 ' + bad + '</b>・合計は確定前');", to: "", name: 'YOMENAI 読めない半荘の行が無い', only: 'P8' },
   { file: GR, from: "if (!st.needs_upload) { addOpen(table.table_id, mid, kind, add); keep(OUTR, outbox); }", to: "if (!st.needs_upload) { addOpen(table.table_id, mid, kind, add); }", name: '押した時に並びを保存しない（記憶だけ＝今の形）', only: 'P1,P2' },
   { file: GR, from: "    if (outbox[0].open) return; // P-a", to: "    // P-a", name: 'open の組でも送る', only: 'P2' },
   { file: GR, from: "if (!(last && last.open && !last.sent_at && !last.held))", to: "if (!(last && !last.sent_at && !last.held))", name: '閉じた組に足す', only: 'P4' },

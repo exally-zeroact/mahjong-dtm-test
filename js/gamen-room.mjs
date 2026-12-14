@@ -950,10 +950,10 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   function skipNote(sk, id) {
     const list = Array.isArray(sk) ? sk : [], hs = list.filter((x) => x.what === 'hanchan'), cells = hs.filter((x) => x.why === 'cells').length, bad = hs.length - cells;
     const t = [];
-    if (cells) t.push(cells + '半荘は点がまだです（順位に入れていません）');
-    if (bad) t.push(bad + '半荘が読めません・合計は確定していません');
-    if (rkAll && list.some((x) => x.what === 'extras')) t.push('チップ等の合計が合いません・合計は確定していません');
-    return t.length ? '<p class="r-check bad r-skip"' + (id ? ' id="' + id + '"' : '') + '>' + t.join('<br>') + '</p>' : '';
+    if (cells) t.push('<b>点がまだの半荘 ' + cells + '</b>・順位の外'); // YOMENAI 直し1（12-15 コンサル「長い・折れる・うるさい」）：1行（280〜440）・赤は頭の語だけ
+    if (bad) t.push('<b>読めない半荘 ' + bad + '</b>・合計は確定前');
+    if (rkAll && list.some((x) => x.what === 'extras')) t.push('<b>チップ等の合計が合わない</b>・確定前');
+    return t.length ? '<div class="r-skip"' + (id ? ' id="' + id + '"' : '') + '>' + t.map((x) => '<p>' + x + '</p>').join('') + '</div>' : '';
   }
   function wireRkv() { for (const b of el.querySelectorAll('[data-rkv]')) b.onclick = () => { const v = b.dataset.rkv === 'all'; if (v === rkAll) return; rkAll = v; render(); }; } // CHIPUCHIWAKE v1.3
   const resultBtns = () => (closedHold() ? '' : '<button class="btn btn-line" id="sTochu">途中経過</button>') + (VIEW ? '' : '<button class="btn btn-line" id="sHome">ホームへ戻る</button>'); // F5b：見るだけは戦績へ ‹ で戻る
@@ -1598,7 +1598,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
           if (!rkAll && r && rs.length >= 2 && !r.members.includes(x.member_id)) continue;
           h += '<tr data-m="' + esc(x.member_id) + '"><td><span class="r-rk">' + (x.rank === null ? '' : x.rank) + '</span>' + N5(x.name) + '</td><td class="' + sign(x.pt10) + '">' + fmtPt(x.pt10) + '</td></tr>';
         }
-        h += '</table></div>' + skipNote(tr.skipped).replace('<p ', '<p data-tskip="' + esc(hd) + '" ');
+        h += '</table></div>' + skipNote(tr.skipped).replace('<div ', '<div data-tskip="' + esc(hd) + '" ');
       }
       h += '</div>';
     }
@@ -3317,7 +3317,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   // E1：［飛び賞］釦は飛び賞を使う卓（tobi true・tobi_pt≥1）で払う先が「飛ばした人」の時だけ（「全員」は今のまま・釦なし）
   function tobiBtnOn() { const R0 = eRules().R; return tobiUsed(R0) && R0.tobi_from === 'busted'; }
   // TOBIWASURE v1.1（12-15 司さん「マイナスが出て飛び賞ルールなら入れる釦で飛び賞を押して下さいと出せ」）：飛んだ人が居て、押した印でお金が1つも動かない（印0・飛んだ本人の行だけ＝lib tobiPt の pt10 が全部0）なら止める
-  const TOBI_NG = ['飛び賞を押して下さい', '飛ばした人の［飛び賞］を押して下さい'];
+  const TOBI_NG = ['飛び賞を押して下さい', '飛ばした人の飛び賞を押して下さい']; // 12-15 コンサル：280 で「い」が1字だけ次の行＝括弧を外して1行（280〜440）
   function tobiStop(cells) {
     if (!tobiBtnOn()) return false;
     const e = entry, bs = bustedSeats(eRules().R, cells.map((x) => (Number.isNaN(x) ? null : x)));

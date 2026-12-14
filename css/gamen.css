@@ -108,6 +108,10 @@
 .r-check { margin: 0 2px; font-size: 13px; font-weight: 700; }
 .r-check.ok { color: var(--c-midori); }
 .r-check.bad { color: var(--c-aka); }
+/* YOMENAI 直し1（12-15 コンサル）：順位の表の下の「入っていない物」＝1行ずつ・13px・細字の薄い色・頭の語だけ赤（表から 8px 離す） */
+.r-skip { margin: 8px 2px 0; }
+.r-skip p { margin: 0; font-size: 13px; font-weight: 400; line-height: 1.5; color: var(--c-ji-usui); }
+.r-skip b { font-weight: 700; color: var(--c-aka); }
 /* 精算 */
 .r-pay { margin: 0; padding: 0; list-style: none; }
 .r-pay li { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-size: 16px; border-top: 1px solid var(--c-sen); }
