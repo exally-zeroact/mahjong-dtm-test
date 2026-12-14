@@ -49,7 +49,7 @@ import { revertPlan } from '../lib/revert.mjs'; // K-2（k2scr_sadame v3.1 §2�
 import { pickStart } from './rules-memory.mjs'; // A20 §1-7：途中で人数を押した時の覚え（A14 mj_my_rules・gamen-taikyoku と同じ取り込み）
 import { rulesOk } from '../lib/rules.mjs';
 import { comboOf, playersLabel } from '../lib/players-label.mjs'; // yon3 v1.1 §4 止め2・止め6
-import { mulS } from '../lib/safe-int.mjs'; // A18 §2：画面で掛けない（safe の外は null）
+import { mulS, addS } from '../lib/safe-int.mjs'; // A18 §2：画面で掛けない（safe の外は null）
 import { fitNums, fitFive, nm5, autoNm5, fitInp } from './fit-num.mjs';
 const N5 = (n) => nm5(n, esc), C5 = (c, n) => '<span class="' + c + ' nm5" title="' + esc(n) + '">' + esc(n) + '</span>'; // NAMEALL（12-11 司さん「揃えろ」）：人の名前は全部 .nm5（1行・5字まで全部・6字から…）
 if (typeof document !== 'undefined') { if (document.body) autoNm5(document.body); else document.addEventListener('DOMContentLoaded', () => autoNm5(document.body)); } // 4g：窓と表の大きい数が枠を越える時だけ縮める
@@ -258,6 +258,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   let eOkAt = 0, eOkX = -99, eOkY = -99; // DBLTAP：［入れる］／［直す］を押した時刻と所＝0.7秒内に同じ所（±24px）へ来た2回目のタップは次の［n回目の点を入れる］を開かない（離れた所の押しは通す）
   let tgAsk = false; // TBLGONE v2 §3：［卓を戻して送る］の確かめを出している
   let takuDel = null; // L §1 A25：［卓を消す］の確かめを出している卓（鎖の頭）
+  let rkAll = false; // CHIPUCHIWAKE v1.3（12-14 司さん）：途中経過・結果の全体の順位の［ポイント］［合計］＝false がポイント（初め）・並びはどちらもポイント（lib）
   let tKai = null; // 5w §4（v2.3 §3）：途中経過で卓ごとに選んだ回戦＝Map(鎖の頭→no)・null／無い・範囲の外＝その卓の一番新しい
   const nextH = { busy: false, p: null, msg: null, words: { closed: 'この部屋は終わりました（終えています）。次の対局へは進めません。', upload: 'この端末の点をまだ部屋に入れていません。入れてから、もう一度押してください。', offline: '電波がつながってから、もう一度［始める］を押してください。' } }; // 5w §3：［次の対局へ］の直送の押し中・字（人を選ぶ頁）・NEXTOFF：門の字は［次の対局へ］の言い方（words 無し＝名簿の［戻す］の字）
   let nextNote = null; // 5w §3：［次の対局へ］が他の端末に先を越された字（卓の頁の釦の下）
@@ -933,20 +934,23 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       return { ok: false, h };
     }
     const avg = rb === 'avg_pt' ? avgPtText : rb === 'avg_rank' ? avgRankText : null;
-    h += '<div class="r-tc" id="tAll"><div class="r-tc-h">全体の順位　' + esc(lgName) + '（' + RB_HEAD[rb] + '・' + r.count + '半荘）</div><div class="r-tc-wrap"><table><tr><th>順位</th><th>合計pt</th>' + (avg ? '<th>' + RB_HEAD[rb] + '</th>' : '') + '<th>半荘</th><th>うちチップ等</th></tr>';
+    h += '<div class="seg r-rkv" id="tRkv" role="group" aria-label="順位の表の数"><button type="button" data-rkv="han" aria-pressed="' + !rkAll + '">ポイント</button><button type="button" data-rkv="all" aria-pressed="' + rkAll + '">合計</button></div>'; // CHIPUCHIWAKE v1.3：同じ役の釦は同じ形（戦績の .seg と同じ）
+    h += '<div class="r-tc" id="tAll"><div class="r-tc-h">全体の順位　' + esc(lgName) + '（' + RB_HEAD[rb] + '・' + r.count + '半荘）</div><div class="r-tc-wrap"><table><tr><th>順位</th><th>' + (rkAll ? '合計' : 'ポイント') + '</th>' + (avg ? '<th>' + RB_HEAD[rb] + '</th>' : '') + '<th>半荘</th></tr>'; // CHIPUCHIWAKE v1.3（12-14 司さん）：［ポイント］［合計］で見せる数だけ替える（並びは lib のポイントのまま）
     for (const x of r.rows) {
-      h += '<tr data-m="' + esc(x.member_id) + '"><td><span class="r-rk">' + (x.rank === null ? '' : x.rank) + '</span>' + N5(x.name) + '</td><td class="' + sign(x.pt10) + '">' + fmtPt(x.pt10) + '</td>' +
-        (avg ? '<td>' + (x.n ? avg(x) : '') + '</td>' : '') + '<td>' + x.n + '</td><td class="' + sign(x.extra10) + '">' + (x.extra10 ? fmtPt(x.extra10) : '0') + '</td></tr>';
+      h += '<tr data-m="' + esc(x.member_id) + '"><td><span class="r-rk">' + (x.rank === null ? '' : x.rank) + '</span>' + N5(x.name) + '</td><td class="' + sign(rkAll ? x.pt10 : x.han10) + '">' + fmtPt(rkAll ? x.pt10 : x.han10) + '</td>' +
+        (avg ? '<td>' + (x.n ? avg(x) : '') + '</td>' : '') + '<td>' + x.n + '</td></tr>';
     }
     h += '</table></div></div>'; // NAMEWRAP 12-11：表が箱より広い時は横に流す（名前を折らない）
     return { ok: true, h };
   }
   const rankBlock = () => rankOut().h;
+  function wireRkv() { for (const b of el.querySelectorAll('[data-rkv]')) b.onclick = () => { const v = b.dataset.rkv === 'all'; if (v === rkAll) return; rkAll = v; render(); }; } // CHIPUCHIWAKE v1.3
   const resultBtns = () => (closedHold() ? '' : '<button class="btn btn-line" id="sTochu">途中経過</button>') + (VIEW ? '' : '<button class="btn btn-line" id="sHome">ホームへ戻る</button>'); // F5b：見るだけは戦績へ ‹ で戻る
   const resBar = (title) => VIEW ? { back: '対局', onBack: () => { page = 'room'; result = false; render(); }, title } : { back: 'ホーム', title }; // LGFIX v4 F5b
   function wireResult() {
     const q = (x) => el.querySelector(x);
     if (q('#tAgain')) q('#tAgain').onclick = () => { since = null; sync(); };
+    wireRkv();
     if (q('#sAgain')) q('#sAgain').onclick = () => { since = null; sync(); };
     if (q('#sTochu')) q('#sTochu').onclick = () => { page = 'tochu'; render(); };
     if (q('#sHome')) q('#sHome').onclick = () => location.assign('/');
@@ -1338,6 +1342,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (LG && isL() && !shut() && !lgGone()) h += lgEndHtml('r'); // LEAGUE-SHUURYOU §2(a)：L・終えていない時はいつも（半荘の無い日でも）・［対局を中断］の下
     el.innerHTML = h;
     fitNums(el, '.r-w-big'); // 4g
+    fitNums(el, '.r-w-sv'); // CHIPUCHIWAKE：内訳の数が札に入らない時だけ縮める（入らなければ flex-wrap で数だけ下の行の右へ）
     fitNums(el, '.r-cnt'); // LGCHIPALL：280 で「+99」「−100」が［−］［＋］の間に入らない時だけ字を縮める（数の箱は 28px より細くしない）
     hyouAll(el); // BIG8-YOMU（12-12 コンサル「読めん」）：表の数は 10px より小さくしない＝4人の表に入らない時は人を縦に並べる形（.r-stk）
     const wrap = el.querySelector('.r-hyou-wrap');
@@ -1545,9 +1550,9 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (nextH.lost) { nextH.lost = false; nextH.msg = null; picking = null; toRoom(); nextNote = '他の端末が先に次の対局へ進めました。人は替えていません（替える時はもう一度押してください）。'; render(); }
   }
   /* ── D3（d3_sadame v1.3 §2・絵 v158 ④）：［途中経過］＝全体の順位→今の日の卓ごとの順位。赤帯（入っていない物）は出さない（司さん 11-27「警告文いらん」） ── */
-  const RB_HEAD = { pt: '合計pt', avg_pt: '平均pt', avg_rank: '平均順位' };
+  const RB_HEAD = { pt: 'ポイント', avg_pt: '平均pt', avg_rank: '平均順位' }; // CHIPUCHIWAKE v1.2：順位はポイントだけで並べる（見出しの「（ポイント・N半荘）」＝並べの元）
   // 平均は見せる字だけ小数2桁で四捨五入（順位は lib の掛け比べ・字の丸めで決めない）
-  const avgPtText = (x) => (x.pt10 > 0 ? '+' : x.pt10 < 0 ? '−' : '') + (Math.round((Math.abs(x.pt10) * 10) / x.n) / 100).toFixed(2);
+  const avgPtText = (x) => { const v = rkAll ? x.pt10 : x.han10; return (v > 0 ? '+' : v < 0 ? '−' : '') + (Math.round((Math.abs(v) * 10) / x.n) / 100).toFixed(2); }; // CHIPUCHIWAKE v1.3：平均は見せている数（ポイント／合計）で・並びは lib のポイントの平均
   const avgRankText = (x) => (Math.round((x.rankSum * 100) / x.n) / 100).toFixed(2);
     function renderTochu() {
     const lg = lgInfo && lgInfo.league;
@@ -1589,6 +1594,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   function wireTochu() {
     const q = (s) => el.querySelector(s);
     if (q('#tAgain')) q('#tAgain').onclick = () => { since = null; sync(); };
+    wireRkv();
     for (const x of el.querySelectorAll('[data-tkai]')) x.onchange = (e) => { if (!tKai) tKai = new Map(); tKai.set(x.dataset.tkai, Number(e.target.value)); render(); }; // 5w §4 // since を付けずに読む（readSt も false の間は付けない）
     wireBands();
   }
@@ -1689,7 +1695,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   function seatWin(v) {
     const byId = new Map(v.windows.map((w) => [w.member_id, w]));
     const zero = (p) => {
-      const w = { member_id: p.member_id, name: p.name, big: 0, pt10: 0, dim: false };
+      const w = { member_id: p.member_id, name: p.name, big: 0, hanBig: 0, pt10: 0, dim: false }; // CHIPUCHIWAKE v1.1 止め3：0の見せ窓も hanBig 0
       for (const { kind } of KINDS) { w[kind] = 0; w[kind + 'Big'] = 0; w[kind + 'Pt10'] = 0; }
       return w;
     };
@@ -1988,6 +1994,9 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       const big = ten ? fmt(w.big) : fmtPt(w.big) + '<small>pt</small>';
       h += '<div class="r-w' + (w.other ? ' r-w-other' : '') + '"><div class="r-w-name">' + N5(w.name) + '</div>' + (
         '<div class="r-w-big ' + sign(w.big) + (w.dim ? ' dim' : '') + '">' + big + (w.dim ? '<span class="r-bang" aria-label="' + (v.custWait || (v.cust || []).some((c) => c.ng) ? 'チップ・祝儀・やきとり・飛び賞・自由な項目のどれかが合わないか数えられません' : 'チップ・祝儀・やきとり・飛び賞のどれかの合計が合いません') + '">!</span>' : '') + '</div>');
+      // CHIPUCHIWAKE（uchiwake_sadame v1.1・12-14 司さん）：合計の下に「ポイント」（半荘の点だけ）と「祝儀など」（合計−ポイント）の2行。! が在っても同じ（big に今数えている物の内訳）・他の卓の人の札にも出す
+      const exBig = addS(w.big, -w.hanBig), sub = (cls, label, x) => '<div class="r-w-sub ' + cls + '"><span class="r-w-sl">' + label + '</span><span class="r-w-sv ' + (x === 0 ? 'zero' : sign(x)) + '">' + (ten ? fmt(x) : fmtPt(x) + '<small>pt</small>') + '</span></div>';
+      h += sub('r-w-han', 'ポイント', w.hanBig) + sub('r-w-ex', '祝儀など', exBig);
       // LGZENIN（lgzenin_sadame v1.1）：この卓に居ない日の人（lib の other）＝名と日の額と家の卓の名だけ。± の行・［−］［＋］は出さない（祝儀はその人の卓で入れる＝違う卓に枚を書かない）
       if (w.other) { h += (w.other.label ? '<div class="r-w-home">' + esc(w.other.label) + '</div>' : '') + '</div>'; continue; }
       // ③-2：やきとりはチップと同じ行（chip → shugi → yaki）。1枚の pt10 は lib の tableForSeisan.yaki_pt10（lib と同じ数）

@@ -258,7 +258,7 @@ async function run(br, port) {
   const isResult = async (pg) => (await title(pg)) === D1 && (await has(pg, '#tAll')) && (await has(pg, '#sHome'));
   // 終えた直後は ok で先に結果の体を描き、ended_at はその後の読みで入る（lgEnded の元は読み1つ・v7.1）＝赤の箱・白い1行は読みが届いてから。CI の遅い読みで先に見て赤（47493658703）＝その印まで待つ
   const isResultBy = (pg, s) => async () => (await isResult(pg)) && (await has(pg, s));
-  const rankN = (pg) => pg.evaluate(() => [...document.querySelectorAll('#tAll tr[data-m]')].map((tr) => tr.dataset.m + ':' + tr.querySelectorAll('td')[2].textContent));
+  const rankN = (pg) => pg.evaluate(() => [...document.querySelectorAll('#tAll tr[data-m]')].map((tr) => { const td = tr.querySelectorAll('td'); return tr.dataset.m + ':' + td[td.length - 1].textContent; })); // CHIPUCHIWAKE v1.2：半荘は一番右の列
   const cards = (pg) => pg.evaluate(() => [...document.querySelectorAll('#vRoom .r-card')].map((c) => (c.querySelector('.r-w-name') || {}).textContent + ' ' + (c.querySelector('.r-card-big') || {}).textContent));
   const pays = (pg) => pg.evaluate(() => [...document.querySelectorAll('#vRoom .r-pay')].map((r) => r.querySelector('.minus').textContent + '>' + r.querySelector('.r-pay-to').textContent.replace(/^→\s*/, '') + ' ' + r.querySelector('.r-pay-n').textContent.replace(/[^\d]/g, '')));
   const busy6 = () => Array.from({ length: 6 }, () => ({ ok: false, err: 'busy' }));

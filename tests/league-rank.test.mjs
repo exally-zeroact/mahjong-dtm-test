@@ -115,7 +115,15 @@ async function run(L, quiet) {
   st2.extras.push({ ...e0, table_id: 't2', member_id: 'm7', value: 1 }, { ...e0, table_id: 't2', member_id: 'm5', value: -1 });
   const z = L.leagueRank(st2, { rank_by: 'pt', complete: true });
   const Z = z.ok ? by(z) : {};
-  ok('n=0 の人は pt10 20 でも一番下・rank null／m5 は 230（m1 と同点＝同じ順位 1・名の読みで 伊藤 が先）', z.ok && z.rows[z.rows.length - 1].member_id === 'm7' && Z.m7.rank === null && Z.m7.pt10 === 20 && Z.m7.n === 0 && Z.m5.pt10 === 230 && Z.m5.rank === 1 && Z.m1.rank === 1 && Z.m2.rank === 3 && z.rows[0].member_id === 'm5', J(z.ok && z.rows.map((r) => [r.member_id, r.pt10, r.rank])));
+  // CHIPUCHIWAKE v1.2（12-14 司さん「順位はポイントだけで」）：合計は m5 230・m1 230 で同じでも、ポイント m5 250・m1 190＝m5 が 1・m1 が 2
+  ok('n=0 の人は pt10 20 でも一番下・rank null／m5 は 合計 230（m1 と合計は同じでもポイント 250＞190＝m5 1・m1 2）', z.ok && z.rows[z.rows.length - 1].member_id === 'm7' && Z.m7.rank === null && Z.m7.pt10 === 20 && Z.m7.n === 0 && Z.m5.pt10 === 230 && Z.m5.han10 === 250 && Z.m5.rank === 1 && Z.m1.rank === 2 && Z.m2.rank === 3 && z.rows[0].member_id === 'm5', J(z.ok && z.rows.map((r) => [r.member_id, r.pt10, r.han10, r.rank])));
+  // CHIPUCHIWAKE v1.2：合計の並びとポイントの並びが逆の形＝t1 のチップを m1 −3・m2 +3 に（m1 合計 190−60＝130・m2 150+60＝210）＝ポイントで m1（190）が m2（150）より上
+  const st3 = build();
+  for (const e of st3.extras) if (e.table_id === 't1' && e.kind === 'chip') e.value = e.member_id === 'm1' ? -3 : 3;
+  const q3 = L.leagueRank(st3, { rank_by: 'pt', complete: true }), Q3 = q3.ok ? by(q3) : {};
+  ok('合計 m2 210＞m1 130 でもポイント m1 190＞m2 150＝m1 2位・m2 3位（並びはポイントだけ）', q3.ok && Q3.m1.pt10 === 130 && Q3.m2.pt10 === 210 && Q3.m1.han10 === 190 && Q3.m2.han10 === 150 && Q3.m1.rank === 2 && Q3.m2.rank === 3 && J(q3.rows.map((r) => r.member_id)) === J(['m5', 'm1', 'm2', 'm3', 'm6', 'm4']), J(q3.ok && q3.rows.map((r) => [r.member_id, r.pt10, r.han10, r.rank])));
+  const a3 = L.leagueRank(st3, { rank_by: 'avg_pt', complete: true }), A3 = a3.ok ? by(a3) : {};
+  ok('avg_pt もポイントだけ（m1 190/4＞m2 150/4＝m1 が上）', a3.ok && A3.m1.rank < A3.m2.rank, J(a3.ok && a3.rows.map((r) => [r.member_id, r.han10, r.n, r.rank])));
   const mk = (rows) => L.leagueRank({ ...emptyState(), members: Object.entries(NAMES).map(([member_id, name]) => ({ member_id, name, active: true })), sessions: [], tables: [], hanchans: [], extras: [] }, { rank_by: 'pt', complete: true });
   ok('開催が0 → ok・rows 空', J(mk().rows) === '[]' && mk().count === 0);
 
@@ -166,6 +174,8 @@ if (!self) {
   const src = fs.readFileSync(LIB, 'utf8');
   const W = [
     ['extrasOk を見ずに枚を足す', 'a.pt10 += w.pt10;', 'a.pt10 += w.hanPt10 + w.chipPt10;'],
+    ['CHIPUCHIWAKE：pt の並べを合計（pt10）に戻す', "if (rank_by === 'pt') return (a, b) => b.han10 - a.han10;", "if (rank_by === 'pt') return (a, b) => b.pt10 - a.pt10;"],
+    ['CHIPUCHIWAKE：avg_pt の並べを合計（pt10）に戻す', "if (rank_by === 'avg_pt') return (a, b) => b.han10 * a.n - a.han10 * b.n;", "if (rank_by === 'avg_pt') return (a, b) => b.pt10 * a.n - a.pt10 * b.n;"],
     ['取り消した卓を数える（全体）', "t.session_id === s.session_id && !t.voided", 't.session_id === s.session_id'],
     ['取り消した日を数える', "(st.sessions || []).filter((s) => !s.voided)", '(st.sessions || [])'],
     ['未入力を skipped に出さない', "if (m.what === undefined) skipped.push", 'if (false) skipped.push'],
