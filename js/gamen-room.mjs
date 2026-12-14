@@ -1316,13 +1316,13 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (!LG && table && !lgDay(table) && !shut() && canRule() && v.rows.some((r) => !r.voided)) h += '<button class="btn btn-line" id="rLwSwapN"' + (closingOn() ? ' disabled' : '') + '>人を替える</button>'; // LGSWAP 2本目（ふつうの部屋）：点が入った後も卓の人を1枚で替える（3人⇔4人も・同じ鎖・点はそのまま）
     h += staleHtml(); // 窓の上（2d §3 読めない時）
     // B1：席だけの卓（行がまだ無い）も窓と ± を出す＝並べは seatWin（画面だけ）。✓ と［精算を見る］は今まで通り windows が在る時だけ
-    if (v.windows.length || v.seatPeople.length) h += renderWindows(v);
+    if (!MINE && (v.windows.length || v.seatPeople.length)) h += renderWindows(v); // HISTMINE 直し2（12-14 本物の絵）：戦績の行から来た時は表の下の ± の札・✓合計0・［精算を見る］を出さない（札は卓の全部＝座っていない回戦の人も出る）
     // 12-04 司さん「清算ボタンも結果画面に移して」：［対局終了］（リーグは［リーグを終了］）が出る人には［精算を見る］を出さない＝精算は終えた後の結果の画面で見る。
     // 終える釦が出ない人（リーグの L でない人・締めた部屋・見るだけ）は精算を見る道が他に無い＝今まで通り［精算を見る］を出す
     const sid = table && table.session_id;
     // LGFIX v3 F1：リーグの日に［対局を中断］は出さない（中断は作らない・司さん 12-06）
     const endN = !!(table && !shut() && !lgEndSid(sid) && v.windows.length);
-    if (v.windows.length) h += renderCheck(v) + (pmErr ? '<p class="r-check bad" id="rPmErr">' + esc(pmErr) + '</p>' : '') + (endN || lgEndSid(sid) ? '' : '<button class="btn btn-line" id="rSeisan">精算を見る（誰が誰に）</button>');
+    if (v.windows.length && !MINE) h += renderCheck(v) + (pmErr ? '<p class="r-check bad" id="rPmErr">' + esc(pmErr) + '</p>' : '') + (endN || lgEndSid(sid) ? '' : '<button class="btn btn-line" id="rSeisan">精算を見る（誰が誰に）</button>');
     else if (pmErr) h += '<p class="r-check bad" id="rPmErr">' + esc(pmErr) + '</p>';
     // LGFIX v4 F5b（本番前 taiketsu S1・12-06）：戦績の［内容］（見るだけ）で終えたリーグ＝通しの精算（結果の画面と同じ体・書かない）を後から見る道。本番の戦績［精算を見る］を残す
     if (VIEW && lgEnded()) h += '<button class="btn btn-line" id="rLgRes">精算を見る（誰が誰に）</button>';

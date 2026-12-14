@@ -744,12 +744,13 @@ async function run(br, port) {
       ok('T16 HISTMINE 座っていない卓（卓2）の札も回戦の横の釦も出さない', JSON.stringify((await tabs(P.pg)).map((x) => x.tid)) === JSON.stringify([T(81)]) && JSON.stringify(ktM) === JSON.stringify(['卓1']), [await tabs(P.pg), ktM]);
       ok('T16 HISTMINE 日を選ぶ・対局履歴の釦を出さない', !(await has(P.pg, '#rDay')) && !(await has(P.pg, '#rRireki')), [await has(P.pg, '#rDay'), await has(P.pg, '#rRireki')]);
       ok('T16 HISTMINE 表の列＝その半荘に座った4人・計＝その半荘の点', (await P.pg.$$eval('#vRoom .r-hyou thead th', (a) => a.length)) === 5, await P.pg.$$eval('#vRoom .r-hyou thead th', (a) => a.map((x) => x.textContent)));
+      ok('T16 HISTMINE 表の下の ± の札・✓合計0 を出さない（札は卓の全部＝座っていない人が出る・12-14 本物の絵）', !(await has(P.pg, '#vRoom .r-mado')) && !(await has(P.pg, '#vRoom .r-check.ok')), [await has(P.pg, '#vRoom .r-mado'), await has(P.pg, '#vRoom .r-check.ok')]);
       await P.pg.reload(); await P.pg.waitForSelector('#rTaku [data-tk]'); await waitFor(async () => ((await txt(P.pg, '#vRoom')) || '').includes('44,100'), 6000); await sleep(400);
       ok('T16 HISTMINE 読み直しても hs が URL に残り同じ中身', new URL(P.pg.url()).searchParams.get('hs') === U(1643) && !((await txt(P.pg, '#vRoom')) || '').includes('44,300'), P.pg.url());
       const Q = await device('Q16', 'u1', {});
       await Q.pg.goto(urlM(''));
       await Q.pg.waitForSelector('#rTaku [data-tk]'); await waitFor(async () => ((await txt(Q.pg, '#vRoom')) || '').includes('44,300'), 6000); await sleep(400);
-      ok('T16 HISTMINE hs が無い（古い URL）＝今まで通り卓の全部・卓2 の札・日を選ぶが在る', ((await txt(Q.pg, '#vRoom')) || '').includes('44,100') && (await tabs(Q.pg)).length === 2 && (await has(Q.pg, '#rDay')), [await tabs(Q.pg), await has(Q.pg, '#rDay')]);
+      ok('T16 HISTMINE hs が無い（古い URL）＝今まで通り卓の全部・卓2 の札・日を選ぶが在る', ((await txt(Q.pg, '#vRoom')) || '').includes('44,100') && (await tabs(Q.pg)).length === 2 && (await has(Q.pg, '#rDay')) && (await has(Q.pg, '#vRoom .r-mado')), [await tabs(Q.pg), await has(Q.pg, '#rDay')]);
       const R = await device('R16', 'u1', {});
       await R.pg.goto(`http://127.0.0.1:${port}/taikyoku.html?room=r16m&league=${LID}&view=1&sid=${MS[0]}&tid=${T(81)}&hs=${U(1643)}`);
       await R.pg.waitForSelector('#rTaku [data-tk]'); await waitFor(async () => ((await txt(R.pg, '#vRoom')) || '').includes('44,300'), 6000); await sleep(400);
@@ -838,6 +839,7 @@ const MUT = [
   { file: G, from: '{ if (!MINE) return true; const ids', to: '{ return true; const ids', name: 'HISTMINE 座っていない卓の札も出す（T16）', only: 'T16' },
   { file: G, from: "    if (!VIEW || !LG || MINE) return '';", to: "    if (!VIEW || !LG) return '';", name: 'HISTMINE 日を選ぶを出す（T16）', only: 'T16' },
   { file: G, from: "(!MINE || r.liveIds.some((id) => MINE.has(id)))", to: 'true', name: 'HISTMINE 回戦の横に座っていない卓の釦も出す（T16）', only: 'T16' },
+  { file: G, from: '    if (!MINE && (v.windows.length || v.seatPeople.length)) h += renderWindows(v);', to: '    if ((v.windows.length || v.seatPeople.length)) h += renderWindows(v);', name: 'HISTMINE 表の下の札を出す（T16）', only: 'T16' },
   { file: 'js/gamen-taikyoku.mjs', from: " + vq('sk') + vq('hs') :", to: " + vq('sk') :", name: 'HISTMINE replaceState で hs を落とす（T16）', only: 'T16' },
 ];
 (async () => {
