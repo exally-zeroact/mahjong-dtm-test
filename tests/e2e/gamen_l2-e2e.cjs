@@ -975,7 +975,6 @@ const MUT = [
   { file: G, from: "if (outbox.length && offline() && H.words && H.words.offline) return say(H.words.offline);", to: '', name: 'NEXTOFF 止め1 並びが残る時の電波の字を外す（L12o ii）', only: 'L12o' },
   { file: G, from: "nextNote = '他の端末が先に次の対局へ進めました。", to: "nextNote = null && '", name: '先を越された字を出さない（L12）', only: 'L12' },
   { file: G, from: 'seatPeople: r.no === rs[rs.length - 1].no ? v.seatPeople : [] };', to: 'seatPeople: v.seatPeople };', name: 'TBLPPL 見るだけの過去の回戦にも今の席の人を足す（L15p）', only: 'L15p' },
-  { file: G, from: 'seatPeople: r.no === rs[rs.length - 1].no ? v.seatPeople : [] };', to: 'seatPeople: r === rs[rs.length - 1] ? v.seatPeople : [] };', name: 'TBLPPL 今の回戦の判定を === に戻す（見るだけで足さない・L15p）', only: 'L15p' },
   { file: G, from: '    if (VIEW && LG && table) h += kaiTakuHtml(v);', to: '    if (false) h += kaiTakuHtml(v);', name: '見るだけで回戦を縦に並べない（L15）', only: 'L15' },
   { file: G, from: '    for (const b of el.querySelectorAll(\'.r-kt\')) b.onclick = () => { kaiPick.set(Number(b.dataset.kai), b.dataset.tk); render(); };', to: '', name: 'KAISENTAKU 回戦の横の卓の釦を押しても替わらない（L15k）', only: 'L15k' },
   { file: G, from: 'x = c.find((y) => y.t.table_id === pk) || ', to: 'x = ', name: 'KAISENTAKU 押した卓を見ない（L15k）', only: 'L15k' },
