@@ -220,7 +220,7 @@ async function run(br, port) {
     await step('P7', async () => {
       mkRoom('p7');
       DB.get('p7').st = stOf([{ op: 'hanchan_start', hanchan_id: 'h2', table_id: 't1', seats: M, cells: [35000, 25000, 30000, 10000] },
-        { op: 'extra_add', table_id: 't1', member_id: 'm4', kind: 'chip', add: 20 }, { op: 'extra_add', table_id: 't1', member_id: 'm1', kind: 'chip', add: -20 }]);
+        { op: 'extra_add', table_id: 't1', member_id: 'm4', kind: 'chip', add: 60 }, { op: 'extra_add', table_id: 't1', member_id: 'm1', kind: 'chip', add: -60 }]); // 20 枚（±40.0）では m4 −80→−40 で順が変わらなかった（CI 49309575852）＝60 枚（±120.0）で m4 +40.0 が1位・m1 −25.0 が4位
       const st = clone(DB.get('p7').st); for (const t of st.tables) if (!t.rules) t.rules = RULES;
       const LRK = await import(pathToFileURL(path.join(ROOT, 'lib/league-rank.mjs')).href);
       const tr = LRK.tableRank(st, 't1'), trA = LRK.tableRank(st, 't1', { all: true });
