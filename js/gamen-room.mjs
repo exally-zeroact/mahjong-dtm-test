@@ -941,20 +941,10 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       h += '<tr data-m="' + esc(x.member_id) + '"><td><span class="r-rk">' + (x.rank === null ? '' : x.rank) + '</span>' + N5(x.name) + '</td><td class="' + sign(rkAll ? x.pt10 : x.han10) + '">' + fmtPt(rkAll ? x.pt10 : x.han10) + '</td>' +
         (avg ? '<td>' + (x.n ? avg(x) : '') + '</td>' : '') + '<td>' + x.n + '</td></tr>';
     }
-    h += '</table></div>' + skipNote(r.skipped, 'tSkip') + '</div>'; // NAMEWRAP 12-11：表が箱より広い時は横に流す（名前を折らない）
+    h += '</table></div></div>'; // NAMEWRAP 12-11：表が箱より広い時は横に流す（名前を折らない）
     return { ok: true, h };
   }
   const rankBlock = () => rankOut().h;
-  // YOMENAI（12-15 コンサルの止め＝お金の数を黙って外さない・feedback_okane_ga_tarinai_nara_tomete_keikoku）：順位に入れなかった半荘・合わないチップ等（lib の skipped）を表の下に1行ずつ出す（行はそのまま出す）
-  //   点がまだの半荘（cells）は入れ途中＝「点がまだ」・他（素点の合計違い・上家・印が合わない等）は「読めません・合計は確定していません」・チップ等は［合計］の時だけ（［ポイント］に入らない）
-  function skipNote(sk, id) {
-    const list = Array.isArray(sk) ? sk : [], hs = list.filter((x) => x.what === 'hanchan'), cells = hs.filter((x) => x.why === 'cells').length, bad = hs.length - cells;
-    const t = [];
-    if (cells) t.push('<b>点がまだの半荘 ' + cells + '</b>・順位の外'); // YOMENAI 直し1（12-15 コンサル「長い・折れる・うるさい」）：1行（280〜440）・赤は頭の語だけ
-    if (bad) t.push('<b>読めない半荘 ' + bad + '</b>・合計は確定前');
-    if (rkAll && list.some((x) => x.what === 'extras')) t.push('<b>チップ等の合計が合わない</b>・確定前');
-    return t.length ? '<div class="r-skip"' + (id ? ' id="' + id + '"' : '') + '>' + t.map((x) => '<p>' + x + '</p>').join('') + '</div>' : '';
-  }
   function wireRkv() { for (const b of el.querySelectorAll('[data-rkv]')) b.onclick = () => { const v = b.dataset.rkv === 'all'; if (v === rkAll) return; rkAll = v; render(); }; } // CHIPUCHIWAKE v1.3
   const resultBtns = () => (closedHold() ? '' : '<button class="btn btn-line" id="sTochu">途中経過</button>') + (VIEW ? '' : '<button class="btn btn-line" id="sHome">ホームへ戻る</button>'); // F5b：見るだけは戦績へ ‹ で戻る
   const resBar = (title) => VIEW ? { back: '対局', onBack: () => { page = 'room'; result = false; render(); }, title } : { back: 'ホーム', title }; // LGFIX v4 F5b
@@ -1598,7 +1588,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
           if (!rkAll && r && rs.length >= 2 && !r.members.includes(x.member_id)) continue;
           h += '<tr data-m="' + esc(x.member_id) + '"><td><span class="r-rk">' + (x.rank === null ? '' : x.rank) + '</span>' + N5(x.name) + '</td><td class="' + sign(x.pt10) + '">' + fmtPt(x.pt10) + '</td></tr>';
         }
-        h += '</table></div>' + skipNote(tr.skipped).replace('<div ', '<div data-tskip="' + esc(hd) + '" ');
+        h += '</table></div>';
       }
       h += '</div>';
     }
@@ -1610,11 +1600,11 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     let h = '<div class="r-top"><span>' + esc(md(v ? v.date : today())) + '・' + rateText(v ? v.rate : null) + '</span>' + liveTag() + '</div>' + bandsHtml();
     const tr = head ? tableRank(st, head.table_id, { all: rkAll }) : { ok: false }; // 司さん「並べなおせや」：［合計］は合計で並べる
     const n = tr.ok ? tr.view.rows.filter((r) => r.ok).length : 0;
-    if (!tr.ok || !n) { const sn = tr.ok ? skipNote(tr.skipped, 'tSkip') : ''; el.innerHTML = h + (sn || '<p class="setsumei" id="tNone">まだ半荘がありません</p>'); wireTochu(); return; } // YOMENAI：半荘が全部読めない時も黙らない
+    if (!tr.ok || !n) { el.innerHTML = h + '<p class="setsumei" id="tNone">まだ半荘がありません</p>'; wireTochu(); return; }
     h += '<div class="seg r-rkv" id="tRkv" role="group" aria-label="順位の表の数"><button type="button" data-rkv="han" aria-pressed="' + !rkAll + '">ポイント</button><button type="button" data-rkv="all" aria-pressed="' + rkAll + '">合計</button></div>';
     h += '<div class="r-tc" id="tAll"><div class="r-tc-h">この対局の順位<span class="r-nw">（' + (rkAll ? '合計' : 'ポイント') + '・' + n + '半荘）</span></div><div class="r-tc-wrap"><table><tr><th>順位</th><th>' + (rkAll ? '合計' : 'ポイント') + '</th><th>半荘</th></tr>';
     for (const x of tr.rows) h += '<tr data-m="' + esc(x.member_id) + '"><td><span class="r-rk">' + (x.rank === null ? '' : x.rank) + '</span>' + N5(x.name) + '</td><td class="' + sign(rkAll ? x.pt10 : x.han10) + '">' + fmtPt(rkAll ? x.pt10 : x.han10) + '</td><td>' + x.n + '</td></tr>';
-    el.innerHTML = h + '</table></div>' + skipNote(tr.skipped, 'tSkip') + '</div>'; wireTochu(); // YOMENAI
+    el.innerHTML = h + '</table></div></div>'; wireTochu();
   }
   function wireTochu() {
     const q = (s) => el.querySelector(s);
