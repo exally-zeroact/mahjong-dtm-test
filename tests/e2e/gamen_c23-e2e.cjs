@@ -325,7 +325,9 @@ async function run(br, port) {
     await step('T10', async () => {
       const row0 = FX.ra.rows[0], t1 = row0.st.tables.find((t) => t.label === '卓1');
       const LA = '00000000-0000-4000-8000-00000000a001';
+      const HS1 = FX0.ra.rows[0].st.hanchans.filter((h) => h.table_id === t1.table_id && !h.voided && (h.seats || []).includes(FX0.ra.rows[0].me[0]) && h.cells.reduce((x, y) => x + y, 0) === 100000).map((h) => h.hanchan_id); // HISTMINE：その行で数えたその人の半荘（卓1・座った・取り消していない・合計が合う＝戦績で数える物。1回目は 101,000 で数えない）
       const want = (lg) => '/taikyoku.html?room=' + row0.room_id + (lg ? '&league=' + lg : '') + '&view=1&sid=' + t1.session_id + '&tid=' + t1.table_id + '&from=hist&sk=m%20'; // 手で組んだ形（MEK＝'m '）
+      const okUrl = (u, lg) => { const i = (u || '').indexOf('&hs='); if (i < 0) return false; const h = decodeURIComponent(u.slice(i + 4)); return u.slice(0, i) === want(lg) && h.split(',').sort().join() === [...HS1].sort().join() && HS1.length > 0; }; // HISTMINE：hs＝その人の半荘（並びは問わない）
       const goOf = (pg) => pg.evaluate(() => { const tr = [...document.querySelectorAll('.s-hist [data-hist]')].find((x) => x.textContent.includes('卓1')); return tr ? [tr.dataset.go, tr.querySelector('a').getAttribute('href'), tr.querySelector('a').textContent] : null; });
       const solo = clone(FX.ra); solo.rows[0].name = null; solo.rows[0].kind = 'solo'; // 1人で入力の部屋＝名なし
       const lg = clone(FX.ra), lrow = lg.rows[0];
@@ -336,7 +338,7 @@ async function run(br, port) {
         await toPerson(pg);
         await pg.click('details[data-acc="hist"] summary');
         const g = await goOf(pg);
-        ok('T10 ' + nm + '＝行と字の <a> が卓を見るだけの URL', !!g && g[0] === want(lgId) && g[1] === want(lgId) && g[2].includes(word) && g[2].includes('卓1'), [g, want(lgId)]);
+        ok('T10 ' + nm + '＝行と字の <a> が卓を見るだけの URL', !!g && okUrl(g[0], lgId) && okUrl(g[1], lgId) && g[2].includes(word) && g[2].includes('卓1'), [g, want(lgId)]);
         ok('T10 ' + nm + '＝押して開く1行（.s-open）は無い', !(await has(pg, '.s-hist .s-open')));
         const tag = await pg.evaluate(() => { const tr = [...document.querySelectorAll('.s-hist [data-hist]')].find((x) => x.textContent.includes('卓1')); const t = tr && tr.querySelector('a .s-lgtag'); return t ? t.textContent : null; });
         ok('T10 ' + nm + '＝LGHIST（12-12 司さん「リーグって分かるように」）：' + (lgId ? '［リーグ］の札＋リーグ名・部屋名は出さない' : '札は無い'), lgId ? tag === 'リーグ' && g[2].includes('リーグ金曜リーグ・卓1') && !g[2].includes('金曜会') : tag === null, [tag, g && g[2]]);
@@ -345,7 +347,7 @@ async function run(br, port) {
         await pg.click('.s-hist [data-hist]:has-text("卓1") td:nth-child(2)'); // 字の <a> でない所を押す
         await pg.waitForURL('**/taikyoku.html*', { timeout: 5000 }).catch(() => {});
         const u = await pg.evaluate(() => location.pathname + location.search);
-        ok('T10 ' + nm + '＝行の <a> でない所を押しても卓を見るだけで開く', u === want(null), u);
+        ok('T10 ' + nm + '＝行の <a> でない所を押しても卓を見るだけで開く', okUrl(u, null), u);
       }
     });
     // T10b（HISTVIEW §5）卓の ‹ から /senseki.html?sk=<人の鍵>＝その人の頁・URL は /senseki.html・‹（戻る）で一覧／居ない鍵＝一覧
@@ -571,6 +573,8 @@ const MUT = [
   { file: GS, from: "'&view=1&sid=' + e(r.session_id) + '&tid='", to: "'&view=1&tid='", name: 'HISTVIEW 履歴の URL に sid を入れない', only: 'T10' },
   { file: GS, from: "(r.league_id ? '&league=' + e(r.league_id) : '')", to: "''", name: 'HISTVIEW リーグの行に league を付けない', only: 'T10' },
   { file: GS, from: "location.href = tr.dataset.go; };", to: "};", name: 'HISTVIEW 行を押しても行かない', only: 'T10' },
+  { file: GS, from: "+ (hs ? '&hs=' + e(hs) : '');", to: ";", name: 'HISTMINE 履歴の URL に hs（その人の半荘）を付けない', only: 'T10' },
+  { file: GS, from: "(r.games || []).map((x) => x.hanchan_id)", to: "(r.games || []).slice(1).map((x) => x.hanchan_id)", name: 'HISTMINE hs の半荘が1つ欠ける', only: 'T10' },
   { file: GS, from: "if (SK0 !== null) {", to: "if (false) {", name: 'HISTVIEW ?sk= を読まない', only: 'T10b' },
   { file: GS, from: "failHtml(res.err === 'newer')", to: 'failHtml(false)', name: 'newer を読めないと同じに', only: 'T11' },
   { file: GS, from: "if (res && res.err === 'mj_session') { showLogin(() => loadAll()); return; }", to: '', name: 'mj_session でログインを出さない', only: 'T8' },

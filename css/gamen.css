@@ -317,6 +317,10 @@ html.mj-swband-on .nm-gate { padding-bottom: calc(16px + var(--mj-swband-h)); }
 .r-tk::after { content: ""; position: absolute; inset: -4px 0; }
 .r-tk small { font-size: 12px; letter-spacing: -.04em; }
 .r-tk[aria-pressed="true"] { background: var(--c-kon); border-color: var(--c-kon); color: var(--c-kon-ji); }
+/* KAISENTAKU（司さん 12-14）：見るだけのリーグの日＝「N回戦」の横に卓の釦（字14px→高さ36・行の間＝横の間 8px・多い時は折り返す）・選んだ卓は上の卓の札と同じ形 */
+.r-kt-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 4px 8px; } .r-kt-h .r-kai-h { margin: 0 4px 0 0; flex: none; }
+.r-kt-bs { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; } .r-kt { flex: none; white-space: nowrap; }
+.r-kt[aria-pressed="true"] { background: var(--c-kon); border-color: var(--c-kon); color: var(--c-kon-ji); }
 .r-tk-add { border-style: dashed; }
 .r-tk-add:disabled { opacity: .5; }
 .lg-play { justify-content: flex-end; }

@@ -278,7 +278,7 @@ async function urlJoin(token, lid) {
 let fromList = false; // LGFIX v4 F2：リーグ一覧の［途中経過］から来た（view=1 の時だけ）＝途中経過で開き ‹ は一覧へ
 let viewQ = false; // 5v：URL の view=1＝見るだけで開く（HISTVIEW：league が無くても）
 let fromHist = false; // HISTVIEW §5：戦績の［対局の履歴］から（view=1 の時だけ）＝‹ は戦績のその人の頁
-let viewArg = { sid: '', tid: '', sk: '' }; // HISTVIEW §3：戦績の行の開催・卓・人の鍵（URL に残す）
+let viewArg = { sid: '', tid: '', sk: '', hs: '' }; // HISTMINE：hs＝戦績のその行で数えたその人の半荘（, 区切り） // HISTVIEW §3：戦績の行の開催・卓・人の鍵（URL に残す）
 const toHist = () => { location.href = '/senseki.html' + (viewArg.sk ? '?sk=' + encodeURIComponent(viewArg.sk) : ''); };
 let openSeq = 0; // 開き直したら前の「ルールを読む」の続きを捨てる
 const CLOSED_OBI = 'この部屋は終わりました。見ることはできます。';
@@ -292,7 +292,7 @@ async function openRoom(roomId, note, lid) {
   // A15g §3.1：控えに無い部屋（ホームの倉庫の行・別の端末で入った）も断らない＝入っているかは mj_read が決める（ok なら控えに足す・gone なら足さない）
   if (!room) room = { room_id: roomId, kind: 'shared', name: '', role: null, fromDb: true };
   const vq = (k) => (viewArg[k] ? '&' + k + '=' + encodeURIComponent(viewArg[k]) : '');
-  history.replaceState(null, '', '/taikyoku.html?room=' + encodeURIComponent(roomId) + (lid ? '&league=' + encodeURIComponent(lid) : '') + (viewQ ? '&view=1' + (fromList ? '&from=list' : fromHist ? '&from=hist' : '') + vq('sid') + vq('tid') + vq('sk') : '')); // HISTVIEW 止め1：読み直し・［点数］から戻っても見るだけのまま
+  history.replaceState(null, '', '/taikyoku.html?room=' + encodeURIComponent(roomId) + (lid ? '&league=' + encodeURIComponent(lid) : '') + (viewQ ? '&view=1' + (fromList ? '&from=list' : fromHist ? '&from=hist' : '') + vq('sid') + vq('tid') + vq('sk') + vq('hs') : '')); // HISTVIEW 止め1：読み直し・［点数］から戻っても見るだけのまま
   obi('');
   // 終えた部屋の帯は mountRoom の前（ルールが届いていない端末・gateOnly の道でも出る・B3b-1 §3 止め2）。足し①の帯が出る時は mountRoom が外す（帯は1枚）
   if (room.closed === true) obi(CLOSED_OBI, 'warn');
@@ -308,7 +308,7 @@ function roomOpts(room, share, note, lid) {
   const rid = room.room_id;
   const onShare = room.kind === 'solo' ? (room.owner === true ? () => doShare(room) : null) : share ? () => showMade(room, null, '共有', lid) : null; // SHARE v2.1 §2-1
   return { me, room, showShare: share, onShare, bar, relogin, note, ...(lid ? { league: { league_id: lid } } : {}), view: viewQ, ...(viewQ && fromList && lid ? { fromList: true, page: 'tochu' } : {}),
-    ...(viewQ ? { sid: viewArg.sid, tid: viewArg.tid, fromHist, sk: viewArg.sk } : {}), // HISTVIEW §3
+    ...(viewQ ? { sid: viewArg.sid, tid: viewArg.tid, fromHist, sk: viewArg.sk, hs: viewArg.hs } : {}), // HISTVIEW §3
     closedObi: (on) => { if (on) obi(CLOSED_OBI, 'warn'); else if ($('obi').textContent === CLOSED_OBI) obi(''); },
     reopen: (n) => openRoom(rid, n, lid), toLeague: lid ? undefined : (l) => openRoom(rid, undefined, l) }; // LGNOLID
 }
@@ -408,7 +408,7 @@ function start(user) {
   viewQ = q.get('view') === '1'; // HISTVIEW：league が無くても見るだけ
   fromList = viewQ && !!q.get('league') && q.get('from') === 'list';
   fromHist = viewQ && q.get('from') === 'hist'; // HISTVIEW 任意2：fromList とは別
-  viewArg = viewQ ? { sid: q.get('sid') || '', tid: q.get('tid') || '', sk: q.get('sk') || '' } : { sid: '', tid: '', sk: '' };
+  viewArg = viewQ ? { sid: q.get('sid') || '', tid: q.get('tid') || '', sk: q.get('sk') || '', hs: (viewQ && q.get('from') === 'hist' && q.get('hs')) || '' } : { sid: '', tid: '', sk: '', hs: '' };
   if (q.get('room')) { openRoom(q.get('room'), undefined, q.get('league') || undefined); return; }
   show('vChoose'); // A28 §3：消した部屋を戻す所は出さない
 }

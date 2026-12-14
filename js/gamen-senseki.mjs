@@ -397,7 +397,8 @@ function vsHtml(g, mode) {
 // HISTVIEW §3：行＝その卓を見るだけで開く（リーグでない部屋・solo も）。値は全部 encodeURIComponent（任意1）
 function histUrl(r, key) {
   const e = encodeURIComponent;
-  return '/taikyoku.html?room=' + e(r.room_id) + (r.league_id ? '&league=' + e(r.league_id) : '') + '&view=1&sid=' + e(r.session_id) + '&tid=' + e(r.table_id) + '&from=hist&sk=' + e(key);
+  const hs = [...new Set((r.games || []).map((x) => x.hanchan_id).filter((x) => typeof x === 'string' && x))].join(','); // HISTMINE（司さん 12-14「つかさから入った対局の履歴ならおれの対局だけ」）：その行で数えたその人の半荘＝卓の頁はこれだけ出す
+  return '/taikyoku.html?room=' + e(r.room_id) + (r.league_id ? '&league=' + e(r.league_id) : '') + '&view=1&sid=' + e(r.session_id) + '&tid=' + e(r.table_id) + '&from=hist&sk=' + e(key) + (hs ? '&hs=' + e(hs) : '');
 }
 /* LGHIST（12-12 司さん「対局履歴はリーグって分かるように表示させろ」）：リーグの卓は［リーグ］の札＋リーグ名（部屋名の代わり）・名が読めない時は札＋部屋名 */
 function lgNameOf(id) { for (const pg of pages) for (const row of pg.data.rows) for (const l of row.leagues || []) if (l && l.league_id === id && l.name) return l.name; return null; }
