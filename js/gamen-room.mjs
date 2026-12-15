@@ -48,6 +48,7 @@ import { linkView } from '../lib/tsunagi.mjs'; // ID-TSUNAGU §2b：つないだ
 import { revertPlan } from '../lib/revert.mjs'; // K-2（k2scr_sadame v3.1 §2）：履歴の1組を逆向きの普通の op にする（押した時の写しで作り直す）
 import { pickStart } from './rules-memory.mjs'; // A20 §1-7：途中で人数を押した時の覚え（A14 mj_my_rules・gamen-taikyoku と同じ取り込み）
 import { rulesOk } from '../lib/rules.mjs';
+import { sharePass } from '../lib/share-pass.mjs'; // NEARBY v3.6 §1：近くに出した②③のパスの行
 import { comboOf, playersLabel } from '../lib/players-label.mjs'; // yon3 v1.1 §4 止め2・止め6
 import { mulS, addS } from '../lib/safe-int.mjs'; // A18 §2：画面で掛けない（safe の外は null）
 import { fitNums, fitFive, nm5, autoNm5, fitInp } from './fit-num.mjs';
@@ -197,7 +198,7 @@ export function closeErrText(r) {
   return errText(r || {});
 }
 const SETTLED_T = 'この日は終わっています。卓は消せません'; // L §1 A25：締めたリーグの日の卓（err settled・l_sadame v1.3）
-export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, relogin, note, closedObi, reopen, league, view, fromList, sid: vSid, tid: vTid, fromHist, sk, hs, toLeague }) {
+export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, relogin, note, closedObi, reopen, league, view, fromList, sid: vSid, tid: vTid, fromHist, sk, hs, toLeague, nearCtl }) {
   leaveRoom();
   const uid = me.id, rid = room.room_id;
   // D2：リーグの対局は写し・並びを部屋と別の鍵に置く（部屋の写しとリーグの日を混ぜない）
@@ -319,6 +320,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   let lane = false;        // 送りと読みは1本ずつ（送り中に次の送り・読みを始めない）
   let dead = false;        // 開き直した・頁を替えた（前の返しを捨てる）
   let shareWait = false, shareMsg = null; // SHARE v2.1 §2-1・§2-4：［共有］を押している間は止める・電波などの字
+  let nearNow = null, nearWait = false, nearMsg = null, nearPass = null; // NEARBY v3.6 §1：近くに出ているか（倉庫の mj_read の near・null＝まだ読めていない）・押している間・字・②③のパス
   let mounted = false;     // 開き終えるまで送らない（開いた時の ensureTable の commit は開き終えた後の sync→kick で送る）
   let stopped = null;      // 'login'｜'gone'＝送りと読みを止める
   let loginErr = null;     // 'mj_session'｜'mj_reauth'
@@ -409,6 +411,37 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     sendOutbox();
     return { ok: true };
   }
+  /* NEARBY v3.6 §1：部屋の頁の「近くの人に出ています」の行。持ち主・管だけが押せる・入る人は出ている時の行（パス）だけ。リーグ・見るだけ・終えた部屋は出さない */
+  const nearMine = () => room.owner === true || room.role === 'kan';
+  function nearHtml() {
+    if (!nearCtl || shut() || LG) return '';
+    const b = (id, t) => '<button type="button" class="btn-s" id="' + id + '"' + (nearWait ? ' disabled aria-busy="true"' : '') + '>' + t + '</button>';
+    let line = '';
+    if (room.kind === 'solo') { if (room.owner === true && !st.needs_upload) line = '<span>近くの人には出ていません</span>' + b('rNearOn', '近くの人に出す'); }
+    else if (nearNow === true) line = '<span>近くの人に出ています' + (room.from_share === true && nearPass ? '　パス ' + esc(nearPass) : '') + '</span>' + (nearMine() ? b('rNearOff', '出さない') : '');
+    else if (nearNow === false && nearMine()) line = '<span>近くの人には出ていません</span>' + b('rNearOn', '近くの人に出す');
+    if (!line) return '';
+    return '<div class="r-near" id="rNear">' + line + '</div>' + (nearMsg ? '<p class="r-check bad" id="rNearMsg">' + esc(nearMsg) + '</p>' : '');
+  }
+  let nearPassFor = null;
+  function nearPaint() {
+    // ②③のパス＝sharePass(url_token)（倉庫の pass と同じ・url_token が読めた時だけ）
+    if (room.from_share === true && typeof room.token === 'string' && /^[0-9a-f]{32}$/.test(room.token) && nearPassFor !== room.token) {
+      const tk = room.token; nearPassFor = tk;
+      sharePass(tk).then((x) => { if (dead || room.token !== tk) return; nearPass = x; if (mounted) rerender(); });
+    }
+    if (mounted && !dead) rerender();
+  }
+  async function nearPress(k) {
+    if (nearWait || !nearCtl) return;
+    nearWait = true; nearMsg = null; render();
+    let r = null;
+    try { r = k === 'off' ? await nearCtl.off(room) : await nearCtl.on(room); } finally { nearWait = false; }
+    if (dead) return;
+    if (r && r.ok) nearNow = k !== 'off';
+    nearMsg = r && !r.ok ? r.msg || null : null;
+    render();
+  }
   /* 控えに部屋の rules・closed を足す（★行だけ書き換える＝ホームの並びと at を変えない★・約束④⑦） */
   function roomInfo(r) {
     if (!r || typeof r !== 'object') return;
@@ -421,6 +454,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     // SHARE v2.1 §2-2：倉庫の url_token は字（hex 32）の時だけ控えの token へ＝★null（古い部屋・閉じた部屋）は写さない・消さない★（作った端末の URL を残す）
     if (typeof r.url_token === 'string' && /^[0-9a-f]{32}$/.test(r.url_token) && r.url_token !== room.token) patch.token = r.url_token;
     if (typeof r.from_share === 'boolean' && r.from_share !== (room.from_share === true)) patch.from_share = r.from_share;
+    if (typeof r.near === 'boolean' && r.near !== nearNow) { nearNow = r.near; nearPaint(); } // NEARBY v3.6 §1 ④：出ているかは倉庫から（開き直し・2台目・他の管理が消した時も）
     // SHARE v2.1 §2-5：別の端末で共有された＝控え solo・倉庫 shared → kind・name を写して1回だけ開き直す（購読・shared の形）
     const flip = r.kind === 'shared' && room.kind === 'solo';
     if (flip) patch.kind = 'shared';
@@ -1306,7 +1340,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     // SHARE v2.1 §2-1：bar の下の右寄せに［共有］（部屋なしは持ち主で端末だけの写しが無い時・shared は開いた部屋）。VIEW・終えた部屋は出さない
     const shareOk = !!onShare && !shut() && !(room.kind === 'solo' && (room.owner !== true || st.needs_upload));
     const topB = (table && (LG || !MINE) ? '<button type="button" class="btn-s" id="rTochu">途中経過</button>' : '') /* TOCHU-FUTSUU v1：普通の対局にも（戦績の自分の回戦だけの見るだけ＝MINE は出さない） */ + (shareOk ? '<button type="button" class="btn-s" id="rShareTop"' + (shareWait ? ' disabled' : '') + '>共有</button>' : '');
-    let h = viewDayHtml() + (topB ? '<div class="r-tochu-top">' + topB + '</div>' : '') + (shareOk && shareMsg ? '<p class="r-check bad" id="rShareMsg">' + esc(shareMsg) + '</p>' : '') + takuHtml() + '<div class="r-top"><span>' + esc(md(v.date)) + '・' + rateText(v.rate) + '</span>' + liveTag() + (rirekiOk() && !(VIEW && LG) ? '<button type="button" class="btn-s" id="rRireki">対局履歴</button>' : '') + '</div>' + bandsHtml() + noteHtml; // v7.1 §3（12-02）：名前の帯（F7 v4 M3）は外した＝戦績は名前ごと・本人を決めない
+    let h = viewDayHtml() + (topB ? '<div class="r-tochu-top">' + topB + '</div>' : '') + (shareOk && shareMsg ? '<p class="r-check bad" id="rShareMsg">' + esc(shareMsg) + '</p>' : '') + nearHtml() + takuHtml() + '<div class="r-top"><span>' + esc(md(v.date)) + '・' + rateText(v.rate) + '</span>' + liveTag() + (rirekiOk() && !(VIEW && LG) ? '<button type="button" class="btn-s" id="rRireki">対局履歴</button>' : '') + '</div>' + bandsHtml() + noteHtml; // v7.1 §3（12-02）：名前の帯（F7 v4 M3）は外した＝戦績は名前ごと・本人を決めない
     if (isAlt(table)) h += '<div class="r-white" id="rAltObi">' + esc(playersLabel(chainLast(table).rules)) + 'の卓（リーグのもう一方のルール）</div>';
     h += mochiHtml(v); // mochi §4・§6-1：▾ は表の有る無しに関わらず点の表の上（右）
     // 5w §3・§4：リーグの日の卓は今の回戦（鎖の最後の卓の kai）の半荘だけ（▾ なし）・見るだけは全回戦を縦に（見出し「N回戦」）。窓と精算は卓の全部のまま（司さん 12-04「リーグ全体でやれや」）
@@ -3734,6 +3768,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       const at = pgs.find((x) => x.dataset.tk === sw.dataset.at); if (at) sw.scrollLeft = at.offsetLeft - pgs[0].offsetLeft;
       sw.onscroll = () => { const x = sw.scrollLeft; let best = pgs[0]; for (const q of pgs) if (Math.abs(q.offsetLeft - pgs[0].offsetLeft - x) < Math.abs(best.offsetLeft - pgs[0].offsetLeft - x)) best = q; if (nm && nm.textContent !== best.dataset.nm) nm.textContent = best.dataset.nm; kaiPick.set(no, best.dataset.tk); };
     }
+    if (q('#rNearOn')) q('#rNearOn').onclick = () => nearPress('on');
+    if (q('#rNearOff')) q('#rNearOff').onclick = () => nearPress('off');
     if (q('#rShareTop')) q('#rShareTop').onclick = async () => { // SHARE v2.1 §2-4：2度押しは1回（押している間は止める）
       if (shareWait) return;
       shareWait = true; shareMsg = null; render();

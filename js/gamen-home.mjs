@@ -19,6 +19,7 @@ import { lgNameOfRoom } from '../lib/lg-room-name.mjs'; // LGSHARE
 import { applyDel } from './heya-modosu.mjs';
 import * as LgOut from '../lib/league-out.mjs'; // LEAGUE-SHUURYOU §5：この端末に残ったリーグの送れていない点の帯（league.html と同じ部品） // 消した一覧の印合わせ（帯は出さない）
 import { cardCounts, migrateState, gateText, roomEnded } from '../lib/room-state.mjs';
+import { permState, getPos, nearErr, HOME_GAP_MS } from '../lib/near.mjs'; // NEARBY v3.6
 
 const md = (d) => (d ? Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10)) : '');
 
@@ -294,6 +295,55 @@ function paintOut(uid) {
   for (const b of box.querySelectorAll('[data-lgdrop2]')) b.onclick = () => { LgOut.drop(uid, b.dataset.lgdrop2, localStorage); outAsk = null; paintOut(uid); };
 }
 
+/* NEARBY v3.6 §1・§2：近くの対局（続きの部屋の上）。場所は端末に置かない。
+ * granted＝ホームを開いた時に1回引く（描き直しでは引かない・前の引きから60秒は引かない）／denied＝何も出さない／prompt・不明＝［近くの対局］（押した時に訊く）。
+ * 行＝部屋名＋持ち主の名（無ければ出さない）＋［入る］（パスだけ打つ画面へ）。無い時は何も出さない。 */
+let nearAt = 0, nearSeq = 0, nearUid = null, nearRows = null, nearMsg = '', nearAsk = false, nearBusy = false;
+const nearRowHtml = (r) => '<div class="h-card"><a class="h-cont" href="/taikyoku.html?near=' + encodeURIComponent(r.room_no) + '&nn=' + encodeURIComponent(r.name) + '"><span class="h-txt"><span class="h-r">' + esc(r.name) + '</span>' +
+  (r.owner_name ? '<span class="h-m">' + esc(r.owner_name) + '</span>' : '') + '</span><span class="h-go">入る</span></a></div>';
+function nearPaint() {
+  const box = $('hNear');
+  if (!box) return;
+  const rows = nearUid && Array.isArray(nearRows) ? nearRows : [];
+  const ask = nearUid && nearAsk && !rows.length;
+  let h = rows.length ? '<p class="h-conts-t">近くの対局</p>' + rows.map(nearRowHtml).join('') : '';
+  if (ask) h += '<button type="button" class="h-more" id="hNearAsk"' + (nearBusy ? ' disabled aria-busy="true"' : '') + '>近くの対局</button>';
+  if (nearUid && nearMsg) h += '<p class="err h-near-e">' + esc(nearMsg) + '</p>';
+  box.innerHTML = h;
+  box.hidden = !h;
+  if ($('hNearAsk')) $('hNearAsk').onclick = () => nearPull(nearUid, true);
+}
+/* 引く（ask＝人が押した続き）。返しは読みの番で古い物を捨てる */
+async function nearPull(uid, ask) {
+  if (!uid || nearBusy) return;
+  const seq = ++nearSeq;
+  nearBusy = true; nearMsg = ''; nearPaint();
+  const pos = await getPos();
+  if (seq !== nearSeq || uid !== nearUid) return;
+  nearAt = Date.now();
+  if (!pos.ok) { nearBusy = false; nearRows = null; nearMsg = ask ? nearErr(pos) : ''; nearAsk = pos.err !== 'denied'; nearPaint(); return; } // 自分で引いた（granted）時は字を出さない
+  const res = await rpc('mj_near', { p_lat: pos.lat, p_lng: pos.lng });
+  if (seq !== nearSeq || uid !== nearUid) return;
+  nearBusy = false;
+  if (res.ok && Array.isArray(res.rooms)) {
+    nearRows = res.rooms.filter((r) => r && typeof r.room_no === 'string' && typeof r.name === 'string' && r.name).slice(0, 5);
+    nearAsk = false; nearMsg = ''; nearPaint(); return;
+  }
+  nearRows = null;
+  if (res.err === 'mj_session') { nearMsg = ''; nearPaint(); return; } // ホームのログイン切れは今の読み（draw）が出す
+  nearMsg = ask ? (nearErr(res) || errText(res)) : '';
+  nearPaint();
+}
+async function nearStart(uid) {
+  if (uid !== nearUid) { nearUid = uid; nearRows = null; nearMsg = ''; nearAsk = false; nearAt = 0; nearSeq++; nearBusy = false; }
+  if (!uid) { nearPaint(); return; }
+  const st = await permState();
+  if (uid !== nearUid) return;
+  if (st === 'denied') { nearRows = null; nearAsk = false; nearPaint(); return; }
+  if (st === 'granted') { nearAsk = false; if (Date.now() - nearAt >= HOME_GAP_MS) nearPull(uid, false); else nearPaint(); return; }
+  nearAsk = true; nearPaint(); // prompt・不明＝自動で訊かない
+}
+
 let drawSeq = 0;
 let drawnId; // 2b：最後に描いた人（null＝ログインしていない・undefined＝まだ描いていない）
 let readFell = false; // 2b：最後の読みが届かなかった（電波）＝鍵が戻った時に描き直す
@@ -308,13 +358,14 @@ async function draw() {
   if (!u) {
     acct.innerHTML = '<button class="btn-s" type="button" id="btnIn">ログイン</button>';
     $('btnIn').onclick = () => showLogin(() => draw());
-    paint([], false); outAsk = null; paintOut(null);
+    paint([], false); outAsk = null; paintOut(null); nearStart(null);
     return;
   }
   await afterLogin(u); // ID-TSUNAGU §1：名前が無いと確かめた時だけ名前の画面（決めるまで続きを描かない）
   if (seq !== drawSeq) return;
   resendAll(u.id); // A32 §3：開いた時に消す印を送り直す
   paintOut(u.id); // LEAGUE-SHUURYOU §5
+  nearStart(u.id); // NEARBY v3.6
   acct.innerHTML = '<button class="btn-s" type="button" id="btnOut" title="' + esc(u.email) + '">ログアウト</button>';
   $('btnOut').onclick = async () => { await logout(); draw(); };
   $('hBandAgain').onclick = () => draw();

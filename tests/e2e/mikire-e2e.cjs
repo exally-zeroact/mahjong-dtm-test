@@ -151,7 +151,7 @@ function mjRead(uid, a) {
   const R = DB.get(a.p_room_id);
   if (!R || !roleOf(R, uid)) return { ok: false, err: 'gone' };
   const args = a.p_args || {};
-  const room = { kind: R.kind, name: R.kind === 'shared' ? R.name : undefined, role: roleOf(R, uid), owner: roleOf(R, uid) === 'owner', closed: R.closed, rules: R.rules, channel_key: R.channel_key };
+  const room = { kind: R.kind, name: R.kind === 'shared' ? R.name : undefined, role: roleOf(R, uid), owner: roleOf(R, uid) === 'owner', closed: R.closed, rules: R.rules, channel_key: R.channel_key, ...(R.kind === 'shared' && typeof CFG.near === 'boolean' ? { near: CFG.near } : {}) }; // NEARBY：出ているか
   if (a.p_what === 'history') return { ok: true, groups: clone(R.hist).sort((x, y) => y.max_id - x.max_id), more: false, next_before: null };
   if (a.p_what === 'league') {
     const l = R.leagues.find((x) => x.league_id === args.league_id);
@@ -188,6 +188,8 @@ function rpcFake(fn, args, uid) {
   if (fn === 'mj_my_rules') return { ok: true, rules: {} };
   if (fn === 'mj_room_create') { const rid = 'new' + (DB.size + 1); mkRoom(rid, { names: [], name: args.p_name || '対局', kind: args.p_name ? 'shared' : 'solo' }); return { ok: true, room_id: rid, kind: args.p_name ? 'shared' : 'solo', channel_key: 'ch-' + rid }; }
   if (fn === 'mj_room_join') return { ok: false, err: 'mismatch' };
+  if (fn === 'mj_near') return CFG.nearRows ? { ok: true, rooms: [LONGROOM, 'WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW', '卓', LONGROOM, 'あ'].map((n, i) => ({ room_no: String(10000000 + i), name: n, owner_name: i % 2 ? null : (i ? 'WWWWWWWWWWWWWWWWWWWW' : '山田太郎左衛門之助丸') })) } : { ok: true, rooms: [] }; // NEARBY：長い部屋名と持ち主の名
+  if (fn === 'mj_near_set') return { ok: false, err: 'bad', what: 'league' }; // NEARBY：出せない字を出す
   if (fn === 'mj_account') return args.p_what === 'my_stats' ? (CFG.fxBig || CFG.fxBig7 || CFG.fxBig8 ? big10(clone(FX)) : CFG.fx10 ? ren10(clone(FX)) : clone(CFG.fxMix ? FXMIX : FX)) : { ok: false, err: 'bad' };
   if (fn === 'mj_my_names') return { ok: true, rev: 0, groups: [] };
   return { ok: true };
@@ -594,6 +596,8 @@ const STATES = [
   { page: 'index', state: 'empty', db: () => {}, ls: named, url: 'index.html', ready: '.h-grid' },
   { page: 'index', state: 'many-cards-long', db: () => { for (let i = 0; i < 12; i++) room4('h' + i, i % 2 ? LONG : SHORT.slice(0, 4), { roomName: i % 3 ? LONGROOM : 'WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW', hanchans: 3 }); }, ls: () => lsRooms(...Array.from({ length: 12 }, (_, i) => 'h' + i)), url: 'index.html', ready: '.h-card', act: async (pg) => { await clickIf(pg, '[data-more]'); } },
   { page: 'index', state: 'card-confirm', db: () => { room4('hx0', SHORT.slice(0, 4), { roomName: 'SIM倉庫ABCD', hanchans: 1 }); room4('hx1', LONG, { roomName: 'WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW', hanchans: 1 }); }, ls: () => lsRooms('hx0', 'hx1'), url: 'index.html', ready: '.h-card', act: async (pg) => { const n = await pg.evaluate(() => { const bs = [...document.querySelectorAll('[data-x="ask"], [data-x="lask"]')]; bs.forEach((b) => b.click()); return bs.length; }); if (!n) throw new Error('card-confirm: [消す]/[出る] が無い'); await sleep(200); } }, // 12-07 コンサル（SIM-ZEN G5）：カードの確かめの窓を開いた状態（.h-r が280で…になっていた）
+  { page: 'index', state: 'near-rows-long', db: () => { CFG.nearRows = true; room4('h0', LONG, { hanchans: 2 }); }, geo: { perm: 'granted' }, ls: () => lsRooms('h0'), url: 'index.html', ready: '#hNear .h-card', sweep: false }, // NEARBY：近くの対局5行（40字の部屋名・持ち主の名・名なし）
+  { page: 'index', state: 'near-ask-error', db: () => {}, geo: { perm: 'prompt', code: 3 }, ls: named, url: 'index.html', ready: '#hNearAsk', act: async (pg) => { await pg.click('#hNearAsk'); await pg.waitForSelector('.h-near-e'); } }, // NEARBY：［近くの対局］と取れない字
   { page: 'index', state: 'read-fail-band', db: () => { CFG.roomsFail = true; room4('h0', LONG, { hanchans: 2 }); }, ls: () => lsRooms('h0'), url: 'index.html', ready: '#hBand:not([hidden])' },
   { page: 'login', state: 'card', db: () => {}, ls: {}, out: true, url: 'index.html', ready: '#btnIn', act: async (pg) => { await pg.click('#btnIn'); await pg.waitForSelector('#loginOv .login-card'); } },
   { page: 'login', state: 'card-error', db: () => {}, ls: {}, out: true, url: 'index.html', ready: '#btnIn', act: async (pg) => { await pg.click('#btnIn'); await pg.fill('#loginEmail', 'mikire-very-long-address-for-width-check@example.invalid'); await pg.fill('#loginPass', 'xxxxxx'); await pg.click('#btnLogin'); await sleep(400); } },
@@ -611,6 +615,7 @@ const STATES = [
   { page: 'taikyoku', state: 'choose-make', db: () => {}, ls: named, url: T(''), ready: '#vChoose:not([hidden])', act: async (pg) => { await pg.fill('#cName', LONGROOM); } },
   { page: 'taikyoku', state: 'choose-join-error', db: () => {}, ls: named, url: T(''), ready: '#vChoose:not([hidden])', act: async (pg) => { await pg.click('#chSeg [data-p="pJoin"]'); await pg.fill('#jName', LONGROOM); await pg.fill('#jPass', '1234'); await pg.click('#btnJoin'); await sleep(500); } },
   { page: 'taikyoku', state: 'rules', db: () => {}, ls: named, url: T(''), ready: '#vChoose:not([hidden])', act: async (pg) => { await pg.fill('#cName', LONGROOM); await pg.fill('#cPass', '1234'); await pg.click('#goRules'); await pg.waitForSelector('#cRules .li, #cRules input, #cRules button'); await sleep(300); }, sweep: true },
+  { page: 'taikyoku', state: 'near-join-error', db: () => {}, ls: named, url: T('?near=12345678&nn=' + encodeURIComponent(LONGROOM)), ready: '#vNearJoin:not([hidden])', act: async (pg) => { await pg.fill('#nPass', '1234'); await pg.click('#btnNearJoin'); await pg.waitForFunction(() => document.getElementById('nErr').textContent !== ''); } }, // NEARBY：パスだけの画面（題に40字の部屋名）と失敗の字
   { page: 'taikyoku', state: 'made-qr', db: () => {}, ls: named, url: T(''), ready: '#vChoose:not([hidden])', act: async (pg) => { await pg.fill('#cName', LONGROOM); await pg.fill('#cPass', '1234'); await pg.click('#goRules'); await pg.waitForSelector('#btnCreate'); await sleep(300); await pg.click('#btnCreate'); await pg.waitForSelector('#vMade:not([hidden])'); await sleep(300); } },
   // 部屋の中
   { page: 'room', state: '4p-long-many', db: () => { room4('r4', LONG, { tables: 3, hanchans: 14 }); histOf(DB.get('r4')); }, ls: () => lsRooms('r4'), url: T('?room=r4'), ready: roomReady, sweep: true },
@@ -630,6 +635,8 @@ const STATES = [
   { page: 'room', state: '4p-6ppl-mid', db: () => { room4('r6m', MID, { hanchans: 8, pool: 6 }); }, ls: () => lsRooms('r6m'), url: T('?room=r6m'), ready: roomReady },
   { page: 'room', state: 'league-4p-mid', db: () => leagueRoom('lg4m', 4, MID), ls: () => lsRooms('lg4m'), url: T('?room=lg4m&league=' + LGID), ready: roomReady, sweep: true },
   { page: 'room', state: 'empty-mid', db: () => { mkRoom('rem', { names: MID.slice(0, 4), rules: R4big(), name: '卓' }); }, ls: () => lsRooms('rem'), url: T('?room=rem'), ready: roomReady },
+  { page: 'room', state: 'near-on', db: () => { CFG.near = true; room4('rnr', LONG, { hanchans: 2 }); }, ls: () => lsRooms('rnr'), url: T('?room=rnr'), ready: '#rNearOff' }, // NEARBY：「近くの人に出ています」＋［出さない］
+  { page: 'room', state: 'near-off-error', db: () => { CFG.near = false; room4('rnf', LONG, { hanchans: 2 }); }, geo: { perm: 'granted' }, ls: () => lsRooms('rnf'), url: T('?room=rnf'), ready: '#rNearOn', act: async (pg) => { await pg.click('#rNearOn'); await pg.waitForSelector('#rNearMsg'); } }, // NEARBY：出ていない行＋出せない字（2行）
   { page: 'room', state: 'empty-short', db: () => { mkRoom('re', { names: SHORT.slice(0, 4), rules: R4big(), name: '卓' }); }, ls: () => lsRooms('re'), url: T('?room=re'), ready: roomReady },
   { page: 'room', state: '4p-view', db: () => { room4('r4v', LONG, { tables: 2, hanchans: 8 }); }, ls: () => lsRooms('r4v'), url: T('?room=r4v&view=1'), ready: roomReady, sweep: true }, // AU4：見るだけで開いた対局（戦績の履歴・途中経過から）
   // リーグ
@@ -677,6 +684,10 @@ async function prep(br, st, size, pathClicks, extra) {
     if (!sessionStorage.getItem('__seeded')) { localStorage.clear(); for (const [k, v] of Object.entries(s)) localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v)); sessionStorage.setItem('__seeded', '1'); }
   }, [ME, ls, !!st.out]);
   await ctx.addInitScript((nm) => { window.__mkNames = nm; }, NAMES());
+  if (st.geo) await ctx.addInitScript((g) => { // NEARBY：場所は偽装（許可の状態と返し）
+    try { Object.defineProperty(navigator, 'permissions', { value: { query: async () => ({ state: g.perm }) }, configurable: true }); } catch (_) { /* 無い */ }
+    try { Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition(ok, er) { setTimeout(() => (g.code ? er({ code: g.code }) : ok({ coords: { latitude: 35.6812, longitude: 139.7671, accuracy: 10 } })), 20); } }, configurable: true }); } catch (_) { /* 無い */ }
+  }, st.geo);
   const pg = await ctx.newPage(); pg.setDefaultTimeout(15000);
   const errs = [];
   pg.on('pageerror', (e) => errs.push(String(e.message || e).slice(0, 160)));

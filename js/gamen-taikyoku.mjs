@@ -3,7 +3,7 @@
  * 画面は section を出し入れするだけ（札ごと差し替えない＝今出ていない箱を触って止まる形を作らない）。
  * 入口：mj_room_create(p_op_id, p_name, p_pass, p_rules, p_secrets{url_token_hash})
  *       ＝名前もパスも null で部屋なし（kind solo・作った画面を出さずにそのまま対局）
- *       mj_room_join(p_way 'name'|'url', p_room_no null, p_key, p_pass, p_name)（番号の道 'pass' は画面から呼ばない）
+ *       mj_room_join(p_way 'name'|'url', p_room_no null, p_key, p_pass, p_name)・番号の道 'pass' は近くの対局の［入る］だけ（NEARBY v3.6）
  * ★送り直しは同じ op_id と同じ token で★（返事が切れても部屋を2つ作らない・token が変わると mismatch）。
  */
 import { needLogin, showLogin, rpc, errText, rememberRoom, patchRoom, myRooms, roomUrl, $, esc, uuid } from './gamen-core.mjs';
@@ -13,10 +13,11 @@ import { mountRules, ruleKeyErr } from './gamen-rules.mjs';
 import { pickStart } from './rules-memory.mjs';
 import { newToken, tokenHash, urlEntry } from '../lib/url-token.mjs'; // urlEntry：/r/#i=（招待・ID-TSUNAGU §3）｜/r/<token>｜切れた /r/…（URLBROKEN）
 import { leagueNameOf, lgNameOfRoom } from '../lib/lg-room-name.mjs'; // LGSHARE
-import { sha256Hex, sharePass, shareName } from '../lib/share-pass.mjs'; // LGNOROOM：部屋なしの［共有］とリーグの隠れた部屋で同じ物
+import { sha256Hex, sharePass, shareName, shareNameSec } from '../lib/share-pass.mjs'; // LGNOROOM：部屋なしの［共有］とリーグの隠れた部屋で同じ物
+import { getPos, nearErr } from '../lib/near.mjs'; // NEARBY v3.6
 import { mountRoom, readRoom, readLeague, saveLeagueInfo, hasLeagueInfo, markSynced, leaveRoom } from './gamen-room.mjs'; // 静的 import（sw が先に持てる形・麻雀-計算 の相談 11-20）
 
-const VIEWS = ['vLogin', 'vChoose', 'vRules', 'vMade', 'vUrlJoin', 'vRoom'];
+const VIEWS = ['vLogin', 'vChoose', 'vRules', 'vMade', 'vUrlJoin', 'vNearJoin', 'vRoom'];
 let me = null;
 let rulesCtl = null; // ⑨ のルール設定（作るたびに同じ物を使う）
 // A14g（tataki/a14g_sadame_v1_1.md）＝前回のルールは倉庫 mj_my_rules から。作った後は rulesCtl を残し印だけ立てる（部屋ができた画面の ‹ で戻っても read() が使える）＝次に goRules へ入った時に読み直す
@@ -105,6 +106,8 @@ async function doCreate() {
   // 送り直しの印：同じ中身なら同じ op_id と token（返事が切れた時に部屋を2つ作らない）
   const body = JSON.stringify({ name, pass, rules });
   if (lastMade && lastMade.body === body) { made(lastMade.room, pass); return; }
+  // NEARBY v3.6 §1 ⑤・止め4：部屋名とパスを打つ形で［近くの人に出す］が入の時だけ、押した続きで場所を訊く（部屋なしでは訊かない）・ルールで止まる時と作り済みの押し直しでは訊かない
+  const posP = makeKind === 'shared' && $('cNear').getAttribute('aria-checked') === 'true' ? getPos() : null;
   // 端末に残すのは中身の sha256 だけ（パスの平文を localStorage に置かない）
   const bodyH = await sha256Hex(body);
   let p = null;
@@ -127,6 +130,10 @@ async function doCreate() {
   rememberRoom(me.id, room);
   markSynced(me.id, room.room_id); // 作った時の写しは空＝倉庫と同じ（2d の印・2d より前の写しと分ける）・他の端末の rules は openRoom の mj_read で控えに入る
   lastMade = { body, room };
+  if (posP && !solo) { // 作れた画面を先に出す（場所を待たせない）・置けなかった字は部屋の頁で1回
+    nearAfter = null;
+    posP.then((pos) => (pos.ok ? nearPut(room.room_id, pos) : { ok: false, msg: nearErr(pos) })).then((r) => { if (!r.ok && r.msg) nearAfter = { rid: room.room_id, msg: r.msg }; });
+  }
   reread = true; // 次の作りで覚えを読み直す（rulesCtl は残す＝‹ で戻っても押せる）
   made(room, pass);
 }
@@ -169,12 +176,12 @@ function showMade(room, pass, title, lid) {
 /* ── SHARE v2.1 §2-4：部屋なしの［共有］（room_share）。控え PSHARE＝{op_id, token, name}＝電波で切れても同じ op_id で送り直す。返し＝部屋の頁に出す字（'' は出さない） ── */
 const PSHARE = (rid) => 'mj-pshare:' + me.id + ':' + rid;
 export { shareName }; // LGNOROOM：lib/share-pass.mjs へ移した（リーグの隠れた部屋と同じ物）
-async function doShare(room, again) {
+async function doShare(room, again, near) { // near＝NEARBY の部屋なし［近くの人に出す］（名は秒まで・通ったら true を返し「部屋ができた」へ飛ばない）
   const rid = room.room_id;
   let p = null;
   try { p = JSON.parse(localStorage.getItem(PSHARE(rid)) || 'null'); } catch { p = null; }
   if (!p || typeof p.op_id !== 'string' || typeof p.token !== 'string' || !/^[0-9a-f]{32}$/.test(p.token) || typeof p.name !== 'string' || !p.name) {
-    p = { op_id: uuid(), token: newToken(), name: shareName(new Date()) };
+    p = { op_id: uuid(), token: newToken(), name: near ? shareNameSec(new Date()) : shareName(new Date()) };
     localStorage.setItem(PSHARE(rid), JSON.stringify(p));
   }
   const res = await rpc('mj_write', { p_room_id: rid, p_op_id: p.op_id, p_ops: [{ op: 'room_share', name: p.name, pass: await sharePass(p.token), url_token: p.token, url_token_hash: await tokenHash(p.token) }] });
@@ -184,14 +191,16 @@ async function doShare(room, again) {
     const r0 = (Array.isArray(res.results) && res.results[0]) || {};
     const patch = { kind: 'shared', name: p.name, token: p.token, from_share: true, ...(typeof r0.channel_key === 'string' && r0.channel_key ? { channel_key: r0.channel_key } : {}) };
     Object.assign(room, patch);
-    showMade(patchRoom(me.id, rid, patch) || room, null, '共有');
+    patchRoom(me.id, rid, patch);
+    if (near) return true;
+    showMade(room, null, '共有');
     return '';
   }
   if (e === 'net' || e === 'offline' || e === 'server' || !e) return 'つながりませんでした。もう一度押してください'; // PSHARE を残す＝同じ op_id
   if (e === 'mj_session') { relogin(() => openRoom(rid)); return ''; } // 同じ人なら同じ控えで押し直せる
   localStorage.removeItem(PSHARE(rid));
-  if (!again && (e === 'dup' || (e === 'bad' && at === 'url_token_hash' && res.reason === 'same'))) return doShare(room, true); // 新しい token・名で1回だけ
-  if (e === 'bad' && at === 'kind') { openRoom(rid); return ''; } // 他の端末で先に共有＝読み直して shared の形（§2-5）
+  if (!again && (e === 'dup' || (e === 'bad' && at === 'url_token_hash' && res.reason === 'same'))) return doShare(room, true, near); // 新しい token・名で1回だけ
+  if (e === 'bad' && at === 'kind') { openRoom(rid); return near ? '近くの人に出せませんでした。もう一度押してください。' : ''; } // 他の端末で先に共有＝読み直して shared の形（§2-5）
   return errText(res);
 }
 export function qrSvg(text) {
@@ -230,6 +239,69 @@ function joined(res, token, lid) { // lid＝SHARELG：リーグの卓の URL で
   try { localStorage.removeItem('mj-pending-leave:' + me.id + ':' + res.room_id); } catch { /* 残っても後の gone をホームへ倒すだけ */ } // F7 v4 M1：入り直した＝前の出るの印は要らない
   rememberRoom(me.id, { room_id: res.room_id, kind: 'shared', name: res.name, role: res.role, channel_key: res.channel_key, token: token || (old && old.token) || undefined, ...closed });
   openRoom(res.room_id, undefined, lid);
+}
+
+/* ── NEARBY v3.6 §1：近くの人に出す／出さない。返し＝{ok:true}｜{ok:false, msg}（msg '' は字を出さない） ── */
+function nearFail(res, def) {
+  if (res.err === 'mj_session') { relogin(() => {}); return { ok: false, msg: '' }; }
+  if (res.err === 'bad' && (res.what === 'league' || res.at === 'league')) return { ok: false, msg: 'この部屋は近くの人に出せません（部屋名を変えると出せます）。' }; // 隠れたリーグの名の形に当たる普通の部屋
+  return { ok: false, msg: nearErr(res) || def || errText(res) };
+}
+async function nearPut(rid, pos) {
+  const res = await rpc('mj_near_set', { p_room: rid, p_lat: pos.lat, p_lng: pos.lng });
+  return res.ok ? { ok: true } : nearFail(res);
+}
+async function nearOn(room, pos0) {
+  const pos = pos0 || await getPos();
+  if (!pos.ok) return { ok: false, msg: nearErr(pos) };
+  if (room.kind !== 'solo') return nearPut(room.room_id, pos);
+  // 部屋なし［止め5］：場所が取れた時だけ［共有］（名は秒まで）→置く。通った後は部屋の頁に留まる（「部屋ができた」へ飛ばない）
+  const m = await doShare(room, false, true);
+  if (m !== true) return { ok: false, msg: m };
+  const r = await nearPut(room.room_id, pos);
+  openRoom(room.room_id, r.ok ? undefined : r.msg || undefined); // shared の形で開き直す（倉庫の near とパスの行を読む）・置くだけ落ちた＝出ていない行＋字
+  return r;
+}
+async function nearOff(room) {
+  const res = await rpc('mj_near_off', { p_room: room.room_id });
+  if (res.ok) return { ok: true };
+  if (res.err === 'mj_session') { relogin(() => {}); return { ok: false, msg: '' }; }
+  return { ok: false, msg: '消せませんでした。もう一度押してください。' };
+}
+const nearCtl = { on: (room) => nearOn(room), off: nearOff };
+let nearAfter = null; // {rid, msg}＝作った直後に置けなかった字（部屋の頁を開いた時に1回出す）
+$('cNear').onclick = () => $('cNear').setAttribute('aria-checked', String($('cNear').getAttribute('aria-checked') !== 'true'));
+
+/* ── NEARBY v3.6 §1：近くの対局の［入る］＝一覧のその部屋（room_no）だけに way 'pass' で入る。部屋名は打たない ── */
+let nearQ = null; // {no, name}
+function nearJoinShow(no, name) {
+  nearQ = { no, name };
+  $('nErr').textContent = '';
+  $('nPass').value = '';
+  show('vNearJoin');
+  bar({ back: 'ホーム', title: name || '近くの対局' });
+}
+async function doNearJoin() {
+  if (!nearQ) return;
+  const btn = $('btnNearJoin');
+  $('nErr').textContent = '';
+  const pass = $('nPass').value.normalize('NFKC').trim();
+  if (!pass) { $('nErr').textContent = 'パスを入れてください。'; return; }
+  busy(btn, true);
+  const res = await rpc('mj_room_join', { p_way: 'pass', p_room_no: nearQ.no, p_key: null, p_pass: pass, p_name: null });
+  busy(btn, false);
+  if (!res.ok) {
+    if (res.err === 'mj_session') { relogin(doNearJoin); return; }
+    $('nErr').textContent = nearJoinErr(res);
+    return;
+  }
+  joined(res, null);
+}
+export function nearJoinErr(res) {
+  if (res.err === 'locked') return 'しばらく入れません。' + (res.until && !isNaN(new Date(res.until)) ? String(new Date(res.until).getHours()).padStart(2, '0') + ':' + String(new Date(res.until).getMinutes()).padStart(2, '0') + ' から入れます。' : '');
+  if (res.err === 'wrong') return 'パスが違います。';
+  if (res.err === 'gone' || (res.err === 'bad' && (res.what === 'room_no' || res.at === 'room_no'))) return 'この部屋はもう近くに出ていません。ホームに戻ってください。';
+  return errText(res, 'name');
 }
 
 /* ── ID-TSUNAGU §3：名前ごとの招待で入る（/r/#i=<token>・部屋の token は入れない）── */
@@ -286,6 +358,7 @@ const CLOSED_OBI = 'この部屋は終わりました。見ることはできま
  * lid＝D2 リーグの対局（league.html の［このリーグで対局を始める］＝?room=<id>&league=<league_id>）。
  *   リーグの一覧は倉庫の mj_my_rooms から＝この端末の控えに部屋が無くても開く（控えには足さない・最初の mj_read 'league' で rules を知る） */
 async function openRoom(roomId, note, lid) {
+  if (!note && nearAfter && nearAfter.rid === roomId) { note = nearAfter.msg; nearAfter = null; } // NEARBY v3.6
   leaveRoom(); // 前の部屋の読み・送り・時計・合図を止める（ルールを読む道でも・2c-2f）
   let room = myRooms(me.id).find((x) => x.room_id === roomId);
   if (!room && lid) room = { room_id: roomId, kind: 'shared', name: '', role: null };
@@ -307,7 +380,7 @@ async function openRoom(roomId, note, lid) {
 function roomOpts(room, share, note, lid) {
   const rid = room.room_id;
   const onShare = room.kind === 'solo' ? (room.owner === true ? () => doShare(room) : null) : share ? () => showMade(room, null, '共有', lid) : null; // SHARE v2.1 §2-1
-  return { me, room, showShare: share, onShare, bar, relogin, note, ...(lid ? { league: { league_id: lid } } : {}), view: viewQ, ...(viewQ && fromList && lid ? { fromList: true, page: 'tochu' } : {}),
+  return { me, room, showShare: share, onShare, bar, relogin, note, nearCtl: viewQ ? undefined : nearCtl, ...(lid ? { league: { league_id: lid } } : {}), view: viewQ, ...(viewQ && fromList && lid ? { fromList: true, page: 'tochu' } : {}),
     ...(viewQ ? { sid: viewArg.sid, tid: viewArg.tid, fromHist, sk: viewArg.sk, hs: viewArg.hs } : {}), // HISTVIEW §3
     closedObi: (on) => { if (on) obi(CLOSED_OBI, 'warn'); else if ($('obi').textContent === CLOSED_OBI) obi(''); },
     reopen: (n) => openRoom(rid, n, lid), toLeague: lid ? undefined : (l) => openRoom(rid, undefined, l) }; // LGNOLID
@@ -410,6 +483,7 @@ function start(user) {
   fromHist = viewQ && q.get('from') === 'hist'; // HISTVIEW 任意2：fromList とは別
   viewArg = viewQ ? { sid: q.get('sid') || '', tid: q.get('tid') || '', sk: q.get('sk') || '', hs: (viewQ && q.get('from') === 'hist' && q.get('hs')) || '' } : { sid: '', tid: '', sk: '', hs: '' };
   if (q.get('room')) { openRoom(q.get('room'), undefined, q.get('league') || undefined); return; }
+  if (/^[0-9]{8}$/.test(q.get('near') || '')) { nearJoinShow(q.get('near'), (q.get('nn') || '').slice(0, 40)); return; } // NEARBY v3.6
   show('vChoose'); // A28 §3：消した部屋を戻す所は出さない
 }
 
@@ -421,6 +495,7 @@ $('goRules').onclick = () => goRules('shared');
 $('btnStart').onclick = () => goRules('solo');
 $('btnCreate').onclick = doCreate;
 $('btnJoin').onclick = doJoin;
+$('btnNearJoin').onclick = doNearJoin;
 $('btnLoginOpen').onclick = () => showLogin(start);
 
 // 2b：ログインの箱は「ログインしていない」と決まった時だけ出す（先に出すと読みのたびに一瞬出る）

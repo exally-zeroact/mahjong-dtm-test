@@ -41,6 +41,7 @@
     <div class="list">
       <label class="li"><span>部屋名</span><input class="h-in" id="cName" maxlength="40" autocomplete="off" placeholder="do the math"></label>
       <label class="li"><span>パス（数字4つ）</span><input class="h-in" id="cPass" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" autocapitalize="off" spellcheck="false"></label>
+      <div class="li"><span>近くの人に出す</span><button type="button" class="tg" role="switch" id="cNear" aria-checked="true" aria-label="近くの人に出す 入切"></button></div><!-- NEARBY v3.6 §1 ⑤：既定は入・端末に覚えない -->
     </div>
     <div class="err" id="cErr0"></div>
     <button class="btn btn-main" type="button" id="goRules">次へ（ルールを決める）</button>
@@ -76,6 +77,15 @@
     <div class="h-kyk"><button class="btn btn-line" type="button" id="btnCopy">URL を送る</button></div>
   </div>
   <button class="btn btn-main" type="button" id="btnToRoom">この設定で対局を始める</button>
+</section>
+
+<!-- NEARBY v3.6 §1：近くの対局の［入る］＝パスだけ打つ（題に部屋名・部屋名は打たない） -->
+<section id="vNearJoin" class="view" hidden>
+  <div class="list">
+    <label class="li"><span>パス</span><input class="h-in" id="nPass" type="password" inputmode="numeric" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+  </div>
+  <div class="err" id="nErr"></div>
+  <button class="btn btn-main" type="button" id="btnNearJoin">入る</button>
 </section>
 
 <!-- URL で入っている途中 -->
