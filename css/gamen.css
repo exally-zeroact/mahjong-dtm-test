@@ -61,6 +61,7 @@
 .r-top { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--c-ji-usui); }
 .r-top .btn-s { margin-left: auto; flex: none; white-space: nowrap; } .r-top > span { min-width: 0; } /* RIREKI 直し3（CI mikire-room-ch-1 labelsplit 280）：［対局履歴］の字は折らない・狭い時は日付の側が折れる */
 /* 表：計の行は下に固定・10回を越えたら表の中だけスクロール（見出し 40＋1行 56×10＋計 44） */
+.r-hyou-head { padding: 2px; } .r-hyou-head .r-hyou thead th { border-bottom: 0; } /* NEARBY 絵の直し（12-15 コンサル「［＋名前］が右の枠にくっつく」）：0回目の頭だけの表＝端の札と枠の間を札どうしの間（4px）と同じに */
 .r-hyou-wrap { max-height: 644px; overflow: auto; -webkit-overflow-scrolling: touch; background: var(--c-men); border: 1px solid var(--c-sen); border-radius: 12px; }
 .r-rireki .r-hyou-wrap { max-height: none; } /* RIREKI：対局履歴の表は頁ごと流す（箱の中で「計」の帯に行が隠れない） */
 .r-rk-t { margin: 10px 4px 6px; font-size: 15px; font-weight: 700; color: var(--c-kon); } .r-rk-t small { font-size: 12px; font-weight: 600; } .r-rk-kai + .r-rk-kai { margin-top: 16px; }
@@ -272,6 +273,7 @@ html.mj-swband-on .nm-gate { padding-bottom: calc(16px + var(--mj-swband-h)); }
 .h-pane .sec { margin-bottom: -6px; }
 .h-in { flex: 1; min-width: 0; max-width: 60%; min-height: 36px; padding: 0; font: inherit; font-size: 16px; text-align: right; border: 0; background: transparent; color: var(--c-ji); }
 .h-in::placeholder { color: var(--c-ji-usui); }
+.h-in { text-overflow: ellipsis; } .h-in:focus { outline: 0; } /* NEARBY 絵の直し（12-15 コンサル）：長い部屋名が欄の右端で字の途中で切れない（触っていない時は…）・パスの欄にブラウザの黒枠を出さない（.r-in と同じ・●が枠にくっつかない） */
 .h-c { text-align: center; }
 .h-made { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; margin: 0; }
 .h-made .r-hint { margin: 0; }
