@@ -8,10 +8,10 @@
  * ★install は続きの置き場を作らない★（swupd_sadame v1.3.1 §1：WebKit は落ちた install だけが触った控えを中身ごと捨て、名前だけ残して以後の put を黙って捨てる＝11-27 測った）。
  * 入れ替え：install で skipWaiting しない。画面の［入れ替える］で SKIP_WAITING が来た時だけ（js/sw-reg.js）。
  */
-const VER = '22da77968151';
+const VER = '24688157eb12';
 const ASSETS = /*ASSETS-BEGIN*/[
   ['/css/app.css', 'c34914a219901b77948c1776e5a8f3c5a8f051af46cfc0cd32c85ddd08dd3555'],
-  ['/css/gamen.css', 'db53678f38e6c72b6247a2ff57b98364ceb111a1ea224faacc86eb4d534da251'],
+  ['/css/gamen.css', '159d6c78bd439702600cd2585bd6a8d7060b8489a191480b0fa811623e158451'],
   ['/hayami.html', 'c7bc810ac6db0b854f1c390ed4eeaba37c95f4c4685d4ad8f50db8f36d598cc4'],
   ['/icons/apple-touch-icon.png', '21c5521d6542c0ba80efacadf3821ee9a56c499a008619075f75f6c6d9f56ff0'],
   ['/icons/icon-192.png', '5857277bafb6ddcbfa834336110ec15859121db6bc7371f4bab8021fc5b6dc6a'],

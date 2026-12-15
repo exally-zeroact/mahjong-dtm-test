@@ -431,7 +431,7 @@ const MUT = [
   { file: GT, from: "} finally { sharing = false; busy($('btnCopy'), false); }", to: '} finally { }', name: '共有を閉じても押せない（COPYDBL）', only: 'S3' },
   { file: 'lib/share-pass.mjs', from: "export const shareName = (d) => '対局 ' + d.getFullYear() + '/'", to: "export const shareName = (d) => '対局 ' + d.getFullYear() + '-'", name: '名の形を変える', only: 'S2' },
   { file: GT, from: "url_token: p.token, url_token_hash:", to: "url_token_hash:", name: 'url_token を送らない', only: 'S2,S3' },
-  { file: GT, from: "showMade(patchRoom(me.id, rid, patch) || room, null, '共有');", to: "showMade(patchRoom(me.id, rid, patch) || room, null);", name: '共有の画面の題を変えない', only: 'S3' },
+  { file: GT, from: "showMade(room, null, '共有');", to: "showMade(room, null);", name: '共有の画面の題を変えない', only: 'S3' },
   { file: GT, from: "  $('mPass').hidden = room.from_share === true || !!lgN;", to: "  $('mPass').hidden = !!lgN;", name: '共有の部屋にパスの行を出す', only: 'S3,S8' },
   { file: GT, from: "    localStorage.removeItem(PSHARE(rid));\n    const r0", to: "    const r0", name: 'ok で PSHARE を消さない', only: 'S3' },
   { file: GT, from: "  if (e === 'net' || e === 'offline' || e === 'server' || !e) return", to: "  if (e === 'net' || e === 'offline' || e === 'server' || !e) localStorage.removeItem(PSHARE(rid)); if (e === 'net' || e === 'offline' || e === 'server' || !e) return", name: '返事なしで PSHARE を消す', only: 'S4' },
