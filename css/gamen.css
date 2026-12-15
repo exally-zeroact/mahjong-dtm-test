@@ -177,7 +177,7 @@ html.mj-swband-on .nm-gate { padding-bottom: calc(16px + var(--mj-swband-h)); }
 .r-kam { position: relative; height: 36px; min-width: 64px; padding: 0 12px; font: inherit; font-size: 14px; border: 1px solid var(--c-sen); border-radius: 18px; background: var(--c-men); color: var(--c-ji); }
 .r-kam::after { content: ""; position: absolute; inset: -4px 0; }
 .r-kam[aria-pressed="true"] { border-color: var(--c-kon); background: var(--c-kon-usui); color: var(--c-kon); font-weight: 700; }
-.r-ent-tb .r-er { grid-template-columns: minmax(0, 1fr) auto auto 118px; }
+.r-ent-tb .r-er { grid-template-columns: minmax(0, 1fr) auto auto 96px; } /* ICHIGYOU2（12-15 テスト版の絵）：390〜414 で点の欄 118px が名前の欄を 68px（13.5px・6字は…）に縮め 389 の 173px より狭かった＝点の欄 96px（−5,000 は 18px のまま入る・長い桁は fitInp）で名前 約90px＝5字が 16px */
 .r-tobi { min-width: 0; padding: 0 10px; }
 /* A29（絵 yakitori_e_v4・司さん「もっと字を小さく余白」）＝やきとりを使う卓だけ：名前 15px｜［焼鳥］［飛賞］［上家］30×28 字10｜点の箱 74 字17。押す所は見えない ::after で 44 */
 .r-ent-yk .r-er { grid-template-columns: minmax(0, 1fr) 30px 30px 30px 74px; gap: 8px; padding: 0 8px; }
