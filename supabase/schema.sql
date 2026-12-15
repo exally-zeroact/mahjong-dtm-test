@@ -84,6 +84,17 @@ alter table mahjong.rooms drop constraint if exists rooms_read_ver_ok;
 alter table mahjong.rooms add constraint rooms_read_ver_ok check (read_ver >= 0);
 -- P2 §1.6（p2_sadame v5.1）：部屋 v3 の members の n・last の版＝組に tbl が hanchans・sessions・tables の履歴の行が在る時だけ mj_write が新しい read_ver にする
 alter table mahjong.rooms add column if not exists ns_ver bigint not null default 0;
+-- NEARBY（mahjong_nearby_sadame v3.6 §3）：近くに出した部屋（1部屋1行・座標はどの返しにも出さない・時間では切らない＝司さん「決めんな」）
+--   書くのは mj_near_set（上書き）だけ・消すのは mj_near_off・room_close・room_delete・部屋の cascade
+create table if not exists mahjong.room_near (
+  room_id uuid primary key references mahjong.rooms(id) on delete cascade,
+  lat     numeric(7,4) not null check (lat between -90 and 90),
+  lng     numeric(7,4) not null check (lng between -180 and 180),
+  set_at  timestamptz not null default now(),
+  set_by  uuid not null references auth.users(id) on delete cascade
+);
+create index if not exists room_near_latlng on mahjong.room_near(lat, lng);
+create index if not exists room_near_set_by on mahjong.room_near(set_by);
 
 -- ── ルールの1組（版ごとの行・変えると版を足す・卓が指す行は消さない） ──────
 create table if not exists mahjong.rule_sets (
@@ -1218,12 +1229,43 @@ revoke all on function mahjong_private.mj_ubf_take(uuid, int) from public, anon,
 --     戻す側（mj_write の room_undelete）は平文のパスを持たない＝組を比べられないので、同じ name_key の開いた shared が在れば名前で止める（bad name）。
 --   v10-§6（nlock_sadame v6.1）p_mode：'free'＝数えない（下見）／'count'＝相手が居れば（n>0）bf の前に名前の止め＋1人の外れ24時間50 を1つ足す（mj_room_create の引き直し）
 --     ／'counted'＝呼んだ側が塊の外で数えた時（p_counted）だけ bf・数えていなくて相手が居れば bf も ubf の数えもせず busy retry（もう一度押す＝その時は数える）
+-- ── NEARBY §3「1つの決まり」の下請け（mahjong_nearby_sadame v3.6）──
+--   近くに出した部屋（room_near の行が在る開いた shared）のパスと比べる道は、どの道でも外れたらその部屋の fail_count を+1（式は mj_room_join の way pass と同じ＝5回で15分）
+--   作る・共有・secret の同じ組は当たり外れによらず+1・止め中のその部屋とは比べない（busy）
+create or replace function mahjong_private.mj_near_ids(p_nk text, p_self uuid) returns uuid[]
+language sql stable set search_path = '' as $fn$
+  select coalesce(pg_catalog.array_agg(r.id order by r.id), '{}'::uuid[]) from mahjong.rooms r
+   where p_nk is not null and r.name_key = p_nk and r.kind = 'shared' and r.closed_at is null and r.deleted_at is null
+     and r.id is distinct from p_self
+     and exists (select 1 from mahjong.room_near n where n.room_id = r.id)
+$fn$;
+revoke all on function mahjong_private.mj_near_ids(text, uuid) from public, anon, authenticated;
+-- 数える（押さえは id の順・p_skip_locked＝止め中の部屋は数えない＝作る・共有・secret の前の数え）。返し＝数えた部屋
+create or replace function mahjong_private.mj_near_fail(p_ids uuid[], p_skip_locked boolean) returns uuid[]
+language plpgsql set search_path = '' as $fn$
+declare v_ids uuid[];
+begin
+  if p_ids is null or pg_catalog.cardinality(p_ids) = 0 then return '{}'::uuid[]; end if;
+  select coalesce(pg_catalog.array_agg(q.id order by q.id), '{}'::uuid[]) into v_ids from (
+    select x.id, x.locked_until from mahjong.rooms x where x.id = any(p_ids) order by x.id for no key update) q
+   where not (p_skip_locked and q.locked_until is not null and q.locked_until > pg_catalog.now());
+  update mahjong.rooms x set
+    fail_count   = case when x.fail_count + 1 >= 5 then 0 else x.fail_count + 1 end,
+    locked_until = case when x.fail_count + 1 >= 5 then pg_catalog.now() + interval '15 minutes' else x.locked_until end
+   where x.id = any(v_ids);
+  return v_ids;
+end $fn$;
+revoke all on function mahjong_private.mj_near_fail(uuid[], boolean) from public, anon, authenticated;
+
 drop function if exists mahjong_private.mj_pair_bf(text, text, uuid, jsonb);
 drop function if exists mahjong_private.mj_pair_bf(text, text, uuid, jsonb, uuid);
-create or replace function mahjong_private.mj_pair_bf(p_nk text, p_pk text, p_self uuid, p_seen jsonb, p_me uuid, p_mode text, p_counted boolean) returns jsonb
+drop function if exists mahjong_private.mj_pair_bf(text, text, uuid, jsonb, uuid, text, boolean);
+-- NEARBY §3 [止め1・v3.3止め-1]：p_cnear＝この試しで前に数えた近くの部屋。近くの候補が止め中で数えていない＝bf せずに busy name（当たりも外れも同じ返し）
+--   近くの候補を数えていない（free 以外）＝bf せずに busy retry（もう一度押す＝その時は数える）
+create or replace function mahjong_private.mj_pair_bf(p_nk text, p_pk text, p_self uuid, p_seen jsonb, p_me uuid, p_mode text, p_counted boolean, p_cnear uuid[] default null) returns jsonb
 language plpgsql set search_path = '' as $fn$
 declare
-  v_seen jsonb := '{}'::jsonb; v_n int; v_need int; v_hit boolean := false; v_h boolean; v_s text; v_old jsonb; x record;
+  v_seen jsonb := '{}'::jsonb; v_n int; v_need int; v_hit boolean := false; v_h boolean; v_s text; v_old jsonb; x record; v_near uuid[];
 begin
   if p_mode is null or p_mode not in ('free', 'count', 'counted') then raise exception 'mj_pair_bf mode %', p_mode; end if;
   select pg_catalog.count(*) into v_n from mahjong.rooms r
@@ -1231,6 +1273,16 @@ begin
      and r.deleted_at is null and r.id is distinct from p_self;
   if v_n >= 20 then
     return pg_catalog.jsonb_build_object('busy', true, 'what', 'name', 'hit', false, 'n', v_n, 'nk', p_nk, 'seen', '{}'::jsonb);
+  end if;
+  v_near := mahjong_private.mj_near_ids(p_nk, p_self);   -- ★近くの部屋の門★
+  if pg_catalog.cardinality(v_near) > 0 then
+    if exists (select 1 from mahjong.rooms r where r.id = any(v_near) and r.locked_until is not null and r.locked_until > pg_catalog.now()
+                 and not (r.id = any(coalesce(p_cnear, '{}'::uuid[])))) then
+      return pg_catalog.jsonb_build_object('busy', true, 'what', 'name', 'hit', false, 'n', v_n, 'nk', p_nk, 'seen', '{}'::jsonb);
+    end if;
+    if p_mode <> 'free' and exists (select 1 from pg_catalog.unnest(v_near) u(id) where not (u.id = any(coalesce(p_cnear, '{}'::uuid[])))) then
+      return pg_catalog.jsonb_build_object('busy', true, 'what', 'retry', 'hit', false, 'n', v_n, 'nk', p_nk, 'seen', '{}'::jsonb);
+    end if;
   end if;
   if p_mode = 'counted' and v_n > 0 and p_counted is not true then   -- ★数えていない bf はしない★
     return pg_catalog.jsonb_build_object('busy', true, 'what', 'retry', 'hit', false, 'n', v_n, 'nk', p_nk, 'seen', '{}'::jsonb);
@@ -1263,7 +1315,7 @@ begin
   end loop;
   return pg_catalog.jsonb_build_object('busy', false, 'hit', v_hit, 'n', v_n, 'nk', p_nk, 'seen', v_seen);
 end $fn$;
-revoke all on function mahjong_private.mj_pair_bf(text, text, uuid, jsonb, uuid, text, boolean) from public, anon, authenticated;
+revoke all on function mahjong_private.mj_pair_bf(text, text, uuid, jsonb, uuid, text, boolean, uuid[]) from public, anon, authenticated;
 
 -- mj_write の room_share・room_secret の下見（★押さえの外★＝② の部屋の行を押さえる前に bf を済ませる）。
 --   持ち主か管でない・形が違う・部屋なし／shared の取り違え・止め中は null（下見なし＝押さえた後に全部 bf）。平文のパスは返さない。
@@ -1661,7 +1713,7 @@ declare
   v_me    uuid; v_name text; v_key text; v_rules jsonb; v_url text; v_kind text; v_nk text; v_utok text;
   v_all   int; v_cap int; v_room uuid; v_cuser uuid; v_rs uuid; v_no text; v_ch text;
   v_n     bigint; v_i int; v_d1 int; v_err text; v_cons text;
-  v_pre   jsonb; v_pair jsonb; v_until timestamptz;
+  v_pre   jsonb; v_pair jsonb; v_until timestamptz; v_cnear uuid[];
   v_min   timestamptz := pg_catalog.date_trunc('minute', pg_catalog.now());
   v_hour  timestamptz := pg_catalog.date_trunc('hour', pg_catalog.now());
   r       record;
@@ -1721,6 +1773,9 @@ begin
     if v_until is not null then return pg_catalog.jsonb_build_object('ok', false, 'err', 'busy', 'what', 'user_day', 'until', v_until); end if;
     v_pre := mahjong_private.mj_pair_bf(v_nk, v_key, null, '{}'::jsonb, v_me, 'free', null);   -- 下見は数えない
     if (v_pre ->> 'what') = 'user_min' then return pg_catalog.jsonb_build_object('ok', false, 'err', 'busy', 'what', 'user_min'); end if;
+    -- NEARBY §3 [止め1]：近くに出した同じ名前の部屋が在る＝止め中なら比べる前に busy（下見が bf の前に返す）・止めでなければ当たり外れによらず+1（返しの前・totals の前＝部屋 → totals の順）
+    if (v_pre ->> 'busy')::boolean then return pg_catalog.jsonb_build_object('ok', false, 'err', 'busy', 'what', coalesce(v_pre ->> 'what', 'name')); end if;
+    v_cnear := mahjong_private.mj_near_fail(mahjong_private.mj_near_ids(v_nk, null), true);   -- ★作るの近くの数え★
   end if;
 
   -- ④ 作るを全体で1列に並べる
@@ -1761,7 +1816,7 @@ begin
   -- ⑧' 段C §3 組の比べ（totals を押さえた後に同じ name_key の集まりを丸ごと引き直し、下見で bf していない・変わった部屋だけ bf）
   --   v10-§6：mode 'count'＝相手が居れば bf の前に1つ数える（送り直し⑤・url の当たり⑥ は数えない＝ここまで来ない）
   if v_kind = 'shared' then
-    v_pair := mahjong_private.mj_pair_bf(v_nk, v_key, null, coalesce(v_pre -> 'seen', '{}'::jsonb), v_me, 'count', null);   -- ★引き直し★
+    v_pair := mahjong_private.mj_pair_bf(v_nk, v_key, null, coalesce(v_pre -> 'seen', '{}'::jsonb), v_me, 'count', null, v_cnear);   -- ★引き直し★（NEARBY：③ で数えた近くの部屋だけ比べる）
     if (v_pair ->> 'busy')::boolean then return pg_catalog.jsonb_build_object('ok', false, 'err', 'busy', 'what', coalesce(v_pair ->> 'what', 'name')); end if;
     if (v_pair ->> 'hit')::boolean then
       return pg_catalog.jsonb_build_object('ok', false, 'err', 'dup', 'what', 'name_pass');
@@ -1838,6 +1893,7 @@ declare
   v_room uuid; v_no text; v_name text; v_ch text; v_hash text; v_url text; v_del timestamptz; v_lock timestamptz;
   v_kind text; v_closed timestamptz; v_nk text; v_hits int := 0; v_cands int := 0; v_until timestamptz;
   v_n    bigint; v_cap int;
+  v_pass int; v_excl int := 0; v_xuntil timestamptz; v_nmiss uuid[] := '{}'::uuid[];   -- NEARBY §3 A
   v_min  timestamptz := pg_catalog.date_trunc('minute', pg_catalog.now());
   v_5m   timestamptz := pg_catalog.date_bin('5 minutes', pg_catalog.now(), timestamptz '2000-01-01 00:00:00+00');
   r      record; cand record;
@@ -1933,21 +1989,52 @@ begin
       return pg_catalog.jsonb_build_object('ok', false, 'err', 'busy', 'what', 'user_min');
     end if;
     -- name_key で開いた shared を作った順に1つずつ bf（1部屋1回・★押さえの外★）
-    for cand in select y.id, y.room_no, y.name, y.channel_key, y.pass_hash, y.url_token_hash, y.deleted_at, y.locked_until, y.kind, y.closed_at
-               from mahjong.rooms y
-              where y.name_key = v_nk and y.kind = 'shared' and y.deleted_at is null and y.closed_at is null
-              order by y.created_at, y.id loop
-      v_cands := v_cands + 1;
-      if extensions.crypt(v_pk, cand.pass_hash) = cand.pass_hash then   -- ★名前の道の比べ★
-        v_hits := v_hits + 1;
-        if v_hits = 1 then
-          v_room := cand.id; v_no := cand.room_no; v_name := cand.name; v_ch := cand.channel_key; v_hash := cand.pass_hash; v_url := cand.url_token_hash;
-          v_del := cand.deleted_at; v_lock := cand.locked_until; v_kind := cand.kind; v_closed := cand.closed_at;
+    -- NEARBY §3 A [止め3・v3.3止め-2・v3.4・v3.5止め1]：1周目＝呼んだ人が入っている候補だけ（止めに関わらず比べる＝今の通り入る）
+    --   2周目（1周目に当たりが無い時）＝他の候補。近くに出していて止め中の候補は比べない（v_excl・一番早い終わり v_xuntil）
+    --   比べて外れた近くの部屋は v_nmiss（下で fail_count +1・同じ呼びで1部屋1回）
+    for v_pass in 1 .. 2 loop
+      exit when v_pass = 2 and v_hits > 0;
+      for cand in select y.id, y.room_no, y.name, y.channel_key, y.pass_hash, y.url_token_hash, y.deleted_at, y.locked_until, y.kind, y.closed_at,
+                         exists (select 1 from mahjong.room_accounts a where a.room_id = y.id and a.user_id = v_me) as mem,
+                         exists (select 1 from mahjong.room_near n where n.room_id = y.id) as nr
+                 from mahjong.rooms y
+                where y.name_key = v_nk and y.kind = 'shared' and y.deleted_at is null and y.closed_at is null
+                order by y.created_at, y.id loop
+        continue when cand.mem is distinct from (v_pass = 1);
+        if cand.nr and cand.locked_until is not null and cand.locked_until > pg_catalog.now() and not cand.mem then   -- ★止め中の近くの部屋は比べない★
+          v_excl := v_excl + 1;
+          v_xuntil := least(coalesce(v_xuntil, cand.locked_until), cand.locked_until);
+          continue;
         end if;
-      end if;
+        v_cands := v_cands + 1;
+        if extensions.crypt(v_pk, cand.pass_hash) = cand.pass_hash then   -- ★名前の道の比べ★
+          v_hits := v_hits + 1;
+          if v_hits = 1 then
+            v_room := cand.id; v_no := cand.room_no; v_name := cand.name; v_ch := cand.channel_key; v_hash := cand.pass_hash; v_url := cand.url_token_hash;
+            v_del := cand.deleted_at; v_lock := cand.locked_until; v_kind := cand.kind; v_closed := cand.closed_at;
+          end if;
+        elsif cand.nr then
+          v_nmiss := v_nmiss || cand.id;
+        end if;
+      end loop;
     end loop;
     if v_cands = 0 then perform extensions.crypt(v_pk, c_dummy); end if;   -- 無い名前もふりの bf 1回（時間をそろえる）
-    if v_hits >= 2 then return pg_catalog.jsonb_build_object('ok', false, 'err', 'ambiguous'); end if;   -- 段C前から在る同じ組（数えない）
+    if v_hits >= 2 then   -- 段C前から在る同じ組（数えない）・NEARBY：比べて外れた近くの部屋は数える
+      perform mahjong_private.mj_near_fail(v_nmiss, false);
+      return pg_catalog.jsonb_build_object('ok', false, 'err', 'ambiguous');
+    end if;
+    if v_hits = 0 and v_excl > 0 then
+      -- NEARBY：当たりが無く止め中の近くの部屋を外した＝locked（正しいパスの友に「違う」と言わない）。比べた候補が在れば今の外れと同じ数え＋近くの部屋の数え
+      if v_cands > 0 then
+        perform mahjong_private.mj_near_fail(v_nmiss, false);
+        perform mahjong_private.mj_nfail_add(v_nk, v_me);
+        perform mahjong_private.mj_lim_add('join:ufail1d', v_me::text, pg_catalog.date_trunc('hour', pg_catalog.now()), pg_catalog.now() - interval '24 hours', 1);
+        delete from mahjong.limits l where l.kind = 'join:ufail1m' and l.key = v_me::text and l.window_start < v_min;
+        insert into mahjong.limits (kind, key, window_start, count) values ('join:ufail1m', v_me::text, v_min, 1)
+          on conflict (kind, key, window_start) do update set count = mahjong.limits.count + 1;
+      end if;
+      return pg_catalog.jsonb_build_object('ok', false, 'err', 'locked', 'until', v_xuntil);
+    end if;
     if v_hits = 1 then
       v_found := true; v_ok := true;   -- ★名前の道の当たり★
       -- ⑤ 入っている人（url と同じ道）
@@ -1957,6 +2044,12 @@ begin
         begin perform mahjong_private.mj_sweep(); exception when others then raise log 'mj_sweep %', sqlstate; end;   -- 2b-2 ついでの掃除（ok の返しの直前だけ）
         return pg_catalog.jsonb_build_object('ok', true, 'room_id', v_room, 'room_no', v_no, 'name', v_name,
           'channel_key', v_ch, 'role', v_role, 'again', true);
+      end if;
+      -- NEARBY：別の候補に当たって入る時も、比べて外れた近くの部屋は数える（押さえは当たった部屋と一緒に id の順＝名前の道どうしで順が割れない）
+      if pg_catalog.cardinality(v_nmiss) > 0 then
+        perform 1 from mahjong.rooms x where x.id = any(v_nmiss || v_room) order by x.id for no key update;
+        perform mahjong_private.mj_near_fail(v_nmiss, false);
+        v_nmiss := '{}'::uuid[];
       end if;
     end if;
   end if;
@@ -1998,7 +2091,10 @@ begin
         locked_until = case when x.fail_count + 1 >= 5 then pg_catalog.now() + interval '15 minutes' else x.locked_until end
        where x.id = v_room;
     end if;
-    if p_way = 'name' then perform mahjong_private.mj_nfail_add(v_nk, v_me); end if;
+    if p_way = 'name' then
+      perform mahjong_private.mj_near_fail(v_nmiss, false);   -- NEARBY：比べて外れた近くの部屋（当たって入る道で数えた分は空にしてある＝二重に足さない）
+      perform mahjong_private.mj_nfail_add(v_nk, v_me);
+    end if;
     perform mahjong_private.mj_lim_add('join:ufail1d', v_me::text, pg_catalog.date_trunc('hour', pg_catalog.now()), pg_catalog.now() - interval '24 hours', 1);   -- P3 [S2]：1人の外れ 24時間50
     delete from mahjong.limits l where l.kind = 'join:ufail1m' and l.key = v_me::text and l.window_start < v_min;
     insert into mahjong.limits (kind, key, window_start, count) values ('join:ufail1m', v_me::text, v_min, 1)
@@ -4437,6 +4533,7 @@ begin
   elsif v_op = 'room_delete' then
     -- もう消した部屋は ② が gone（on_deleted ×）
     update mahjong.rooms x set deleted_at = pg_catalog.now() where x.id = p_room;
+    delete from mahjong.room_near n where n.room_id = p_room;   -- NEARBY §3：消すと近くの一覧から外す（戻しても出さない）
     perform mahjong_private.mj_w_hist(p_room, p_gid, v_op, p_me, p_role, 'rooms', pg_catalog.jsonb_build_object('id', p_room), 'deleted_at',
       null, pg_catalog.to_jsonb(pg_catalog.now()), null);
     return pg_catalog.jsonb_build_object('r', pg_catalog.jsonb_build_object('i', p_i), 'made', 0, 'hist', 1);
@@ -4481,7 +4578,8 @@ begin
     -- v10-§6 C：他の部屋と同じ URL は totals を押さえた後に見る（作るの url と並ぶ＝internal にしない）
     if exists (select 1 from mahjong.rooms x where x.url_token_hash = v_s and x.id <> p_room) then perform mahjong_private.mj_w_bad(p_i, 'url_token_hash'); end if;
     -- v10-§6 B：数えは mj_write の ④''（塊の外）＝ここは mode 'counted'（数えた名前の時だけ bf）
-    v_j := mahjong_private.mj_pair_bf(s.name_key, v_key, p_room, case when p_o -> '_pre' ->> 'nk' = s.name_key then p_o -> '_pre' -> 'seen' else '{}'::jsonb end, p_me, 'counted', (p_o ->> '_cnk') = s.name_key);   -- ★room_secret の比べ★
+    v_j := mahjong_private.mj_pair_bf(s.name_key, v_key, p_room, case when p_o -> '_pre' ->> 'nk' = s.name_key then p_o -> '_pre' -> 'seen' else '{}'::jsonb end, p_me, 'counted', (p_o ->> '_cnk') = s.name_key,
+      array(select pg_catalog.jsonb_array_elements_text(coalesce(p_o -> '_cnear', '[]'::jsonb))::uuid));   -- ★room_secret の比べ★
     if (v_j ->> 'busy')::boolean then perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'busy', 'i', p_i, 'what', coalesce(v_j ->> 'what', 'name'))); end if;
     if (v_j ->> 'hit')::boolean then perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'dup', 'i', p_i, 'at', 'name_pass')); end if;
     v_kd := pg_catalog.encode(extensions.gen_random_bytes(16), 'hex');
@@ -4533,7 +4631,8 @@ begin
     select tt.rooms_all into v_n from mahjong.totals tt where tt.id = 1 for update;
     if exists (select 1 from mahjong.rooms x where x.url_token_hash = v_kd and x.id <> p_room) then perform mahjong_private.mj_w_bad(p_i, 'url_token_hash'); end if;   -- v10-§6 C
     -- 組の比べ（押さえた後の引き直し・mode 'counted'）
-    v_j := mahjong_private.mj_pair_bf(v_rk, v_key, p_room, case when p_o -> '_pre' ->> 'nk' = v_rk then p_o -> '_pre' -> 'seen' else '{}'::jsonb end, p_me, 'counted', (p_o ->> '_cnk') = v_rk);   -- ★引き直し★
+    v_j := mahjong_private.mj_pair_bf(v_rk, v_key, p_room, case when p_o -> '_pre' ->> 'nk' = v_rk then p_o -> '_pre' -> 'seen' else '{}'::jsonb end, p_me, 'counted', (p_o ->> '_cnk') = v_rk,
+      array(select pg_catalog.jsonb_array_elements_text(coalesce(p_o -> '_cnear', '[]'::jsonb))::uuid));   -- ★引き直し★
     if (v_j ->> 'busy')::boolean then perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'busy', 'i', p_i, 'what', coalesce(v_j ->> 'what', 'name'))); end if;
     if (v_j ->> 'hit')::boolean then perform mahjong_private.mj_w_err(pg_catalog.jsonb_build_object('ok', false, 'err', 'dup', 'i', p_i, 'at', 'name_pass')); end if;
     v_s2 := pg_catalog.encode(extensions.gen_random_bytes(16), 'hex');
@@ -4552,6 +4651,7 @@ begin
     if s.closed_at is not null then perform mahjong_private.mj_w_bad(p_i, 'closed'); end if;
     perform 1 from mahjong.totals tt where tt.id = 1 for update;   -- 部屋の行 → totals
     update mahjong.rooms x set closed_at = pg_catalog.now(), name_key = null where x.id = p_room;
+    delete from mahjong.room_near n where n.room_id = p_room;   -- NEARBY §3：終えると近くの一覧から外す
     update mahjong.totals set rooms_all = greatest(rooms_all - 1, 0) where id = 1;
     perform mahjong_private.mj_w_hist(p_room, p_gid, v_op, p_me, p_role, 'rooms', pg_catalog.jsonb_build_object('id', p_room), 'closed_at',
       null, pg_catalog.to_jsonb(pg_catalog.now()), null);
@@ -4911,6 +5011,7 @@ declare
   v_ei jsonb := '{}'::jsonb; v_f0 boolean; v_mk boolean; e record; v_ch uuid[];
   v_who text; v_re text; v_need text; v_ra boolean; v_wl text; v_lg record;
   v_pre jsonb; v_op0 text; v_nk0 text; v_cnk text; v_until timestamptz;   -- v10-§6：④'' の名前・数えた名前
+  v_cnear uuid[];   -- NEARBY §3：④'' で数えた近くの部屋
   v_rv bigint; v_ch0 text; v_ch1 text;   -- 2c-2f：送る版・組の頭の合図の名・ok の後の合図の名
   v_w int := 0;   -- P9 §1.2：窓に足す重み（戻った組は 0）
   v_dsid uuid[];   -- A35 v1.6 6-10：組が触った日
@@ -5094,6 +5195,16 @@ begin
           perform mahjong_private.mj_w_count(p_room_id, v_me, v_role, 0);
           return pg_catalog.jsonb_build_object('ok', false, 'err', 'busy', 'i', 0, 'what', coalesce(v_pre ->> 'what', 'name'));
         end if;
+        -- NEARBY §3 [止め1・v3.3止め-1]：近くに出した同じ名前の部屋（secret は自分の部屋を除く）＝止め中なら比べる前に busy name（数えない）・
+        --   止めでなければ当たり外れによらず全部+1＝★塊の外★（共有・secret は mj_w_err で塊ごと戻る＝dup で戻っても数えは残る）。数えた部屋は _cnear で塊の比べへ
+        v_cnear := mahjong_private.mj_near_ids(v_nk0, p_room_id);
+        if pg_catalog.cardinality(v_cnear) > 0 then
+          if exists (select 1 from mahjong.rooms x where x.id = any(v_cnear) and x.locked_until is not null and x.locked_until > pg_catalog.now()) then
+            perform mahjong_private.mj_w_count(p_room_id, v_me, v_role, 0);
+            return pg_catalog.jsonb_build_object('ok', false, 'err', 'busy', 'i', 0, 'what', 'name');
+          end if;
+          v_cnear := mahjong_private.mj_near_fail(v_cnear, true);   -- ★共有・secret の近くの数え★
+        end if;
         if (v_pre ->> 'n')::int > 0 then   -- ★room_share・room_secret の数え★
           perform mahjong_private.mj_nfail_add(v_nk0, v_me);
           perform mahjong_private.mj_lim_add('join:ufail1d', v_me::text, pg_catalog.date_trunc('hour', pg_catalog.now()), pg_catalog.now() - interval '24 hours', 1);
@@ -5116,6 +5227,7 @@ begin
       v_o := p_ops -> v_i;
       if v_i = 0 and v_pre is not null then v_o := v_o || pg_catalog.jsonb_build_object('_pre', v_pre); end if;   -- 下見の答え（倉庫の中だけ・① の鍵の門の後）
       if v_i = 0 and v_cnk is not null then v_o := v_o || pg_catalog.jsonb_build_object('_cnk', v_cnk); end if;   -- v10-§6：④'' で数えた名前（① の鍵の門が客の _cnk を弾く）
+      if v_i = 0 and v_cnear is not null then v_o := v_o || pg_catalog.jsonb_build_object('_cnear', pg_catalog.to_jsonb(v_cnear)); end if;   -- NEARBY：④'' で数えた近くの部屋（① の鍵の門が客の _cnear を弾く）
       -- 組の初めの飛んだ席（その半荘を初めて触る前に取る）
       v_hid := v_o ->> 'hanchan_id';
       if v_hid is not null and v_hid ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
@@ -5593,6 +5705,7 @@ begin
       v_out := pg_catalog.jsonb_build_object('ok', true, 'read_ver', v_pg -> 'read_ver',
         'room', pg_catalog.jsonb_build_object('kind', r.kind, 'role', v_role, 'owner', v_role = 'owner', 'closed', r.closed_at is not null, 'rules', v_rules,
                                               'url_token', case when r.closed_at is null and r.deleted_at is null and v_role in ('owner', 'kan', 'nyu') then r.url_token end, 'from_share', r.from_share,   -- SHARE §1-4
+                                              'near', v_role in ('owner', 'kan', 'nyu') and exists (select 1 from mahjong.room_near n where n.room_id = p_room_id),   -- NEARBY §3 [④・止め6]
                                               'channel_key', r.channel_key)
                 || case when r.kind = 'shared' then pg_catalog.jsonb_build_object('name', r.name) else '{}'::jsonb end,
         'league', v_lg -> 0, 'days', v_pg -> 'days', 'st', v_pg -> 'st', 'more', v_pg -> 'more')
@@ -5699,6 +5812,7 @@ begin
       v_out := pg_catalog.jsonb_build_object('ok', true, 'read_ver', r.read_ver,
         'room', pg_catalog.jsonb_build_object('kind', r.kind, 'role', v_role, 'owner', v_role = 'owner', 'closed', r.closed_at is not null, 'rules', v_rules,
                                               'url_token', case when r.closed_at is null and r.deleted_at is null and v_role in ('owner', 'kan', 'nyu') then r.url_token end, 'from_share', r.from_share,   -- SHARE §1-4
+                                              'near', v_role in ('owner', 'kan', 'nyu') and exists (select 1 from mahjong.room_near n where n.room_id = p_room_id),   -- NEARBY §3 [④・止め6]
                                               'channel_key', r.channel_key)
                 || case when r.kind = 'shared' then pg_catalog.jsonb_build_object('name', r.name) else '{}'::jsonb end,
         'league', v_lg -> 0, 'days', v_days, 'st', v_st);
@@ -5708,6 +5822,7 @@ begin
     v_out := pg_catalog.jsonb_build_object('ok', true, 'read_ver', r.read_ver,
       'room', pg_catalog.jsonb_build_object('kind', r.kind, 'role', v_role, 'owner', v_role = 'owner', 'closed', r.closed_at is not null, 'rules', v_rules,
                                               'url_token', case when r.closed_at is null and r.deleted_at is null and v_role in ('owner', 'kan', 'nyu') then r.url_token end, 'from_share', r.from_share,   -- SHARE §1-4
+                                              'near', v_role in ('owner', 'kan', 'nyu') and exists (select 1 from mahjong.room_near n where n.room_id = p_room_id),   -- NEARBY §3 [④・止め6]
                                             'channel_key', r.channel_key)   -- 2c-2f §1：room_secret の後に新しい名を知る道
               || case when r.kind = 'shared' then pg_catalog.jsonb_build_object('name', r.name) else '{}'::jsonb end,
       'st', v_st, 'leagues', v_lg);
@@ -6756,6 +6871,147 @@ drop trigger if exists mj_cs_tbd on mahjong.tables;
 create trigger mj_cs_tbd before delete on mahjong.tables for each row execute function mahjong_private.mj_cs_tbd();
 lock table mahjong.hanchans in share mode;
 select mahjong_private.mj_cs_redo();
+
+-- ── NEARBY（mahjong_nearby_sadame v3.6 §3）近くの対局の口3つ ──
+-- 隠れたリーグの部屋の名の形（mj_my_rooms の LGSHARE-DB と同じ式＝名が「… 16進5字」で終わり、url_token が無いか頭5字が同じ）
+create or replace function mahjong_private.mj_near_hidden(p_name text, p_utok text) returns boolean
+language sql immutable set search_path = '' as $fn$
+  select coalesce(p_name ~ '^.+ [0-9a-f]{5}$' and (p_utok is null or pg_catalog.right(p_name, 5) = pg_catalog.left(p_utok, 5)), false)
+$fn$;
+revoke all on function mahjong_private.mj_near_hidden(text, text) from public, anon, authenticated;
+-- 1人1時間の窓（p_kind・時の窓）に1つ足す。上限に着いていれば足さずに false
+create or replace function mahjong_private.mj_near_take(p_kind text, p_me uuid, p_cap int) returns boolean
+language plpgsql set search_path = '' as $fn$
+declare v_h timestamptz := pg_catalog.date_trunc('hour', pg_catalog.now()); v_n bigint;
+begin
+  select coalesce(pg_catalog.sum(l.count), 0) into v_n from mahjong.limits l
+   where l.kind = p_kind and l.key = p_me::text and l.window_start = v_h;
+  if v_n >= p_cap then return false; end if;
+  perform mahjong_private.mj_lim_add(p_kind, p_me::text, v_h, v_h - interval '1 hour', 1);
+  return true;
+end $fn$;
+revoke all on function mahjong_private.mj_near_take(text, uuid, int) from public, anon, authenticated;
+-- 出す・消すの役（持ち主か管・出した印が無い）＝役の字（無ければ null）
+create or replace function mahjong_private.mj_near_role(p_room uuid, p_owner uuid, p_me uuid) returns text
+language sql stable set search_path = '' as $fn$
+  select case when p_owner = p_me then 'owner'
+              else (select a.role from mahjong.room_accounts a where a.room_id = p_room and a.user_id = p_me
+                       and not exists (select 1 from mahjong.room_bans b where b.room_id = p_room and b.user_id = p_me)) end
+$fn$;
+revoke all on function mahjong_private.mj_near_role(uuid, uuid, uuid) from public, anon, authenticated;
+
+-- mj_near_set(p_room, p_lat, p_lng)：持ち主か管・shared（from_share も）・開いている・消していない・name_key 在り・
+--   隠れたリーグの名の形でない・リーグが付いていない（取り消したリーグは見ない）。上書き。1人30回/時（near:set1h）。
+--   行が無→在の時だけ rooms.read_ver を上げて合図（mj_w_signal）。返し＝{ok:true, v}｜{ok:false, err:'mj_session'|'bad'(what)|'gone'|'mj_role'(need)|'busy'(what user)}
+create or replace function public.mj_near_set(p_room uuid, p_lat numeric, p_lng numeric)
+returns jsonb
+language plpgsql security definer set search_path = '' as $fn$
+declare v_me uuid; r record; v_role text; v_new boolean; v_v bigint;
+begin
+  v_me := mahjong_private.mj_me();
+  if v_me is null then return pg_catalog.jsonb_build_object('ok', false, 'err', 'mj_session'); end if;
+  if p_room is null then return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'what', 'room'); end if;
+  if p_lat is null or p_lng is null or p_lat not between -90 and 90 or p_lng not between -180 and 180 then
+    return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'what', 'pos');
+  end if;
+  if not mahjong_private.mj_near_take('near:set1h', v_me, 30) then
+    return pg_catalog.jsonb_build_object('ok', false, 'err', 'busy', 'what', 'user');
+  end if;
+  select x.id, x.owner_user_id, x.kind, x.name, x.name_key, x.closed_at, x.deleted_at, x.url_token, x.read_ver, x.channel_key into r
+    from mahjong.rooms x where x.id = p_room for no key update;
+  if not found or r.deleted_at is not null then return pg_catalog.jsonb_build_object('ok', false, 'err', 'gone'); end if;
+  v_role := mahjong_private.mj_near_role(p_room, r.owner_user_id, v_me);
+  if v_role is null then return pg_catalog.jsonb_build_object('ok', false, 'err', 'gone'); end if;
+  if v_role not in ('owner', 'kan') then return pg_catalog.jsonb_build_object('ok', false, 'err', 'mj_role', 'need', 'kan'); end if;
+  if r.kind <> 'shared' then return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'what', 'kind'); end if;
+  if r.closed_at is not null then return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'what', 'closed'); end if;
+  if r.name_key is null then return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'what', 'name'); end if;
+  if mahjong_private.mj_near_hidden(r.name, r.url_token)
+     or exists (select 1 from mahjong.leagues l where l.room_id = p_room and not l.voided) then   -- ★リーグの部屋は出さない★［③・v3.3止め-3］
+    return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'what', 'league');
+  end if;
+  v_new := not exists (select 1 from mahjong.room_near n where n.room_id = p_room);
+  insert into mahjong.room_near (room_id, lat, lng, set_at, set_by) values (p_room, p_lat, p_lng, pg_catalog.now(), v_me)
+    on conflict (room_id) do update set lat = excluded.lat, lng = excluded.lng, set_at = excluded.set_at, set_by = excluded.set_by;
+  v_v := r.read_ver;
+  if v_new then
+    update mahjong.rooms x set read_ver = x.read_ver + 1 where x.id = p_room returning x.read_ver into v_v;
+    perform mahjong_private.mj_w_signal(r.channel_key, v_v);
+  end if;
+  return pg_catalog.jsonb_build_object('ok', true, 'v', v_v);
+end $fn$;
+revoke all on function public.mj_near_set(uuid, numeric, numeric) from public, anon, authenticated;
+grant execute on function public.mj_near_set(uuid, numeric, numeric) to authenticated;
+
+-- mj_near_off(p_room)：持ち主か管・行を消す（終えた部屋も消せる）。消した時だけ read_ver を上げて合図。返し＝{ok:true, v}｜{ok:false, err:'mj_session'|'bad'|'gone'|'mj_role'}
+create or replace function public.mj_near_off(p_room uuid)
+returns jsonb
+language plpgsql security definer set search_path = '' as $fn$
+declare v_me uuid; r record; v_role text; v_v bigint;
+begin
+  v_me := mahjong_private.mj_me();
+  if v_me is null then return pg_catalog.jsonb_build_object('ok', false, 'err', 'mj_session'); end if;
+  if p_room is null then return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'what', 'room'); end if;
+  select x.id, x.owner_user_id, x.deleted_at, x.read_ver, x.channel_key into r
+    from mahjong.rooms x where x.id = p_room for no key update;
+  if not found or r.deleted_at is not null then return pg_catalog.jsonb_build_object('ok', false, 'err', 'gone'); end if;
+  v_role := mahjong_private.mj_near_role(p_room, r.owner_user_id, v_me);
+  if v_role is null then return pg_catalog.jsonb_build_object('ok', false, 'err', 'gone'); end if;
+  if v_role not in ('owner', 'kan') then return pg_catalog.jsonb_build_object('ok', false, 'err', 'mj_role', 'need', 'kan'); end if;
+  v_v := r.read_ver;
+  delete from mahjong.room_near n where n.room_id = p_room;
+  if found then
+    update mahjong.rooms x set read_ver = x.read_ver + 1 where x.id = p_room returning x.read_ver into v_v;
+    perform mahjong_private.mj_w_signal(r.channel_key, v_v);
+  end if;
+  return pg_catalog.jsonb_build_object('ok', true, 'v', v_v);
+end $fn$;
+revoke all on function public.mj_near_off(uuid) from public, anon, authenticated;
+grant execute on function public.mj_near_off(uuid) to authenticated;
+
+-- mj_near(p_lat, p_lng)：ログイン必須（mj_me）。150m 以内・開いた shared・消していない・呼んだ人が入っていない・出されていない・
+--   隠れたリーグの名の形でない・リーグが付いていない。近い順5件。1人60回/時（near:get1h・自分の分だけ）。
+--   返し＝{ok:true, rooms:[{room_no, name, owner_name}]}（座標・room_id は返さない・owner_name は名乗った名＝無ければ null）
+create or replace function public.mj_near(p_lat numeric, p_lng numeric)
+returns jsonb
+language plpgsql security definer set search_path = '' as $fn$
+declare v_me uuid; v_la float8; v_ln float8; v_dla float8; v_dln float8; v_out jsonb;
+begin
+  v_me := mahjong_private.mj_me();
+  if v_me is null then return pg_catalog.jsonb_build_object('ok', false, 'err', 'mj_session'); end if;
+  if p_lat is null or p_lng is null or p_lat not between -90 and 90 or p_lng not between -180 and 180 then
+    return pg_catalog.jsonb_build_object('ok', false, 'err', 'bad', 'what', 'pos');
+  end if;
+  if not mahjong_private.mj_near_take('near:get1h', v_me, 60) then
+    return pg_catalog.jsonb_build_object('ok', false, 'err', 'busy', 'what', 'user');
+  end if;
+  v_la := p_lat::float8; v_ln := p_lng::float8;
+  v_dla := 0.002;                                                                   -- 約220m（緯度）＝150m の箱の外枠
+  v_dln := 0.002 / greatest(pg_catalog.cos(pg_catalog.radians(v_la)), 0.01);
+  select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('room_no', q.room_no, 'name', q.name, 'owner_name', q.owner_name) order by q.d, q.room_no), '[]'::jsonb)
+    into v_out
+    from (select r.room_no, r.name, (select a.display_name from mahjong.accounts a where a.user_id = r.owner_user_id) as owner_name, z.d
+            from mahjong.room_near n
+            join mahjong.rooms r on r.id = n.room_id
+            cross join lateral (select 2 * 6371000 * pg_catalog.asin(pg_catalog.sqrt(
+                     pg_catalog.power(pg_catalog.sin(pg_catalog.radians(n.lat::float8 - v_la) / 2), 2)
+                   + pg_catalog.cos(pg_catalog.radians(v_la)) * pg_catalog.cos(pg_catalog.radians(n.lat::float8))
+                   * pg_catalog.power(pg_catalog.sin(pg_catalog.radians(n.lng::float8 - v_ln) / 2), 2))) as d) z
+           where n.lat between v_la - v_dla and v_la + v_dla
+             and n.lng between v_ln - v_dln and v_ln + v_dln
+             and z.d <= 150
+             and r.kind = 'shared' and r.closed_at is null and r.deleted_at is null and r.name_key is not null
+             and r.owner_user_id is distinct from v_me
+             and not mahjong_private.mj_near_hidden(r.name, r.url_token)
+             and not exists (select 1 from mahjong.leagues l where l.room_id = r.id and not l.voided)
+             and not exists (select 1 from mahjong.room_accounts a where a.room_id = r.id and a.user_id = v_me)
+             and not exists (select 1 from mahjong.room_bans b where b.room_id = r.id and b.user_id = v_me)
+           order by z.d, r.room_no
+           limit 5) q;
+  return pg_catalog.jsonb_build_object('ok', true, 'rooms', v_out);
+end $fn$;
+revoke all on function public.mj_near(numeric, numeric) from public, anon, authenticated;
+grant execute on function public.mj_near(numeric, numeric) to authenticated;
 
 -- ── 権限：部屋は誰にも開けない（RLS も入・決まり書き0本） ─────────────────
 do $$
