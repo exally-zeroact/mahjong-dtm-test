@@ -413,7 +413,7 @@ const GH = 'js/gamen-home.mjs', GR = 'js/gamen-room.mjs', GT = 'js/gamen-taikyok
 const MUT = [
   { file: GH, from: "  if (st === 'denied') { nearRows = null; nearAsk = false; nearPaint(); return; }", to: '', name: 'denied でも引く', only: 'H2' },
   { file: GH, from: "  nearAsk = true; nearPaint(); // prompt・不明＝自動で訊かない", to: "  nearPull(uid, false);", name: 'prompt で自動で訊く', only: 'H3' },
-  { file: GH, from: "(r.owner_name ? '<span class=\"h-m\" title=\"' + esc(r.owner_name) + '\">' + esc(r.owner_name) + '</span>' : '')", to: "('<span class=\"h-m\">' + r.owner_name + '</span>')", name: '持ち主の名が無くても出す', only: 'H1' },
+  { file: GH, from: "(r.owner_name ? '<span class=\"h-m nm5\" title=\"' + esc(r.owner_name) + '\">' + esc(r.owner_name) + '</span>' : '')", to: "('<span class=\"h-m\">' + r.owner_name + '</span>')", name: '持ち主の名が無くても出す', only: 'H1' },
   { file: GH, from: "<span class=\"h-r\">' + esc(r.name) + '</span>'", to: "<span class=\"h-r\">' + r.name + '</span>'", name: '部屋名を HTML にする', only: 'H1' },
   { file: GH, from: "nearMsg = ask ? nearErr(pos) : '';", to: "nearMsg = nearErr(pos);", also: [{ from: "nearMsg = ask ? (nearErr(res) || errText(res)) : '';", to: "nearMsg = nearErr(res) || errText(res);" }], name: '自分で引いた時も字を出す', only: 'H4' },
   { file: GH, from: "nearAsk = pos.err !== 'denied';", to: 'nearAsk = true;', name: '許可なしでも釦を残す', only: 'H4' },

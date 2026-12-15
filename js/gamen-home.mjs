@@ -300,7 +300,7 @@ function paintOut(uid) {
  * 行＝部屋名＋持ち主の名（無ければ出さない）＋［入る］（パスだけ打つ画面へ）。無い時は何も出さない。 */
 let nearAt = 0, nearSeq = 0, nearUid = null, nearRows = null, nearMsg = '', nearAsk = false, nearBusy = false;
 const nearRowHtml = (r) => '<div class="h-card"><a class="h-cont" href="/taikyoku.html?near=' + encodeURIComponent(r.room_no) + '&nn=' + encodeURIComponent(r.name) + '"><span class="h-txt"><span class="h-r">' + esc(r.name) + '</span>' +
-  (r.owner_name ? '<span class="h-m" title="' + esc(r.owner_name) + '">' + esc(r.owner_name) + '</span>' : '') + '</span><span class="h-go">入る</span></a></div>';
+  (r.owner_name ? '<span class="h-m nm5" title="' + esc(r.owner_name) + '">' + esc(r.owner_name) + '</span>' : '') + '</span><span class="h-go">入る</span></a></div>';
 function nearPaint() {
   const box = $('hNear');
   if (!box) return;

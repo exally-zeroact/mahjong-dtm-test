@@ -253,7 +253,6 @@ html.mj-swband-on .nm-gate { padding-bottom: calc(16px + var(--mj-swband-h)); }
 .h-l, .h-m { font-size: 13px; opacity: .85; }
 .h-r { font-size: 16px; font-weight: 700; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; word-break: break-all; }
 .h-m { margin-top: 2px; color: var(--c-ji-usui); opacity: 1; }
-#hNear .h-m { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* NEARBY：持ち主の名は名前だけの所＝1行・6字から入らない時は…（NAMEALL・title に全部）＝280・320 で［入る］に重ならない */
 .h-owari { margin-left: 8px; font-size: 13px; font-weight: 600; opacity: .85; }
 .h-go { flex: none; display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 1px solid var(--c-sen); border-radius: 18px; font-size: 14px; font-weight: 600; background: var(--c-men); color: var(--c-kon); } /* 12-06 司さん「アプリ全体で統一」＝リーグ一覧の［再開］（.btn-s）と同じ形 */
 .h-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
