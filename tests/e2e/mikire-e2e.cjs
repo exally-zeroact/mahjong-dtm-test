@@ -635,7 +635,7 @@ const STATES = [
   { page: 'room', state: '4p-6ppl-mid', db: () => { room4('r6m', MID, { hanchans: 8, pool: 6 }); }, ls: () => lsRooms('r6m'), url: T('?room=r6m'), ready: roomReady },
   { page: 'room', state: 'league-4p-mid', db: () => leagueRoom('lg4m', 4, MID), ls: () => lsRooms('lg4m'), url: T('?room=lg4m&league=' + LGID), ready: roomReady, sweep: true },
   { page: 'room', state: 'empty-mid', db: () => { mkRoom('rem', { names: MID.slice(0, 4), rules: R4big(), name: '卓' }); }, ls: () => lsRooms('rem'), url: T('?room=rem'), ready: roomReady },
-  { page: 'room', state: 'near-on', db: () => { CFG.near = true; room4('rnr', LONG, { hanchans: 2 }); }, ls: () => lsRooms('rnr'), url: T('?room=rnr'), ready: '#rNearOff' }, // NEARBY：「近くの人に出ています」＋［出さない］
+  { page: 'room', state: 'near-on', db: () => { CFG.near = true; room4('rnr', LONG, { hanchans: 2 }); }, ls: () => lsRooms('rnr'), url: T('?room=rnr'), ready: '#vRoom .r-top' }, // NEARBY：出ている部屋（12-16 司さん＝説明の行は出さない＝近くの行なし）
   { page: 'room', state: 'near-off-error', db: () => { CFG.near = false; room4('rnf', LONG, { hanchans: 2 }); }, geo: { perm: 'granted' }, ls: () => lsRooms('rnf'), url: T('?room=rnf'), ready: '#rNearOn', act: async (pg) => { await pg.click('#rNearOn'); await pg.waitForSelector('#rNearMsg'); } }, // NEARBY：出ていない行＋出せない字（2行）
   { page: 'room', state: 'empty-short', db: () => { mkRoom('re', { names: SHORT.slice(0, 4), rules: R4big(), name: '卓' }); }, ls: () => lsRooms('re'), url: T('?room=re'), ready: roomReady },
   { page: 'room', state: '4p-view', db: () => { room4('r4v', LONG, { tables: 2, hanchans: 8 }); }, ls: () => lsRooms('r4v'), url: T('?room=r4v&view=1'), ready: roomReady, sweep: true }, // AU4：見るだけで開いた対局（戦績の履歴・途中経過から）

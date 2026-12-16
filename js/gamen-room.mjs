@@ -411,15 +411,17 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     sendOutbox();
     return { ok: true };
   }
-  /* NEARBY v3.6 §1：部屋の頁の「近くの人に出ています」の行。持ち主・管だけが押せる・入る人は出ている時の行（パス）だけ。リーグ・見るだけ・終えた部屋は出さない */
+  /* NEARBY v3.6 §1：部屋の頁の近くの行。持ち主・管だけが押せる。リーグ・見るだけ・終えた部屋は出さない
+     12-16 司さん（絵に赤丸「こんないちいち説明みたいなんだすなや」）：説明の字（近くの人に出ています／出ていません）と［出さない］は出さない＝出ている時は行なし（部屋が開いている間ずっと出る・12-15 の決め）。
+     出ていない時は［近くの人に出す］の釦だけ。［共有］から出した部屋だけ、卓で口で伝えるパスを「パス NNNN」と出す */
   const nearMine = () => room.owner === true || room.role === 'kan';
   function nearHtml() {
     if (!nearCtl || shut() || LG) return '';
     const b = (id, t) => '<button type="button" class="btn-s" id="' + id + '"' + (nearWait ? ' disabled aria-busy="true"' : '') + '>' + t + '</button>';
     let line = '';
-    if (room.kind === 'solo') { if (room.owner === true && !st.needs_upload) line = '<span>近くの人には出ていません</span>' + b('rNearOn', '近くの人に出す'); }
-    else if (nearNow === true) line = '<span>近くの人に出ています' + (room.from_share === true && nearPass ? '　パス ' + esc(nearPass) : '') + '</span>' + (nearMine() ? b('rNearOff', '出さない') : '');
-    else if (nearNow === false && nearMine()) line = '<span>近くの人には出ていません</span>' + b('rNearOn', '近くの人に出す');
+    if (room.kind === 'solo') { if (room.owner === true && !st.needs_upload) line = b('rNearOn', '近くの人に出す'); }
+    else if (nearNow === true) { if (room.from_share === true && nearPass) line = '<span>パス ' + esc(nearPass) + '</span>'; }
+    else if (nearNow === false && nearMine()) line = b('rNearOn', '近くの人に出す');
     if (!line) return '';
     return '<div class="r-near" id="rNear">' + line + '</div>' + (nearMsg ? '<p class="r-check bad" id="rNearMsg">' + esc(nearMsg) + '</p>' : '');
   }
@@ -3769,7 +3771,6 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       sw.onscroll = () => { const x = sw.scrollLeft; let best = pgs[0]; for (const q of pgs) if (Math.abs(q.offsetLeft - pgs[0].offsetLeft - x) < Math.abs(best.offsetLeft - pgs[0].offsetLeft - x)) best = q; if (nm && nm.textContent !== best.dataset.nm) nm.textContent = best.dataset.nm; kaiPick.set(no, best.dataset.tk); };
     }
     if (q('#rNearOn')) q('#rNearOn').onclick = () => nearPress('on');
-    if (q('#rNearOff')) q('#rNearOff').onclick = () => nearPress('off');
     if (q('#rShareTop')) q('#rShareTop').onclick = async () => { // SHARE v2.1 §2-4：2度押しは1回（押している間は止める）
       if (shareWait) return;
       shareWait = true; shareMsg = null; render();

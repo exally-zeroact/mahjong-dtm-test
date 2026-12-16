@@ -378,6 +378,7 @@ html.mj-swband-on .nm-gate { padding-bottom: calc(16px + var(--mj-swband-h)); }
 .s-dt { font-size: 13px; padding: 2px 0; }
 .s-dt-h { color: var(--c-ji-usui); font-weight: 700; margin-top: 4px; }
 /* D3 途中経過（絵 v158 ③④） */
+.r-near > .btn-s:only-child { margin-left: auto; } /* 12-16：釦だけの行は［共有］と同じ右に */
 .r-near { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: -4px 0 8px; font-size: 14px; color: var(--c-ji); } /* NEARBY v3.6 §1：［共有］の下の1行（14px の字→釦 36） */
 .r-tochu-top { display: flex; justify-content: flex-end; gap: 8px; margin: -4px 0 8px; } /* SHARE §2-1：［途中経過］［共有］を右に並べる */
 .r-vday { display: flex; justify-content: flex-start; margin: 0 0 8px; } /* 5v §3：見るだけの日を選ぶ */

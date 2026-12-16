@@ -296,8 +296,8 @@ async function run(br, port) {
       const s = calls('C1', 'mj_near_set');
       ok('C1 作った部屋に場所を置く（小数4桁・1回）', s.length === 1 && s[0].args.p_room === 'cr1' && s[0].args.p_lat === 35.6812 && s[0].args.p_lng === 139.7671 && geoN('C1') === 1, s.map((x) => x.args));
       ok('C1 作れた画面を先に出す（場所を待たない）', (await shown(A.pg, '#vMade')));
-      await A.pg.click('#btnToRoom'); await A.pg.waitForSelector('#rNear');
-      ok('C1 部屋の頁＝「近くの人に出ています」＋［出さない］', ((await txt(A.pg, '#rNear')) || '').startsWith('近くの人に出ています') && (await has(A.pg, '#rNearOff')), await txt(A.pg, '#rNear'));
+      await A.pg.click('#btnToRoom'); await A.pg.waitForSelector('#vRoom .r-top'); await A.pg.waitForTimeout(1500);
+      ok('C1 部屋の頁＝近くの行なし（説明の字も［出さない］も出さない・12-16 司さん）', DB.get('cr1').near === true && !(await has(A.pg, '#rNear')) && !((await txt(A.pg, '#vRoom')) || '').includes('近くの人に出'), await txt(A.pg, '#rNear'));
     });
     await step('C2', async () => {
       const A = await device('C2', 'u1');
@@ -327,20 +327,16 @@ async function run(br, port) {
       const A = await device('R1', 'u1', { rows: [SH('r1')] });
       await open(A.pg, roomUrl('r1'), '#rNear');
       const b = await box(A.pg, '#rNearOn');
-      ok('R1 出ていない行＝「近くの人には出ていません」＋［近くの人に出す］（14px・高さ36）', ((await txt(A.pg, '#rNear')) || '').startsWith('近くの人には出ていません') && (await txt(A.pg, '#rNearOn')) === '近くの人に出す' && b && b.h === 36 && b.f === '14px', [await txt(A.pg, '#rNear'), b]);
+      ok('R1 出ていない行＝［近くの人に出す］の釦だけ（説明の字なし・14px・高さ36）', (await txt(A.pg, '#rNear')) === '近くの人に出す' && (await txt(A.pg, '#rNearOn')) === '近くの人に出す' && b && b.h === 36 && b.f === '14px', [await txt(A.pg, '#rNear'), b]);
       await A.pg.evaluate(() => { const x = document.getElementById('rNearOn'); x.click(); x.click(); });
-      await A.pg.waitForSelector('#rNearOff');
-      ok('R1 押す→場所を置く（2度押しでも1回）→「近くの人に出ています」＋［出さない］', calls('R1', 'mj_near_set').length === 1 && calls('R1', 'mj_near_set')[0].args.p_room === 'r1' && ((await txt(A.pg, '#rNear')) || '').startsWith('近くの人に出ています') && DB.get('r1').near === true, calls('R1', 'mj_near_set').length);
-      await A.pg.click('#rNearOff'); await A.pg.waitForSelector('#rNearOn');
-      ok('R1 ［出さない］→mj_near_off→出ていない行', calls('R1', 'mj_near_off').length === 1 && DB.get('r1').near === false && !(await has(A.pg, '#rNearMsg')), await txt(A.pg, '#rNear'));
+      await waitFor(async () => !(await has(A.pg, '#rNear')), 4000);
+      ok('R1 押す→場所を置く（2度押しでも1回）→行が消える（出ている字・［出さない］は出さない）', calls('R1', 'mj_near_set').length === 1 && calls('R1', 'mj_near_set')[0].args.p_room === 'r1' && !(await has(A.pg, '#rNear')) && !(await has(A.pg, '#rNearMsg')) && DB.get('r1').near === true, [calls('R1', 'mj_near_set').length, await txt(A.pg, '#rNear')]);
     });
     await step('R2', async () => {
       mkRoom('r2', { near: true });
       const A = await device('R2', 'u1', { rows: [SH('r2')] });
-      await open(A.pg, roomUrl('r2'), '#rNearOff');
-      ctl('R2').off = [{ ok: false, err: 'server' }];
-      await A.pg.click('#rNearOff'); await A.pg.waitForSelector('#rNearMsg');
-      ok('R2 出さないの失敗＝「消せませんでした。もう一度押してください。」・出ている行のまま', (await txt(A.pg, '#rNearMsg')) === '消せませんでした。もう一度押してください。' && (await has(A.pg, '#rNearOff')), [await txt(A.pg, '#rNear'), await txt(A.pg, '#rNearMsg')]);
+      await open(A.pg, roomUrl('r2'), '#vRoom .r-top'); await A.pg.waitForTimeout(1500);
+      ok('R2 出ている部屋の持ち主＝説明の字も［出さない］も無い（12-16 司さん）', !(await has(A.pg, '#rNear')) && !(await has(A.pg, '#rNearOff')) && !((await txt(A.pg, '#vRoom')) || '').includes('近くの人に出'), await txt(A.pg, '#rNear'));
     });
     await step('R3', async () => {
       mkRoom('r3');
@@ -359,8 +355,8 @@ async function run(br, port) {
     await step('R4', async () => {
       mkRoom('r4', { near: true }); mkRoom('r4b');
       const A = await device('R4', 'u2', { rows: [SH('r4', { role: 'nyu', owner: false }), SH('r4b', { role: 'nyu', owner: false })] });
-      await open(A.pg, roomUrl('r4'), '#rNear');
-      ok('R4 入（nyu）＝「近くの人に出ています」だけ・釦なし', (await txt(A.pg, '#rNear')) === '近くの人に出ています' && !(await has(A.pg, '#rNear button')), await A.pg.evaluate(() => document.getElementById('rNear').innerHTML));
+      await open(A.pg, roomUrl('r4'), '#vRoom .r-top'); await A.pg.waitForTimeout(1500);
+      ok('R4 入（nyu）で出ている＝行なし・釦なし', !(await has(A.pg, '#rNear')), await txt(A.pg, '#rNear'));
       await open(A.pg, roomUrl('r4b'), '#vRoom .r-top');
       ok('R4 入で出ていない＝行なし', !(await has(A.pg, '#rNear')));
     });
@@ -368,34 +364,34 @@ async function run(br, port) {
       const tok = HEX('r5tok');
       mkRoom('r5', { near: true, from_share: true, url_token: tok });
       const A = await device('R5', 'u1', { rows: [SH('r5', { token: tok, from_share: true })] });
-      await open(A.pg, roomUrl('r5'), '#rNearOff');
+      await open(A.pg, roomUrl('r5'), '#vRoom .r-top');
       await waitFor(async () => ((await txt(A.pg, '#rNear')) || '').includes('パス'), 3000);
-      ok('R5 ［共有］の部屋＝「近くの人に出ています　パス NNNN」（sharePass と同じ）', ((await txt(A.pg, '#rNear')) || '').startsWith('近くの人に出ています　パス ' + SPASS(tok)), [await txt(A.pg, '#rNear'), SPASS(tok)]);
+      ok('R5 ［共有］の部屋＝「パス NNNN」だけ（sharePass と同じ・説明の字なし）', (await txt(A.pg, '#rNear')) === 'パス ' + SPASS(tok) && !(await has(A.pg, '#rNearOff')), [await txt(A.pg, '#rNear'), SPASS(tok)]);
       mkRoom('r5b', { near: true });
       const B = await device('R5b', 'u1', { rows: [SH('r5b', { token: HEX('r5b') })] });
-      await open(B.pg, roomUrl('r5b'), '#rNearOff');
-      ok('R5 名前とパスを決めた部屋＝パスを出さない', !((await txt(B.pg, '#rNear')) || '').includes('パス'), await txt(B.pg, '#rNear'));
+      await open(B.pg, roomUrl('r5b'), '#vRoom .r-top'); await B.pg.waitForTimeout(1500);
+      ok('R5 名前とパスを決めた部屋＝パスを出さない（行なし）', !(await has(B.pg, '#rNear')), await txt(B.pg, '#rNear'));
     });
     await step('R6', async () => {
       mkRoom('r6');
       const A = await device('R6', 'u1', { rows: [SH('r6')] });
       await open(A.pg, roomUrl('r6'), '#rNearOn');
       DB.get('r6').near = true; DB.get('r6').read_ver++;
-      await open(A.pg, roomUrl('r6'), '#rNearOff');
-      ok('R6 開き直し＝倉庫の near を読む（他の端末が出した）', ((await txt(A.pg, '#rNear')) || '').startsWith('近くの人に出ています'), await txt(A.pg, '#rNear'));
+      await open(A.pg, roomUrl('r6'), '#vRoom .r-top'); await A.pg.waitForTimeout(1500);
+      ok('R6 開き直し＝倉庫の near を読む（他の端末が出した＝［近くの人に出す］が消える）', !(await has(A.pg, '#rNearOn')) && !(await has(A.pg, '#rNear')), await txt(A.pg, '#rNear'));
     });
     await step('S1', async () => {
       mkRoom('s1', { kind: 'solo' });
       const A = await device('S1', 'u1', { rows: [SOLO('s1')] });
       await open(A.pg, roomUrl('s1'), '#rNearOn');
-      ok('S1 部屋なしの持ち主＝「近くの人には出ていません」＋［近くの人に出す］', ((await txt(A.pg, '#rNear')) || '').startsWith('近くの人には出ていません'), await txt(A.pg, '#rNear'));
+      ok('S1 部屋なしの持ち主＝［近くの人に出す］の釦だけ', (await txt(A.pg, '#rNear')) === '近くの人に出す', await txt(A.pg, '#rNear'));
       await A.pg.click('#rNearOn');
       await waitFor(async () => ((await txt(A.pg, '#rNear')) || '').includes('パス'), 6000);
       const w = shares('S1'), op = w[0] && w[0].args.p_ops[0], g = calls('S1', 'geo')[0], st = calls('S1', 'mj_near_set');
       ok('S1 場所→［共有］の順（共有は1回）', w.length === 1 && g && g.t <= w[0].t, [w.length, g && g.t, w[0] && w[0].t]);
       ok('S1 共有の名は秒まで「対局 Y/M/D H:MM:SS」', op && /^対局 \d{4}\/\d{1,2}\/\d{1,2} \d{1,2}:\d{2}:\d{2}$/.test(op.name), op && op.name);
       ok('S1 共有の後に場所を置く（1回）', st.length === 1 && st[0].args.p_room === 's1' && st[0].t >= w[0].t, st.map((x) => x.args));
-      ok('S1 部屋の頁に留まる（「部屋ができた」へ飛ばない）・パスの行＝sharePass', !(await shown(A.pg, '#vMade')) && op && ((await txt(A.pg, '#rNear')) || '').startsWith('近くの人に出ています　パス ' + SPASS(op.url_token)), await txt(A.pg, '#rNear'));
+      ok('S1 部屋の頁に留まる（「部屋ができた」へ飛ばない）・パスの行＝sharePass', !(await shown(A.pg, '#vMade')) && op && (await txt(A.pg, '#rNear')) === 'パス ' + SPASS(op.url_token), await txt(A.pg, '#rNear'));
     });
     await step('S2', async () => {
       mkRoom('s2', { kind: 'solo' });
@@ -429,13 +425,13 @@ const MUT = [
   { file: GT, from: "if (!note && nearAfter && nearAfter.rid === roomId) { note = nearAfter.msg; nearAfter = null; }", to: '', name: '置けなかった字を部屋の頁に出さない', only: 'C4' },
   { file: GR, from: "if (nearWait || !nearCtl) return;", to: 'if (!nearCtl) return;', name: '押している間も送る（2度押しで2回）', only: 'R1' },
   { file: GR, from: "    if (r && r.ok) nearNow = k !== 'off';\n", to: '', name: '通った後に行を替えない', only: 'R1' },
-  { file: GT, from: "  return { ok: false, msg: '消せませんでした。もう一度押してください。' };", to: "  return { ok: true };", name: '消せない時も消えたと見せる', only: 'R2' },
+  { file: GR, from: "else if (nearNow === true) { if (room.from_share === true && nearPass) line = '<span>パス ' + esc(nearPass) + '</span>'; }", to: "else if (nearNow === true) line = '<span>近くの人に出ています</span>' + b('rNearOff', '出さない');", name: '出ている時に説明の字と［出さない］を出す', only: 'R2,C1' },
   { file: GT, from: "if (res.err === 'bad' && (res.what === 'league' || res.at === 'league')) return", to: "if (false) return", name: 'リーグの名の字を出さない', only: 'R3' },
   { file: GT, from: "  if (!pos.ok) return { ok: false, msg: nearErr(pos) };\n  if (room.kind !== 'solo')", to: "  if (room.kind !== 'solo')", name: '場所が取れなくても置く・共有する', only: 'R3,S2' },
-  { file: GR, from: "line = '<span>近くの人に出ています' + (room.from_share === true && nearPass ? '　パス ' + esc(nearPass) : '') + '</span>' + (nearMine() ? b('rNearOff', '出さない') : '');", to: "line = '<span>近くの人に出ています' + (room.from_share === true && nearPass ? '　パス ' + esc(nearPass) : '') + '</span>' + b('rNearOff', '出さない');", name: '入（nyu）にも［出さない］', only: 'R4' },
+  { file: GR, from: "if (room.owner === true && !st.needs_upload) line = b('rNearOn', '近くの人に出す'); }", to: "if (room.owner === true && !st.needs_upload) line = '<span>近くの人には出ていません</span>' + b('rNearOn', '近くの人に出す'); }", name: '部屋なしの行に説明の字を足す', only: 'S1' },
   { file: GR, from: "else if (nearNow === false && nearMine())", to: 'else if (nearNow === false)', name: '入（nyu）にも［近くの人に出す］', only: 'R4' },
-  { file: GR, from: "(room.from_share === true && nearPass ? '　パス '", to: "(nearPass ? '　パス '", also: [{ from: "if (room.from_share === true && typeof room.token === 'string'", to: "if (typeof room.token === 'string'" }], name: '名前とパスを決めた部屋にもパスを出す', only: 'R5' },
-  { file: GR, from: "if (typeof r.near === 'boolean' && r.near !== nearNow) { nearNow = r.near; nearPaint(); }", to: "if (typeof r.near === 'boolean' && nearNow === null) { nearNow = false; nearPaint(); }", name: '倉庫の near を読まない', only: 'R6,R4,R2' },
+  { file: GR, from: "if (room.from_share === true && nearPass) line =", to: "if (nearPass) line =", also: [{ from: "if (room.from_share === true && typeof room.token === 'string'", to: "if (typeof room.token === 'string'" }], name: '名前とパスを決めた部屋にもパスを出す', only: 'R5' },
+  { file: GR, from: "if (typeof r.near === 'boolean' && r.near !== nearNow) { nearNow = r.near; nearPaint(); }", to: "if (typeof r.near === 'boolean' && nearNow === null) { nearNow = false; nearPaint(); }", name: '倉庫の near を読まない', only: 'R6' },
   { file: GT, from: 'name: near ? shareNameSec(new Date()) : shareName(new Date())', to: 'name: shareName(new Date())', name: '近くに出す共有の名を分までにする', only: 'S1' },
   { file: GT, from: '    if (near) return true;\n', to: '', name: '共有の後に「部屋ができた」へ飛ぶ', only: 'S1' },
 ];
