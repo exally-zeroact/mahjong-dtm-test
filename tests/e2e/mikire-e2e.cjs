@@ -591,6 +591,14 @@ function leagueRoom(rid, n, names = LONG) {
 const histOf = (R) => { let id = 0; for (let i = 0; i < 6; i++) { const a = ++id; R.hist.push({ group_id: 'g' + a, min_id: a, max_id: a, at: '2026-12-01T03:04:00Z', actor_role: 'kan', actor_name: LONG[0], rows: [{ id: a, col: 'name', op: 'member_rename', tbl: 'members', row_key: { id: 'm2' }, before_value: LONG[2], after_value: LONG[1] }], touched: {}, hidden: 0 }); } };
 const roomReady = '#vRoom .r-top, #vRoom .r-hyou, #rEmpty';
 const T = (u) => 'taikyoku.html' + u;
+// パス再設定のリンク（本物の形・長いメール）と、［これにする］の返事を作って終わりの画面まで進める
+const J64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const RESET_URL = 'index.html?pwreset=1#access_token=' + J64({ alg: 'HS256', typ: 'JWT' }) + '.' + J64({ sub: '00000000-0000-4000-8000-0000000000a9', email: 'mikire-very-long-address-for-width-check@example.invalid', exp: 4102444800 }) + '.c2ln&expires_in=3600&refresh_token=rtrec&token_type=bearer&type=recovery';
+const resetPut = async (pg, status, other) => {
+  await pg.route('**/auth/v1/user', (rt) => rt.fulfill({ status, contentType: 'application/json', body: '{}' }));
+  if (other) await pg.evaluate(() => localStorage.setItem('mj-auth', JSON.stringify({ access_token: 'x', refresh_token: 'y', expires_at: 4102444800, user: { id: 'u-other' } })));
+  await pg.fill('#loginNew', 'abcdef'); await pg.click('#btnSetPass');
+};
 const STATES = [
   // ホーム
   { page: 'index', state: 'empty', db: () => {}, ls: named, url: 'index.html', ready: '.h-grid' },
@@ -602,7 +610,10 @@ const STATES = [
   { page: 'login', state: 'card', db: () => {}, ls: {}, out: true, url: 'index.html', ready: '#btnIn', act: async (pg) => { await pg.click('#btnIn'); await pg.waitForSelector('#loginOv .login-card'); } },
   { page: 'login', state: 'card-error', db: () => {}, ls: {}, out: true, url: 'index.html', ready: '#btnIn', act: async (pg) => { await pg.click('#btnIn'); await pg.fill('#loginEmail', 'mikire-very-long-address-for-width-check@example.invalid'); await pg.fill('#loginPass', 'xxxxxx'); await pg.click('#btnLogin'); await sleep(400); } },
   { page: 'login', state: 'reset-sent', db: () => {}, ls: {}, out: true, url: 'index.html', ready: '#btnIn', act: async (pg) => { await pg.click('#btnIn'); await pg.fill('#loginEmail', 'mikire-very-long-address-for-width-check@example.invalid'); await pg.click('#btnForgot'); await pg.waitForSelector('#loginResetSent'); } },
-  { page: 'login', state: 'reset-form', db: () => {}, ls: {}, out: true, url: 'index.html?pwreset=1#access_token=' + [{ alg: 'HS256', typ: 'JWT' }, { sub: '00000000-0000-4000-8000-0000000000a9', exp: 4102444800 }].map((o) => Buffer.from(JSON.stringify(o)).toString('base64url')).join('.') + '.c2ln&expires_in=3600&refresh_token=rtrec&token_type=bearer&type=recovery', ready: '#loginReset', act: async (pg) => { await pg.fill('#loginNew', 'abc'); await pg.click('#btnSetPass'); await sleep(300); } },
+  { page: 'login', state: 'reset-form', db: () => {}, ls: {}, out: true, url: RESET_URL, ready: '#loginReset', act: async (pg) => { await pg.fill('#loginNew', 'abc'); await pg.click('#btnSetPass'); await sleep(300); } },
+  { page: 'login', state: 'reset-done', db: () => {}, ls: {}, out: true, url: RESET_URL, ready: '#loginReset', act: async (pg) => { await resetPut(pg, 200, false); await pg.waitForSelector('#btnLogin'); } }, // 決めた後のログイン欄（メール入り）
+  { page: 'login', state: 'reset-end', db: () => {}, ls: {}, out: true, url: RESET_URL, ready: '#loginReset', act: async (pg) => { await resetPut(pg, 200, true); await pg.waitForSelector('#loginResetEnd'); } }, // 別の人が入っている端末の終わりの知らせ
+  { page: 'login', state: 'reset-dead', db: () => {}, ls: {}, out: true, url: RESET_URL, ready: '#loginReset', act: async (pg) => { await resetPut(pg, 403, false); await pg.waitForSelector('#btnLogin'); } }, // 押したら切れていた
   { page: 'login', state: 'signup-error', db: () => {}, ls: {}, out: true, url: 'index.html', ready: '#btnIn', act: async (pg) => { await pg.click('#btnIn'); await pg.fill('#loginEmail', 'mikire-very-long-address-for-width-check@example.invalid'); await pg.fill('#loginPass', 'abc'); await pg.click('#btnSignup'); await sleep(400); } },
   { page: 'login', state: 'taikyoku-out', db: () => {}, ls: {}, out: true, url: T(''), ready: '#vLogin:not([hidden])' },
   { page: 'login', state: 'league-out', db: () => {}, ls: {}, out: true, url: 'league.html', ready: '#vLogin:not([hidden])' },

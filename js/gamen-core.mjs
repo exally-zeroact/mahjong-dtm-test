@@ -21,7 +21,8 @@ export function sb() {
   if (!S || !S.url || !S.key) throw new Error('supa-config が読めていません');
   if (!globalThis.supabase || !globalThis.supabase.createClient) throw new Error('supabase-js が読めていません');
   sbClient = globalThis.supabase.createClient(S.url, S.key, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'mj-auth' },
+    // ★リンクでは誰もログインさせない（detectSessionInUrl:false）★＝true だと、B の端末で A の再設定リンクを開いただけで B が A に入れ替わる（末尾の PWRESET）
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'mj-auth' },
   });
   return sbClient;
 }
@@ -39,6 +40,7 @@ function storedAuth() {
   } catch { return null; }
 }
 const realUser = (u) => (u && typeof u.id === 'string' && !u.is_anonymous ? u : null);
+const deviceUser = () => realUser((storedAuth() || {}).user); // 端末に残っている人（倉庫に訊かない＝電波が無くても「だれも居ない」と間違えない）
 const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
 export function authCheck() {
   if (authP) return authP;
@@ -241,6 +243,7 @@ let loginUi = null;
 const SESSION_WAIT_MS = 5000; // 鍵の引き直しが電波で長引く時（倉庫の部品は最大30秒やり直す）は、端末に残っている同じ人で先に進む（2b §6 O4）
 /* 返しは user か null だけ（印の型は作らない・2b §2）。null＝本当にログインしていない時だけ */
 export async function currentUser() {
+  if (hold) return new Promise(() => { /* 再設定の札の間・ホームへ移る間は、頁を始めない（だれの物も読まない・/r/ の部屋に入らない） */ });
   const s0 = storedAuth();
   const g = sb().auth.getSession().then((r) => (r && r.data && r.data.session) || null, () => null);
   const late = {};
@@ -277,8 +280,10 @@ export function showLogin(onUser) {
       brandSub: '',
       theme: themeFromCss(),
       note: '一度ログインすれば、次からは自動で入れます。戦績はアカウントごとに残ります。',
-      sb: loginSb(), // PWRESET v2 §3：部品に渡すのは包み＝リンクを開いたタブ以外では PASSWORD_RECOVERY を渡さない
+      sb: sb(),
+      link: CARD ? { token: LINK.t, email: LINK.m, url: globalThis.SUPA.url, key: globalThis.SUPA.key, dead: LINK_DEAD, end: endCard, other: otherOnDevice, quit: leaveCard } : null,
       onLogin: async (user) => {
+        if (CARD) { leaveCard(); return; } // 札で始まったタブ＝必ず読み直す
         const u = user || (await currentUser());
         const next = loginNext; loginNext = null;
         if (u && next) { await afterLogin(u); next(u); }
@@ -365,115 +370,80 @@ export function uuid() {
   return h.slice(0, 8) + '-' + h.slice(8, 12) + '-' + h.slice(12, 16) + '-' + h.slice(16, 20) + '-' + h.slice(20);
 }
 
-/* ── PWRESET（mahjong_pwreset_sadame v1.1・12-07 SIM-ZEN G1 の赤）：パス再設定のメールのリンクで開いた時 ──
- * 倉庫の部品が URL の鍵で先に入ってしまう（detectSessionInUrl）＝頁は「ログイン済み」で進み showLogin を呼ばない＝部品の再設定の窓が一度も出ず行き止まりだった。
- * ①期限切れ・使用済みのリンク（error / error_code / error_description）を先に見る：印と誤りを URL から消し、ログインしていなければ字つきのログインの窓・ログイン済みなら塞がない。
- * ②再設定の印（pwreset=1 か type=recovery）があれば、ログイン済みでも窓を出す（部品の mount が印を見て再設定の札にする）。決めたら読み直して普通に始める。
- * ★PASSWORD_RECOVERY の聞き手はここに置かない★＝倉庫の部品はその合図を同じ鍵の別のタブにも配る＝対局中のタブが再設定の窓に奪われる（taiketsu 12-07 止め1）。 */
+/* ── PWRESET（パス再設定のメールのリンク・12-07 行き止まり／12-25 PWRESET-HITO／12-25 入れ替わり） ──
+ * ★リンクの券（# の access_token・type=recovery）を createClient より前に控え、URL から外す★＝倉庫の部品に読ませない
+ *   ＝誰もログインさせない・今入っている人に触らない・別のタブに合図（PASSWORD_RECOVERY）も流れない。
+ * 札は券が在る時だけ出し、送るのもその券だけ（js/exally-login.js の link）＝変わるのは必ずリンクの人。
+ * 券はこのタブの sessionStorage（読み直しで続く・使えない台では続かないだけ）。決めた・切れた・やめた・寿命を過ぎた、で消す。
+ * 期限切れ（#error）・券の無い目印＝URL を掃除して普通に始める（入っている人は塞がない・居なければログイン欄に訳の字）。 */
 const LINK_ERR = /(^|[#&?])(error|error_code|error_description)=/;
 const RESET_IN = /(^|[#&?])(pwreset=1|type=recovery)(&|$)/;
 const LINK_DEAD = 'このリンクは使えません（期限切れか使用済み）。もう一度［パスワードを忘れた］から送ってください';
-function linkNow() { try { return String(location.hash || '') + '&' + String(location.search || ''); } catch { return ''; } }
-function dropLinkMarks() {
-  try {
-    const sp = new URLSearchParams(location.search || '');
-    for (const k of ['pwreset', 'error', 'error_code', 'error_description']) sp.delete(k);
-    const q = sp.toString();
-    history.replaceState(null, '', location.pathname + (q ? '?' + q : ''));
-  } catch { /* 消せなくても止めない */ }
-}
-/* PWRESET v2 §3（naoshi 12-07 止め1の残り）：部品の mount の中の聞き手（exally-login.js の PASSWORD_RECOVERY→再設定の札）は、倉庫の部品が同じ鍵の別タブへ配る合図でも動く
- * ＝一度ログインの窓を出したタブ（対局中）が別タブのリンクで再設定の札に奪われる（札に戻り道は無い）。共有の部品は変えず、渡す sb を包んで、読んだ時に印が在ったタブだけに合図を通す。 */
-/* PWRESET-HITO（12-25）★変えるのは必ずリンクの人★＝前は「今入っている人」で送っていた＝札を出したまま別のタブで別の人が入ると、その人のパスが変わった。
- * リンクの券（# の access_token）を倉庫の部品が # を消す前に取り、このタブだけ（sessionStorage）に置く＝読み直しても続く。送る時はその券だけを使う。
- * 券の無い目印だけ（古い履歴）では札を出さない。置いてあった券は、目印が無い・誤りつき・期限切れなら捨てる（# の券の期限は見ない＝時計のずれた端末）。 */
-const LINK_KEY = 'mj-pwlink', SAY_KEY = 'mj-pwsay';
-const PW_DONE = 'パスワードを変えました。新しいパスワードで入ってください';
-const tabBox = {
-  get(k) { try { return sessionStorage.getItem(k); } catch { return null; } },
-  set(k, v) { try { if (v) sessionStorage.setItem(k, v); else sessionStorage.removeItem(k); } catch { /* 置けない台＝この頁の間だけ */ } },
-};
+const LINK_KEY = 'mj-pwlink';
+function putLink(v) { try { if (v) sessionStorage.setItem(LINK_KEY, JSON.stringify(v)); else sessionStorage.removeItem(LINK_KEY); } catch { /* 置けない台＝この頁の間だけ */ } }
 function claims(t) {
   try {
     let p = String(t).split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
     while (p.length % 4) p += '=';
-    return JSON.parse(atob(p));
+    return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(p), (c) => c.charCodeAt(0))));
   } catch { return null; }
 }
-let LINK = (() => {
-  const h = linkNow();
-  let v = null;
-  if (RESET_IN.test(h) && !LINK_ERR.test(h)) {
-    let t = null, kind = null;
-    try { const q = new URLSearchParams(String(location.hash || '').slice(1)); t = q.get('access_token'); kind = q.get('type'); } catch { /* 読めない */ }
-    if (t && kind === 'recovery') { const c = claims(t); if (c && c.sub) v = { t, s: c.sub }; } else {
-      try { v = JSON.parse(tabBox.get(LINK_KEY) || 'null'); } catch { v = null; }
-      const c = v && claims(v.t);
-      if (!c || !c.sub || c.sub !== v.s || (c.exp && c.exp * 1000 < Date.now())) v = null;
-    }
+/* v＝{ t:券, s:リンクの人, m:その人のメール, until:札の寿命（受け取った時刻から数える＝時計のずれた端末でも開いた時は出る） }｜null・dead＝使えないリンクで来た */
+function takeLink() {
+  let hash = '', search = '';
+  try { hash = String(location.hash || ''); search = String(location.search || ''); } catch { return { v: null, dead: false }; }
+  const all = hash + '&' + search, q = new URLSearchParams(hash.slice(1)), t = q.get('access_token');
+  let v = null, dead = false, had = null;
+  try { had = sessionStorage.getItem(LINK_KEY); } catch { /* 無い物として進む */ }
+  if (LINK_ERR.test(all)) dead = true; // 前の券も捨てる
+  else if (t && q.get('type') === 'recovery') {
+    const c = claims(t);
+    if (c && c.sub) v = { t, s: c.sub, m: String(c.email || ''), until: Date.now() + (Number(q.get('expires_in')) || 3600) * 1000 }; else dead = true;
+  } else {
+    try { v = JSON.parse(had || 'null'); } catch { v = null; }
+    if (!v || !v.t || !v.s || !(v.until > Date.now())) v = null;
+    if (!v && (had || RESET_IN.test(all))) dead = true;
   }
-  tabBox.set(LINK_KEY, v ? JSON.stringify(v) : null);
-  return v;
-})();
-function dropLink() { LINK = null; tabBox.set(LINK_KEY, null); dropLinkMarks(); }
-async function putPass(pw, token) {
-  const S = globalThis.SUPA, ac = new AbortController(), tm = setTimeout(() => ac.abort(), 30000);
-  try {
-    const r = await fetch(S.url + '/auth/v1/user', {
-      method: 'PUT', signal: ac.signal, body: JSON.stringify({ password: pw }),
-      headers: { apikey: S.key, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    });
-    return { st: r.status, body: (await r.json().catch(() => null)) || {} };
-  } catch { return { st: 0, body: {} }; } finally { clearTimeout(tm); }
-}
-let pwRun = null, pwLost = null; // pwRun＝送っている間の1本（釦と Enter の二度押し）／pwLost＝返事が来なかった時の字（届いていれば次は same_password で返る）
-function setLinkPass(pw) { return pwRun || (pwRun = sendLinkPass(pw).finally(() => { pwRun = null; })); }
-async function sendLinkPass(pw) {
-  if (!LINK) return { error: { message: LINK_DEAD } };
-  const link = LINK, r = await putPass(pw, link.t);
-  const msg = r.body.msg || r.body.message || '';
-  const same = r.body.error_code === 'same_password' || /should be different/i.test(msg);
-  if (r.st === 200 || (same && pwLost === pw)) {
-    dropLink();
-    // 今の人を訊く。倉庫の部品はリンクの確かめ（GET /user）が詰まると返らない＝もう変わっているので区切って、端末に残る人で決める
-    const late = {};
-    const g = await Promise.race([sb().auth.getSession().catch(() => null), new Promise((go) => setTimeout(() => go(late), SESSION_WAIT_MS))]);
-    const u = (g === late ? (storedAuth() || {}).user : g && g.data && g.data.session && g.data.session.user) || null;
-    if (u && u.id === link.s && g !== late) return { data: { user: u } }; // 今までと同じ道（入れている）
-    if (!u) tabBox.set(SAY_KEY, 'done'); // 誰も入っていない＝変わった事を言ってログインの札
-    return leave(); // 別の人が入っている＝その人の画面へ（この人の名前の門などを通さない）
+  putLink(v);
+  if (t || LINK_ERR.test(all) || RESET_IN.test(all)) {
+    try {
+      const sp = new URLSearchParams(search);
+      for (const k of ['pwreset', 'error', 'error_code', 'error_description']) sp.delete(k);
+      if (sp.get('type') === 'recovery') sp.delete('type');
+      const s = sp.toString();
+      history.replaceState(null, '', location.pathname + (s ? '?' + s : ''));
+    } catch { /* 消せなくても、倉庫の部品は URL を読まない */ }
   }
-  if (r.st === 401 || r.st === 403) { dropLink(); tabBox.set(SAY_KEY, 'dead'); return leave(); }
-  if (!r.st || r.st === 429 || r.st >= 500) { if (r.st !== 429) pwLost = pw; return { error: { message: 'Failed to fetch' } }; }
-  return { error: { message: msg } };
+  return { v, dead };
 }
-function leave() { afterReset(); return new Promise(() => { /* 読み直すまで釦は押せないまま */ }); }
-function loginSb() {
-  const A = sb().auth;
-  return { auth: {
-    signInWithPassword: (x) => A.signInWithPassword(x),
-    signUp: (x) => A.signUp(x),
-    resetPasswordForEmail: (e, o) => A.resetPasswordForEmail(e, o),
-    updateUser: (x) => setLinkPass(x.password), // PWRESET-HITO：今入っている人でなくリンクの人の券で送る
-    onAuthStateChange: (cb) => A.onAuthStateChange((ev, se) => { if (ev === 'PASSWORD_RECOVERY' && !LINK) return; if (ev === 'PASSWORD_RECOVERY' && document.getElementById('loginNew')) return; cb(ev, se); }),
-  } };
+const { v: LINK, dead: linkDead } = takeLink();
+const CARD = !!(LINK && globalThis.ExallyLogin); // この読み込みは再設定の札で始まった（読み直すまで変わらない）
+let hold = CARD;
+const inRoomUrl = () => /^\/r(\/|$)/.test(location.pathname); // 部屋の URL で送ったメール＝戻り先も部屋の URL。別の人のまま読み直すと、その人が部屋に入ってしまう
+/* 決めた（ok）・切れた時に部品が呼ぶ。端末に人が入っていれば true＝［とじる］だけの知らせ（ログイン欄を出さない）。
+ * ★決めた本人は false★＝倉庫はパスを変えるとその人の他のログインを切る＝古いログインで中を開かず、入り直してもらう */
+function endCard(ok) {
+  putLink(null);
+  const u = deviceUser();
+  return !!u && !(ok && u.id === LINK.s);
 }
-/* PWRESET v3（12-07 触りで ng）：リンクのタブでは窓は印で既に出ている＝遅れて来る PASSWORD_RECOVERY で部品が札を作り直すと、打ち始めたパスの字が消え「6文字以上」で止まる＝札が在る時は合図を渡さない */
-const afterReset = () => { try { location.reload(); } catch { /* 読み直せない台 */ } };
+/* 決めた後のログイン欄を押した時に部品が訊く：待つ間に、別のタブでリンクの人でない人が入ったか */
+function otherOnDevice() {
+  const u = deviceUser();
+  return !!u && u.id !== LINK.s;
+}
+/* 札を離れる（やめる・とじる・入れた）＝今入っている人で始め直す */
+function leaveCard() {
+  putLink(null);
+  const u = deviceUser();
+  if (u && u.id !== LINK.s && inRoomUrl()) location.replace('/'); else location.reload();
+}
 async function resetLinkGate() {
-  if (typeof location === 'undefined' || !globalThis.ExallyLogin) return;
-  const say = tabBox.get(SAY_KEY);
-  if (say) { tabBox.set(SAY_KEY, null); if (!LINK) { showLogin(afterReset); loginUi.error(say === 'done' ? PW_DONE : LINK_DEAD); return; } }
-  const h = linkNow();
-  if (!RESET_IN.test(h)) return;
-  if (!LINK) {
-    dropLinkMarks();
-    const u = await currentUser().catch(() => null);
-    if (u) return;
-    showLogin(afterReset);
-    loginUi.error(LINK_DEAD);
-    return;
-  }
-  showLogin(afterReset);
+  if (CARD) { showLogin(null); return; }
+  if (!linkDead || !globalThis.ExallyLogin) return;
+  if (inRoomUrl() && deviceUser()) { hold = true; location.replace('/'); return; }
+  if (await currentUser().catch(() => null)) return;
+  showLogin(() => location.reload());
+  loginUi.error(LINK_DEAD);
 }
 resetLinkGate().catch(() => { /* 門が落ちても頁は普通に動く */ });

@@ -547,7 +547,7 @@ jobs:
           - { name: mm, script: tests/e2e/gamen_mm-e2e.cjs, yuka: 24 }  # MEIBO-merge 戦績の名前まとめ（meibo_merge_sadame v2.3 §4・§5）  # mochi v4.7 §4 対局前の得点の［▾］・欄・入れた後の3か所 / 4b +1 / 4c +1
           - { name: id, script: tests/e2e/gamen_id-e2e.cjs, yuka: 24 }  # 12-07 RASKNAME＝24（帯の一覧と確かめの名を今の名簿で当て直す壊し2を足す）／ 12-05 TOUROKU＝19（［はい］［戻る］の横並びを足す）／ ID-JIDOU-NASHI v4.1 §4＝18（［ありません］の壊し3と終えた部屋の帯を外し・開いている部屋だけ・await の後の見直し・足しの ops・p_none・同じ字・つながった人・終えた合図・欄の字の9を足す）・ID-TSUNAGU 人はアドレスで持つ（id_tsunagu_sadame v4.1 §1・§2b・§3・§4）
           - { name: share, script: tests/e2e/gamen_share-e2e.cjs, yuka: 28 }  # SHARE v2.1 部屋なしの［共有］（share_sadame v2.1 §4・S1〜S9＋S7b・§3 リーグ S10）
-          - { name: pwreset, script: tests/e2e/gamen_pwreset-e2e.cjs, yuka: 9 }  # PWRESET パス再設定のリンクで札が出る・期限切れ・別タブは奪われない（mahjong_pwreset_sadame v2）
+          - { name: pwreset, script: tests/e2e/gamen_pwreset-e2e.cjs, yuka: 30 }  # PWRESET パス再設定のリンクで札が出る・期限切れ・別タブは奪われない（mahjong_pwreset_sadame v2）・12-25 リンクでだれもログインさせない（端末の人が入れ替わらない）で 28
           - { name: nearby, script: tests/e2e/gamen_nearby-e2e.cjs, yuka: 27 }  # NEARBY v3.6 近くの対局（ホームの行・パスだけの画面・作る切り替え・部屋の行・部屋なしの出す／mahjong_nearby_sadame v3.6 §5 画面）
           - { name: mikire-room-1, script: "tests/e2e/mikire-e2e.cjs . ONLY=room PART=1/3", yuka: 9 }  # 12-14 2d63ce7 で mikire-room-2 が 15分で切られた（KAISENTAKU で頁が増えた）＝3脚に分けた・12-12 NAMEALL6 直し2：部屋は1脚 14分（12-11 測った）で 15分の枠の際＝状態を交互に2脚へ分けた
           - { name: mikire-room-2, script: "tests/e2e/mikire-e2e.cjs . ONLY=room PART=2/3", yuka: 9 }  # 12-07 司さん「画面の見切れはどんなサイズのスマホでも対応させろ」＝全頁×状態×幅（縦10・横4）の見切れが 0 の時だけ緑・壊し9（600px の箱・切れる字・押し出した釦 ほか）（WebKit 1本で約16分＝15分の枠を越えるので対局の部屋とそれ以外に分けた・12-07 手元で測った 992s）
