@@ -11,20 +11,26 @@ const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
 const MT = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const U = { id: '00000000-0000-4000-8000-00000000a7e5', aud: 'authenticated', role: 'authenticated', email: 'tpw@example.invalid', is_anonymous: false, app_metadata: {}, user_metadata: {} };
+const UB = { ...U, id: '00000000-0000-4000-8000-0000000000b0', email: 'tpwb@example.invalid' }; // 別の人（PWRESET-HITO）
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const nowS = () => Math.floor(Date.now() / 1000);
-const jwt = (name, exp) => b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({ sub: U.id, exp, role: 'authenticated', aud: 'authenticated', jti: name, session_id: 'spw' }) + '.c2ln';
-const session = (name, rt) => { const e = nowS() + 3600; return { access_token: jwt(name, e), token_type: 'bearer', expires_in: 3600, expires_at: e, refresh_token: rt, user: U }; };
+const jwt = (name, exp, who = U) => b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({ sub: who.id, exp, role: 'authenticated', aud: 'authenticated', jti: name, session_id: 'spw' }) + '.c2ln';
+const session = (name, rt, who = U) => { const e = nowS() + 3600; return { access_token: jwt(name, e, who), token_type: 'bearer', expires_in: 3600, expires_at: e, refresh_token: rt, user: who }; };
 
 let S = null;
-const fresh = () => { S = { puts: [], pwLogins: 0, ext: [], n: 0, userDelay: 0 }; return S; };
+const fresh = () => { S = { puts: [], pwLogins: 0, ext: [], n: 0, userDelay: 0, putSt: [], putDelay: 0 }; return S; };
 function sbApi(q, r, u, body) {
   const send = (st, o) => { r.writeHead(st, { 'content-type': 'application/json', 'access-control-allow-origin': '*' }); r.end(JSON.stringify(o)); };
-  if (u.pathname === '/auth/v1/user' && q.method === 'GET') { if (S.userDelay) return void setTimeout(() => send(200, U), S.userDelay); return send(200, U); }
-  if (u.pathname === '/auth/v1/user' && q.method === 'PUT') { let b = {}; try { b = JSON.parse(body || '{}'); } catch { /* 空 */ } S.puts.push(b); return send(200, U); }
+  // 券の人（sub）で答える＝誰の券で来たかを数える
+  const sub = (() => { try { return JSON.parse(Buffer.from(String(q.headers.authorization || '').split('.')[1], 'base64url').toString()).sub; } catch { return ''; } })();
+  const me = sub === UB.id ? UB : U;
+  if (u.pathname === '/auth/v1/user' && q.method === 'GET') { if (S.userDelay) return void setTimeout(() => send(200, me), S.userDelay); return send(200, me); }
+  if (u.pathname === '/auth/v1/user' && q.method === 'PUT') { let b = {}; try { b = JSON.parse(body || '{}'); } catch { /* 空 */ } S.puts.push({ ...b, sub });
+    const c = S.putSt.length ? S.putSt.shift() : 200, ans = () => send(c, c === 200 ? me : { code: c, msg: 'fake ' + c });
+    if (S.putDelay) return void setTimeout(ans, S.putDelay); return ans(); }
   if (u.pathname === '/auth/v1/token') {
     if (u.query.grant_type === 'password') S.pwLogins++;
-    return send(200, session('at' + (++S.n), 'rt' + S.n));
+    return send(200, session('at' + (++S.n), 'rt' + S.n, /rtB/.test(body) ? UB : U));
   }
   if (u.pathname === '/auth/v1/logout') return send(204, {});
   const m = /^\/rest\/v1\/rpc\/([a-z_]+)$/.exec(u.pathname);
@@ -73,7 +79,7 @@ async function run(br) {
   const want = (t) => !ONLY.length || ONLY.includes(t);
   const newCtx = async () => {
     const ctx = await br.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
-    await ctx.route('**/*', (rt) => { const h = new URL(rt.request().url()).hostname; if (h === '127.0.0.1') return rt.continue(); S.ext.push(rt.request().url()); return rt.abort(); });
+    await ctx.route('**/*', (rt) => { const h = new URL(rt.request().url()).hostname; if (h === '127.0.0.1') { if (S.putSt[0] === 0 && rt.request().method() === 'PUT') { S.putSt.shift(); S.puts.push({ sub: '切れた' }); return rt.abort(); } return rt.continue(); } S.ext.push(rt.request().url()); return rt.abort(); });
     await ctx.addInitScript(SEEN);
     return ctx;
   };
@@ -165,6 +171,77 @@ async function run(br) {
         await ctx.close(); ctx = null;
       }
     }
+    // ── PWRESET-HITO（12-25）：変わるのは必ずリンクの人。札を出すのはリンクの券が在る時だけ ──
+    const who = (pg) => pg.evaluate(() => { try { return JSON.parse(localStorage.getItem('mj-auth')).user.email; } catch { return ''; } });
+    const other = async (cx, sess) => { const t = await cx.newPage(); await t.goto(base + '/__seed.html'); await t.evaluate((v) => { if (v) localStorage.setItem('mj-auth', v); else localStorage.removeItem('mj-auth'); }, sess ? JSON.stringify(sess) : null); await t.close(); };
+    const card = (pg) => until(async () => { const s = await st(pg); return s.open && s.reset; }, 15000);
+    const openLink = async (pg0) => { fresh(); ctx = await newCtx(); const pg = await page(ctx, false); await pg.goto(base + recLink(pg0)); const c = await card(pg); await until(async () => (await who(pg)) !== '', 5000); return [pg, c]; };
+    const press = async (pg, pass) => { await pg.fill('#loginNew', pass); const nav = pg.waitForNavigation({ timeout: 6000 }).catch(() => null); await pg.click('#btnSetPass'); await nav; await sleep(1200); };
+    const resetErr = (pg) => pg.evaluate(() => (document.getElementById('loginResetErr') || {}).textContent || '');
+    // P8 A の札が出たまま、別のタブで B が入る ⇒ 変わるのは A だけ・B の画面へ戻る
+    if (want('P8')) for (const pg0 of ['/index.html', '/taikyoku.html', '/senseki.html', '/league.html']) {
+      const [pg, c] = await openLink(pg0); ok('P8 ' + pg0 + ' 札が出る', c, await st(pg));
+      await other(ctx, session('atB', 'rtB', UB)); await press(pg, 'Hito-Pass-8'); const s = await st(pg);
+      ok('P8 ' + pg0 + ' ★変わったのはリンクの人だけ★', S.puts.length === 1 && S.puts[0].sub === U.id, S.puts);
+      ok('P8 ' + pg0 + ' B の画面へ戻る', (await who(pg)) === UB.email && !s.reset && !s.open && !/pwreset|access_token/.test(s.href), s);
+      await ctx.close(); ctx = null;
+    }
+    // P9 目印だけ（券なし）⇒ 札を出さない。入っている人は普通に・居なければ訳の字
+    if (want('P9')) for (const logged of [true, false]) {
+      fresh(); ctx = await newCtx(); const pg = await page(ctx, logged); await pg.goto(base + '/index.html?pwreset=1'); await sleep(2500); const s = await st(pg);
+      ok('P9 目印だけ・ログイン' + (logged ? '済み' : '前') + ' 札を出さない', !s.seen.reset && !/pwreset/.test(s.href), s);
+      ok('P9 目印だけ・ログイン' + (logged ? '済み＝塞がない' : '前＝訳の字'), logged ? !s.open : s.open && s.login && /使えません/.test(s.err), s);
+      await ctx.close(); ctx = null;
+    }
+    // P10 札のまま読み直す（# は部品が消した後）⇒ 札が続き、B が入っていても変わるのは A
+    if (want('P10')) {
+      const [pg] = await openLink('/index.html'); await other(ctx, session('atB', 'rtB', UB)); await pg.reload(); const c = await card(pg);
+      ok('P10 読み直しても札が続く', c, await st(pg));
+      if (c) { await press(pg, 'Hito-Pass-10'); ok('P10 ★変わったのはリンクの人だけ★', S.puts.length === 1 && S.puts[0].sub === U.id, S.puts); }
+      await ctx.close(); ctx = null;
+    }
+    // P11 券が断られた（401/403）⇒ 札を閉じて訳の字。もう一度は送らない
+    if (want('P11')) for (const c0 of [401, 403]) {
+      const [pg] = await openLink('/index.html'); S.putSt = [c0]; await press(pg, 'Hito-Pass-11'); const s = await st(pg);
+      ok('P11 ' + c0 + ' ログインの札に訳の字', s.open && s.login && !s.reset && /使えません/.test(s.err) && !/pwreset/.test(s.href) && S.puts.length === 1, s);
+      await ctx.close(); ctx = null;
+    }
+    // P12 通信切れ・500 ⇒ 札は残り つながらない字・もう一度押せて変わる
+    if (want('P12')) for (const c0 of [0, 500]) {
+      const [pg] = await openLink('/index.html'); S.putSt = [c0]; await pg.fill('#loginNew', 'Hito-Pass-12'); await pg.click('#btnSetPass');
+      const said = await until(async () => /つながりません/.test(await resetErr(pg)), 6000);
+      ok('P12 ' + c0 + ' つながらない字・札は残る', said && (await st(pg)).reset, await resetErr(pg));
+      const nav = pg.waitForNavigation({ timeout: 6000 }).catch(() => null); await pg.click('#btnSetPass').catch(() => null); await nav; await sleep(1200); const s = await st(pg);
+      ok('P12 ' + c0 + ' もう一度で変わる', S.puts.length === 2 && S.puts[1].sub === U.id && !s.reset && !s.open, { p: S.puts, s });
+      await ctx.close(); ctx = null;
+    }
+    // P13 決めた時に誰も入っていない ⇒ 変わった事を言ってログインの札
+    if (want('P13')) {
+      const [pg] = await openLink('/index.html'); await other(ctx, null); await press(pg, 'Hito-Pass-13'); const s = await st(pg);
+      ok('P13 変わった・ログインの札でそう言う', S.puts.length === 1 && S.puts[0].sub === U.id && s.open && s.login && /変えました/.test(s.err), { p: S.puts, s });
+      await ctx.close(); ctx = null;
+    }
+    // P14 釦と Enter の二度押し ⇒ 送るのは1回
+    if (want('P14')) {
+      const [pg] = await openLink('/index.html'); S.putDelay = 800; await pg.fill('#loginNew', 'Hito-Pass-14'); await pg.press('#loginNew', 'Enter'); await pg.press('#loginNew', 'Enter'); await sleep(3000); const s = await st(pg);
+      ok('P14 送るのは1回・入れる', S.puts.length === 1 && !s.reset && !s.open, { p: S.puts, s });
+      await ctx.close(); ctx = null;
+    }
+    // P15 リンクの確かめ（GET /user）が詰まり、変える方だけ通る ⇒ 札が固まらない。誰も居なければ変わった事を言う・別の人が居ればその人の画面へ
+    if (want('P15')) for (const b of [false, true]) {
+      const nm = 'P15 ' + (b ? '別の人が居る' : '誰も居ない');
+      fresh(); S.userDelay = 90000; ctx = await newCtx(); const pg = await page(ctx, false);
+      if (b) { await pg.goto(base + '/index.html'); await other(ctx, session('atB', 'rtB', UB)); }
+      await pg.goto(base + recLink('/index.html')); const c = await card(pg); ok(nm + ' 札が出る', c, await st(pg));
+      if (c) {
+        await pg.fill('#loginNew', 'Hito-Pass-15'); await pg.click('#btnSetPass');
+        const out = await until(async () => { const s = await st(pg).catch(() => null); return !!s && !s.reset && (b || /変えました/.test(s.err)); }, 14000); await sleep(1200);
+        const s = await st(pg);
+        ok(nm + ' ★固まらない★', !!out && S.puts.length === 1 && S.puts[0].sub === U.id && !s.reset && !/pwreset|access_token/.test(s.href), { p: S.puts, s });
+        ok(nm + ' 行き先', b ? (await who(pg)) === UB.email && !s.open : s.open && s.login && /変えました/.test(s.err), s);
+      }
+      await ctx.close(); ctx = null;
+    }
     // P6 印なしで普通に開く（ログイン済み）⇒ 重ねは一度も出ない
     if (want('P6')) {
       for (const pg0 of ['/index.html', '/taikyoku.html']) {
@@ -189,21 +266,31 @@ async function run(br) {
     const r = await run(br);
     console.log(r.bad.map((b) => '✗ ' + b).join('\n'));
     console.log(`pwreset-e2e ${CR ? 'Chromium' : 'WebKit'}: ${r.pass} passed, ${r.fail} failed`);
-    await br.close(); srv.close(); process.exit(r.fail ? 1 : 0);
+    await Promise.race([br.close(), sleep(10000)]); srv.close(); process.exit(r.fail ? 1 : 0);
   }
   const C = 'js/gamen-core.mjs';
   const W = [
     ['リンクの門を呼ばない', C, 'resetLinkGate().catch(() => { /* 門が落ちても頁は普通に動く */ });', ''],
     ['再設定の印でも窓を出さない', C, '    return;\n  }\n  showLogin(afterReset);\n}', '    return;\n  }\n}'],
-    ['期限切れを見ない（札が出る）', C, '  if (LINK_ERR.test(h)) {\n    dropLinkMarks();', '  if (false) {\n    dropLinkMarks();'],
-    ['期限切れの印を消さない', C, '  if (LINK_ERR.test(h)) {\n    dropLinkMarks();', '  if (LINK_ERR.test(h)) {'],
+    ['期限切れを見ない（札が出る）', C, '  if (!LINK) {\n    dropLinkMarks();', '  if (false) {\n    dropLinkMarks();'],
+    ['期限切れの印を消さない', C, '  if (!LINK) {\n    dropLinkMarks();', '  if (!LINK) {'],
     ['期限切れの字を出さない', C, '    loginUi.error(LINK_DEAD);', ''],
     ['ログイン済みでも期限切れで塞ぐ', C, '    if (u) return;\n    showLogin(afterReset);', '    showLogin(afterReset);'],
-    ['別タブの合図を通す', C, "if (ev === 'PASSWORD_RECOVERY' && !LINK_TAB) return;", ''],
+    ['別タブの合図を通す', C, "if (ev === 'PASSWORD_RECOVERY' && !LINK) return;", ''],
+    ['★今入っている人の券で送る★', C, 'updateUser: (x) => setLinkPass(x.password),', 'updateUser: (x) => A.updateUser(x),'],
+    ['目印だけでも札を出す', C, '  if (!LINK) {\n    dropLinkMarks();', '  if (LINK_ERR.test(h)) {\n    dropLinkMarks();'],
+    ['券を置かない（読み直しで切れる）', C, 'tabBox.set(LINK_KEY, v ? JSON.stringify(v) : null);', ''],
+    ['断られても札のまま', C, 'if (r.st === 401 || r.st === 403)', 'if (r.st === 1)'],
+    ['変えた事を言わない', C, "if (!u) tabBox.set(SAY_KEY, 'done');", ''],
+    ['二度押しを止めない', C, 'return pwRun || (pwRun', 'return (pwRun'],
     ['札が在っても遅れた合図を通す（打った字が消える）', C, "if (ev === 'PASSWORD_RECOVERY' && document.getElementById('loginNew')) return; ", ''],
     ['部品に包みでなく素の sb を渡す', C, 'sb: loginSb(),', 'sb: sb(),'],
-    ['決めた後に読み直さない（印が残る）', 'js/exally-login.js', '      cleanUrl();\n      // 決め終わった', '      // 決め終わった'],
+    ['決めた後もリンクと印が残る', C, 'LINK = null; tabBox.set(LINK_KEY, null); dropLinkMarks(); }', 'LINK = null; }'],
+    ['今の人を訊く待ちを区切らない（固まる）', C, 'setTimeout(() => go(late), SESSION_WAIT_MS)', 'setTimeout(() => go(late), 9e5)'],
+    ['区切った時に端末に残る人を見ない', C, '(g === late ? (storedAuth() || {}).user :', '(g === late ? null :'],
   ];
+  const part = /^(\d+)\/(\d+)$/.exec(process.env.PART || ''); // PART=1/3＝手元で分けて並べる時だけ（既定は全部）
+  if (part) W.splice(0, W.length, ...W.filter((_, i) => i % +part[2] === +part[1] - 1));
   let red = 0;
   for (const [nm, file, from, to] of W) {
     mutate = { file: file.replace(/\//g, path.sep), from, to };

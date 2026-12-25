@@ -384,24 +384,89 @@ function dropLinkMarks() {
 }
 /* PWRESET v2 §3（naoshi 12-07 止め1の残り）：部品の mount の中の聞き手（exally-login.js の PASSWORD_RECOVERY→再設定の札）は、倉庫の部品が同じ鍵の別タブへ配る合図でも動く
  * ＝一度ログインの窓を出したタブ（対局中）が別タブのリンクで再設定の札に奪われる（札に戻り道は無い）。共有の部品は変えず、渡す sb を包んで、読んだ時に印が在ったタブだけに合図を通す。 */
-const LINK_TAB = (() => { const h = linkNow(); return RESET_IN.test(h) && !LINK_ERR.test(h); })();
+/* PWRESET-HITO（12-25）★変えるのは必ずリンクの人★＝前は「今入っている人」で送っていた＝札を出したまま別のタブで別の人が入ると、その人のパスが変わった。
+ * リンクの券（# の access_token）を倉庫の部品が # を消す前に取り、このタブだけ（sessionStorage）に置く＝読み直しても続く。送る時はその券だけを使う。
+ * 券の無い目印だけ（古い履歴）では札を出さない。置いてあった券は、目印が無い・誤りつき・期限切れなら捨てる（# の券の期限は見ない＝時計のずれた端末）。 */
+const LINK_KEY = 'mj-pwlink', SAY_KEY = 'mj-pwsay';
+const PW_DONE = 'パスワードを変えました。新しいパスワードで入ってください';
+const tabBox = {
+  get(k) { try { return sessionStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { if (v) sessionStorage.setItem(k, v); else sessionStorage.removeItem(k); } catch { /* 置けない台＝この頁の間だけ */ } },
+};
+function claims(t) {
+  try {
+    let p = String(t).split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    while (p.length % 4) p += '=';
+    return JSON.parse(atob(p));
+  } catch { return null; }
+}
+let LINK = (() => {
+  const h = linkNow();
+  let v = null;
+  if (RESET_IN.test(h) && !LINK_ERR.test(h)) {
+    let t = null, kind = null;
+    try { const q = new URLSearchParams(String(location.hash || '').slice(1)); t = q.get('access_token'); kind = q.get('type'); } catch { /* 読めない */ }
+    if (t && kind === 'recovery') { const c = claims(t); if (c && c.sub) v = { t, s: c.sub }; } else {
+      try { v = JSON.parse(tabBox.get(LINK_KEY) || 'null'); } catch { v = null; }
+      const c = v && claims(v.t);
+      if (!c || !c.sub || c.sub !== v.s || (c.exp && c.exp * 1000 < Date.now())) v = null;
+    }
+  }
+  tabBox.set(LINK_KEY, v ? JSON.stringify(v) : null);
+  return v;
+})();
+function dropLink() { LINK = null; tabBox.set(LINK_KEY, null); dropLinkMarks(); }
+async function putPass(pw, token) {
+  const S = globalThis.SUPA, ac = new AbortController(), tm = setTimeout(() => ac.abort(), 30000);
+  try {
+    const r = await fetch(S.url + '/auth/v1/user', {
+      method: 'PUT', signal: ac.signal, body: JSON.stringify({ password: pw }),
+      headers: { apikey: S.key, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    });
+    return { st: r.status, body: (await r.json().catch(() => null)) || {} };
+  } catch { return { st: 0, body: {} }; } finally { clearTimeout(tm); }
+}
+let pwRun = null, pwLost = null; // pwRun＝送っている間の1本（釦と Enter の二度押し）／pwLost＝返事が来なかった時の字（届いていれば次は same_password で返る）
+function setLinkPass(pw) { return pwRun || (pwRun = sendLinkPass(pw).finally(() => { pwRun = null; })); }
+async function sendLinkPass(pw) {
+  if (!LINK) return { error: { message: LINK_DEAD } };
+  const link = LINK, r = await putPass(pw, link.t);
+  const msg = r.body.msg || r.body.message || '';
+  const same = r.body.error_code === 'same_password' || /should be different/i.test(msg);
+  if (r.st === 200 || (same && pwLost === pw)) {
+    dropLink();
+    // 今の人を訊く。倉庫の部品はリンクの確かめ（GET /user）が詰まると返らない＝もう変わっているので区切って、端末に残る人で決める
+    const late = {};
+    const g = await Promise.race([sb().auth.getSession().catch(() => null), new Promise((go) => setTimeout(() => go(late), SESSION_WAIT_MS))]);
+    const u = (g === late ? (storedAuth() || {}).user : g && g.data && g.data.session && g.data.session.user) || null;
+    if (u && u.id === link.s && g !== late) return { data: { user: u } }; // 今までと同じ道（入れている）
+    if (!u) tabBox.set(SAY_KEY, 'done'); // 誰も入っていない＝変わった事を言ってログインの札
+    return leave(); // 別の人が入っている＝その人の画面へ（この人の名前の門などを通さない）
+  }
+  if (r.st === 401 || r.st === 403) { dropLink(); tabBox.set(SAY_KEY, 'dead'); return leave(); }
+  if (!r.st || r.st === 429 || r.st >= 500) { if (r.st !== 429) pwLost = pw; return { error: { message: 'Failed to fetch' } }; }
+  return { error: { message: msg } };
+}
+function leave() { afterReset(); return new Promise(() => { /* 読み直すまで釦は押せないまま */ }); }
 function loginSb() {
   const A = sb().auth;
   return { auth: {
     signInWithPassword: (x) => A.signInWithPassword(x),
     signUp: (x) => A.signUp(x),
     resetPasswordForEmail: (e, o) => A.resetPasswordForEmail(e, o),
-    updateUser: (x) => A.updateUser(x),
-    onAuthStateChange: (cb) => A.onAuthStateChange((ev, se) => { if (ev === 'PASSWORD_RECOVERY' && !LINK_TAB) return; if (ev === 'PASSWORD_RECOVERY' && document.getElementById('loginNew')) return; cb(ev, se); }),
+    updateUser: (x) => setLinkPass(x.password), // PWRESET-HITO：今入っている人でなくリンクの人の券で送る
+    onAuthStateChange: (cb) => A.onAuthStateChange((ev, se) => { if (ev === 'PASSWORD_RECOVERY' && !LINK) return; if (ev === 'PASSWORD_RECOVERY' && document.getElementById('loginNew')) return; cb(ev, se); }),
   } };
 }
 /* PWRESET v3（12-07 触りで ng）：リンクのタブでは窓は印で既に出ている＝遅れて来る PASSWORD_RECOVERY で部品が札を作り直すと、打ち始めたパスの字が消え「6文字以上」で止まる＝札が在る時は合図を渡さない */
 const afterReset = () => { try { location.reload(); } catch { /* 読み直せない台 */ } };
 async function resetLinkGate() {
   if (typeof location === 'undefined' || !globalThis.ExallyLogin) return;
+  const say = tabBox.get(SAY_KEY);
+  if (say) { tabBox.set(SAY_KEY, null); if (!LINK) { showLogin(afterReset); loginUi.error(say === 'done' ? PW_DONE : LINK_DEAD); return; } }
   const h = linkNow();
   if (!RESET_IN.test(h)) return;
-  if (LINK_ERR.test(h)) {
+  if (!LINK) {
     dropLinkMarks();
     const u = await currentUser().catch(() => null);
     if (u) return;
