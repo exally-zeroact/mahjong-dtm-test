@@ -132,7 +132,13 @@ async function run(br, only) {
   let ctx = null, last = null;
   const waitFor = async (fn, ms = 8000, step = 60) => { const t0 = Date.now(); for (;;) { if (await fn()) return true; if (Date.now() - t0 > ms) return false; await sleep(step); } };
   const page = async () => { const pg = await ctx.newPage(); pg.setDefaultTimeout(SELF ? 8000 : 20000); pg.on('pageerror', (e) => { if (/access control checks|Load failed|due to/.test(String(e.message || e))) return; fail++; bad.push('頁の例外 ' + String(e.message || e).slice(0, 200)); }); return pg; };
-  const auth = (pg, uid) => pg.evaluate((s) => localStorage.setItem('mj-auth', s), JSON.stringify(session(uid))); // ログインが替わった形だけを置く（本物のログインの窓は O1・O5・O15 等）
+  /* ログインが替わった形だけを置く（本物のログインの窓は O1・O5・O15 等）。
+   * ★開いているタブ全部がその人を見るまで待つ★＝別のタブの localStorage は WebKit では少し遅れて届き得る（届く前に押すと、守りを外した壊しも緑になる） */
+  const auth = async (pg, uid) => {
+    await pg.evaluate((s) => localStorage.setItem('mj-auth', s), JSON.stringify(session(uid)));
+    const sees = (p) => p.evaluate((id) => { const a = JSON.parse(localStorage.getItem('mj-auth') || 'null'); return !!(a && a.user && a.user.id === id); }, uid).catch(() => false);
+    for (const p of pg.context().pages()) if (!(await waitFor(() => sees(p), 5000))) throw new Error('別のタブに替わったログインが届かない');
+  };
   /* 2つのタブ：tab2 はログインの窓を開いたまま・端末は B がログイン・B の部屋の控えが在る */
   async function start(o = {}) {
     mkRoom(o);
@@ -272,7 +278,7 @@ async function run(br, only) {
     const { t1, t2 } = await start();
     await hid(t1); await typeNew(t1, NEW4); await auth(t2, A); await t1.click('#eOk'); await covered(t1);
     await auth(t2, B); const n = LOG.length;
-    await online(t1); await sleep(900);
+    for (let i = 0; i < 3; i++) { await online(t1); await sleep(500); } // 1回だけだと読みの最中に当たって飛ばされ得る
     ok('O6 端末が B に戻っても、案内の間は1本も出ない', LOG.length === n && (await has(t1, '#ownCover')), LOG.slice(n).map((e) => e.fn));
     await t1.click('#ownGo');
     ok('O6 窓を出さずに案内が外れる', (await uncovered(t1)) && (await seen(t1)).ov === 0, await seen(t1));
