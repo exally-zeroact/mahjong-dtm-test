@@ -580,6 +580,15 @@ const R4big = () => RL.rulesOk({ ...RL.defaultRules(4), rate: CFG.big8 ? 100 : 1
 const R3big = () => RL.rulesOk({ ...RL.defaultRules(3), rate: CFG.big8 ? 100 : 1000, chip_pt10: 20 }).rules;
 function room4(rid, names, o) { mkRoom(rid, { names, rules: R4big(), name: o && o.roomName || LONGROOM }); seed(rid, roomOps(4, names, o)); }
 function room3(rid, names, o) { mkRoom(rid, { names, rules: R3big(), name: o && o.roomName || LONGROOM }); seed(rid, roomOps(3, names, o)); }
+// HOMEHIST-A：戦績から開いた対局の札（いちばん長い形）＝6人・長い名・大きい点・レート1000→なし（［レートありの回…］の行）・祝儀の枚が合わない（赤い字）・一部の回だけ（注の字）
+const MINE_HS = [300, 301, 302, 303, 350].map(U);
+function roomMine(rid) {
+  const r0 = RL.rulesOk({ ...R4big(), shugi_pt10: 50 }).rules, r2 = RL.rulesOk({ ...r0, rate: null }).rules, t1 = U(100), t2 = U(150);
+  mkRoom(rid, { names: LONG, rules: r0, name: LONGROOM });
+  const ex = (tid, i, kind, value) => ({ op: 'extra_set', table_id: tid, member_id: 'm' + i, kind, value, base_version: 0 });
+  seed(rid, [...roomOps(4, LONG, { hanchans: 6, pool: 6 }), ex(t1, 1, 'shugi', 120), ex(t1, 2, 'shugi', -119), ex(t1, 3, 'chip', 99), ex(t1, 4, 'chip', -99),
+    { op: 'table_rules', table_id: t1, new_table_id: t2, rules: r2 }, ...[0, 1].map((h) => ({ op: 'hanchan_start', hanchan_id: U(350 + h), table_id: t2, seats: ['m1', 'm2', 'm3', 'm4'], cells: cellsOf(4, h) })), ex(t2, 1, 'shugi', 30), ex(t2, 2, 'shugi', -30)]);
+}
 function leagueRoom(rid, n, names = LONG) {
   const rules = n === 4 ? R4big() : R3big();
   mkRoom(rid, { names, rules, name: LONGROOM });
@@ -650,6 +659,7 @@ const STATES = [
   { page: 'room', state: 'near-off-error', db: () => { CFG.near = false; room4('rnf', LONG, { hanchans: 2 }); }, geo: { perm: 'granted' }, ls: () => lsRooms('rnf'), url: T('?room=rnf'), ready: '#rNearOn', act: async (pg) => { await pg.click('#rNearOn'); await pg.waitForSelector('#rNearMsg'); } }, // NEARBY：出ていない行＋出せない字（2行）
   { page: 'room', state: 'empty-short', db: () => { mkRoom('re', { names: SHORT.slice(0, 4), rules: R4big(), name: '卓' }); }, ls: () => lsRooms('re'), url: T('?room=re'), ready: roomReady },
   { page: 'room', state: '4p-view', db: () => { room4('r4v', LONG, { tables: 2, hanchans: 8 }); }, ls: () => lsRooms('r4v'), url: T('?room=r4v&view=1'), ready: roomReady, sweep: true }, // AU4：見るだけで開いた対局（戦績の履歴・途中経過から）
+  { page: 'room', state: '4p-mine', db: () => { CFG.big = true; roomMine('r4m'); }, ls: () => lsRooms('r4m'), url: T('?room=r4m&view=1&sid=' + U(1) + '&tid=' + U(100) + '&from=hist&sk=x&hs=' + encodeURIComponent(MINE_HS.join(','))), ready: '#vRoom .r-mado .r-w-split', sweep: true }, // HOMEHIST-A：戦績から開いた対局の札
   // リーグ
   { page: 'league', state: 'list', db: () => { leagueRoom('lg4', 4); leagueRoom('lg3', 3); }, ls: () => lsRooms('lg4', 'lg3'), url: 'league.html', ready: '#vList:not([hidden]) [data-lg], #vList:not([hidden]) .lg-row', sweep: true },
   { page: 'league', state: 'room-only', db: () => { leagueRoom('lg4', 4); }, ls: () => lsRooms('lg4'), url: 'league.html?room=lg4', ready: '#vList:not([hidden]) [data-lg], #vList:not([hidden]) .lg-row' },
