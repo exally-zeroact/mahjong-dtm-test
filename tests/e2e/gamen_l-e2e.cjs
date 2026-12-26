@@ -216,6 +216,7 @@ const mjWriteD2 = mjWrite;
 mjWrite = async function (dev, uid, a) {
   const R = DB.get(a.p_room_id);
   const c = ctl(dev);
+  if (c.holdRename && a.p_ops.some((o) => o.op === 'member_rename')) { c.holdRename = false; await new Promise((f) => { c.release = f; }); }
   if (R && !c.forceWrite.length && a.p_ops.length === 1 && a.p_ops[0].op === 'league_create') {
     if (R.results.has(a.p_op_id)) return R.results.get(a.p_op_id);
     const o = a.p_ops[0];
@@ -465,6 +466,55 @@ async function run(br, port) {
       ok('L5r 2度押しでも名簿は開いたまま', (await A.pg.getAttribute('[data-roster="ra"]', 'aria-expanded')) === 'true', await A.pg.getAttribute('[data-roster="ra"]', 'aria-expanded'));
       await A.pg.click('[data-roster="ra"]'); await sleep(300);
       ok('L5r 間を空けた次の押しで閉じる', (await A.pg.getAttribute('[data-roster="ra"]', 'aria-expanded')) === 'false', await A.pg.getAttribute('[data-roster="ra"]', 'aria-expanded'));
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
+
+    // L4b LGNAME-2OPEN：2つのリーグの名簿で同時に名前を直す（自分の欄の字だけを自分の人へ・打ちかけは残る・触っていない欄は読んだ名）
+    if (want('L4b')) try { NM = 'L4b';
+      DB.clear();
+      mkRoom('ra'); mkLeague('ra', { league_id: LID, name: '金曜リーグ', rules: LR4 });
+      mkRoom('rb'); mkLeague('rb', { league_id: LID.slice(0, -2) + 'b9', name: '土曜リーグ', rules: LR4 });
+      const A = await device('A4b', 'u1'), pg = A.pg;
+      await pg.goto(`http://127.0.0.1:${port}/league.html`);
+      await pg.waitForSelector('[data-roster="ra"]'); await pg.waitForSelector('[data-roster="rb"]');
+      await pg.click('[data-roster="ra"]'); await pg.click('[data-roster="rb"]');
+      await pg.waitForSelector('[data-names="ra"] [data-off="m2"]:not([disabled])'); await pg.waitForSelector('[data-names="rb"] [data-off="m2"]:not([disabled])');
+      await sleep(600); // 読みの描き直しが済んでから押す
+      const [up, lo] = await pg.$$eval('[data-names]', (a) => a.map((b) => b.dataset.names));
+      const nm = (rid, m = 'm1') => DB.get(rid).st.members.find((x) => x.member_id === m).name;
+      const box = (rid) => `[data-names="${rid}"] [data-ed="rename"] input`;
+      const v = async (rid) => ((await pg.$(box(rid))) ? await pg.inputValue(box(rid)) : null);
+      const old = { up: nm(up), lo: nm(lo), up2: nm(up, 'm2') };
+      await pg.click(`[data-names="${up}"] [data-rn="m1"]`);
+      await pg.fill(box(up), '上の甲');
+      await pg.click(`[data-names="${lo}"] [data-rn="m1"]`);
+      const foc = await pg.evaluate(() => { const b = document.activeElement && document.activeElement.closest('[data-names]'); return b ? b.dataset.names : null; });
+      ok('L4b 下の［名前を直す］を押すと下の欄に打てる', foc === lo, [foc, lo]);
+      ok('L4b 下の欄を開いても上に打った名前が残る', (await v(up)) === '上の甲', await v(up));
+      await pg.fill(box(lo), '下の乙');
+      await pg.click(`[data-names="${lo}"] [data-rnok="m1"]`);
+      await waitFor(async () => (await v(lo)) === null, 5000);
+      ok('L4b 下の［保存］は下に打った名前で下の人を直す', nm(lo) === '下の乙' && nm(up) === old.up, [nm(lo), nm(up)]);
+      ok('L4b 下を保存しても上の欄はそのまま', (await v(up)) === '上の甲', await v(up));
+      await pg.click(`[data-names="${up}"] [data-rnok="m1"]`);
+      await waitFor(async () => nm(up) === '上の甲' && (await v(up)) === null, 5000);
+      ok('L4b 上の［保存］は上に打った名前で上の人を直す', nm(up) === '上の甲' && nm(lo) === '下の乙', [nm(up), nm(lo)]);
+      await sleep(600);
+      await pg.click(`[data-names="${up}"] [data-rn="m1"]`); await pg.fill(box(up), '打ちかけ');
+      await pg.click(`[data-names="${up}"] [data-rn="m2"]`);
+      ok('L4b 別の人の欄には、その人の今の名前が出る', (await v(up)) === old.up2, [await v(up), old.up2]);
+      // 触っていない欄：他の人が直した名前に替わる
+      const R = DB.get(up); R.st.members.find((x) => x.member_id === 'm2').name = '他の人が直した'; R.read_ver++;
+      await pg.evaluate((k) => window.__aizu(k), 'ch-' + up);
+      await waitFor(async () => (await v(up)) === '他の人が直した', 5000);
+      ok('L4b 触っていない欄は読んだ新しい名前になる', (await v(up)) === '他の人が直した', await v(up));
+      // 送っている間：同じ名簿のほかの釦は押せず、断りの字はその人の下に出る
+      await pg.fill(box(up), '送る丙'); ctl('A4b').holdRename = true;
+      await pg.click(`[data-names="${up}"] [data-rnok="m2"]`);
+      await waitFor(async () => !!ctl('A4b').release, 5000);
+      ok('L4b 送っている間は同じ名簿の［名前を直す］［やめる］を押せない', (await pg.isDisabled(`[data-names="${up}"] [data-rn="m1"]`)) && (await pg.isDisabled(`[data-names="${up}"] [data-edno]`)));
+      ctl('A4b').forceWrite.push({ ok: false, err: 'mj_role', need: 'owner_or_sole_L' }); ctl('A4b').release();
+      await waitFor(async () => !!(await pg.$(`[data-names="${up}"] [data-redmsg]`)), 5000);
+      ok('L4b 断られたら字が出て、打った名前が残る', !!(await pg.$(`[data-names="${up}"] [data-redmsg]`)) && (await v(up)) === '送る丙', await v(up));
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
     if (want('L5')) try { NM = 'L5';
@@ -733,6 +783,12 @@ async function run(br, port) {
 
 const G = 'js/gamen-league.mjs';
 const MUT = [
+  { file: G, from: "const ed = b.closest('.lg-ed'), i = ed && ed.querySelector('[data-rnin]');", to: "const i = $('rnIn');", name: 'LGNAME ［保存］が頁の先頭の欄を読む（L4b）', only: 'L4b' },
+  { file: G, from: "i = box && box.querySelector('[data-rnin]');\n    if (i) i.focus();", to: "i = $('rnIn');\n    if (i) i.focus();", name: 'LGNAME 頁の先頭の欄に焦点（L4b）', only: 'L4b' },
+  { file: G, from: "  keepNames(); // LGNAME-2OPEN", to: "  // LGNAME-2OPEN", name: 'LGNAME 描き直しで打ちかけを捨てる（L4b）', only: 'L4b' },
+  { file: G, from: " && x.redit.mid === i.dataset.rnin && i.value", to: " && i.value", name: 'LGNAME 別の人の欄へ字を持ち込む（L4b）', only: 'L4b' },
+  { file: G, from: " && i.value !== i.defaultValue) x.redit.val", to: ") x.redit.val", name: 'LGNAME 触っていない欄の古い名を持つ（L4b）', only: 'L4b' },
+  { file: G, from: "'\" data-r=\"' + R + '\"' + (busy ? ' disabled' : '') + '>名前を直す", to: "'\" data-r=\"' + R + '\">名前を直す", name: 'LGNAME 送っている間も［名前を直す］を押せる（L4b）', only: 'L4b' },
   { file: G, from: ", url_token: nr.token } }, uid);", to: " } });", name: 'LGNOROOM 隠れた部屋に url_token を送らない（L8）', only: 'L8' },
   { file: G, from: "if (!again && e === 'dup' && (res.what || res.at) === 'name_pass')", to: "if (!again && e === 'dup')", name: 'LGNOROOM URL の重なりでも作り直す（L8）', only: 'L8' },
   { file: G, from: "  f.busy = true; f.msg = null; renderFormMsg();\n  const lop", to: "  f.msg = null; renderFormMsg();\n  const lop", name: 'LGNOROOM 2度押しで部屋を2回送る（L8）', only: 'L8' },
@@ -784,7 +840,7 @@ const MUT = [
   { file: 'lib/meibo.mjs', from: "    if (!st) continue;\n    count(st);\n", to: "    if (!st) continue;\n", name: 'リーグの半荘を点の回数に数えない（L5）', only: 'L5' },
   { file: 'lib/meibo.mjs', from: '    if (mm && Number.isInteger(mm.n)) n += mm.n;\n    else count(roomSt);', to: '    count(roomSt);', name: '分けた読みでも写しを数える（L5s）', only: 'L5s' },
   { file: 'lib/meibo.mjs', from: "        if (b && b.includes(mid)) at.push(t.label);", to: '', name: '今の席の卓を出さない（L5）', only: 'L5' },
-  { file: G, from: "(x.mm && x.mm.sts ? '' : ' disabled')", to: "''", name: 'リーグを読む前から［外す］を押せる（L5）', only: 'L5' },
+  { file: G, from: "(x.mm && x.mm.sts && !busy ? '' : ' disabled')", to: "''", name: 'リーグを読む前から［外す］を押せる（L5）', only: 'L5' },
   { file: 'lib/meibo.mjs', from: "  if (e === 'tsunagi') return MEIBO_ERR.tsunagi;\n", to: '', name: 'tsunagi の字を出さない（L5t）', only: 'L5t' },
   { file: G, from: "(m.me === true ? '' :", to: "(false ? '' :", name: '自分につないだ行にも［外す］（L5t）', only: 'L5t' },
   { file: G, from: "    const k = await readOne(rid);\n    if (rooms.get(rid) !== x) return;\n", to: "    const k = 'ok';\n    if (rooms.get(rid) !== x) return;\n", name: 'tsunagi の後に読み直さない（L5t）', only: 'L5t' },

@@ -216,6 +216,7 @@ function msgHtml(m, pre) {
     (m.reread ? '<button class="btn-s lg-mbtn" type="button" id="' + pre + 'Reread">読み直す</button>' : '') + '</div>';
 }
 function renderList() {
+  keepNames(); // LGNAME-2OPEN：描き直しの前に、打ちかけの名前を持っておく
   show('vList');
   bar('ホーム', 'リーグ', null);
   let h = msgHtml(listMsg, 'l');
@@ -326,14 +327,14 @@ function rosterHtml(rid, x, mem, gone, closed) {
     const mid = esc(m.member_id);
     h += '<div class="li li-sub lg-mem" data-mem="' + mid + '">' + C5('row-name', m.name) + '';
     // 自分につないだ行（me）は外せない（倉庫が tsunagi で断る・部屋の画面にも自分の行の［消す］は無い＝a25r §1-8）。他の人がつないだ行は押せて、断られたら tsunagi の字
-    if (!closed) h += '<span class="lg-btns"><button class="btn-s" type="button" data-rn="' + mid + '" data-r="' + R + '">名前を直す</button>' + (m.me === true ? '' : '<button class="btn-s" type="button" data-off="' + mid + '" data-r="' + R + '"' + (x.mm && x.mm.sts ? '' : ' disabled') + '>消す</button>') + '</span>';
+    if (!closed) h += '<span class="lg-btns"><button class="btn-s" type="button" data-rn="' + mid + '" data-r="' + R + '"' + (busy ? ' disabled' : '') + '>名前を直す</button>' + (m.me === true ? '' : '<button class="btn-s" type="button" data-off="' + mid + '" data-r="' + R + '"' + (x.mm && x.mm.sts && !busy ? '' : ' disabled') + '>消す</button>') + '</span>';
     h += '</div>';
     if (ed && ed.mid === m.member_id && ed.kind === 'rename') {
-      h += '<div class="li li-sub lg-ed" data-ed="rename"><input class="h-in" id="rnIn" maxlength="20" autocomplete="off" value="' + esc(ed.val != null ? ed.val : m.name) + '" aria-label="新しい名前"><span class="lg-btns"><button class="btn-s" type="button" data-rnok="' + mid + '" data-r="' + R + '"' + (busy ? ' disabled' : '') + '>保存</button><button class="btn-s" type="button" data-edno="' + R + '">やめる</button></span></div>';
+      h += '<div class="li li-sub lg-ed" data-ed="rename"><input class="h-in" id="rnIn" data-rnin="' + mid + '" maxlength="20" autocomplete="off" value="' + esc(ed.val != null ? ed.val : m.name) + '" aria-label="新しい名前"><span class="lg-btns"><button class="btn-s" type="button" data-rnok="' + mid + '" data-r="' + R + '"' + (busy ? ' disabled' : '') + '>保存</button><button class="btn-s" type="button" data-edno="' + R + '"' + (busy ? ' disabled' : '') + '>やめる</button></span></div>';
     }
     if (ed && ed.mid === m.member_id && ed.kind === 'off') {
       const u = memberUse(x.read.st, (x.mm && x.mm.sts) || [], m.member_id, (x.mm && x.mm.ends) || []);
-      h += '<div class="li li-sub lg-ed" data-ed="off"><span class="lg-names" data-offt>' + esc(offText(m.name, u, { verb: '消す' })) + '</span><span class="lg-btns"><button class="btn-s" type="button" data-offok="' + mid + '" data-r="' + R + '"' + (busy ? ' disabled' : '') + '>消す</button><button class="btn-s" type="button" data-edno="' + R + '">やめる</button></span></div>';
+      h += '<div class="li li-sub lg-ed" data-ed="off"><span class="lg-names" data-offt>' + esc(offText(m.name, u, { verb: '消す' })) + '</span><span class="lg-btns"><button class="btn-s" type="button" data-offok="' + mid + '" data-r="' + R + '"' + (busy ? ' disabled' : '') + '>消す</button><button class="btn-s" type="button" data-edno="' + R + '"' + (busy ? ' disabled' : '') + '>やめる</button></span></div>';
     }
     h += msg(m);
   }
@@ -361,7 +362,7 @@ async function rosterSend(rid, mid, kind, op) {
   ed.busy = false;
   if (rooms.get(rid) !== x) return;
   if (res && res.ok === true) {
-    x.redit = null;
+    if (x.redit === ed) x.redit = null; // 待つ間に開いた別の人の欄は閉じない
     if (kind === 'rename' && typeof ed.old === 'string' && op && op.op === 'member_rename') namesRename(me.id, ed.old, op.name); // A33 §1-1：倉庫が受けた後だけ・この端末で前に使った名前の古い枠を同じ枠で新しい名前に
     const k = await readOne(rid);
     if (k === 'mj_session') relogin(() => loadAll());
@@ -374,7 +375,7 @@ async function rosterSend(rid, mid, kind, op) {
   if (!keepId(e)) ed.p = null; // 決まった答え＝次は新しい id
   ed.msg = LOGIN.has(e) ? errText(res, 'league') : rosterErr(res || { err: 'net' });
   if (e === 'tsunagi') { // 確かめの後に誰かがつないだ＝確かめを閉じて字を残し、部屋と名簿を読み直す（a25r §1-8）
-    x.redit = { mid, kind: 'tsunagi', msg: ed.msg };
+    if (x.redit === ed) x.redit = { mid, kind: 'tsunagi', msg: ed.msg };
     renderList();
     const k = await readOne(rid);
     if (rooms.get(rid) !== x) return;
@@ -389,12 +390,21 @@ function wireRoster() {
   const V = $('vList');
   const on = (sel, f) => { for (const b of V.querySelectorAll(sel)) b.onclick = () => f(b); };
   on('[data-rload]', (b) => { const x = rooms.get(b.dataset.rload); x.mm = null; rosterLoad(b.dataset.rload); renderList(); });
-  on('[data-rn]', (b) => { const x = rooms.get(b.dataset.r); x.redit = { mid: b.dataset.rn, kind: 'rename' }; renderList(); const i = $('rnIn'); if (i) i.focus(); });
-  on('[data-off]', (b) => { const x = rooms.get(b.dataset.r); x.redit = { mid: b.dataset.off, kind: 'off' }; renderList(); });
-  on('[data-edno]', (b) => { const x = rooms.get(b.dataset.edno); x.redit = null; renderList(); });
+  on('[data-rn]', (b) => {
+    const rid = b.dataset.r, mid = b.dataset.rn, x = rooms.get(rid);
+    if (x.redit && x.redit.busy) return;
+    if (!(x.redit && x.redit.kind === 'rename' && x.redit.mid === mid)) x.redit = { mid, kind: 'rename' };
+    renderList(); // b はここで頁から外れる＝箱を引き直す
+    const box = [...$('vList').querySelectorAll('[data-names]')].find((q) => q.dataset.names === rid), i = box && box.querySelector('[data-rnin]');
+    if (i) i.focus();
+  });
+  on('[data-off]', (b) => { const x = rooms.get(b.dataset.r); if (x.redit && x.redit.busy) return; x.redit = { mid: b.dataset.off, kind: 'off' }; renderList(); });
+  on('[data-edno]', (b) => { const x = rooms.get(b.dataset.edno); if (x.redit && x.redit.busy) return; x.redit = null; renderList(); });
   on('[data-rnok]', (b) => {
-    const x = rooms.get(b.dataset.r), i = $('rnIn'), c = nameCheck(i ? i.value : '');
-    if (x.redit) x.redit.val = i ? i.value : null;
+    const ed = b.closest('.lg-ed'), i = ed && ed.querySelector('[data-rnin]'); // 自分の欄だけ（名簿は2つ同時に開ける）
+    if (!i) return;
+    const x = rooms.get(b.dataset.r), c = nameCheck(i.value);
+    if (x.redit) x.redit.val = i.value;
     if (!c.ok) { x.redit.msg = c.msg; renderList(); return; }
     const mm = x.read && x.read.st && Array.isArray(x.read.st.members) ? x.read.st.members.find((m) => m && m.member_id === b.dataset.rnok) : null;
     if (x.redit && (!x.redit.p || typeof x.redit.old !== 'string')) x.redit.old = mm ? mm.name : null; // A33：押した時の名前（送り直しの間に読みで新しい名前になっても古い名前を持つ）
@@ -706,8 +716,8 @@ function relogin(next) {
 /* UNSENT-OWNER-B1：案内から元の人で戻った時。画面を見て決める＝打った物（作る頁・名前の直し・消す確かめ）が在る間は一覧を作り直さない */
 function keepNames() {
   for (const box of $('vList').querySelectorAll('[data-names]')) {
-    const x = rooms.get(box.dataset.names), i = box.querySelector('#rnIn');
-    if (i && x && x.redit && x.redit.kind === 'rename') x.redit.val = i.value;
+    const x = rooms.get(box.dataset.names), i = box.querySelector('[data-rnin]');
+    if (i && x && x.redit && x.redit.kind === 'rename' && x.redit.mid === i.dataset.rnin && i.value !== i.defaultValue) x.redit.val = i.value; // 打った時だけ（触っていない欄は読んだ名に従う）
   }
 }
 async function pageBack() {
