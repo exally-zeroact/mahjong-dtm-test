@@ -458,6 +458,29 @@ async function run(br, port) {
       ok('C11b 打ちかけ無し＋卓が替わった＝字なし（黙って今の値）', !(await has(B.pg, '#rMochiErr')) && (await has(B.pg, '[data-mo="m1"]')), await txt(B.pg, '#rMochiErr'));
     }
     // LOSTUPD §3b：精算の［直す］は押した時の版を送る。(a) B が枚を変えた＝終えた後に変わった頁（B の枚を見せる・A の枚は送らない）。(b) B が変えて元に戻した（版だけ上がった）＝端末の中の conflict＝今の枚に握り直して字・次は通る
+    // C12 CHIPPART：途中で1枚の額を変えた対局の札＝枚数は「祝儀など」の額と同じ部を足す（チップ 2枚×2pt＋3枚×3pt＝13pt）。最後の部でチップを使わない時は枚数だけ残り ± は出ない
+    if (want('C12')) {
+      const X = (t, m, add) => ({ op: 'extra_add', table_id: t, member_id: m, kind: 'chip', add });
+      const H2 = { ...H1, hanchan_id: 'h2', table_id: T2 };
+      const card = (pg) => pg.evaluate(() => { const b = document.querySelector('.r-pm[data-m="m1"][data-k="chip"]'); const w = b ? b.closest('.r-w') : [...document.querySelectorAll('.r-mado .r-w')].find((x) => x.querySelector('.r-cnt') && !/^[-−]/.test(x.querySelector('.r-cnt').textContent) && !/^0$/.test(x.querySelector('.r-cnt').textContent)); if (!w) return null; const t = (q) => { const e = w.querySelector(q); return e ? e.textContent.replace(/[+＋]/g, '').trim() : null; }; return { cnt: t('.r-cnt'), k: t('.r-w-k'), ex: t('.r-w-ex .r-w-sv'), pm: w.querySelectorAll('.r-pm').length }; });
+      const yen = (pt10) => (pt10 * RULES.rate / 10).toLocaleString('ja-JP');
+      mkRoom('cp1', [...base(), H1, X('t1', 'm1', 2), X('t1', 'm2', -2), split(chipR(30)), H2, X(T2, 'm1', 3), X(T2, 'm2', -3)]);
+      const A = await device('A12', 'u1', seedOf('u1', 'cp1'));
+      await openR(A.pg, 'cp1'); await A.pg.waitForSelector(PM('m1')); await sleep(300);
+      const a = await card(A.pg);
+      ok('C12 1枚2pt で2枚・3pt に変えて3枚＝札は5枚・祝儀などは両方の部の和・「1枚＝」は出さない', !!a && a.cnt === '5' && a.k === 'チップ' && a.ex === yen(2 * RULES.chip_pt10 + 3 * 30) && a.pm === 2, a);
+      await A.pg.click(PM('m1')); await waitFor(async () => ((await card(A.pg)) || {}).cnt === '6', 4000);
+      await A.pg.click('#vRoom .r-pm[data-m="m2"][data-k="chip"][data-a="-1"]'); await waitFor(async () => ((await card(A.pg)) || {}).ex === yen(2 * RULES.chip_pt10 + 4 * 30), 4000); // 合計0の卓だけが額に入る＝相手の［−］も押す
+      const b = await card(A.pg);
+      ok('C12 ［＋］1回＝6枚・足した1枚は今の額（3pt）', !!b && b.cnt === '6' && b.ex === yen(2 * RULES.chip_pt10 + 4 * 30), b);
+      await waitFor(() => DB.get('cp1').st.extras.some((x) => x.table_id === T2 && x.member_id === 'm1' && x.value === 4), 8000);
+      ok('C12 倉庫は最後の卓だけ 3→4・前の卓は2のまま', ['t1', T2].map((t) => (DB.get('cp1').st.extras.find((x) => x.table_id === t && x.member_id === 'm1' && x.kind === 'chip') || {}).value).join() === '2,4', DB.get('cp1').st.extras);
+      mkRoom('cp2', [...base(), H1, X('t1', 'm1', 2), X('t1', 'm2', -2), split(chipR(null)), H2]);
+      const B = await device('B12', 'u1', seedOf('u1', 'cp2'));
+      await openR(B.pg, 'cp2'); await B.pg.waitForSelector('.r-mado .r-w'); await sleep(500);
+      const c = await card(B.pg);
+      ok('C12 途中でチップなしへ＝2枚の行が残る・祝儀などは前の部の額・± は無い', !!c && c.cnt === '2' && c.k === 'チップ' && c.ex === yen(2 * RULES.chip_pt10) && c.pm === 0, c);
+    }
     if (want('C10')) {
       const xOf = () => DB.get('g4').st.extras.find((x) => x.table_id === 't1' && x.member_id === 'm1' && x.kind === 'chip');
       const F = '[data-fixrow="t1|m1|chip"]';
@@ -524,6 +547,9 @@ const MUT = [
   { file: G, from: "if (d) mochiMsg = MOCHI_TBLCHG;", to: '', name: 'LOSTUPD 卓が替わっても字を出さない（C11）', only: 'C11' },
   { file: G, from: "if (!F || !F.snap) return false;", to: 'return true;', name: 'LOSTUPD 打ちかけが無くても字を出す（C11b）', only: 'C11' },
   { file: G, from: "base_version: fixing.bv }", to: "base_version: (st.extras.find((e) => e.table_id === fixing.t && e.member_id === fixing.m && e.kind === fixing.kind) || { version: 0 }).version }", name: 'LOSTUPD ［直す］が押した時の今の版を送る（C10）', only: 'C10' },
+  { file: G, from: 'if (!MINE) v = partKinds(v);', to: '', name: 'CHIPPART 札の枚数を最後の部だけにする（C12）', only: 'C12' },
+  { file: G, from: 'perMix[kind] = !last.used[kind] ||', to: 'perMix[kind] = false &&', name: 'CHIPPART 1枚の額が違うのに「1枚＝」を出す（C12）', only: 'C12' },
+  { file: G, from: 'pmNo[kind] = !last.used[kind];', to: 'pmNo[kind] = false;', name: 'CHIPPART 使わない種に ± を出す（C12）', only: 'C12' },
   { file: G, from: "bv: row ? row.version : 0, err:", to: 'bv: fixing.bv, err:', name: 'LOSTUPD conflict の後も古い版のまま＝次も通らない（C10）', only: 'C10' },
 ];
 (async () => {

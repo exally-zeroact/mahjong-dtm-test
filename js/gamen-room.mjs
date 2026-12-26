@@ -2058,9 +2058,27 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   //   ＝飛び賞（'tobi'・B2 tobi_chip_v3.md）は tobi が true かつ tobi_pt≥1 の卓だけ used.tobi が立つ。受け取る人を選ぶ窓は無くした
   const KINDS = [{ kind: 'chip', label: 'チップ' }, { kind: 'shugi', label: '祝儀' }]; // A29：やきとりも窓の行でなく点の行の［焼鳥］釦（hanchanView の yakiPt） // E1（A19）：飛び賞は窓の行でなく点の行の［飛び賞］釦（hanchanView の tobiPt）
   const perOf = (v, kind) => (kind === 'chip' ? R.chip_pt10 : kind === 'shugi' ? R.shugi_pt10 : (v.tableForSeisan || {})[kind + '_pt10']);
+  /* CHIPPART：途中でルールを変えた対局の札＝枚数も額（big）と同じ部を足す（1枚の額が変わると前の部の枚は前の卓に残る＝最後の部だけ出すと「祝儀など」と合わない）。
+   *   足す部は lib の chainView の big と同じ＝最後の部にレートが在る時はレートの無い部を入れない。1枚の額が違う部の枚が混ざる種は「1枚＝」を出さない（perMix）・
+   *   最後の部で使わない種は枚数だけ出して［−］［＋］を出さない（pmNo）。対局履歴の札は mineWinV が自分で足す */
+  function partKinds(v) {
+    const parts = (v.parts || []).filter((p) => v.rate === null || p.rate !== null);
+    if ((v.parts || []).length < 2) return v;
+    const last = v.parts[v.parts.length - 1], per = (p, kind) => p.rules[kind + '_pt10'], used = { ...v.used }, perMix = {}, pmNo = {}, add = [];
+    for (const { kind } of KINDS) {
+      const old = parts.filter((p) => p !== last && p.used[kind] && p.windows.some((x) => x[kind] !== 0));
+      if (!old.length) continue;
+      add.push([kind, old]); pmNo[kind] = !last.used[kind]; used[kind] = true;
+      perMix[kind] = !last.used[kind] || old.some((p) => per(p, kind) !== per(last, kind) || p.rate !== last.rate);
+    }
+    if (!add.length) return v;
+    const windows = v.windows.map((w) => { const o = { ...w }; for (const [kind, old] of add) for (const p of old) { const x = p.windows.find((y) => y.member_id === w.member_id); if (x) o[kind] = addS(o[kind] || 0, x[kind]); } return o; });
+    return { ...v, windows, used, perMix, pmNo };
+  }
   function renderWindows(v) {
     // LGMOVEPT（lgmovept_sadame v1.4 §1・§4）：リーグの頁の卓＝窓の額はその日の全卓の和・家の卓でない人も同じ形で額を出す（12-13 司さん「リーグのここの表示も全部見せろ」LGCHIPALL・lib の away は画面で使わない）。renderCheck・精算の釦は元の v のまま
     if (!MINE && table && lgDay(table)) { const d = leagueDayWindows(st, table.table_id); if (d) v = { ...v, ...d }; }
+    if (!MINE) v = partKinds(v);
     // 足し①（終えた部屋に送れていない点が在る）＝この端末の額は部屋の額と違う＝窓は名前だけと赤い1行（v4 止め4）
     if (closedHold()) return '<div class="r-mado" data-nmg>' + seatWin(v).map((w) => '<div class="r-w"><div class="r-w-name">' + N5(w.name) + '</div></div>').join('') + '</div><p class="r-check bad" id="rMadoNo">この端末の点の一部が部屋に入っていないので、額は出しません。</p>';
     // A18 §2：窓の数のどれか1つでも safe の外（lib の bigNg）＝窓全体を名前だけと帯にして額を出さない（fmt・sign・unit に null を渡さない）
@@ -2082,11 +2100,11 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       // ③-2：やきとりはチップと同じ行（chip → shugi → yaki）。1枚の pt10 は lib の tableForSeisan.yaki_pt10（lib と同じ数）
       for (const { kind, label } of KINDS) {
         if (!v.used[kind]) continue;
-        const per = perOf(v, kind);
-        h += '<div class="r-w-k">' + label + (v.perHide ? '' : '<span>1枚＝' + unit(per) + '</span>') + '</div><div class="r-w-row"><span class="r-w-pmg">' + // LGCHIPALL：［−］数［＋］は1つの塊（280 で［＋］だけ次の行へ落ちない）・入らない時は数の字を縮める（fitNums '.r-cnt'）
-          (shut() ? '' : '<button class="r-pm" data-m="' + esc(w.member_id) + '" data-k="' + kind + '" data-a="-1"' + pmOff + ' aria-label="' + esc(w.name) + 'の' + label + 'を減らす">−</button>') + // 終えた部屋は［−］［＋］を出さない
+        const per = perOf(v, kind), noPm = shut() || !!(v.pmNo && v.pmNo[kind]);
+        h += '<div class="r-w-k">' + label + (v.perHide || (v.perMix && v.perMix[kind]) ? '' : '<span>1枚＝' + unit(per) + '</span>') + '</div><div class="r-w-row"><span class="r-w-pmg">' + // LGCHIPALL：［−］数［＋］は1つの塊（280 で［＋］だけ次の行へ落ちない）・入らない時は数の字を縮める（fitNums '.r-cnt'）
+          (noPm ? '' : '<button class="r-pm" data-m="' + esc(w.member_id) + '" data-k="' + kind + '" data-a="-1"' + pmOff + ' aria-label="' + esc(w.name) + 'の' + label + 'を減らす">−</button>') + // 終えた部屋は［−］［＋］を出さない
           '<span class="r-cnt">' + fmtCnt(w[kind]) + '</span>' +
-          (shut() ? '' : '<button class="r-pm" data-m="' + esc(w.member_id) + '" data-k="' + kind + '" data-a="1"' + pmOff + ' aria-label="' + esc(w.name) + 'の' + label + 'を増やす">＋</button>') + '</span></div>'; // CHIPUCHIWAKE 直し2（12-14 司さん「赤丸のところいらんやろ」）：［−］［＋］の横の額は出さない（祝儀などの行が持つ）
+          (noPm ? '' : '<button class="r-pm" data-m="' + esc(w.member_id) + '" data-k="' + kind + '" data-a="1"' + pmOff + ' aria-label="' + esc(w.name) + 'の' + label + 'を増やす">＋</button>') + '</span></div>'; // CHIPUCHIWAKE 直し2（12-14 司さん「赤丸のところいらんやろ」）：［−］［＋］の横の額は出さない（祝儀などの行が持つ）
       }
       // mochi §1-9【4.2 単位】：卓のレートか紙のレートが無い時は大きい数に足さず別の行（pt と点を1つの数にしない）
       if (w.mochiSep) h += '<div class="r-w-k r-w-mochi">対局前の得点<span class="' + sign(w.mochiRate === null ? w.mochiPt10 : w.mochiYen) + '">' + (w.mochiRate === null ? fmtPt(w.mochiPt10) + 'pt' : fmt(w.mochiYen) + '点') + '</span></div>';

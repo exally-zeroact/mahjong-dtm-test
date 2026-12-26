@@ -531,7 +531,7 @@ jobs:
           - { name: tblppl, script: tests/e2e/gamen_tblppl-e2e.cjs, yuka: 3 }  # TBLPPL 3人→4人3打ちで足した人の列（表）と計の「—」
           - { name: colorder, script: tests/e2e/gamen_colorder-e2e.cjs, yuka: 3 }  # COLORDER 人が入れ替わった後の表の列の並び
           - { name: kenban, script: tests/e2e/gamen_kenban-e2e.cjs, yuka: 12 }  # SIZE44 壊し +2・LASTTAP +2
-          - { name: c4, script: tests/e2e/gamen_c4-e2e.cjs, yuka: 28 }  # 3l F1 +1 / 3v +1・LOSTUPD C9-C11 +6
+          - { name: c4, script: tests/e2e/gamen_c4-e2e.cjs, yuka: 32 }  # CHIPPART C12 +4 / 3l F1 +1 / 3v +1・LOSTUPD C9-C11 +6
           - { name: d2, script: tests/e2e/gamen_d2-e2e.cjs, yuka: 75 }  # HOMEHIST-B T16 +2・HOMEHIST-A T18・T16 +11・HISTMINE 札なし T16 +1・HISTMINE T16 +6・3p T12 +4・3r T13 +2・LGMIX §4 T7 +6 −1・HISTVIEW T16 +10・NINZUU-START T7b +1（全 55）
           - { name: e2, script: tests/e2e/gamen_e2-e2e.cjs, yuka: 17 }  # 3m F6 +1・4o T10L +1
           - { name: f7, script: tests/e2e/gamen_f7-e2e.cjs, yuka: 11 }  # F7 この部屋を出る（f7_sadame v4）・v7.1 §3 で名前の帯の壊しを外して 11→10・HOMEDBL の確かめの押し直しで 10→11
