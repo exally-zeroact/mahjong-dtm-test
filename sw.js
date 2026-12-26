@@ -8,7 +8,7 @@
  * ★install は続きの置き場を作らない★（swupd_sadame v1.3.1 §1：WebKit は落ちた install だけが触った控えを中身ごと捨て、名前だけ残して以後の put を黙って捨てる＝11-27 測った）。
  * 入れ替え：install で skipWaiting しない。画面の［入れ替える］で SKIP_WAITING が来た時だけ（js/sw-reg.js）。
  */
-const VER = 'a45789eb316d';
+const VER = '1f45ddda4a7f';
 const ASSETS = /*ASSETS-BEGIN*/[
   ['/css/app.css', 'c34914a219901b77948c1776e5a8f3c5a8f051af46cfc0cd32c85ddd08dd3555'],
   ['/css/gamen.css', 'b5f0e60b80591b3ce6ea3bf4d9c6cc4f82ce6816f60dc8e9f66a657c2d95ab0c'],
@@ -21,13 +21,13 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/js/env-badge.js', '30640dd937852a701454d15305038370525bb5d836156d910e7691118fc736df'],
   ['/js/exally-login.js', 'c1ae4c8326817a57034585403957437635903f5b70f4015f0fefdc2fdc59b29f'],
   ['/js/fit-num.mjs', 'ce0500096a124d76d672953760a0ddbad90c579ff5186c7d37ecfea10fdbfe48'],
-  ['/js/gamen-core.mjs', '956048045f2d3ecb394723ffce33a5ab8e197220bf36c42078419fb10e89115d'],
+  ['/js/gamen-core.mjs', '04fc481b6207a4acefeba744591257eb7d29c09e100b0e9a83e411dcc6870d32'],
   ['/js/gamen-home.mjs', '8ccd18b11395304a0367728e8f72eec6a51dd7b5ca7dbf501223943aa3d88ed8'],
   ['/js/gamen-league.mjs', '0714ef27bf8d5344d6a5eb997c63c00f654f6321aebf85bd13388f4ed8fec9a8'],
-  ['/js/gamen-namae.mjs', '8d75484b25374e94fcf74cdd33144952cbfb45f04123ab310beb489d5c6e9e8b'],
+  ['/js/gamen-namae.mjs', '81d8f5821daaa09b0bdbd416e86ca09456deb0e36847631540a68d2cc6b23fd2'],
   ['/js/gamen-room.mjs', 'b5bfe03efc9fd6f000fc9d8979625c8eeb2a26783990820d965a8064e90c9a8b'],
   ['/js/gamen-rules.mjs', '13c04934050b8b783c0f490118a9e9cc35d539897bdee3830cc51b00ee450e08'],
-  ['/js/gamen-senseki.mjs', '7521b8be55aad806d65c3aaed8d35998e77ca44e223c3ce18d6458b335a5e85e'],
+  ['/js/gamen-senseki.mjs', '7ef76356f4fb1f3f357fcd66435eb258efdc36720702a054d4166db1b29b87f4'],
   ['/js/gamen-taikyoku.mjs', 'aa1b670078e15b1699311e12f7a5b506114fb314227bbed3497766e57ed4c59b'],
   ['/js/hayami.js', 'edc749186b26fd23ff5161c85280f1ec110ad99547b6175fa9d000d8355ace6f'],
   ['/js/heya-modosu.mjs', 'b20a4fee6d28a8c9c7a2987c982658a29efdb8a20e6a5833e590eb95e4d7e283'],

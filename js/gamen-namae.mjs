@@ -7,7 +7,7 @@
  * ★窓に説明の字を足さない★（題・欄・釦だけ）。★他の人のアドレス・user_id は出さない★（自分の名前しか扱わない）。
  */
 import { nameOk } from '../lib/tsunagi.mjs';
-import { rpc as coreRpc, errText as coreErr, uuid as coreUuid } from './gamen-core.mjs'; // 循環の import（呼ぶ時にだけ使う）＝画面の試験の差し替えた gamen-core の rpc もそのまま通る
+import { rpc as coreRpc, errText as coreErr, uuid as coreUuid, otherHere, inRoomUrl } from './gamen-core.mjs'; // 循環の import（呼ぶ時にだけ使う）＝画面の試験の差し替えた gamen-core の rpc もそのまま通る
 
 const NAMED = (uid) => 'mj-named:' + uid;
 export function named(uid) { try { return localStorage.getItem(NAMED(uid)) === '1'; } catch { return false; } }
@@ -20,7 +20,7 @@ export async function nameGate(user, io0) {
   if (typeof document === 'undefined') return; // 画面の無い所（node の試験）＝出す所が無い＝通す
   if (named(user.id)) return;
   let r;
-  try { r = await io.rpc('mj_my_name', { p_name: null }); } catch { return; }
+  try { r = await io.rpc('mj_my_name', { p_name: null }, user.id); } catch { return; }
   if (!r || r.ok !== true) return; // 読めない＝通す（§1）
   if (typeof r.name === 'string' && r.name) { markNamed(user.id); return; }
   if (r.name !== null) return;
@@ -44,9 +44,11 @@ function askName(user, io) {
       if (busy) return; // 2度押しは1回だけ送る
       const c = nameOk(inp.value);
       if (!c.ok) { err.textContent = NAME_ERR; return; }
+      // UNSENT-OWNER-B2：別の人でログイン中＝その人の名を書き換えない。今の人で頁を始め直す（部屋の URL のままだと、その人が部屋に入ってしまうのでホームへ）
+      if (otherHere(user.id)) { if (inRoomUrl()) location.replace('/'); else location.reload(); return; }
       busy = true; btn.disabled = true; btn.setAttribute('aria-busy', 'true'); err.textContent = '';
       let r;
-      try { r = await io.rpc('mj_my_name', { p_name: c.name }); } catch (e) { r = { ok: false, err: 'net' }; }
+      try { r = await io.rpc('mj_my_name', { p_name: c.name }, user.id); } catch (e) { r = { ok: false, err: 'net' }; }
       busy = false; btn.disabled = false; btn.setAttribute('aria-busy', 'false');
       if (r && r.ok === true) {
         markNamed(user.id);

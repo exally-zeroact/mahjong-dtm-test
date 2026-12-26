@@ -249,7 +249,7 @@ async function run(br, port) {
     await step('T8', async () => {
       const pg = await open('T8', [FX.ra], { 1: { ok: false, err: 'mj_session' } });
       ok('T8 mj_session＝ログインを出す', (await pg.evaluate(() => window.__login)) === 1);
-      await pg.evaluate(() => window.__loginCb());
+      await pg.evaluate(() => window.__loginCb({ id: window.__uid })); // UNSENT-OWNER-B2：本物の showLogin と同じく、入った人を渡す（同じ人＝続き）
       await pg.waitForSelector('#sRank');
       ok('T8 入った後に読む＝+18,000', ((await myRow(pg)) || [])[2] === '+18,000', await myRow(pg));
     });
@@ -626,7 +626,7 @@ const MUT = [
   { file: GS, from: "(r.games || []).map((x) => x.hanchan_id)", to: "(r.games || []).slice(1).map((x) => x.hanchan_id)", name: 'HISTMINE hs の半荘が1つ欠ける', only: 'T10' },
   { file: GS, from: "if (SK0 !== null) {", to: "if (false) {", name: 'HISTVIEW ?sk= を読まない', only: 'T10b' },
   { file: GS, from: "failHtml(res.err === 'newer')", to: 'failHtml(false)', name: 'newer を読めないと同じに', only: 'T11' },
-  { file: GS, from: "if (res && res.err === 'mj_session') { showLogin(() => loadAll()); return; }", to: '', name: 'mj_session でログインを出さない', only: 'T8' },
+  { file: GS, from: "if (res && res.err === 'mj_session') { relogin(() => loadAll()); return; }", to: '', name: 'mj_session でログインを出さない', only: 'T8' },
   { file: GS, from: "(val(a, sort.col) - val(b, sort.col)) * sort.dir", to: "(val(b, sort.col) - val(a, sort.col)) * sort.dir", name: '順位表を逆の向きに並べる（見せ方 v1）', only: 'T1' },
   { file: GS, from: "const list = rows.slice().sort(", to: "const list = rows.slice(0, 1).sort(", name: '順位表に1人だけ出す（見せ方 v1）', only: 'T1' },
   { file: GS, from: "data-person=\"' + esc(y.x.key) + '\"", to: "data-person=\"' + esc(y.x.key) + 'x\"", name: '行の鍵を名の key にしない（見せ方 v1）', only: 'T1' },

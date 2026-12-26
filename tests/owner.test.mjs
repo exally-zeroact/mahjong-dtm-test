@@ -76,7 +76,7 @@ function callsOf(src, name) {
   return out;
 }
 
-async function run(core, quiet, room = rd('gamen-room.mjs'), taik = rd('gamen-taikyoku.mjs')) {
+async function run(core, quiet, room = rd('gamen-room.mjs'), taik = rd('gamen-taikyoku.mjs'), sen = rd('gamen-senseki.mjs'), nam = rd('gamen-namae.mjs')) {
   let p = 0, f = 0;
   const ok = (n, c, info) => { if (c) p++; else { f++; if (!quiet) console.log('  ✗ ' + n + (info !== undefined ? '  ' + J(info) : '')); } };
   const T = async (n, fn) => { try { await fn(); } catch (e) { ok(n + ' 例外', false, String((e && e.stack) || e).slice(0, 300)); } };
@@ -166,6 +166,21 @@ async function run(core, quiet, room = rd('gamen-room.mjs'), taik = rd('gamen-ta
     ok('B1 ' + nm + ' は sb().rpc を直に呼ばない', !/sb\(\)\.rpc\(/.test(src));
   }
   ok('B1 部屋から同じ頁へ戻る所で案内の持ち主を置き直す', /leaveRoom\(\);[^\n]*\n  pageHost\(\);/.test(taik));
+  // UNSENT-OWNER-B2：戦績は5本とも me.id・名前の画面は io.rpc の2本とも user.id（callsOf は「.」の付く呼びを拾わない＝io.rpc は別に数える）
+  for (const [nm, src, own, want] of [['gamen-senseki', sen, 'me.id', 5], ['gamen-namae', nam.replace(/\bio\.rpc\(/g, 'rpc('), 'user.id', 2]]) {
+    const cs = callsOf(src, 'rpc');
+    ok('B2 ' + nm + ' の rpc の数 ' + want, cs.length === want, cs.length);
+    for (const c of cs) ok('B2 ' + nm + ':' + c.line + ' rpc が持ち主（' + own + '）を渡す', c.args[2] === own, c.args);
+    ok('B2 ' + nm + ' は sb().rpc・rpcRaw を直に呼ばない', !/sb\(\)\.rpc\(|\brpcRaw\(/.test(src));
+  }
+  { // 書く印（sending・busy）を置く前に見る：戦績の2か所と名前の画面
+    const pre = (src, a, b, w) => { const i = src.indexOf(a), k = src.indexOf(b, i); return i >= 0 && k > i && src.slice(i, k).includes(w); };
+    ok('B2 書く印は2か所だけ', sen.split('sending = true').length === 3, sen.split('sending = true').length - 1);
+    ok('B2 まとめる・組の名の印の前に otherHere', pre(sen, 'async function send(op, done)', 'sending = true', 'if (otherHere(me.id)) return;'));
+    ok('B2 自分の名の印の前に otherHere', pre(sen, 'if (!x.group_id && x.key === ME_KEY) {', 'sending = true', 'if (otherHere(me.id)) return;'));
+    ok('B2 名前の画面の印の前に otherHere', pre(nam, 'const go = async () => {', 'busy = true', 'if (otherHere(user.id)) {'));
+    ok('B2 me を替えるのは1か所（人の比べの後）', (sen.match(/(?<!let )\bme = /g) || []).length === 1 && pre(sen, 'function start(user) {', '  me = user;', 'if (me && me.id !== user.id) {'));
+  }
   ok('N 部屋は sb().rpc を直に呼ばない', !/sb\(\)\.rpc\(/.test(room));
   /* 印を置く前に見る3か所：送り（送った印の前）・終える（PCLOSE の前）・出る（PLEAVE の前） */
   const before = (a, b) => { const i = room.indexOf(a), k = room.indexOf(b, i); return i >= 0 && k > i && room.slice(i, k).includes('otherHere(uid)'); };
@@ -183,7 +198,7 @@ if (!process.argv.includes('--self-test')) {
   process.exit(f ? 1 : 0);
 }
 {
-  const src = rd('gamen-core.mjs'), room = rd('gamen-room.mjs'), taik = rd('gamen-taikyoku.mjs');
+  const src = rd('gamen-core.mjs'), room = rd('gamen-room.mjs'), taik = rd('gamen-taikyoku.mjs'), sen = rd('gamen-senseki.mjs'), nam = rd('gamen-namae.mjs');
   const MUT = [
     ['券の人が違っても出す', 'c', 'if (sub && sub !== as) return Promise.resolve(', 'if (false) return Promise.resolve('],
     ['sub が読めない時も止める', 'c', 'if (sub && sub !== as)', 'if (sub !== as)'],
@@ -211,16 +226,27 @@ if (!process.argv.includes('--self-test')) {
     ['送った印の後に見る', 'r', 'if (offline() || otherHere(uid)) return; //', 'if (offline()) return; //'],
     ['終える印の前に見ない', 'r', '    if (otherHere(uid)) { closeUi.open = true;', '    if (false) { closeUi.open = true;'],
     ['出る印の前に見ない', 'r', "if (offline() || otherHere(uid)) return say(", 'if (offline()) return say('],
+    ['B2 組の読みが持ち主を渡さない', 's', "rpc('mj_my_names', {}, me.id);\n  if (seq !== readSeq) return;", "rpc('mj_my_names', {});\n  if (seq !== readSeq) return;"],
+    ['B2 戦績の読みが持ち主を渡さない', 's', '...(at ? { at } : {}) } }, me.id);', '...(at ? { at } : {}) } });'],
+    ['B2 書いた後の読み直しが持ち主を渡さない', 's', "rpc('mj_my_names', {}, me.id);\n  if (seq !== readSeq) return null;", "rpc('mj_my_names', {});\n  if (seq !== readSeq) return null;"],
+    ['B2 まとめるの書きが持ち主を渡さない', 's', 'p_op: op }, me.id)', 'p_op: op })'],
+    ['B2 自分の名の書きが持ち主を渡さない', 's', "rpc('mj_my_name', { p_name: nm }, me.id)", "rpc('mj_my_name', { p_name: nm })"],
+    ['B2 まとめるの印の前に見ない', 's', '  if (otherHere(me.id)) return; // UNSENT-OWNER-B2：', '  // UNSENT-OWNER-B2：'],
+    ['B2 自分の名の印の前に見ない', 's', '      if (otherHere(me.id)) return; // UNSENT-OWNER-B2\n', ''],
+    ['B2 入り直しで先に me を替える', 's', 'if (me && u.id === me.id) next(); else start(u);', 'const same = me && u.id === me.id; me = u; if (same) next(); else start(u);'],
+    ['B2 名前の読みが持ち主を渡さない', 'n', '{ p_name: null }, user.id)', '{ p_name: null })'],
+    ['B2 名前の書きが持ち主を渡さない', 'n', '{ p_name: c.name }, user.id)', '{ p_name: c.name })'],
+    ['B2 名前の印の前に見ない', 'n', 'if (otherHere(user.id)) {', 'if (false) {'],
   ];
   let p = 0, f = 0;
   console.log('[owner --self-test] わざと壊して赤になるか');
   if ((await run(CORE, true)).f) { console.log('  ✗ 壊す前から赤'); process.exit(1); }
   for (const [n, w, from, to] of MUT) {
-    const s = w === 'c' ? src : w === 'r' ? room : taik;
+    const s = { c: src, r: room, t: taik, s: sen, n: nam }[w];
     if (s.split(from).length !== 2) { f++; console.log('  ✗ ' + n + ' — 壊す所が1か所でない'); continue; }
     const m = s.replace(from, () => to); let r;
     if (w === 'c') { const tmp = path.join(path.dirname(CORE), '.core.owner.' + process.pid + '.' + p + f + '.mjs'); fs.writeFileSync(tmp, m); try { r = await run(tmp, true); } finally { fs.unlinkSync(tmp); } }
-    else r = w === 'r' ? await run(CORE, true, m) : await run(CORE, true, room, m);
+    else r = await run(CORE, true, w === 'r' ? m : room, w === 't' ? m : taik, w === 's' ? m : sen, w === 'n' ? m : nam);
     if (r.f) { p++; console.log('  ✓ ' + n); } else { f++; console.log('  ✗ ' + n + ' — 赤にならなかった'); }
   }
   console.log('\n' + p + ' passed, ' + f + ' failed');

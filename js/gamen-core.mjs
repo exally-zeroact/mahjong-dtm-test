@@ -511,7 +511,7 @@ function takeLink() {
 const { v: LINK, dead: linkDead } = takeLink();
 const CARD = !!(LINK && globalThis.ExallyLogin); // この読み込みは再設定の札で始まった（読み直すまで変わらない）
 let hold = CARD;
-const inRoomUrl = () => /^\/r(\/|$)/.test(location.pathname); // 部屋の URL で送ったメール＝戻り先も部屋の URL。別の人のまま読み直すと、その人が部屋に入ってしまう
+export const inRoomUrl = () => /^\/r(\/|$)/.test(location.pathname); // 部屋の URL で送ったメール＝戻り先も部屋の URL。別の人のまま読み直すと、その人が部屋に入ってしまう
 /* 決めた（ok）・切れた時に部品が呼ぶ。端末に人が入っていれば true＝［とじる］だけの知らせ（ログイン欄を出さない）。
  * ★決めた本人は false★＝倉庫はパスを変えるとその人の他のログインを切る＝古いログインで中を開かず、入り直してもらう */
 function endCard(ok) {

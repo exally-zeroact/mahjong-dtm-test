@@ -14,7 +14,7 @@
  *   失敗：mj_session＝ログインの窓／stale＝読み直して押した結果と同じなら何も出さない・違えば「別の端末で変わりました」／group_gone＝「別の端末で変わりました」＋読み直し／
  *   key_unknown＝全部読み直す／回数の止め・読めない＝「戦績を全部読めていません」＋［もう一度］（組が読めなければ一覧も出さない）。
  */
-import { needLogin, showLogin, rpc, $, esc } from './gamen-core.mjs';
+import { needLogin, showLogin, rpc, $, esc, otherHere, ownerPage, OWNER_TXT } from './gamen-core.mjs';
 import { fitNums, nm5, autoNm5 } from './fit-num.mjs';
 const N5 = (n) => nm5(n, esc); // NAMEALL（12-11 司さん「揃えろ」）：人の名前は .nm5（1行・5字まで全部・6字から…）
 if (typeof document !== 'undefined') { if (document.body) autoNm5(document.body); else document.addEventListener('DOMContentLoaded', () => autoNm5(document.body)); } // 4g：合計の箱の大きい数
@@ -29,6 +29,7 @@ const READ_FAIL = '戦績を全部読めていません';
 const CHANGED = '別の端末で変わりました';
 const BLOCK = '同じ卓に2人とも座っているのでまとめられません';
 
+let me = null;         // UNSENT-OWNER-B2：この頁の人（替えるのは start だけ）
 let pages = null;      // 読み切った頁（myComplete が ok の物だけ置く）
 let names = null;      // MEIBO-merge：{ rev, groups }（mj_my_names・namesRes が ok の物だけ）
 let pnl = null;        // 人の頁の開いた窓：{ k: 'mg', picked: Set, nm, own, blocks, err } ｜ { k: 'rn', nm, err } ｜ { k: 'sp' }・null＝閉じている
@@ -73,17 +74,17 @@ async function loadAll() {
   const seq = ++readSeq;
   pages = null; names = null;
   draw({ loading: true });
-  const nr = await rpc('mj_my_names', {});
+  const nr = await rpc('mj_my_names', {}, me.id);
   if (seq !== readSeq) return;
-  if (nr && nr.err === 'mj_session') { showLogin(() => loadAll()); return; }
+  if (nr && nr.err === 'mj_session') { relogin(() => loadAll()); return; }
   const nm = namesRes(nr);
   if (!nm) { draw({ fail: true }); return; } // 組が読めなければ一覧も出さない（まとめを空のまま並べない）
   const got = [];
   let after = null, at = null;
   for (;;) {
-    const res = await rpc('mj_account', { p_what: 'my_stats', p_args: { v: 2, ...(after ? { after } : {}), ...(at ? { at } : {}) } });
+    const res = await rpc('mj_account', { p_what: 'my_stats', p_args: { v: 2, ...(after ? { after } : {}), ...(at ? { at } : {}) } }, me.id);
     if (seq !== readSeq) return;
-    if (res && res.err === 'mj_session') { showLogin(() => loadAll()); return; }
+    if (res && res.err === 'mj_session') { relogin(() => loadAll()); return; }
     if (!res || res.ok !== true) { draw({ fail: true }); return; }
     got.push({ after, data: res });
     if (!res.more) break;
@@ -104,9 +105,9 @@ async function loadAll() {
 /* 組だけ読み直す（書いた後・stale・group_gone）＝読めなければ一覧も出さない（null） */
 async function reNames() {
   const seq = readSeq;
-  const nr = await rpc('mj_my_names', {});
+  const nr = await rpc('mj_my_names', {}, me.id);
   if (seq !== readSeq) return null;
-  if (nr && nr.err === 'mj_session') { showLogin(() => loadAll()); return null; }
+  if (nr && nr.err === 'mj_session') { relogin(() => loadAll()); return null; }
   const nm = namesRes(nr);
   if (!nm) { pages = null; names = null; draw({ fail: true }); return null; }
   names = nm;
@@ -512,13 +513,14 @@ const goGroupOf = (k) => () => {
 /* 書く＝mj_name_group(rev, op)。ok＝組を読み直して done／stale＝読み直して押した結果と同じなら done（2度押し・送り直し）・違えば「別の端末で変わりました」／
    group_gone＝「別の端末で変わりました」＋読み直し／key_unknown＝全部読み直す／mj_session＝ログインの窓／他（回数の止め・電波・読めない）＝「戦績を全部読めていません」＋［もう一度］ */
 async function send(op, done) {
+  if (otherHere(me.id)) return; // UNSENT-OWNER-B2：別の人でログイン中＝送らず案内（選んだ物・打った名前は pnl に残る）
   if (sending || !names) return;
   sending = true; msg = '';
   for (const b of document.querySelectorAll('.s-pnl button')) { b.disabled = true; b.setAttribute('aria-busy', 'true'); }
-  const res = await rpc('mj_name_group', { p_rev: names.rev, p_op: op });
+  const res = await rpc('mj_name_group', { p_rev: names.rev, p_op: op }, me.id);
   sending = false;
   if (res && res.ok === true) { pnl = null; if (await reNames()) done(); return; }
-  if (res && res.err === 'mj_session') { pnl = null; draw({}); showLogin(() => loadAll()); return; }
+  if (res && res.err === 'mj_session') { pnl = null; draw({}); relogin(() => loadAll()); return; }
   if (res && (res.err === 'stale' || res.err === 'group_gone')) {
     pnl = null;
     if (!(await reNames())) return;
@@ -559,12 +561,13 @@ function wireAct(x) { // x＝人の頁の人（一覧では null）
     const nm = shownName(pnl.nm);
     if (!nm) { pnl.err = NAME_ERR; draw({}); return; }
     if (!x.group_id && x.key === ME_KEY) { // ID-TSUNAGU §1・§5：自分の行（組に入れていない）＝自分の名前（display_name）を mj_my_name で変える
+      if (otherHere(me.id)) return; // UNSENT-OWNER-B2
       if (sending) return;
       sending = true; for (const b of document.querySelectorAll('.s-pnl button')) { b.disabled = true; b.setAttribute('aria-busy', 'true'); }
-      const res = await rpc('mj_my_name', { p_name: nm });
+      const res = await rpc('mj_my_name', { p_name: nm }, me.id);
       sending = false;
       if (res && res.ok === true) { pnl = null; loadAll(); return; }
-      if (res && res.err === 'mj_session') { pnl = null; draw({}); showLogin(() => loadAll()); return; }
+      if (res && res.err === 'mj_session') { pnl = null; draw({}); relogin(() => loadAll()); return; }
       pnl.err = res && res.err === 'bad' ? NAME_ERR : '変えられませんでした。もう一度押してください'; draw({}); return;
     }
     await send(x.group_id ? { op: 'rename', group_id: x.group_id, shown_name: nm } : { op: 'rename', key: x.keys[0], shown_name: nm }, goGroupOf(x.keys[0]));
@@ -577,7 +580,15 @@ if (typeof window !== 'undefined') window.addEventListener('popstate', () => {
   pnl = null; msg = ''; person = null; draw({}); window.scrollTo(0, mainScroll);
 });
 
-function start() { $('vLogin').hidden = true; loadAll(); }
+/* UNSENT-OWNER-B2：入り直した人が同じなら続き・別の人なら start（me は start の中だけで替える＝ここで替えると人の比べが効かない） */
+function relogin(next) { showLogin((u) => { if (me && u.id === me.id) next(); else start(u); }); }
+function start(user) {
+  // 別の人＝新しい頁で始める（前の人の絞り・開いた人・月を持ち越さない。URL にも前の人の sk・m が在り得るので読み直しではなく替える）
+  if (me && me.id !== user.id) { location.replace(RK ? '/senseki.html?rireki=1' : '/senseki.html'); return; }
+  me = user;
+  ownerPage({ as: me.id, relogin, txt: OWNER_TXT, back: () => loadAll() });
+  $('vLogin').hidden = true; loadAll();
+}
 if (typeof document !== 'undefined' && document.getElementById('vStats')) {
   if (RK) { document.querySelector('.appbar h1').textContent = '対局履歴'; document.title = document.title.replace('戦績', '対局履歴'); fitBar(); }
   $('btnLoginOpen').onclick = () => showLogin(start);

@@ -29,7 +29,7 @@ function session(uid) {
 const subOf = (h) => { const m = /^Bearer [^.]+\.([^.]+)\./.exec(h || ''); if (!m) return null; try { return JSON.parse(Buffer.from(m[1], 'base64url').toString('utf8')).sub; } catch { return null; } };
 
 /* ── 偽の倉庫（1段ごとに作り直す） ── */
-let LIB = null, RULES = null, mutate = null, PORT = 0;
+let LIB = null, RULES = null, STATS = null, mutate = null, PORT = 0;
 let ENVN = 'test'; // supa-config の env（'prod'＝客の見た目＝テストの帯なし・向き先はどちらも自分の http）
 let R = null, LOG = [], EXT = [], REFRESH = 0, CTL = {};
 const NM = ['山田', '鈴木', '佐藤', '高橋'], M = ['m1', 'm2', 'm3', 'm4'];
@@ -42,11 +42,41 @@ function mkRoom(o = {}) {
   if (!r.ok) throw new Error('台の op が弾かれた ' + JSON.stringify(r.res));
   R = { st: r.state, ver: 1, closed: false, users: new Set(o.users || [B]), results: new Map(), rows: [], ask: !!o.ask, league: !!o.league };
   R.solo = !!o.solo; R.lgs = o.lg ? [{ league_id: 'L1', name: '金曜', l: true, version: 1, voided: false, ended_at: null, rank_by: 'pt', min_games: 0, players_main: 4, rules: RULES, rules_alt: null, rules_alt2: null, ...o.lg }] : null; // UNSENT-OWNER-B1
+  R.names = { [A]: 'エー', [B]: 'ビー', ...(o.names || {}) }; R.grp = { [A]: { rev: 0, groups: [] }, [B]: { rev: 0, groups: clone(o.groups || []) } }; // UNSENT-OWNER-B2：人ごとの名と、戦績の名前の組
   R.st.rules = RULES; LOG = []; EXT = []; REFRESH = 0; CTL = {};
 }
 const roomOut = () => ({ ...(R.solo ? { near: false } : {}), kind: R.solo ? 'solo' : 'shared', name: '卓', role: 'kan', owner: true, closed: R.closed, rules: RULES });
+/* UNSENT-OWNER-B2：戦績の頁（my_stats v:2・人ごとに2部屋）。1半荘ずつ・返し25000・ウマ0・レート100＝手で：40000→+1,500／30000→+500／20000→−500／10000→−1,500 */
+function buildStats(RL) {
+  const R4 = { ...RL.defaultRules(4), start_pts: 25000, return_pts: 25000, uma: [0, 0, 0, 0], rate: 100, chip_pt10: 20, tobi: false };
+  const room = (rid, rname, date, own, seats) => { // seats＝1位から順の名
+    const ap = (st, ops) => { const r = LIB.applyOps(st, ops); if (!r.ok) throw new Error('戦績の台の op が弾かれた ' + JSON.stringify(r.res)); return r.state; };
+    let st = LIB.emptyState(); st.rules = R4;
+    st = ap(st, [...seats.map((name, i) => ({ op: 'member_add', member_id: rid + 'm' + i, name })), { op: 'session_add', session_id: rid + 's', date, rate: 100 }, { op: 'table_add', table_id: rid + 't', session_id: rid + 's', label: '卓1' }]);
+    st = ap(st, [{ op: 'hanchan_start', hanchan_id: rid + 'h', table_id: rid + 't', seats: seats.map((_, i) => rid + 'm' + i), cells: [40000, 30000, 20000, 10000] }]);
+    const { settles, ...rest } = clone(st); void settles;
+    for (const m of rest.members) if (m.name === own) m.me = true; // 自分につながる名
+    return { room_id: rid, kind: 'shared', name: rname, side: 'in', st: rest };
+  };
+  STATS = {
+    [B]: [room('b1', '金曜会', '2026-11-20', 'ビー', ['ビー', '鈴木', '佐藤', '高橋']), room('b2', '土曜会', '2026-12-10', 'ビー', ['鈴木', 'ビー', '田中', '高橋'])],
+    [A]: [room('a1', '月曜会', '2026-11-15', 'エー', ['エー', '伊藤', '渡辺', '中村']), room('a2', '火曜会', '2026-12-05', 'エー', ['伊藤', 'エー', '渡辺', '中村'])],
+  };
+}
+function nameGroup(D, rev, op) { // mj_name_group の写し（gamen_mm-e2e と同じ形・merge と rename だけ）
+  if (rev !== D.rev) return { ok: false, err: 'stale', rev: D.rev };
+  let g;
+  if (op.op === 'merge') { D.groups = D.groups.filter((x) => !x.keys.some((k) => op.keys.includes(k))); g = { group_id: 'gm' + (D.rev + 1), shown_name: op.shown_name, keys: [...op.keys].sort() }; D.groups.push(g); }
+  else if (op.op === 'rename' && op.group_id) { g = D.groups.find((x) => x.group_id === op.group_id); if (!g) return { ok: false, err: 'group_gone' }; g.shown_name = op.shown_name; }
+  else if (op.op === 'rename') { g = { group_id: 'gn' + (D.rev + 1), shown_name: op.shown_name, keys: [op.key] }; D.groups.push(g); }
+  else return { ok: false, err: 'bad', at: 'op' };
+  return { ok: true, group_id: g.group_id, rev: ++D.rev };
+}
 function rpcOf(uid, fn, a) {
-  if (fn === 'mj_my_name') return { ok: true, name: uid === A ? 'エー' : 'ビー' };
+  if (fn === 'mj_my_name') { if (a.p_name != null) R.names[uid] = a.p_name; return { ok: true, name: R.names[uid], ...(a.p_name != null ? { linked: [] } : {}) }; }
+  if (fn === 'mj_my_names') return { ok: true, rev: R.grp[uid].rev, groups: clone(R.grp[uid].groups) };
+  if (fn === 'mj_name_group') return nameGroup(R.grp[uid], a.p_rev, a.p_op);
+  if (fn === 'mj_account' && a.p_what === 'my_stats') return { ok: true, v: 2, me_name: R.names[uid], rows: clone(STATS[uid]), more: false, next_after: null, at: '2026-12-27T00:00:00Z' };
   if (fn === 'mj_my_rooms') return { ok: true, rooms: R.lgs && R.users.has(uid) ? [{ room_id: 'r1', kind: 'shared', name: '卓', role: 'kan', owner: true }] : [] };
   if (fn === 'mj_my_rules') return { ok: true, rules: uid === B ? { 4: { players: 4, rate: 50 } } : {} };
   if (fn === 'mj_room_create') return { ok: true, kind: a.p_name ? 'shared' : 'solo', room_id: 'r2' };
@@ -82,6 +112,7 @@ function rpcOf(uid, fn, a) {
   }
   return { ok: true };
 }
+const e0nm = (fn, a) => (fn === 'mj_my_name' ? a.p_name ?? null : null); // 名を書く呼びだけ字が入る（読み＝null）
 async function sbApi(q, r, u, body) {
   const send = (st, o) => { if (r.destroyed) return; r.writeHead(st, { 'content-type': 'application/json' }); r.end(o === undefined ? '' : JSON.stringify(o)); };
   if (u.pathname === '/auth/v1/token') {
@@ -93,7 +124,7 @@ async function sbApi(q, r, u, body) {
   const m = /^\/rest\/v1\/rpc\/([a-z_]+)$/.exec(u.pathname);
   if (!m) return send(u.pathname === '/auth/v1/logout' ? 204 : 404, u.pathname === '/auth/v1/logout' ? undefined : { message: 'no fake ' + u.pathname });
   const a = JSON.parse(body || '{}'), sub = subOf(q.headers.authorization);
-  const e = { fn: m[1], sub, who: sub === A ? 'A' : sub === B ? 'B' : String(sub), what: a.p_what, room: a.p_room_id || a.p_room || null, op_id: a.p_op_id || null, ops: a.p_ops ? clone(a.p_ops) : null, ref: String(q.headers.referer || ''), xas: 'x-mj-as' in q.headers, member: a.p_member, none: a.p_none, t: Date.now() };
+  const e = { fn: m[1], sub, who: sub === A ? 'A' : sub === B ? 'B' : String(sub), what: a.p_what, room: a.p_room_id || a.p_room || null, op_id: a.p_op_id || null, ops: a.p_ops ? clone(a.p_ops) : null, ref: String(q.headers.referer || ''), xas: 'x-mj-as' in q.headers, member: a.p_member, none: a.p_none, nm: e0nm(m[1], a), gop: a.p_op ? clone(a.p_op) : null, t: Date.now() };
   LOG.push(e);
   const h = CTL[e.what === 'history' ? 'history' : e.fn]; // 1回だけ：{ hold: Promise, before（適用しないで返す）/after（適用した後にこの返し） }
   if (h && (!h.if || h.if(e))) {
@@ -113,7 +144,7 @@ const srv = http.createServer(async (q, r) => {
   if (p === '/__seed.html') { r.writeHead(200, { 'content-type': MT['.html'] }); r.end('<!doctype html><title>seed</title>'); return; }
   if (p === '/js/supa-config.js') { r.writeHead(200, { 'content-type': MT['.js'] }); r.end(`window.SUPA = { url: 'http://127.0.0.1:${PORT}', key: 'sb_publishable_fake_own', env: '${ENVN}' };`); return; }
   if (p === '/js/sw-reg.js') { r.writeHead(200, { 'content-type': MT['.js'] }); r.end('/* 試験では端末の控えを使わない */'); return; }
-  const f = path.join(ROOT, (p === '/' ? '/index.html' : p).replace(/^\/+/, ''));
+  const f = path.join(ROOT, (p === '/' ? '/index.html' : /^\/r(\/[^/]*)?$/.test(p) ? '/taikyoku.html' : p).replace(/^\/+/, '')); // /r・/r/・/r/<token>＝vercel.json の rewrite と同じ
   if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); r.end(); return; }
   const ext = path.extname(f); let b = fs.readFileSync(f);
   if (['.html', '.js', '.mjs', '.css'].includes(ext)) {
@@ -533,7 +564,7 @@ async function run(br, only) {
     ok(k + ' 押しても倉庫へ書きが出ない', LOG.slice(n0).filter((e) => !/^mj_(read|my_)/.test(e.fn)).length === 0, LOG.slice(n0).map((e) => e.who + e.fn));
     ok(k + ' 端末に新しい印を書かない', (await keys(t1)) === k0, await keys(t1));
     await auth(t2, B); await t1.click('#ownGo'); ok(k + ' 元の人で戻れる', await uncovered(t1)); await sleep(400);
-    ok(k + ' 釦は押せる', await t1.evaluate((q) => { const e = document.querySelector(q); return !!e && !e.disabled; }, sel));
+    ok(k + ' 釦は押せる', await waitFor(() => t1.evaluate((q) => { const e = document.querySelector(q); return !!e && !e.disabled; }, sel), 4000));
   };
   const onlyB = (k) => ok(k + ' A の券の呼び 0件', LOG.length > 0 && LOG.every((e) => e.who === 'B' && !e.xas), LOG.filter((e) => e.who !== 'B').map((e) => e.who + e.fn));
   const once = async (k, fn, op, ms = 6000) => ok(k + ' B の券で1回だけ', (await waitFor(() => calls(fn, op).length >= 1, ms)) && (await sleep(600), J1(calls(fn, op))) === '["B"]', calls(fn, op));
@@ -657,12 +688,182 @@ async function run(br, only) {
     await auth(t2, B); await t1.click('#ownGo'); await uncovered(t1);
     ok('P11 戻ると一覧が出る', await waitFor(() => has(t1, '#vList [data-lg="L1"]'))); onlyB('P11');
   });
+  /* ── UNSENT-OWNER-B2（mahjong_unsent_owner_b2_sadame v3）：戦績と「あなたの名前」の画面 ──
+   * 手で：B＝11/20 ビー1位・鈴木2・佐藤3・高橋4／12/10 鈴木1・ビー2・田中3・高橋4。A＝11/15 エー1・伊藤2・渡辺3・中村4／12/05 伊藤1・エー2・渡辺3・中村4 */
+  const E401 = { st: 401, body: { code: 'PGRST301', message: 'JWT expired' } };
+  const ROWS_B = ['ビー|+2,000|2', '鈴木|+2,000|2', '佐藤|−500|1', '田中|−500|1', '高橋|−3,000|2'], ROWS_B11 = ['ビー|+1,500|1', '鈴木|+500|1', '佐藤|−500|1', '高橋|−1,500|1'];
+  const ROWS_A = ['エー|+2,000|2', '伊藤|+2,000|2', '渡辺|−1,000|2', '中村|−3,000|2'];
+  const sRows = (pg) => pg.evaluate(() => [...document.querySelectorAll('#sRank tbody tr')].map((tr) => tr.children[1].firstChild.textContent.trim() + '|' + tr.children[2].textContent + '|' + tr.children[4].textContent));
+  const rowsAre = async (k, pg, want0) => ok(k, await waitFor(async () => J1(await sRows(pg)) === J1(want0), 6000), await sRows(pg));
+  const sPage = async (o = {}) => { const s = await start({ noOpen: true, ...o }); await s.t1.goto(base + '/senseki.html'); await s.t1.waitForSelector('#sRank'); return s; };
+  const toPerson = async (pg, key) => { await pg.click('#sRank tr[data-person="' + key + '"]'); await pg.waitForSelector('.s-grp'); };
+  const renameWin = async (pg, key, nm) => { await toPerson(pg, key); await pg.click('#sRnOpen'); await pg.waitForSelector('#sRnIn'); await pg.fill('#sRnIn', nm); };
+  const mergeWin = async (pg, nm) => {
+    await pg.click('#sMgOpen'); await pg.waitForSelector('#sMg');
+    for (const n of ['佐藤', '田中']) { await pg.click('#sMg label.s-ck:has([data-mgk="' + n + '"])'); await pg.waitForFunction((x) => { const e = document.querySelector('[data-mgk="' + x + '"]'); return !!e && e.checked; }, n); }
+    await pg.fill('#sMgIn', nm);
+  };
+  const picked = (pg) => pg.evaluate(() => [...document.querySelectorAll('[data-mgk]')].filter((e) => e.checked).map((e) => e.dataset.mgk).sort());
+  const h1 = (pg) => txt(pg, '.appbar h1');
+  const urlOf = (pg) => { const u = new URL(pg.url()); return u.pathname + u.search + u.hash; };
+  const loadsOf = (pg) => { const c = { n: 0 }; pg.on('load', () => { c.n++; }); return c; };
+  const once1 = async (k, c) => { ok(k + ' 頁を1回だけ始め直す', await waitFor(() => c.n >= 1), c.n); await sleep(1500); ok(k + ' 読み込みが回り続けない（1回のまま）', c.n === 1, c.n); };
+  const names0 = (k) => ok(k + ' A の名と組は変わらない', R.names[A] === 'エー' && R.grp[A].rev === 0 && R.grp[A].groups.length === 0, [R.names[A], R.grp[A]]);
+  const nameW = () => LOG.filter((e) => e.fn === 'mj_my_name' && e.nm !== null).map((e) => e.who + ':' + e.nm);
+  const gopOf = () => LOG.filter((e) => e.fn === 'mj_name_group').map((e) => e.gop);
+  const backB = async (k, t1, t2) => { await auth(t2, B); await t1.click('#ownGo'); ok(k + ' 元の人で戻れる', await uncovered(t1)); };
+
+  // Q1 名前をまとめる：選びと打った名が残る・B の券で1回だけ
+  await step('Q1', async () => {
+    const { t1, t2 } = await sPage(); await rowsAre('Q1 初め＝B の5行', t1, ROWS_B);
+    await mergeWin(t1, 'まとめ名');
+    ok('Q1 替わる前に窓と選びが出ている', J1(await picked(t1)) === J1(['佐藤', '田中']) && (await val(t1, '#sMgIn')) === 'まとめ名', await picked(t1));
+    await refuse('Q1', t1, t2, '#sMgGo');
+    ok('Q1 選びと打った名が残る', J1(await picked(t1)) === J1(['佐藤', '田中']) && (await val(t1, '#sMgIn')) === 'まとめ名', [await picked(t1), await val(t1, '#sMgIn')]);
+    ok('Q1 戻っただけでは書かない', calls('mj_name_group').length === 0, calls('mj_name_group'));
+    await t1.click('#sMgGo'); await once('Q1', 'mj_name_group'); onlyB('Q1'); names0('Q1');
+    const g = gopOf()[0]; ok('Q1 送った中身', !!g && g.op === 'merge' && g.shown_name === 'まとめ名' && J1([...g.keys].sort()) === J1(['佐藤', '田中']), g);
+    await rowsAre('Q1 まとめた後の一覧', t1, ['ビー|+2,000|2', '鈴木|+2,000|2', 'まとめ名|−1,000|2', '高橋|−3,000|2']);
+  });
+  // Q2 組の名前を直す
+  await step('Q2', async () => {
+    const { t1, t2 } = await sPage({ groups: [{ group_id: 'g1', shown_name: 'すず', keys: ['鈴木'] }] });
+    await renameWin(t1, 'g g1', 'すずきん');
+    ok('Q2 替わる前に組の人の頁と窓が出ている', (await h1(t1)) === 'すず' && (await val(t1, '#sRnIn')) === 'すずきん', await h1(t1));
+    await refuse('Q2', t1, t2, '#sRnGo');
+    ok('Q2 人の頁のまま・打った字が残る', (await h1(t1)) === 'すず' && (await val(t1, '#sRnIn')) === 'すずきん', [await h1(t1), await val(t1, '#sRnIn')]);
+    await t1.click('#sRnGo'); await once('Q2', 'mj_name_group'); onlyB('Q2'); names0('Q2');
+    ok('Q2 送った中身', J1(gopOf()) === J1([{ op: 'rename', group_id: 'g1', shown_name: 'すずきん' }]), gopOf());
+    ok('Q2 題が新しい名', await waitFor(async () => (await h1(t1)) === 'すずきん'), await h1(t1));
+  });
+  // Q3 自分の名（mj_my_name）：打った字が残り、誤りの字は出ない
+  await step('Q3', async () => {
+    const { t1, t2 } = await sPage(); await renameWin(t1, 'm ', 'ビー二世');
+    ok('Q3 替わる前に自分の頁と窓が出ている', (await h1(t1)) === 'ビー' && (await val(t1, '#sRnIn')) === 'ビー二世', await h1(t1));
+    await refuse('Q3', t1, t2, '#sRnGo');
+    ok('Q3 打った字が残る・誤りの字なし', (await val(t1, '#sRnIn')) === 'ビー二世' && !(await has(t1, '#sPnlErr')), [await val(t1, '#sRnIn'), await txt(t1, '#sPnlErr')]);
+    ok('Q3 戻っただけでは書かない', nameW().length === 0, nameW());
+    await t1.click('#sRnGo'); ok('Q3 B の券で1回だけ', (await waitFor(() => nameW().length >= 1)) && (await sleep(600), J1(nameW())) === J1(['B:ビー二世']), nameW());
+    onlyB('Q3'); names0('Q3');
+    ok('Q3 題が新しい名', await waitFor(async () => (await h1(t1)) === 'ビー二世'), await h1(t1));
+  });
+  // Q4 案内から A でログイン：新しい頁＝A の行だけ・期間・並べ替え・開いた人・窓は初め
+  await step('Q4', async () => {
+    const { t1 } = await sPage();
+    await t1.selectOption('#sPer', '2026-11'); await rowsAre('Q4 替わる前＝11月に絞れている', t1, ROWS_B11);
+    await t1.click('#sRank [data-sort="name"]'); ok('Q4 替わる前＝名前で並べ替え', await t1.evaluate(() => document.querySelector('#sRank [data-sort="name"]').getAttribute('aria-sort') === 'ascending'));
+    await renameWin(t1, '佐藤', 'さとう'); ok('Q4 替わる前＝佐藤の頁', (await h1(t1)) === '佐藤', await h1(t1));
+    await pressAsA(t1, '#sRnGo'); ok('Q4 案内', await covered(t1));
+    const n = LOG.length, c = loadsOf(t1); await goLogin(t1, A); await once1('Q4', c);
+    await rowsAre('Q4 A の行だけ（全期間・合計の順）', t1, ROWS_A);
+    ok('Q4 絞りは初め・題は戦績・窓なし・案内なし', (await val(t1, '#sPer')) === '' && (await h1(t1)) === '戦績' && !(await has(t1, '.s-pnl')) && !(await has(t1, '#ownCover')) && (await t1.evaluate(() => document.querySelector('#sRank [data-sort="v"]').getAttribute('aria-sort'))) === 'descending', [await val(t1, '#sPer'), await h1(t1)]);
+    ok('Q4 URL は /senseki.html だけ', urlOf(t1) === '/senseki.html', urlOf(t1));
+    ok('Q4 替わった後の戦績の読みは A の券で1回ずつ・B の券は0', J1(LOG.slice(n).filter((e) => /^mj_(my_names|account)$/.test(e.fn)).map((e) => e.who + e.fn)) === J1(['Amj_my_names', 'Amj_account']) && LOG.slice(n).every((e) => e.who === 'A'), LOG.slice(n).map((e) => e.who + e.fn));
+    ok('Q4 書きは0', gopOf().length === 0 && nameW().length === 0, [gopOf(), nameW()]); names0('Q4');
+  });
+  /* 読んでいる途中で A に替わる（1本目が 401→やり直しは A の券＝出さない）：fn＝止める読み */
+  const readAsA = async (k, t1, t2, url, fn) => {
+    const h = held(); CTL[fn] = { hold: h.hold, got: h.got, reply: E401 };
+    await t1.goto(base + url); await h.came; await auth(t2, A); h.go();
+    ok(k + ' 案内', await covered(t1)); await sleep(400);
+    ok(k + ' 止めた読みは B の券だけ', LOG.length > 0 && LOG.every((e) => e.who === 'B'), LOG.map((e) => e.who + e.fn));
+  };
+  // Q4s 卓の見るだけの ‹ から来た URL（?sk=）の読みの途中で替わる：A の頁に B の sk を持ち越さない（'m '＝だれにとっても自分の行＝残っていれば A の人の頁が開く）
+  await step('Q4s', async () => {
+    const { t1, t2 } = await start({ noOpen: true });
+    await t1.goto(base + '/senseki.html?sk=m%20'); await t1.waitForSelector('.s-grp'); ok('Q4s ふだんは sk の人の頁が開く', (await h1(t1)) === 'ビー', await h1(t1));
+    await readAsA('Q4s', t1, t2, '/senseki.html?sk=m%20', 'mj_my_names');
+    ok('Q4s 替わる前の URL に sk が在る', urlOf(t1) === '/senseki.html?sk=m%20', urlOf(t1));
+    const c = loadsOf(t1); await goLogin(t1, A); await once1('Q4s', c);
+    await rowsAre('Q4s A の一覧（人の頁でない）', t1, ROWS_A);
+    ok('Q4s 題は戦績・URL に sk なし', (await h1(t1)) === '戦績' && urlOf(t1) === '/senseki.html', [await h1(t1), urlOf(t1)]); names0('Q4s');
+  });
+  // Q4r 対局履歴（?rireki=1&m=2026-11）：A は一番新しい月から
+  await step('Q4r', async () => {
+    const rk = (pg) => pg.evaluate(() => [...document.querySelectorAll('#sRk tr[data-hist]')].map((tr) => [...tr.children].map((x) => x.textContent.replace(/\s+/g, ' ').trim()).join('|')));
+    const { t1, t2 } = await start({ noOpen: true }), U = '/senseki.html?rireki=1&m=2026-11';
+    await t1.goto(base + U); await t1.waitForSelector('#sRk');
+    ok('Q4r ふだんは B の11月', J1(await rk(t1)) === J1(['11/20 金曜会・卓1|1回|+1,500 ›']) && (await val(t1, '#sRkM')) === '2026-11', await rk(t1));
+    await readAsA('Q4r', t1, t2, U, 'mj_account');
+    const c = loadsOf(t1); await goLogin(t1, A); await once1('Q4r', c); await t1.waitForSelector('#sRk');
+    ok('Q4r A の一番新しい月（12月）', J1(await rk(t1)) === J1(['12/05 火曜会・卓1|1回|+500 ›']) && (await val(t1, '#sRkM')) === '2026-12', [await rk(t1), await val(t1, '#sRkM')]);
+    ok('Q4r 題は対局履歴・URL に B の月なし', (await h1(t1)) === '対局履歴' && urlOf(t1) === '/senseki.html?rireki=1&m=2026-12', [await h1(t1), urlOf(t1)]);
+  });
+  // Q7 押す前は B・走っている間に A に替わる（押した時の見では止まらない＝呼びの持ち主だけが守る）。n＝組の読み・s＝戦績の読み
+  for (const [k, fn] of [['Q7n', 'mj_my_names'], ['Q7s', 'mj_account']]) await step(k, async () => {
+    const { t1, t2 } = await start({ noOpen: true });
+    await readAsA(k, t1, t2, '/senseki.html', fn); await backB(k, t1, t2);
+    await rowsAre(k + ' 戻ると B の一覧', t1, ROWS_B); onlyB(k);
+  });
+  // g＝まとめるの書き・r＝書けた後の組の読み直し・m＝自分の名の書き
+  await step('Q7g', async () => {
+    const { t1, t2 } = await sPage(); await mergeWin(t1, 'まとめ名');
+    const h = held(); CTL.mj_name_group = { hold: h.hold, got: h.got, reply: E401 };
+    await t1.click('#sMgGo'); await h.came; await auth(t2, A); h.go();
+    ok('Q7g 案内', await covered(t1)); await sleep(400); names0('Q7g');
+    await backB('Q7g', t1, t2); await rowsAre('Q7g 戻ると B の一覧（まとまっていない）', t1, ROWS_B);
+    ok('Q7g 書きは断られた B の1本だけ', J1(calls('mj_name_group')) === '["B"]', calls('mj_name_group')); onlyB('Q7g');
+  });
+  await step('Q7r', async () => {
+    const { t1, t2 } = await sPage(); await mergeWin(t1, 'まとめ名');
+    const h = held(); CTL.mj_my_names = { hold: h.hold, got: h.got, reply: E401 };
+    await t1.click('#sMgGo'); await h.came; await auth(t2, A); h.go();
+    ok('Q7r 案内', await covered(t1)); await sleep(400);
+    await backB('Q7r', t1, t2); await rowsAre('Q7r 戻ると まとめた一覧', t1, ['ビー|+2,000|2', '鈴木|+2,000|2', 'まとめ名|−1,000|2', '高橋|−3,000|2']);
+    ok('Q7r 書きは B の1本だけ', J1(calls('mj_name_group')) === '["B"]', calls('mj_name_group')); onlyB('Q7r');
+  });
+  await step('Q7m', async () => {
+    const { t1, t2 } = await sPage(); await renameWin(t1, 'm ', 'ビー二世');
+    const h = held(); CTL.mj_my_name = { if: (e) => e.nm !== null, hold: h.hold, got: h.got, reply: E401 };
+    await t1.click('#sRnGo'); await h.came; await auth(t2, A); h.go();
+    ok('Q7m 案内', await covered(t1)); await sleep(400); names0('Q7m');
+    await backB('Q7m', t1, t2);
+    ok('Q7m 書きは断られた B の1本だけ・B の名も前のまま', J1(nameW()) === J1(['B:ビー二世']) && R.names[B] === 'ビー', [nameW(), R.names[B]]); onlyB('Q7m');
+  });
+  /* 名前の画面：B はまだ名が無い（倉庫 null・端末の印なし）。押すと頁が移るので、押す助けの返しは待たない（結果は下の行で見る） */
+  const nameless = async (url, before) => { const s = await start({ noOpen: true, names: { [B]: null } }); await s.t2.evaluate((k) => localStorage.removeItem(k), 'mj-named:' + B); if (before) before(); await s.t1.goto(base + url); return s; };
+  const gateUp = async (k, pg, nm) => { await pg.waitForSelector('#nmGate #nmIn'); await pg.fill('#nmIn', nm); ok(k + ' 替わる前に名前の画面が出ている', (await val(pg, '#nmIn')) === nm); };
+  const pressNav = (pg, sel) => pressAsA(pg, sel).catch(() => {});
+  // Q5 普通の URL：A に替わって［登録］＝A の名は変わらず、今の人（A）で頁を始め直す
+  await step('Q5', async () => {
+    const { t1 } = await nameless('/taikyoku.html'); await gateUp('Q5', t1, '乗っ取り');
+    const c = loadsOf(t1); await pressNav(t1, '#nmGo'); await once1('Q5', c);
+    ok('Q5 名の書きは0', nameW().length === 0, nameW()); names0('Q5');
+    ok('Q5 A の対局の頁（名前の画面なし）', (await waitFor(() => has(t1, '#vChoose:not([hidden])'))) && !(await has(t1, '#nmGate')) && urlOf(t1) === '/taikyoku.html', urlOf(t1));
+    ok('Q5 B に「名が在る」の印を付けない', (await lsRaw(t1, 'mj-named:' + B)) === null);
+  });
+  await step('Q5b', async () => { // 書きが走っている間に替わる
+    const { t1, t2 } = await nameless('/taikyoku.html'); await gateUp('Q5b', t1, 'ビー改');
+    const h = held(); CTL.mj_my_name = { if: (e) => e.nm !== null, hold: h.hold, got: h.got, reply: E401 };
+    await t1.click('#nmGo'); await h.came; await auth(t2, A); h.go();
+    ok('Q5b 電波の字が出る', await waitFor(async () => (await txt(t1, '#nmErr')) === 'つながりませんでした。電波を確かめてもう一度押してください。'), await txt(t1, '#nmErr'));
+    names0('Q5b'); ok('Q5b 打った名が残る・印なし', (await val(t1, '#nmIn')) === 'ビー改' && (await lsRaw(t1, 'mj-named:' + B)) === null);
+    await auth(t2, B); await t1.click('#nmGo'); ok('Q5b 戻って押すと登録', await waitFor(async () => !(await has(t1, '#nmGate'))));
+    ok('Q5b 書きは B の券だけ（断られた1本＋1本）', J1(nameW()) === J1(['B:ビー改', 'B:ビー改']) && R.names[B] === 'ビー改', nameW()); onlyB('Q5b');
+  });
+  await step('Q5c', async () => { // 名の読みが走っている間に替わる：A の名を読んで B に印を付けない
+    const h = held();
+    const { t1, t2 } = await nameless('/taikyoku.html', () => { CTL.mj_my_name = { hold: h.hold, got: h.got, reply: E401 }; });
+    await h.came; await auth(t2, A); h.go();
+    ok('Q5c 読めない＝通す（今まで通り）', await waitFor(() => has(t1, '#vChoose:not([hidden])'))); await sleep(400);
+    ok('Q5c B に「名が在る」の印を付けない', (await lsRaw(t1, 'mj-named:' + B)) === null, await lsRaw(t1, 'mj-named:' + B)); onlyB('Q5c');
+  });
+  // Q6 部屋の URL（t＝/r/<token>・i＝/r/#i=<招待>）：読み直すと A が B の部屋に入ってしまう＝ホームへ
+  for (const [k, url] of [['Q6t', '/r/' + 'a'.repeat(32)], ['Q6i', '/r/#i=' + 'A'.repeat(43)]]) await step(k, async () => {
+    const { t1 } = await nameless(url); await gateUp(k, t1, '乗っ取り');
+    ok(k + ' 名前の画面の間は入っていない', calls('mj_room_join').length === 0 && urlOf(t1) === url, urlOf(t1));
+    const c = loadsOf(t1); await pressNav(t1, '#nmGo'); await once1(k, c);
+    ok(k + ' ホームへ移る', urlOf(t1) === '/', urlOf(t1));
+    ok(k + ' 部屋に入る呼びは0・A は部屋の人でない', calls('mj_room_join').length === 0 && !R.users.has(A), calls('mj_room_join'));
+    ok(k + ' 名の書きは0', nameW().length === 0, nameW()); names0(k);
+    await t1.goto(base + url); ok(k + ' この URL は開けば本当に入る（空振りでない）', await waitFor(() => J1(calls('mj_room_join')) === '["A"]'), calls('mj_room_join'));
+  });
   return { pass, fail, bad };
 }
 
 const GC = 'js/gamen-core.mjs', GR = 'js/gamen-room.mjs', GT = 'js/gamen-taikyoku.mjs';
 /* 壊し：[名, 段, [[file, from, to], …]]（項目＝定めの Done means 1〜6） */
-const GL = 'js/gamen-league.mjs';
+const GL = 'js/gamen-league.mjs', GS = 'js/gamen-senseki.mjs', GN = 'js/gamen-namae.mjs';
 const B1N = (h) => h + '\n  const uid = me.id;\n', B1H = (h) => B1N(h) + '  if (otherHere(uid)) return; // UNSENT-OWNER-B1：別の人がログインしている間は、印も釦も動かさず案内だけ\n';
 const MUT = [
   ['1 券の人が違っても倉庫へ出す', ['O1', 'O18'], [[GC, 'if (sub && sub !== as) return Promise.resolve(', 'if (false) return Promise.resolve(']]],
@@ -704,11 +905,31 @@ const MUT = [
   ['B1 リーグ消すの持ち主なし', ['P7'], [[GL, B1H('async function sendDel() {'), 'async function sendDel() {\n  const uid = null;\n']]],
   ['B1 部屋ができた後 釦が押せないまま', ['P9b'], [[GL, '    renderFormMsg(); // 続きが案内で止まっても釦は押せる形に戻す\n', '']]],
   ['B1 一覧の読みに持ち主を渡さない', ['P11'], [[GL, 'p_limit: 50 }, me.id)', 'p_limit: 50 })']]],
+  // B2：押した時の見（otherHere）と呼びの持ち主（me.id）は別々に赤にする＝見を外すと打った物が消える（Q1・Q3）・持ち主を外すと走っている間の替わりで漏れる（Q7）
+  ['B2 組の読みに持ち主を渡さない', ['Q7n'], [[GS, "rpc('mj_my_names', {}, me.id);\n  if (seq !== readSeq) return;", "rpc('mj_my_names', {});\n  if (seq !== readSeq) return;"]]],
+  ['B2 戦績の読みに持ち主を渡さない', ['Q7s'], [[GS, '...(at ? { at } : {}) } }, me.id);', '...(at ? { at } : {}) } });']]],
+  ['B2 まとめるの書きに持ち主を渡さない', ['Q7g'], [[GS, 'p_op: op }, me.id)', 'p_op: op })']]],
+  ['B2 書いた後の読み直しに持ち主を渡さない', ['Q7r'], [[GS, "rpc('mj_my_names', {}, me.id);\n  if (seq !== readSeq) return null;", "rpc('mj_my_names', {});\n  if (seq !== readSeq) return null;"]]],
+  ['B2 自分の名の書きに持ち主を渡さない', ['Q7m'], [[GS, "rpc('mj_my_name', { p_name: nm }, me.id)", "rpc('mj_my_name', { p_name: nm })"]]],
+  ['B2 書く頭で見ない（選びが消える）', ['Q1'], [[GS, '  if (otherHere(me.id)) return; // UNSENT-OWNER-B2：別の人でログイン中＝送らず案内', '  // 送らず案内']]],
+  ['B2 自分の名の頭で見ない（誤りの字が出る）', ['Q3'], [[GS, '      if (otherHere(me.id)) return; // UNSENT-OWNER-B2\n', '']]],
+  ['B2 別の人でも同じ頁で続ける（人の比べなし）', ['Q4'], [[GS, "  if (me && me.id !== user.id) { location.replace(RK ? '/senseki.html?rireki=1' : '/senseki.html'); return; }\n", '']]],
+  ['B2 入り直しで先に me を替える', ['Q4r'], [[GS, 'if (me && u.id === me.id) next(); else start(u); });', 'const same = me && u.id === me.id; me = u; if (same) next(); else start(u); });']]],
+  ['B2 別の人で読み直すだけ（sk が残る）', ['Q4s'], [[GS, "location.replace(RK ? '/senseki.html?rireki=1' : '/senseki.html'); return;", 'location.reload(); return;']]],
+  ['B2 別の人で読み直すだけ（月が残る）', ['Q4r'], [[GS, "location.replace(RK ? '/senseki.html?rireki=1' : '/senseki.html'); return;", 'location.reload(); return;']]],
+  ['B2 戦績に案内の持ち主を置かない', ['Q2'], [[GS, '  ownerPage({ as: me.id, relogin, txt: OWNER_TXT, back: () => loadAll() });\n', '']]],
+  ['B2 戻った時に戦績を読み直さない', ['Q7n'], [[GS, 'txt: OWNER_TXT, back: () => loadAll() });', 'txt: OWNER_TXT, back: () => {} });']]],
+  ['B2 名前の画面で見ない', ['Q5'], [[GN, "      if (otherHere(user.id)) { if (inRoomUrl()) location.replace('/'); else location.reload(); return; }\n", '']]],
+  ['B2 名前の書きに持ち主を渡さない', ['Q5b'], [[GN, '{ p_name: c.name }, user.id)', '{ p_name: c.name })']]],
+  ['B2 名前の読みに持ち主を渡さない', ['Q5c'], [[GN, '{ p_name: null }, user.id)', '{ p_name: null })']]],
+  ['B2 部屋の URL でも読み直す（token）', ['Q6t'], [[GN, "if (inRoomUrl()) location.replace('/'); else location.reload();", 'location.reload();']]],
+  ['B2 部屋の URL でも読み直す（招待）', ['Q6i'], [[GN, "if (inRoomUrl()) location.replace('/'); else location.reload();", 'location.reload();']]],
 ];
 (async () => {
   const st = await import(pathToFileURL(path.join(ROOT, 'lib/room-state.mjs')).href);
   LIB = { emptyState: st.emptyState, applyOps: st.applyOps };
-  RULES = (await import(pathToFileURL(path.join(ROOT, 'lib/rules.mjs')).href)).defaultRules(4);
+  const RL = await import(pathToFileURL(path.join(ROOT, 'lib/rules.mjs')).href);
+  RULES = RL.defaultRules(4); buildStats(RL);
   RULES = { ...RULES, chip_pt10: 20 };
   await new Promise((s) => srv.listen(0, '127.0.0.1', s)); PORT = srv.address().port;
   const br = await (CR ? pw.chromium : pw.webkit).launch();

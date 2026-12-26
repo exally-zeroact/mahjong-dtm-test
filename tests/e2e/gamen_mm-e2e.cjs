@@ -399,7 +399,7 @@ const MUT = [
   { file: GS, from: 'msg = CHANGED; draw({}); return;', to: 'draw({}); return;', name: '別の端末の変更を知らせない', only: 'M6,M7' },
   { file: GS, from: "if (res && (res.err === 'stale' || res.err === 'group_gone')) {", to: "if (res && res.err === 'stale') {", name: 'group_gone を読み直さない', only: 'M7' },
   { file: GS, from: "if (!nm) { draw({ fail: true }); return; } // 組が読めなければ一覧も出さない", to: 'if (false) { return; } //', also: [['pages = got; names = nm;', 'pages = got; names = nm || { rev: 0, groups: [] };']], name: '組が読めなくても一覧を出す', only: 'M8' },
-  { file: GS, from: "if (res && res.err === 'mj_session') { pnl = null; draw({}); showLogin(() => loadAll()); return; }", to: '', name: '書きの mj_session でログインを出さない', only: 'M8' },
+  { file: GS, from: "if (await reNames()) done(); return; }\n  if (res && res.err === 'mj_session') { pnl = null; draw({}); relogin(() => loadAll()); return; }", to: 'if (await reNames()) done(); return; }', name: '書きの mj_session でログインを出さない', only: 'M8' },
   { file: GS, from: "if (res && res.err === 'key_unknown') { pnl = null; loadAll(); return; }", to: '', name: 'key_unknown で読み直さない', only: 'M8' },
   { file: GS, from: "if (sending || !names) return;", to: 'if (!names) return;', also: [["for (const b of document.querySelectorAll('.s-pnl button')) { b.disabled = true; b.setAttribute('aria-busy', 'true'); }", '']], name: '送っている間の2度押しを止めない', only: 'M9' },
   { file: GS, from: "pnl = null; msg = ''; person = null; draw({});", to: "msg = ''; person = null; draw({});", also: [["openAcc.clear(); pnl = null; msg = '';", "openAcc.clear(); msg = '';"]], name: '戻っても窓を閉じない', only: 'M9' },
