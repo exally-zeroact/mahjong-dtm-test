@@ -1120,7 +1120,11 @@ async function run(br, only) {
   const shown = (pg) => pg.evaluate((s) => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: s })), true);
   // W11 A で［出る］＝案内・呼び0・出たかもの印を置かない・B は部屋に居る
   await step('W11', async () => {
-    const { t1, t2 } = await start(); await hid(t1); await rulesPage(t1); await t1.click('#rLeave'); await t1.waitForSelector('#rLeaveGo');
+    // RULEKESU：出るの窓は印 PLEAVE が在る時だけ開く（［この部屋を出る］は普段出ない）＝O12 と同じ入り方で、窓は開いたまま印だけ外す
+    const { t1, t2 } = await start({ ls: { [PLEAVE]: '1' } }); await hid(t1); await rulesPage(t1);
+    CTL.mj_write = { reply: { body: { ok: false, err: 'bad', i: 0, at: 'op', reason: 'alone' } } };
+    await t1.click('#rLeaveGo'); await t1.waitForSelector('#rLeaveMsg'); await waitFor(async () => (await lsRaw(t1, PLEAVE)) === null);
+    ok('W11 前提＝窓は開いたまま・印なし', (await has(t1, '#rLeaveGo')) && (await lsRaw(t1, PLEAVE)) === null, await lsRaw(t1, PLEAVE));
     await second(t2); await hid(t2); const n = LOG.length; await t1.click('#rLeaveGo'); await cov('W11', t1, true); await sleep(500);
     ok('W11 退出は出ない・印なし・部屋に居る', writes(n) === 0 && (await lsRaw(t1, PLEAVE)) === null && R.users.has(B), [LOG.slice(n).map((e) => e.fn), await lsRaw(t1, PLEAVE)]);
   });
