@@ -897,7 +897,7 @@ const MUT = [
   { file: G, from: 'if (!MINE && table && lgDay(table)) { const d = leagueDayWindows', to: 'if (table && lgDay(table)) { const d = leagueDayWindows', name: 'HOMEHIST-A 日の全卓の和にする（T16）', only: 'T16' },
   { file: G, from: 'if (mix) o.split =', to: 'if (false) o.split =', name: 'HOMEHIST-A「レートありの回」の行を落とす（T18）', only: 'T18' },
   { file: G, from: "(chk.includes('r-check bad') ? chk : '')", to: "''", name: 'HOMEHIST-A 合わない訳を出さない（T18）', only: 'T18' },
-  { file: 'js/gamen-taikyoku.mjs', from: " + vq('sk') + vq('hs') :", to: " + vq('sk') :", name: 'HISTMINE replaceState で hs を落とす（T16）', only: 'T16' },
+  { file: 'js/gamen-taikyoku.mjs', from: " + vq('sk') + vq('hs') +", to: " + vq('sk') +", name: 'HISTMINE replaceState で hs を落とす（T16）', only: 'T16' },
 ];
 (async () => {
   LIB = await import(pathToFileURL(path.join(ROOT, 'lib/room-state.mjs')).href);

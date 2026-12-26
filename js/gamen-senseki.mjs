@@ -18,12 +18,12 @@ import { needLogin, showLogin, rpc, $, esc } from './gamen-core.mjs';
 import { fitNums, nm5, autoNm5 } from './fit-num.mjs';
 const N5 = (n) => nm5(n, esc); // NAMEALL（12-11 司さん「揃えろ」）：人の名前は .nm5（1行・5字まで全部・6字から…）
 if (typeof document !== 'undefined') { if (document.body) autoNm5(document.body); else document.addEventListener('DOMContentLoaded', () => autoNm5(document.body)); } // 4g：合計の箱の大きい数
-import { myComplete, myNameStats, histTables, mergeGroups, mergeBlocks, GROUP_KEY, ME_KEY } from '../lib/my-stats.mjs';
+import { myComplete, myNameStats, myRireki, histTables, mergeGroups, mergeBlocks, GROUP_KEY, ME_KEY } from '../lib/my-stats.mjs';
 import { shownName, namesRes, sameAsPressed, canAct } from '../lib/name-group.mjs';
 import { NEWER_TEXT, tableRate } from '../lib/room-state.mjs';
 import { addS } from '../lib/safe-int.mjs';
 import { COMBO_LABEL } from '../lib/players-label.mjs';
-import { setBack, fitBar, backTap } from './appbar.mjs'; // 4j：人の名前の題が長い時
+import { setBack, fitBar, backTap, RK_M } from './appbar.mjs'; // 4j：人の名前の題が長い時
 
 const READ_FAIL = '戦績を全部読めていません';
 const CHANGED = '別の端末で変わりました';
@@ -41,7 +41,10 @@ const filt = { league: undefined, rate: undefined, period: undefined }; // undef
 /* RATEMONEY（12-11 司さん「ポイント×レートにせないかん」・定め C:/Users/zeroa/mahjong-ratemoney-sadame.md v1.2）：
  * 本画面の表は1つ＝題［全レート ▾］で選ぶ（undefined＝全レート｜数＝そのレート｜null＝レート無し）。filterObj には入れない＝［リーグ］には効かない（12-04 リーグはレートで分けない） */
 let ratePick = undefined;
-let SK0 = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('sk') : null; // HISTVIEW §5：卓の見るだけの ‹ から＝その人の頁を出す（最初の読みで1回だけ）
+// HOMEHIST-B：?rireki=1＝ホームの［対局履歴］（自分の対局を月ごとに）。rkM＝選んだ月（'YYYY-MM'｜'all'・null＝一番新しい月）
+const RK = typeof location !== 'undefined' && new URLSearchParams(location.search).get('rireki') === '1';
+let rkM = RK ? new URLSearchParams(location.search).get('m') : null;
+let SK0 = RK ? null : typeof location !== 'undefined' ? new URLSearchParams(location.search).get('sk') : null; // HISTVIEW §5：卓の見るだけの ‹ から＝その人の頁を出す（最初の読みで1回だけ）
 
 /* ── 字の形 ── */
 const minus = '−';
@@ -239,6 +242,7 @@ function draw(o) {
   main.hidden = false;
   if (o.loading) { main.innerHTML = '<p class="empty" id="sLoading">読み込んでいます</p>'; return; }
   if (o.fail || !pages || !names) { main.innerHTML = failHtml(false); $('sRetry').onclick = () => loadAll(); return; } // MEIBO-merge：組が読めていなければ一覧も出さない
+  if (RK) { drawRireki(main); return; }
   const ch = choices();
   curLg = ch.league;
   if (lgPick !== undefined && !ch.league.some(([id]) => id === lgPick)) lgPick = undefined;
@@ -271,6 +275,25 @@ function draw(o) {
   fitNums(main, '.s-big b'); // 4g
   wire(ch);
   wireAct(P ? P.x : null);
+}
+/* HOMEHIST-B §2：対局履歴＝月を選ぶ箱＋1行1対局（lib myRireki）。月は URL だけに持つ（戻る・読み直しで残る） */
+function drawRireki(main) {
+  const r = myRireki(pages, { groups: names.groups });
+  if (!r.ok) { main.innerHTML = failHtml(r.err === 'newer'); const b = $('sRetry'); if (b) b.onclick = () => loadAll(); return; }
+  if (!r.rows.length) { main.innerHTML = '<p class="empty" id="sEmpty">点の入った対局はまだありません</p>'; return; }
+  if (!(RK_M.test(rkM || '') && (rkM === 'all' || r.months.includes(rkM)))) rkM = r.months[0] || 'all';
+  history.replaceState(null, '', '/senseki.html?rireki=1&m=' + rkM);
+  const opt = (v, l) => '<option value="' + esc(v) + '"' + (rkM === v ? ' selected' : '') + '>' + esc(l) + '</option>';
+  let h = '<div class="s-fl"><select class="s-sel" id="sRkM" aria-label="月">' + r.months.map((m) => opt(m, m.slice(0, 4) + '年' + Number(m.slice(5, 7)) + '月')).join('') + opt('all', '全期間') + '</select></div><table class="s-tb s-hist" id="sRk">';
+  for (const w of r.rows) {
+    if (rkM !== 'all' && String(w.date).slice(0, 7) !== rkM) continue;
+    const go = esc(histUrl(w, ME_KEY) + '&rk=1&m=' + rkM);
+    const v = w.v === null ? '数えられません' : w.unit === 'pt' ? fmtV(w.v) + 'pt' : fmtMoney(w.v);
+    h += '<tr class="s-tap" data-hist="rk" data-go="' + go + '"><td><a class="s-hl" href="' + go + '">' + histWhere(w, md(w.date)) + '</a></td><td>' + w.n + '回</td><td class="' + (w.v === null ? '' : cls(w.v)) + '">' + v + ' ›</td></tr>';
+  }
+  main.innerHTML = h + '</table>';
+  $('sRkM').onchange = (e) => { rkM = e.target.value; draw({}); };
+  for (const tr of main.querySelectorAll('[data-hist]')) tr.onclick = (e) => { if (e.target.closest('a')) return; location.href = tr.dataset.go; };
 }
 const emptyP = () => '<p class="empty" id="sEmpty">' + (filt.period !== undefined || lgView ? 'この絞りでは半荘がありません' : 'まだ戦績はありません') + '</p>';
 /* 5s：上の1行＝［全期間 ▼］（月ごと・左）…［リーグ］（右端・12-04 夜 司さん）。［リーグ］の時は右上に［全部のリーグ ▼］ */
@@ -556,6 +579,7 @@ if (typeof window !== 'undefined') window.addEventListener('popstate', () => {
 
 function start() { $('vLogin').hidden = true; loadAll(); }
 if (typeof document !== 'undefined' && document.getElementById('vStats')) {
+  if (RK) { document.querySelector('.appbar h1').textContent = '対局履歴'; document.title = document.title.replace('戦績', '対局履歴'); fitBar(); }
   $('btnLoginOpen').onclick = () => showLogin(start);
   needLogin(start).catch((e) => { $('vStats').hidden = false; $('vStats').innerHTML = '<p class="err">読み込めませんでした。電波を確かめて、頁を読み直してください。</p>'; console.warn('[mj load]', e); });
 }

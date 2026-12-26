@@ -32,6 +32,7 @@
  * L でない入の1回目（§3 止め1）：リーグの日で L でない人は、半荘0本の卓でも table_seats を送らない（席は hanchan_start の seats だけ）。
  */
 import { snapContentOk, emptyState, applyOps, tableView, chainView, tableChain, leagueDayWindows, colOrder, needOf, WHO, sessionSeisan, sessionBreakdown, leagueSeisan, leagueBreakdown, tenChanged, tableRate, rateModeOf, checkEntry, pickSession, sessionSig, migrateState, readArgs, sessionOfRef, roomGate, gateText, orderIdx, canon, tobiUsed, bustedSeats, yakiUsed, yakiR, yakiV, OPS_MAX, CELL_MAX, LOST_MAX, sameKey } from '../lib/room-state.mjs';
+import { histBack } from './appbar.mjs'; // HOMEHIST-B §3
 import { heldInfo, outboxStep, retryDelay, holdHead, dropHead, canSend, heldClosed, aizuSendV, aizuReadV, AIZU_GAP_MS, unholdBusy, heldAny, stripOldHuman } from '../lib/outbox.mjs';
 import { fromMarks, marksFromOrder, sameTie, tapMark, labels } from '../lib/kamicha.mjs';
 import { poolMap, seatBusy } from '../lib/read-pool.mjs'; // 4l：倉庫の読みの席（人ごとに同時4本）を踏まない並べ読み
@@ -198,7 +199,7 @@ export function closeErrText(r) {
   return errText(r || {});
 }
 const SETTLED_T = 'この日は終わっています。卓は消せません'; // L §1 A25：締めたリーグの日の卓（err settled・l_sadame v1.3）
-export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, relogin, note, closedObi, reopen, league, view, fromList, sid: vSid, tid: vTid, fromHist, sk, hs, toLeague, nearCtl }) {
+export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, relogin, note, closedObi, reopen, league, view, fromList, sid: vSid, tid: vTid, fromHist, sk, hs, rk, m, toLeague, nearCtl }) {
   leaveRoom();
   const uid = me.id, rid = room.room_id;
   // D2：リーグの対局は写し・並びを部屋と別の鍵に置く（部屋の写しとリーグの日を混ぜない）
@@ -216,7 +217,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   const MINE = VIEW && fromHist === true && typeof hs === 'string' && hs ? new Set(hs.split(',').filter(Boolean)) : null; // HISTMINE（司さん 12-14「つかさから入った対局の履歴ならおれの対局だけを見せるようにしろ」）：戦績の行で数えたその人の半荘だけ出す（座っていない回戦・卓は出さない）
   const kaiPick = new Map(); // KAISENTAKU：見るだけのリーグの日＝回戦ごとに選んだ卓（kai→table_id・この頁の中だけ）
   const FROM_HIST = VIEW && fromHist === true; // HISTVIEW §5：戦績の［対局の履歴］から＝‹ は戦績のその人の頁
-  const toHist = () => { location.href = '/senseki.html' + (typeof sk === 'string' && sk ? '?sk=' + encodeURIComponent(sk) : ''); };
+  const HB = histBack({ sk, rk, m }), toHist = () => { location.href = HB.url; }; // HOMEHIST-B：［対局履歴］から＝同じ月の履歴へ
   const KEYR = LG ? 'mj-league:' + uid + ':' + LG : KEY(uid, rid);
   const OUTR = LG ? 'mj-league-out:' + uid + ':' + LG : OUT(uid, rid);
   const keep = (k, v) => { if (!VIEW) save(k, v); }; // 5v S2：見るだけは並び（OUTR）・写し（KEYR）を端末に保存しない（読んだ物はこの頁の中だけ）
@@ -298,7 +299,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   const toRoom = () => { if (picking && picking.reK === 'new' && picking.tid) kumiDraft.set(picking.tid, picking.seats.slice()); else if (picking && !picking.only && !picking.nx && picking.tid && tOf(picking.tid) && !lgDay(tOf(picking.tid)) && picking.seats.length) seatDraft.set(picking.tid, { seats: picking.seats.slice(), han: chainHan(picking.tid) }); if (entry && !entry.hanchan_id && entry.picked && tOf(entry.tid) && !lgDay(tOf(entry.tid))) seatDraft.set(entry.tid, { seats: entry.seats.slice(), han: chainHan(entry.tid) }); tKai = null; takuDel = null; endAsk = false; lgAsk = false; lgOk = false; page = rirekiBack && page === 'edit' ? 'rireki' : 'room'; rirekiBack = false; entry = null; picking = null; viewSnap = false; confirming = false; closeErr = null; pmErr = null; fixing = null; ruleCtl = null; ruleMsg = null; ruleMem = null; ruleMemSeq++; ruleMemo = false; hist = null; histSeq++; histMsg = null; histWait = null; render(); };
 
   if (!room.rules) {
-    bar(FROM_HIST ? { back: '戦績', onBack: toHist, title: '対局' } : { back: 'ホーム', title: '対局' });
+    bar(FROM_HIST ? { back: HB.back, onBack: toHist, title: '対局' } : { back: 'ホーム', title: '対局' });
     el.innerHTML = '<p class="setsumei">この部屋のルールはまだこの端末に届いていません。</p>' +
       (showShare && !VIEW ? '<button class="btn" id="rShare">部屋名と URL</button>' : '');
     if (showShare && !VIEW) el.querySelector('#rShare').onclick = showShare;
@@ -1331,7 +1332,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const lgName = LG && lgInfo && lgInfo.league && typeof lgInfo.league.name === 'string' && lgInfo.league.name ? lgInfo.league.name : ROOM_DEFAULT; // 名が無い・まだ読めていない時＝do the math（11-27 司さん）
     const tHead = table ? st.tables.find((x) => x.table_id === tableChain(st, table.table_id)[0]) || table : null;
     const tDate = table ? (st.sessions.find((x) => x.session_id === table.session_id) || {}).date : null;
-    bar({ back: FROM_LIST ? lgName : VIEW ? '戦績' : LG ? lgName : 'ホーム', onBack: FROM_LIST ? toList : FROM_HIST ? toHist : VIEW ? () => { location.href = '/senseki.html'; } : LG ? () => { location.href = '/league.html?room=' + encodeURIComponent(rid); } : undefined,
+    bar({ back: FROM_LIST ? lgName : FROM_HIST ? HB.back : VIEW ? '戦績' : LG ? lgName : 'ホーム', onBack: FROM_LIST ? toList : FROM_HIST ? toHist : VIEW ? () => { location.href = '/senseki.html'; } : LG ? () => { location.href = '/league.html?room=' + encodeURIComponent(rid); } : undefined,
       title: LG && tHead ? md(tDate) + ' ' + (tHead.label || '卓') : '対局', right: 'ルール', onRight: () => { page = 'rules'; render(); }, ten });
     // 卓がまだ無い（shared で開催を倉庫で決める前）＝部屋のルールで空の表だけ出す（最初の点で startShared）
     const noteHtml = note ? '<p class="r-check bad" id="rCloseNote">' + esc(note) + '</p>' : '';

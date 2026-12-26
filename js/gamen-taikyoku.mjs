@@ -8,7 +8,7 @@
  */
 import { needLogin, showLogin, rpc, errText, rememberRoom, patchRoom, myRooms, roomUrl, $, esc, uuid } from './gamen-core.mjs';
 import { rulesOk, defaultRules } from '../lib/rules.mjs';
-import { setBack, fitBar, backTap } from './appbar.mjs'; // 4j：‹戻る と題を重ねない
+import { setBack, fitBar, backTap, histBack } from './appbar.mjs'; // 4j：‹戻る と題を重ねない
 import { mountRules, ruleKeyErr } from './gamen-rules.mjs';
 import { pickStart } from './rules-memory.mjs';
 import { newToken, tokenHash, urlEntry } from '../lib/url-token.mjs'; // urlEntry：/r/#i=（招待・ID-TSUNAGU §3）｜/r/<token>｜切れた /r/…（URLBROKEN）
@@ -350,8 +350,8 @@ async function urlJoin(token, lid) {
 let fromList = false; // LGFIX v4 F2：リーグ一覧の［途中経過］から来た（view=1 の時だけ）＝途中経過で開き ‹ は一覧へ
 let viewQ = false; // 5v：URL の view=1＝見るだけで開く（HISTVIEW：league が無くても）
 let fromHist = false; // HISTVIEW §5：戦績の［対局の履歴］から（view=1 の時だけ）＝‹ は戦績のその人の頁
-let viewArg = { sid: '', tid: '', sk: '', hs: '' }; // HISTMINE：hs＝戦績のその行で数えたその人の半荘（, 区切り） // HISTVIEW §3：戦績の行の開催・卓・人の鍵（URL に残す）
-const toHist = () => { location.href = '/senseki.html' + (viewArg.sk ? '?sk=' + encodeURIComponent(viewArg.sk) : ''); };
+let viewArg = { sid: '', tid: '', sk: '', hs: '', rk: '', m: '' }; // HISTMINE：hs＝戦績のその行で数えたその人の半荘（, 区切り） // HISTVIEW §3：戦績の行の開催・卓・人の鍵（URL に残す）
+const toHist = () => { location.href = histBack(viewArg).url; };
 let openSeq = 0; // 開き直したら前の「ルールを読む」の続きを捨てる
 const CLOSED_OBI = 'この部屋は終わりました。見ることはできます。';
 /* note＝［部屋を終える］の返しの字（もう終わっていた時など・開き直した部屋の中に出す）
@@ -365,7 +365,7 @@ async function openRoom(roomId, note, lid) {
   // A15g §3.1：控えに無い部屋（ホームの倉庫の行・別の端末で入った）も断らない＝入っているかは mj_read が決める（ok なら控えに足す・gone なら足さない）
   if (!room) room = { room_id: roomId, kind: 'shared', name: '', role: null, fromDb: true };
   const vq = (k) => (viewArg[k] ? '&' + k + '=' + encodeURIComponent(viewArg[k]) : '');
-  history.replaceState(null, '', '/taikyoku.html?room=' + encodeURIComponent(roomId) + (lid ? '&league=' + encodeURIComponent(lid) : '') + (viewQ ? '&view=1' + (fromList ? '&from=list' : fromHist ? '&from=hist' : '') + vq('sid') + vq('tid') + vq('sk') + vq('hs') : '')); // HISTVIEW 止め1：読み直し・［点数］から戻っても見るだけのまま
+  history.replaceState(null, '', '/taikyoku.html?room=' + encodeURIComponent(roomId) + (lid ? '&league=' + encodeURIComponent(lid) : '') + (viewQ ? '&view=1' + (fromList ? '&from=list' : fromHist ? '&from=hist' : '') + vq('sid') + vq('tid') + vq('sk') + vq('hs') + vq('rk') + vq('m') : '')); // HISTVIEW 止め1：読み直し・［点数］から戻っても見るだけのまま
   obi('');
   // 終えた部屋の帯は mountRoom の前（ルールが届いていない端末・gateOnly の道でも出る・B3b-1 §3 止め2）。足し①の帯が出る時は mountRoom が外す（帯は1枚）
   if (room.closed === true) obi(CLOSED_OBI, 'warn');
@@ -381,7 +381,7 @@ function roomOpts(room, share, note, lid) {
   const rid = room.room_id;
   const onShare = room.kind === 'solo' ? (room.owner === true ? () => doShare(room) : null) : share ? () => showMade(room, null, '共有', lid) : null; // SHARE v2.1 §2-1
   return { me, room, showShare: share, onShare, bar, relogin, note, nearCtl: viewQ ? undefined : nearCtl, ...(lid ? { league: { league_id: lid } } : {}), view: viewQ, ...(viewQ && fromList && lid ? { fromList: true, page: 'tochu' } : {}),
-    ...(viewQ ? { sid: viewArg.sid, tid: viewArg.tid, fromHist, sk: viewArg.sk, hs: viewArg.hs } : {}), // HISTVIEW §3
+    ...(viewQ ? { sid: viewArg.sid, tid: viewArg.tid, fromHist, sk: viewArg.sk, hs: viewArg.hs, rk: viewArg.rk, m: viewArg.m } : {}), // HISTVIEW §3
     closedObi: (on) => { if (on) obi(CLOSED_OBI, 'warn'); else if ($('obi').textContent === CLOSED_OBI) obi(''); },
     reopen: (n) => openRoom(rid, n, lid), toLeague: lid ? undefined : (l) => openRoom(rid, undefined, l) }; // LGNOLID
 }
@@ -390,7 +390,7 @@ function roomOpts(room, share, note, lid) {
  * rules と closed は控えの行だけを書き換える（ホームの並びと at を変えない＝rememberRoom を通さない・約束⑦） */
 function readRules(roomId, share0, seq, lid, room0) {
   let share = share0;
-  bar(fromHist ? { back: '戦績', onBack: toHist, title: '対局' } : { back: 'ホーム', title: '対局' }); // HISTVIEW 任意5
+  bar(fromHist ? { back: histBack(viewArg).back, onBack: toHist, title: '対局' } : { back: 'ホーム', title: '対局' }); // HISTVIEW 任意5
   $('vRoom').innerHTML = '<p class="setsumei" id="rReading">部屋のルールを読んでいます</p><p class="err" id="rReadErr"></p><button class="btn btn-line" id="rReadAgain">もう一度</button>' +
     (share ? '<button class="btn" id="rShare">部屋名と URL</button>' : '');
   if (share) $('rShare').onclick = share;
@@ -481,7 +481,7 @@ function start(user) {
   viewQ = q.get('view') === '1'; // HISTVIEW：league が無くても見るだけ
   fromList = viewQ && !!q.get('league') && q.get('from') === 'list';
   fromHist = viewQ && q.get('from') === 'hist'; // HISTVIEW 任意2：fromList とは別
-  viewArg = viewQ ? { sid: q.get('sid') || '', tid: q.get('tid') || '', sk: q.get('sk') || '', hs: (viewQ && q.get('from') === 'hist' && q.get('hs')) || '' } : { sid: '', tid: '', sk: '', hs: '' };
+  viewArg = viewQ ? { sid: q.get('sid') || '', tid: q.get('tid') || '', sk: q.get('sk') || '', hs: (viewQ && q.get('from') === 'hist' && q.get('hs')) || '', rk: fromHist && q.get('rk') === '1' ? '1' : '', m: (fromHist && q.get('rk') === '1' && q.get('m')) || '' } : { sid: '', tid: '', sk: '', hs: '', rk: '', m: '' }; // HOMEHIST-B：rk・m＝［対局履歴］から
   if (q.get('room')) { openRoom(q.get('room'), undefined, q.get('league') || undefined); return; }
   if (/^[0-9]{8}$/.test(q.get('near') || '')) { nearJoinShow(q.get('near'), (q.get('nn') || '').slice(0, 40)); return; } // NEARBY v3.6
   show('vChoose'); // A28 §3：消した部屋を戻す所は出さない

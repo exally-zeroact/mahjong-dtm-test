@@ -76,3 +76,9 @@ export function backTap(b, fn) {
   }
   b.onclick = fn ? (ev) => { ev.preventDefault(); backQuietTo = performance.now() + BACK_QUIET; fn(); } : null;
 }
+/* HOMEHIST-B §3：戦績・対局履歴の行から開いた卓の ‹ ＝字と行き先をここ1か所で決める。rk='1'＝ホームの［対局履歴］から（m＝選んでいた月）・無い時は今まで通り戦績のその人の頁 */
+export const RK_M = /^(\d{4}-\d{2}|all)$/;
+export function histBack({ sk, rk, m } = {}) {
+  if (rk === '1') return { back: '対局履歴', url: '/senseki.html?rireki=1' + (RK_M.test(m || '') ? '&m=' + m : '') };
+  return { back: '戦績', url: '/senseki.html' + (typeof sk === 'string' && sk ? '?sk=' + encodeURIComponent(sk) : '') };
+}

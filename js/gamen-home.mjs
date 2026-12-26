@@ -20,6 +20,7 @@ import { applyDel } from './heya-modosu.mjs';
 import * as LgOut from '../lib/league-out.mjs'; // LEAGUE-SHUURYOU §5：この端末に残ったリーグの送れていない点の帯（league.html と同じ部品） // 消した一覧の印合わせ（帯は出さない）
 import { cardCounts, migrateState, gateText, roomEnded } from '../lib/room-state.mjs';
 import { permState, getPos, nearErr, HOME_GAP_MS } from '../lib/near.mjs'; // NEARBY v3.6
+{ const a = document.getElementById('hRireki'); if (a) a.href = '/senseki.html?rireki=1'; } // HOMEHIST-B §1：html には ? を書かない（sw の試験）
 
 const md = (d) => (d ? Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10)) : '');
 

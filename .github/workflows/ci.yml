@@ -250,6 +250,12 @@ jobs:
         run: node tests/my-name-stats.test.mjs
       - name: 名前ごとの戦績の自己確認（lib をわざと壊して赤になるか）
         run: node tests/my-name-stats.test.mjs --self-test
+      - name: HOMEHIST-B ホームの［対局履歴］（lib myRireki）＝期待値（月・組のゲスト名・重なりは自分の額・割れた鎖・pt の単位・数えられない額）
+        run: node tests/my-rireki.test.mjs
+      - name: ［対局履歴］の数え方の自己確認（lib をわざと8つ壊して全部赤になるか）
+        run: |
+          node tests/my-rireki.test.mjs --self-test | tee rireki-self.out
+          sh scripts/ci-yuka.sh rireki-self.out 8
       - name: MEIBO-merge 戦績の名前まとめ（lib myNameStats の groups・mergeBlocks・name-group）＝期待値（まとめ・名前の変更・分け・同じ卓の異なる key 2つ・同じ key 2人・相手ごと・止め）
         run: node tests/meibo-merge.test.mjs
       - name: MEIBO-merge の自己確認（lib をわざと壊して赤になるか）
