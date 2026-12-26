@@ -75,6 +75,20 @@ function run(L, quiet) {
   // 7 0件・読めない頁
   eq('0件', L.myRireki(pages([r3]), { groups: [] }), { ok: true, rows: [], months: [] });
   eq('頁が読み切れていない＝ok でない', L.myRireki([{ after: null, data: { ok: true, v: 2, rows: [], more: true, next_after: 'x', at: 'T0' } }], { groups: [] }).ok, false);
+  // RIREKI-OWN（12-27）：自分が作った部屋・席がどこにも繋がっていない・同じ字の名
+  const nmP = (rows, me_name = 'つかさ') => { const p = pages(rows); p[0].data.me_name = me_name; return p; };
+  const C = [40000, 30000, 20000, 10000], own1 = (o = {}) => mk('o1', '2026-12-26', N('つかさ'), [['t1', S, C]], { own: 'm ', ...o });
+  const ids = (r) => (r.ok ? r.rows.map((w) => w.room_id + ':' + w.n) : r);
+  eq('自分の部屋の自分の名（繋がり無し）＝出る', ids(L.myRireki(nmP([own1()]), { groups: [] })), ['o1:1']);
+  eq('月も出る', L.myRireki(nmP([own1()]), { groups: [] }).months, ['2026-12']);
+  eq('額は繋がっている時と同じ', L.myRireki(nmP([own1()]), { groups: [] }).rows.map((w) => w.v), L.myRireki(nmP([own1({ link: { a: { me: true } } })]), { groups: [] }).rows.map((w) => w.v));
+  const oth = mk('o2', '2026-12-25', N('つかさ'), [['t1', S, C]], { own: 'a 0123456789abcdef' });
+  eq('他の人の部屋の同じ名＝出ない（自分の部屋だけ残る）', ids(L.myRireki(nmP([own1(), oth]), { groups: [] })), ['o1:1']);
+  eq('主の印の無い部屋＝出ない', ids(L.myRireki(nmP([own1({ own: undefined })]), { groups: [] })), []);
+  eq('名が違う＝出ない', ids(L.myRireki(nmP([own1()], '別の名'), { groups: [] })), []);
+  eq('その部屋で自分を外した（nf）＝出ない', ids(L.myRireki(nmP([{ ...own1(), nf: ['m '] }]), { groups: [] })), []);
+  eq('自分の席が別に在る部屋＝同じ名のゲストは入れない', ids(L.myRireki(nmP([mk('o1', '2026-12-26', N('つかさ', '俺'), [['t1', S, C]], { own: 'm ', link: { b: { me: true } } })]), { groups: [] })), ['o1:1']);
+  eq('同じ名の席が別の人（u）に繋がっている＝出ない', ids(L.myRireki(nmP([own1({ link: { a: { u: '0123456789abcdef' } } })]), { groups: [] })), []);
   return { pass, fail };
 }
 const load = async (f) => import(pathToFileURL(f).href);
@@ -85,7 +99,11 @@ if (!process.argv.includes('--self-test')) {
 }
 const src = fs.readFileSync(LIB, 'utf8').replace(/\r\n/g, '\n');
 const MUT = [
-  ['自分の印を見ない', "    if (!list.some((o) => o.k === ME_KEY)) continue;\n", ''],
+  ['自分の印を見ない', "all.some((o) => o.k === ME_KEY) ? all : all.filter((o) => mineSeat.has(o.game.room_id + '|' + o.k));", 'all;'],
+  ['自分の部屋の自分の名を入れない', "all.filter((o) => mineSeat.has(o.game.room_id + '|' + o.k));", '[];'],
+  ['他の人の部屋の同じ名を入れる', "ownOf(row) !== ME_KEY || ", ''],
+  ['外した部屋でも入れる', " || nfOf(row).has(ME_KEY)) continue;", ') continue;'],
+  ['名を比べない', ' && m.name === nm)', ')'],
   ['組のゲスト名を落とす', "      if (o.k.startsWith(ACC_KEY) && !(o.grp && o.grp.keys.includes(o.k))) continue;", "      if (o.k !== ME_KEY) continue;"],
   ['友達のアカウントの席も入れる', "      if (o.k.startsWith(ACC_KEY) && !(o.grp && o.grp.keys.includes(o.k))) continue;\n", ''],
   ['重なりで先の行を取る', "if (!cur || (!cur.some((o) => o.k === ME_KEY) && os.some((o) => o.k === ME_KEY))) pick", "if (!cur) pick"],
