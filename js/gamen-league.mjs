@@ -17,7 +17,7 @@
  *   名簿＝人ごとに［名前を直す］［外す］・下に「外した人」［戻す］（A25・member_rename／member_active・何も消さない）。
  * 作らない物：リーグを取り消すボタン・順位表（D3）。
  */
-import { needLogin, showLogin, rpc, errText, sb, $, esc, uuid, namesRename, rememberRoom } from './gamen-core.mjs';
+import { needLogin, showLogin, rpc, ownerPage, otherHere, OWNER_TXT, errText, sb, $, esc, uuid, namesRename, rememberRoom } from './gamen-core.mjs';
 import { newToken, tokenHash, TOKEN_RE } from '../lib/url-token.mjs'; // LGNOROOM：リーグの隠れた部屋の URL の token
 import { rememberLgRoom, isHiddenName } from '../lib/lg-room-name.mjs'; // LGSHARE：ホームの続きの部屋をリーグの名で出す控え
 import { sharePass } from '../lib/share-pass.mjs'; // LGNOROOM：部屋なしの［共有］と同じ人に見せないパス
@@ -112,7 +112,7 @@ function dropRoom(rid) { rooms.delete(rid); order = order.filter((x) => x !== ri
 async function readOne(rid) {
   const x = rooms.get(rid);
   if (!x) return 'gone';
-  const d = await rpc('mj_read', { p_room_id: rid, p_what: 'room', p_args: { v: 3 } }); // P5：使うのは room・members・leagues だけ＝分けた読み（最後の数開催だけ）で足りる
+  const d = await rpc('mj_read', { p_room_id: rid, p_what: 'room', p_args: { v: 3 } }, me.id); // P5：使うのは room・members・leagues だけ＝分けた読み（最後の数開催だけ）で足りる
   if (!rooms.has(rid)) return 'gone';
   if (d && d.ok === true && d.room && typeof d.room === 'object') {
     x.read = { room: d.room, st: d.st && typeof d.st === 'object' ? d.st : {}, leagues: Array.isArray(d.leagues) ? d.leagues : [] };
@@ -135,7 +135,7 @@ async function loadAll() {
   else {
     let before = null;
     for (;;) {
-      const res = await rpc('mj_my_rooms', { p_before_at: before ? before.at : null, p_before_id: before ? before.id : null, p_limit: 50 });
+      const res = await rpc('mj_my_rooms', { p_before_at: before ? before.at : null, p_before_id: before ? before.id : null, p_limit: 50 }, me.id);
       if (seq !== loadSeq) return;
       if (!res || res.ok !== true || !Array.isArray(res.rooms)) {
         const e = (res && res.err) || 'net';
@@ -163,7 +163,7 @@ async function playLoad(rid) {
   const seq = (x.pseq = (x.pseq || 0) + 1);
   const live = leaguesShown(x.read.leagues).filter((l) => !l.voided && !l.ended_at); // ONEBAD N4：形の悪いリーグは印を付けない（今の釦）
   if (!live.length) return;
-  const got = await poolMap(live, (l) => rpc('mj_read', { p_room_id: rid, p_what: 'league', p_args: { league_id: l.league_id } }));
+  const got = await poolMap(live, (l) => rpc('mj_read', { p_room_id: rid, p_what: 'league', p_args: { league_id: l.league_id } }, me.id));
   if (rooms.get(rid) !== x || x.pseq !== seq) return;
   const m = new Map();
   live.forEach((l, i) => { const r = got[i]; if (r && r.ok === true && r.st) m.set(l.league_id, leaguePlayed(r.st)); }); // 読めないリーグは入れない＝今の釦
@@ -309,7 +309,7 @@ async function rosterLoad(rid) {
   const seq = (x.rseq = (x.rseq || 0) + 1);
   if (!leaguesAllOk(x.read.leagues)) { x.mm = { err: true }; renderList(); return; } // ONEBAD N4：形の悪いリーグが在る＝点が分からない＝外すを押せない（止まる側）
   const live = x.read.leagues.filter((l) => !l.voided);
-  const got = await poolMap(live, (l) => rpc('mj_read', { p_room_id: rid, p_what: 'league', p_args: { league_id: l.league_id } })); // 4l
+  const got = await poolMap(live, (l) => rpc('mj_read', { p_room_id: rid, p_what: 'league', p_args: { league_id: l.league_id } }, me.id)); // 4l
   if (rooms.get(rid) !== x || x.rseq !== seq) return;
   if (got.some((r) => !r || r.ok !== true || !r.st)) { x.mm = { err: true }; renderList(); return; }
   x.mm = { sts: got.map((r) => r.st), ends: got.map((r) => !!(r.league && r.league.ended_at)) }; // LEAGUE-SHUURYOU §5：終えたリーグの日は締めた扱い
@@ -349,13 +349,15 @@ function rosterHtml(rid, x, mem, gone, closed) {
 }
 function rosterErr(res) { return meiboErr(res) || errText(res); }
 async function rosterSend(rid, mid, kind, op) {
+  const uid = me.id;
+  if (otherHere(uid)) return; // UNSENT-OWNER-B1：別の人がログインしている間は、印も釦も動かさず案内だけ
   const x = rooms.get(rid); if (!x) return;
   if (x.redit && x.redit.busy) return;
   if (!(x.redit && x.redit.mid === mid && x.redit.kind === kind)) x.redit = { mid, kind };
   const ed = x.redit;
   ed.p = pressOp(ed, op, uuid); // 押した時に1回だけ id（同じ中身の送り直しは同じ id）
   ed.busy = true; ed.msg = null; renderList();
-  const res = await rpc('mj_write', { p_room_id: rid, p_op_id: ed.p.op_id, p_ops: [ed.p.op] });
+  const res = await rpc('mj_write', { p_room_id: rid, p_op_id: ed.p.op_id, p_ops: [ed.p.op] }, uid);
   ed.busy = false;
   if (rooms.get(rid) !== x) return;
   if (res && res.ok === true) {
@@ -508,6 +510,8 @@ function readForm(lg) {
   return { val: { name, rank_by: form.rank, min_games: 0, players_main: chk.rules.players, rules: chk.rules, rules_alt, rules_alt2 } };
 }
 async function submit() {
+  const uid = me.id;
+  if (otherHere(uid)) return; // UNSENT-OWNER-B1：別の人がログインしている間は、印も釦も動かさず案内だけ
   if (!form || form.busy || form.stale) return;
   if (form.mode === 'create' && !form.rid) { await submitNew(); return; }
   const f = form, rid = f.rid;
@@ -532,7 +536,7 @@ async function submit() {
     saveP(rid, P); // ★送る前に印を保存★
   }
   f.busy = true; f.msg = null; renderFormMsg();
-  const res = await rpc('mj_write', { p_room_id: rid, p_op_id: p.op_id, p_ops: [p.op] });
+  const res = await rpc('mj_write', { p_room_id: rid, p_op_id: p.op_id, p_ops: [p.op] }, uid);
   f.busy = false;
   if (form !== f) return;
   await afterWrite(res, rid, f.mode === 'create' ? 'create' : 'save', f.mode === 'create' ? null : f.lid);
@@ -544,6 +548,8 @@ const curLeague = (rid, lid) => { const x = rooms.get(rid); return x && x.read ?
 const hiddenName = (n, tk) => [...n].slice(0, 34).join('').trim() + ' ' + tk.slice(0, 5);
 function dropNRof(rid) { const nr = loadNR(); if (nr && nr.rid === rid) dropNR(); }
 async function submitNew(again) {
+  const uid = me.id;
+  if (otherHere(uid)) return; // UNSENT-OWNER-B1：別の人がログインしている間は、印も釦も動かさず案内だけ
   const f = form;
   let nr = loadNR();
   if (!nr || nr.rid) { // ★押した時に1回だけ作る★
@@ -558,7 +564,7 @@ async function submitNew(again) {
   }
   f.busy = true; f.msg = null; renderFormMsg();
   const lop = nr.league.op;
-  const res = await rpc('mj_room_create', { p_op_id: nr.op_id, p_name: nr.name, p_pass: await sharePass(nr.token), p_rules: lop.rules, p_secrets: { url_token_hash: await tokenHash(nr.token), url_token: nr.token } }); // 止め1：作る部屋（shared）と同じく平文も＝入った人の端末でも［共有］で URL が出る
+  const res = await rpc('mj_room_create', { p_op_id: nr.op_id, p_name: nr.name, p_pass: await sharePass(nr.token), p_rules: lop.rules, p_secrets: { url_token_hash: await tokenHash(nr.token), url_token: nr.token } }, uid); // 止め1：作る部屋（shared）と同じく平文も＝入った人の端末でも［共有］で URL が出る
   f.busy = false;
   if (form !== f) return;
   if (res && res.ok === true && typeof res.room_id === 'string') {
@@ -568,6 +574,7 @@ async function submitNew(again) {
     saveNR({ op_id: nr.op_id, token: nr.token, name: nr.name, rid });
     addRoom(rid, null);
     f.rid = rid;
+    renderFormMsg(); // 続きが案内で止まっても釦は押せる形に戻す
     await submit();
     return;
   }
@@ -582,13 +589,15 @@ async function submitNew(again) {
 /* ［自分を L にする］＝league_owner_set（持ち主・入り直し10分＝mj_reauth は印を残してログインし直し） */
 let ownBusy = false;
 async function ownerSet(rid, lid) {
+  const uid = me.id;
+  if (otherHere(uid)) return; // UNSENT-OWNER-B1：別の人がログインしている間は、印も釦も動かさず案内だけ
   if (ownBusy) return;
   const P = loadP(rid);
   let p = P.owner[lid];
   if (!p) { p = { op_id: uuid(), op: { op: 'league_owner_set', league_id: lid } }; P.owner[lid] = p; saveP(rid, P); }
   ownBusy = true; listMsg = null;
   for (const b of $('vList').querySelectorAll('[data-own]')) b.disabled = true;
-  const res = await rpc('mj_write', { p_room_id: rid, p_op_id: p.op_id, p_ops: [p.op] });
+  const res = await rpc('mj_write', { p_room_id: rid, p_op_id: p.op_id, p_ops: [p.op] }, uid);
   ownBusy = false;
   await afterWrite(res, rid, 'owner', lid);
 }
@@ -649,10 +658,12 @@ function wireDel(root) {
   if (no) no.onclick = () => { if (ldel && ldel.busy) return; ldel = null; delRender(); };
 }
 async function sendDel() {
+  const uid = me.id;
+  if (otherHere(uid)) return; // UNSENT-OWNER-B1：別の人がログインしている間は、印も釦も動かさず案内だけ
   const d = ldel;
   if (!d || d.busy) return;
   d.busy = true; d.msg = null; delRender();
-  const res = await rpc('mj_write', { p_room_id: d.rid, p_op_id: d.op_id, p_ops: [{ op: 'league_delete', league_id: d.lid }] });
+  const res = await rpc('mj_write', { p_room_id: d.rid, p_op_id: d.op_id, p_ops: [{ op: 'league_delete', league_id: d.lid }] }, uid);
   d.busy = false;
   if (ldel !== d) return;
   const ok = res && res.ok === true;
@@ -692,9 +703,26 @@ function relogin(next) {
     if (same) next(); else start(u);
   });
 }
+/* UNSENT-OWNER-B1：案内から元の人で戻った時。画面を見て決める＝打った物（作る頁・名前の直し・消す確かめ）が在る間は一覧を作り直さない */
+function keepNames() {
+  for (const box of $('vList').querySelectorAll('[data-names]')) {
+    const x = rooms.get(box.dataset.names), i = box.querySelector('#rnIn');
+    if (i && x && x.redit && x.redit.kind === 'rename') x.redit.val = i.value;
+  }
+}
+async function pageBack() {
+  if (!$('vForm').hidden) return;
+  if (![...rooms.values()].some((x) => x.redit) && !(ldel && rooms.has(ldel.rid))) { loadAll(); return; }
+  const seq = loadSeq;
+  await Promise.all([...rooms].filter(([, x]) => x.err).map(([rid]) => readOne(rid)));
+  if (seq !== loadSeq || !$('vForm').hidden) return; // 待つ間に一覧を作り直した・作る頁へ移った
+  keepNames();
+  renderList();
+}
 function start(user) {
   me = user;
   form = null;
+  ownerPage({ as: me.id, relogin, txt: OWNER_TXT, back: pageBack });
   loadAll();
 }
 

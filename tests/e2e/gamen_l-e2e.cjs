@@ -733,7 +733,7 @@ async function run(br, port) {
 
 const G = 'js/gamen-league.mjs';
 const MUT = [
-  { file: G, from: ", url_token: nr.token } });", to: " } });", name: 'LGNOROOM 隠れた部屋に url_token を送らない（L8）', only: 'L8' },
+  { file: G, from: ", url_token: nr.token } }, uid);", to: " } });", name: 'LGNOROOM 隠れた部屋に url_token を送らない（L8）', only: 'L8' },
   { file: G, from: "if (!again && e === 'dup' && (res.what || res.at) === 'name_pass')", to: "if (!again && e === 'dup')", name: 'LGNOROOM URL の重なりでも作り直す（L8）', only: 'L8' },
   { file: G, from: "  f.busy = true; f.msg = null; renderFormMsg();\n  const lop", to: "  f.msg = null; renderFormMsg();\n  const lop", name: 'LGNOROOM 2度押しで部屋を2回送る（L8）', only: 'L8' },
   { file: G, from: "  openCreate(null);\n}\n\n/* ── 作る頁", to: "  openCreate(order[0] || null);\n}\n\n/* ── 作る頁", name: 'LGNOROOM v5 ホームの［＋ リーグ］で今の部屋を使う（L8j）', only: 'L8' },

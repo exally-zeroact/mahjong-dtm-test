@@ -155,8 +155,17 @@ async function run(core, quiet, room = rd('gamen-room.mjs'), taik = rd('gamen-ta
     ok('N ' + nm + ' の呼びの数', J(n) === J(want), n);
   };
   chk(room, 'gamen-room', (c, fn) => (x) => x === 'uid' || (fn === 'rpcRaw' && x === 'as' && /^'mj_read'$/.test(c.args[0]) && c.line < 135), ROOM_N);
-  // 対局の頁：部屋を開いた後の読み（readRules）だけが持ち主を渡す。rpc は部屋に入る前・ホームの物＝定めの外（別の紙）
+  // 対局の頁：部屋を開いた後の読み（readRules）だけが持ち主を渡す。rpc は下の B1
   { const n = {}; for (const [fn, i] of Object.entries({ readRoom: 2, readLeague: 3 })) { const cs = callsOf(taik, fn); n[fn] = cs.length; for (const c of cs) ok('N gamen-taikyoku:' + c.line + ' ' + fn + ' が me.id を渡す', c.args[i] === 'me.id', c.args); } ok('N gamen-taikyoku の数', J(n) === J({ readRoom: 1, readLeague: 1 }), n); }
+  // UNSENT-OWNER-B1：対局の頁とリーグの頁の倉庫の呼びは全部、持ち主（uid か me.id）を渡す・案内の持ち主を置く
+  const league = rd('gamen-league.mjs');
+  for (const [nm, src, want] of [['gamen-taikyoku', taik, 9], ['gamen-league', league, 9]]) {
+    const cs = callsOf(src, 'rpc');
+    ok('B1 ' + nm + ' の rpc の数 ' + want, cs.length === want, cs.length);
+    for (const c of cs) ok('B1 ' + nm + ':' + c.line + ' rpc が持ち主を渡す', c.args[2] === 'uid' || c.args[2] === 'me.id', c.args);
+    ok('B1 ' + nm + ' は sb().rpc を直に呼ばない', !/sb\(\)\.rpc\(/.test(src));
+  }
+  ok('B1 部屋から同じ頁へ戻る所で案内の持ち主を置き直す', /leaveRoom\(\);[^\n]*\n  pageHost\(\);/.test(taik));
   ok('N 部屋は sb().rpc を直に呼ばない', !/sb\(\)\.rpc\(/.test(room));
   /* 印を置く前に見る3か所：送り（送った印の前）・終える（PCLOSE の前）・出る（PLEAVE の前） */
   const before = (a, b) => { const i = room.indexOf(a), k = room.indexOf(b, i); return i >= 0 && k > i && room.slice(i, k).includes('otherHere(uid)'); };

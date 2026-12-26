@@ -41,13 +41,16 @@ function mkRoom(o = {}) {
   { roomRules: RULES, now: '2026-12-27T00:00:00Z', role: 'kan' });
   if (!r.ok) throw new Error('台の op が弾かれた ' + JSON.stringify(r.res));
   R = { st: r.state, ver: 1, closed: false, users: new Set(o.users || [B]), results: new Map(), rows: [], ask: !!o.ask, league: !!o.league };
+  R.solo = !!o.solo; R.lgs = o.lg ? [{ league_id: 'L1', name: '金曜', l: true, version: 1, voided: false, ended_at: null, rank_by: 'pt', min_games: 0, players_main: 4, rules: RULES, rules_alt: null, rules_alt2: null, ...o.lg }] : null; // UNSENT-OWNER-B1
   R.st.rules = RULES; LOG = []; EXT = []; REFRESH = 0; CTL = {};
 }
-const roomOut = () => ({ kind: 'shared', name: '卓', role: 'kan', owner: true, closed: R.closed, rules: RULES });
+const roomOut = () => ({ ...(R.solo ? { near: false } : {}), kind: R.solo ? 'solo' : 'shared', name: '卓', role: 'kan', owner: true, closed: R.closed, rules: RULES });
 function rpcOf(uid, fn, a) {
   if (fn === 'mj_my_name') return { ok: true, name: uid === A ? 'エー' : 'ビー' };
-  if (fn === 'mj_my_rooms') return { ok: true, rooms: [] };
-  if (fn === 'mj_my_rules') return { ok: true, rules: {} };
+  if (fn === 'mj_my_rooms') return { ok: true, rooms: R.lgs && R.users.has(uid) ? [{ room_id: 'r1', kind: 'shared', name: '卓', role: 'kan', owner: true }] : [] };
+  if (fn === 'mj_my_rules') return { ok: true, rules: uid === B ? { 4: { players: 4, rate: 50 } } : {} };
+  if (fn === 'mj_room_create') return { ok: true, kind: a.p_name ? 'shared' : 'solo', room_id: 'r2' };
+  if (fn === 'mj_room_join') { R.users.add(uid); return { ok: true, room_id: 'r1', name: '卓', role: 'nyu' }; }
   if (fn === 'mj_my_people') return { ok: true, people: [] };
   if (!R.users.has(uid)) return { ok: false, err: 'gone' };
   if (fn === 'mj_link_me') return R.ask ? { ok: true, r: 'ask', names: M.map((m, i) => ({ member_id: m, name: NM[i] })), stamp: '0123456789abcdef0123456789abcdef' } : { ok: true, r: 'none' };
@@ -58,7 +61,7 @@ function rpcOf(uid, fn, a) {
     const o = clone(R.st); for (const k of ['rules', 'needs_upload', 'loaded', 'absent']) delete o[k];
     const st = { ...o, v: 3, members: o.members.map((m) => ({ ...m, n: 0, last: null })), loaded: o.sessions.map((s) => s.session_id), absent: [] };
     if (a.p_what === 'league') return { ok: true, read_ver: R.ver, room: roomOut(), league: { league_id: 'L1', name: 'リーグ', l: true, rules: RULES }, days: [], st };
-    return { ok: true, read_ver: R.ver, room: roomOut(), leagues: [], st };
+    return { ok: true, read_ver: R.ver, room: roomOut(), leagues: R.lgs || [], st };
   }
   if (fn === 'mj_write') {
     const old = R.results.get(a.p_op_id);
@@ -69,6 +72,10 @@ function rpcOf(uid, fn, a) {
     if (kinds.includes('room_leave')) { R.users.delete(uid); row(); return put({ ok: true, read_ver: ++R.ver }); }
     if (R.closed) return { ok: false, err: 'bad', at: 'closed', i: 0 };
     if (kinds.includes('room_close')) { R.closed = true; row(); return put({ ok: true, read_ver: ++R.ver }); }
+    if (['room_share', 'league_create', 'league_save', 'league_owner_set', 'league_delete'].includes(kinds[0])) { // 本物は倉庫の中の op（lib は 'direct' で断る）
+      if (kinds[0] === 'room_share') R.solo = false; if (kinds[0] === 'league_delete') R.lgs = [];
+      row(); return put({ ok: true, read_ver: ++R.ver, results: [{ i: 0 }] });
+    }
     const r = LIB.applyOps(R.st, a.p_ops, { roomRules: RULES, now: new Date().toISOString(), role: 'kan', direct: kinds.includes('table_rules') });
     if (!r.ok) return put(r.res);
     R.st = r.state; R.st.rules = RULES; R.ver++; row(); return put({ ok: true, read_ver: R.ver });
@@ -511,11 +518,152 @@ async function run(br, only) {
     }
     noLeak('O20');
   });
+  /* ── UNSENT-OWNER-B1（mahjong_unsent_owner_b1_sadame v2）：対局の頁（部屋の外）とリーグの頁 ── */
+  const TXT2 = 'この画面は、前にログインしていた人の画面です。元の人で続けると、入れた内容はそのまま残ります。ホームへ行くと消えます。';
+  const calls = (fn, op) => LOG.filter((e) => e.fn === fn && (!op || (e.ops || []).some((x) => x.op === op))).map((e) => e.who);
+  const keys = (pg) => pg.evaluate(() => Object.keys(localStorage).filter((k) => k !== 'mj-auth').sort().join('\n'));
+  const val = (pg, s) => pg.evaluate((x) => { const e = document.querySelector(x); return e ? e.value : null; }, s);
+  const J1 = (x) => JSON.stringify(x);
+  /* A がログイン中に押す → 案内・倉庫へ0本・印0・釦は押せるまま → B で戻る */
+  const refuse = async (k, t1, t2, sel, txt2 = TXT2) => {
+    const k0 = await keys(t1), n0 = LOG.length;
+    await pressAsA(t1, sel);
+    ok(k + ' 案内が出た', await covered(t1)); await sleep(500);
+    ok(k + ' 案内の文', (await txt(t1, '.own-txt')) === txt2, await txt(t1, '.own-txt'));
+    ok(k + ' 押しても倉庫へ書きが出ない', LOG.slice(n0).filter((e) => !/^mj_(read|my_)/.test(e.fn)).length === 0, LOG.slice(n0).map((e) => e.who + e.fn));
+    ok(k + ' 端末に新しい印を書かない', (await keys(t1)) === k0, await keys(t1));
+    await auth(t2, B); await t1.click('#ownGo'); ok(k + ' 元の人で戻れる', await uncovered(t1)); await sleep(400);
+    ok(k + ' 釦は押せる', await t1.evaluate((q) => { const e = document.querySelector(q); return !!e && !e.disabled; }, sel));
+  };
+  const onlyB = (k) => ok(k + ' A の券の呼び 0件', LOG.length > 0 && LOG.every((e) => e.who === 'B' && !e.xas), LOG.filter((e) => e.who !== 'B').map((e) => e.who + e.fn));
+  const once = async (k, fn, op, ms = 6000) => ok(k + ' B の券で1回だけ', (await waitFor(() => calls(fn, op).length >= 1, ms)) && (await sleep(600), J1(calls(fn, op))) === '["B"]', calls(fn, op));
+  const taikPage = async (o = {}) => { const s = await start({ noOpen: true, ...o }); await s.t1.goto(base + '/taikyoku.html'); await s.t1.waitForSelector('#vChoose:not([hidden])'); return s; };
+  const lgPage = async (lg = {}, o = {}) => { const s = await start({ noOpen: true, lg, ...o }); await s.t1.goto(base + '/league.html'); await s.t1.waitForSelector('#vList [data-lg="L1"]'); await sleep(300); return s; };
+
+  // P1 部屋を作る：ルールへ・作る の2か所
+  await step('P1', async () => {
+    const { t1, t2 } = await taikPage();
+    await t1.click('#cNear'); await t1.fill('#cName', '土曜の会'); await t1.fill('#cPass', '5678');
+    await refuse('P1a', t1, t2, '#goRules');
+    ok('P1a 打った名とパスが残る', (await val(t1, '#cName')) === '土曜の会' && (await val(t1, '#cPass')) === '5678');
+    await t1.click('#goRules'); await t1.waitForSelector('#vRules:not([hidden]) #rRate');
+    ok('P1 B の覚えたレート', (await val(t1, '#rRate')) === '50', await val(t1, '#rRate'));
+    await refuse('P1b', t1, t2, '#btnCreate');
+    ok('P1b ルールの頁のまま・レートも同じ', (await val(t1, '#rRate')) === '50' && !(await t1.evaluate(() => document.getElementById('vRules').hidden)));
+    await t1.click('#btnCreate'); await t1.waitForSelector('#vMade:not([hidden])');
+    await once('P1', 'mj_room_create'); onlyB('P1');
+    ok('P1 作った部屋は B の控えに', ((await lsRaw(t1, 'mj-rooms:' + B)) || '').includes('"r2"') && (await lsRaw(t1, 'mj-rooms:' + A)) === null);
+  });
+  // P2 ルールを読んでいる途中で A に替わる（1本目が 401→やり直しは A の券＝出さない）⇒ 既定の 100 で組まず、戻ったら B の覚えを読む
+  await step('P2', async () => {
+    const { t1, t2 } = await taikPage();
+    await t1.click('#cNear'); await t1.fill('#cName', '土曜の会'); await t1.fill('#cPass', '5678');
+    const h = held(); CTL.mj_my_rules = { hold: h.hold, got: h.got, reply: { st: 401, body: { code: 'PGRST301', message: 'JWT expired' } } };
+    await t1.click('#goRules'); await h.came; await auth(t2, A); h.go();
+    ok('P2 案内', await covered(t1)); await sleep(500);
+    await auth(t2, B); await t1.click('#ownGo'); await uncovered(t1);
+    ok('P2 戻ると B の覚えたレート（既定の 100 でない）', await waitFor(async () => (await val(t1, '#rRate')) === '50', 6000), await val(t1, '#rRate'));
+    onlyB('P2');
+  });
+  // P3 部屋名とパスで入る
+  await step('P3', async () => {
+    const { t1, t2 } = await taikPage();
+    await t1.click('#chSeg [data-p="pJoin"]'); await t1.fill('#jName', '卓'); await t1.fill('#jPass', '1234');
+    await refuse('P3', t1, t2, '#btnJoin');
+    ok('P3 打った物が残る', (await val(t1, '#jName')) === '卓' && (await val(t1, '#jPass')) === '1234');
+    await t1.click('#btnJoin'); await t1.waitForSelector('#vRoom .r-top');
+    await once('P3', 'mj_room_join'); onlyB('P3');
+  });
+  // P4 招待の URL（自動で入る）の途中で A に替わる ⇒ 案内の下は［もう一度］・戻って押すと B で入る
+  await step('P4', async () => {
+    const { t1, t2 } = await start({ noOpen: true });
+    const h = held(); CTL.mj_room_join = { hold: h.hold, got: h.got, reply: { st: 401, body: { code: 'PGRST301', message: 'JWT expired' } } };
+    await t1.goto(base + '/taikyoku.html#i=' + 'A'.repeat(43)); await h.came; await auth(t2, A); h.go();
+    ok('P4 案内', await covered(t1)); await sleep(400);
+    ok('P4 案内の下は［もう一度］（白い頁でない）', await t1.evaluate(() => !document.getElementById('vUrlJoin').hidden && !document.getElementById('btnUrlRetry').hidden));
+    await auth(t2, B); await t1.click('#ownGo'); await uncovered(t1);
+    await t1.click('#btnUrlRetry'); await t1.waitForSelector('#vRoom .r-top');
+    ok('P4 入る呼びは B の券だけ（断られた1本＋やり直し1本）', J1(calls('mj_room_join')) === '["B","B"]', calls('mj_room_join')); onlyB('P4');
+  });
+  // P5 部屋なしの部屋の［共有］・［近くの人に出す］。P5b は共有が通った直後に A に替わる
+  const SOLO = () => ({ solo: true, ls: { ['mj-rooms:' + B]: JSON.stringify([{ room_id: 'r1', kind: 'solo', name: '対局', role: 'kan', owner: true, rules: RULES, at: 1 }]) } });
+  const geo = (pg) => pg.evaluate(() => { Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition: (f) => setTimeout(() => f({ coords: { latitude: 35.1, longitude: 139.1, accuracy: 20 } }), 20) } }); Object.defineProperty(navigator, 'permissions', { configurable: true, value: { query: async () => ({ state: 'granted' }) } }); });
+  await step('P5', async () => {
+    const { t1, t2 } = await start(SOLO()); await hid(t1); await t1.waitForSelector('#rShareTop');
+    await refuse('P5', t1, t2, '#rShareTop', TXT);
+    await t1.click('#rShareTop'); await t1.waitForSelector('#vMade:not([hidden])');
+    await once('P5', 'mj_write', 'room_share'); onlyB('P5');
+  });
+  await step('P5b', async () => {
+    const { t1, t2 } = await start(SOLO()); await hid(t1); await geo(t1); await t1.waitForSelector('#rNearOn');
+    const h = held(); CTL.mj_write = { hold: h.hold, got: h.got };
+    await t1.click('#rNearOn'); await h.came; await auth(t2, A); h.go();
+    ok('P5b 案内', await covered(t1)); await sleep(500);
+    ok('P5b 近くへ出す呼びは出ない', calls('mj_near_set').length === 0, calls('mj_near_set'));
+    await auth(t2, B); await t1.click('#ownGo'); await uncovered(t1);
+    ok('P5b 部屋の頁が在る', await waitFor(() => has(t1, '#vRoom .r-top'))); onlyB('P5b');
+  });
+  // P6 リーグの一覧：名簿の名前直し・消す・自分を L にする
+  await step('P6', async () => {
+    const { t1, t2 } = await lgPage();
+    await t1.click('[data-roster="r1"]'); await t1.click('[data-rn="m1"]'); await t1.fill('#rnIn', '山田太郎');
+    await refuse('P6', t1, t2, '[data-rnok="m1"]');
+    ok('P6 打った名前が残る', (await val(t1, '#rnIn')) === '山田太郎', await val(t1, '#rnIn'));
+    await t1.click('[data-rnok="m1"]'); await once('P6', 'mj_write', 'member_rename'); onlyB('P6');
+  });
+  await step('P7', async () => {
+    const { t1, t2 } = await lgPage();
+    await t1.click('[data-ldel="L1"]'); await t1.waitForSelector('#lDelGo');
+    await refuse('P7', t1, t2, '#lDelGo');
+    await t1.click('#lDelGo'); await once('P7', 'mj_write', 'league_delete'); onlyB('P7');
+  });
+  await step('P8', async () => {
+    const { t1, t2 } = await lgPage({ l: false });
+    await refuse('P8', t1, t2, '[data-own="L1"]');
+    await t1.click('[data-own="L1"]'); await once('P8', 'mj_write', 'league_owner_set'); onlyB('P8');
+  });
+  // P9 リーグを作る・設定を変える
+  await step('P9', async () => {
+    const { t1, t2 } = await lgPage();
+    await t1.click('#lAdd'); await t1.waitForSelector('#vForm:not([hidden]) #fGo'); await t1.fill('#fName', '日曜リーグ');
+    await refuse('P9', t1, t2, '#fGo');
+    ok('P9 打った名前が残る', (await val(t1, '#fName')) === '日曜リーグ', await val(t1, '#fName'));
+    await t1.click('#fGo'); await once('P9', 'mj_room_create'); await once('P9', 'mj_write', 'league_create'); onlyB('P9');
+  });
+  await step('P9b', async () => { // 部屋を作る返しを待つ間に A に替わる ⇒ 部屋は B の物・リーグの書きは戻ってから・同じ部屋に1つ
+    const { t1, t2 } = await lgPage();
+    await t1.click('#lAdd'); await t1.waitForSelector('#vForm:not([hidden]) #fGo'); await t1.fill('#fName', '日曜リーグ');
+    const h = held(); CTL.mj_room_create = { hold: h.hold, got: h.got };
+    await t1.click('#fGo'); await h.came; await auth(t2, A); h.go();
+    ok('P9b 案内', await covered(t1)); await sleep(500);
+    ok('P9b リーグの書きは出ない', calls('mj_write').length === 0, calls('mj_write'));
+    await auth(t2, B); await t1.click('#ownGo'); await uncovered(t1);
+    ok('P9b 釦は押せる', !(await t1.evaluate(() => document.getElementById('fGo').disabled)));
+    await t1.click('#fGo'); await once('P9b', 'mj_write', 'league_create'); await once('P9b', 'mj_room_create'); onlyB('P9b');
+  });
+  await step('P10', async () => {
+    const { t1, t2 } = await lgPage();
+    await t1.click('[data-edit="L1"]'); await t1.waitForSelector('#vForm:not([hidden]) #fGo'); await t1.fill('#fName', '金曜の会');
+    await refuse('P10', t1, t2, '#fGo');
+    ok('P10 打った名前が残る', (await val(t1, '#fName')) === '金曜の会', await val(t1, '#fName'));
+    await t1.click('#fGo'); await once('P10', 'mj_write', 'league_save'); onlyB('P10');
+  });
+  // P11 一覧を読んでいる途中で A に替わる ⇒ 戻ると一覧が出る
+  await step('P11', async () => {
+    const { t1, t2 } = await start({ noOpen: true, lg: {} });
+    const h = held(); CTL.mj_my_rooms = { hold: h.hold, got: h.got, reply: { st: 401, body: { code: 'PGRST301', message: 'JWT expired' } } };
+    await t1.goto(base + '/league.html'); await h.came; await auth(t2, A); h.go();
+    ok('P11 案内', await covered(t1));
+    await auth(t2, B); await t1.click('#ownGo'); await uncovered(t1);
+    ok('P11 戻ると一覧が出る', await waitFor(() => has(t1, '#vList [data-lg="L1"]'))); onlyB('P11');
+  });
   return { pass, fail, bad };
 }
 
 const GC = 'js/gamen-core.mjs', GR = 'js/gamen-room.mjs', GT = 'js/gamen-taikyoku.mjs';
 /* 壊し：[名, 段, [[file, from, to], …]]（項目＝定めの Done means 1〜6） */
+const GL = 'js/gamen-league.mjs';
+const B1N = (h) => h + '\n  const uid = me.id;\n', B1H = (h) => B1N(h) + '  if (otherHere(uid)) return; // UNSENT-OWNER-B1：別の人がログインしている間は、印も釦も動かさず案内だけ\n';
 const MUT = [
   ['1 券の人が違っても倉庫へ出す', ['O1', 'O18'], [[GC, 'if (sub && sub !== as) return Promise.resolve(', 'if (false) return Promise.resolve(']]],
   ['1 目印の頭を外さずに出す', ['O1'], [[GC, '  h.delete(OWNER_H); // 倉庫へは出さない', '  // 倉庫へは出さない']]],
@@ -542,6 +690,20 @@ const MUT = [
   ['6 6日を越えても読み直さない', ['O16'], [[GC, 'if (old) { location.reload(); return; }', '']]],
   ['6 戻るたびに読み直す（打ちかけが消える）', ['O16b'], [[GC, 'old = Date.now() - me.at > OWNER_MAX_MS;', 'old = true;']]],
   ['6 部屋を組む前の案内に続きが無い', ['O17'], [[GT, '  ownerPage({ as: me.id, relogin, back: () => once() });', '  ownerPage({ as: me.id, relogin, back: () => {} });'], [GT, '}, 10000);\n  once();', '}, 60000);\n  once();']]],
+  ['B1 作るの頭で見ない', ['P1'], [[GT, B1H('async function doCreate() {'), B1N('async function doCreate() {')]]],
+  ['B1 ルールの読みに持ち主を渡さない', ['P2'], [[GT, "rpc('mj_my_rules', {}, uid)", "rpc('mj_my_rules', {})"]]],
+  ['B1 断られた読みから既定のルールを組む', ['P2'], [[GT, '  if (otherHere(uid)) { rulesCtl = null; return; }', '']]],
+  ['B1 戻った時にルールを読み直さない', ['P2'], [[GT, '&& !rulesCtl) goRules(makeKind);', '&& !rulesCtl) {}']]],
+  ['B1 対局の頁に案内の持ち主を置かない', ['P1'], [[GT, '  pageHost(); // 前の人の案内はここで外れる\n', '']]],
+  ['B1 入るの頭で見ない・持ち主も渡さない', ['P3'], [[GT, B1H('async function doJoin() {'), 'async function doJoin() {\n  const uid = null;\n']]],
+  ['B1 招待で入る呼びに持ち主を渡さない', ['P4'], [[GT, "{ p_way: 'invite', p_room_no: null, p_key: token, p_pass: null, p_name: null }, me.id)", "{ p_way: 'invite', p_room_no: null, p_key: token, p_pass: null, p_name: null })"]]],
+  ['B1 近くへ出すが返しを返さない（呼び元が落ちる）', ['P5b'], [[GT, "async function nearPut(rid, pos, uid = me.id) {\n  if (otherHere(uid)) return nearFail({ ok: false, err: 'net' });", 'async function nearPut(rid, pos, uid = me.id) {\n  if (otherHere(uid)) return;']]],
+  ['B1 リーグに戻ると必ず一覧を作り直す（打った名前が消える）', ['P6'], [[GL, '!(ldel && rooms.has(ldel.rid))) { loadAll(); return; }', 'true) { loadAll(); return; }'], [GL, 'if (![...rooms.values()].some((x) => x.redit) && ', 'if (']]],
+  ['B1 リーグに戻ると作る頁も閉じる', ['P9'], [[GL, "async function pageBack() {\n  if (!$('vForm').hidden) return;\n", 'async function pageBack() {\n']]],
+  ['B1 リーグの保存の頭で見ない', ['P10'], [[GL, B1H('async function submit() {'), B1N('async function submit() {')]]],
+  ['B1 リーグ消すの持ち主なし', ['P7'], [[GL, B1H('async function sendDel() {'), 'async function sendDel() {\n  const uid = null;\n']]],
+  ['B1 部屋ができた後 釦が押せないまま', ['P9b'], [[GL, '    renderFormMsg(); // 続きが案内で止まっても釦は押せる形に戻す\n', '']]],
+  ['B1 一覧の読みに持ち主を渡さない', ['P11'], [[GL, 'p_limit: 50 }, me.id)', 'p_limit: 50 })']]],
 ];
 (async () => {
   const st = await import(pathToFileURL(path.join(ROOT, 'lib/room-state.mjs')).href);

@@ -99,8 +99,9 @@ export function ownerFetch(input, init) {
   return fetch(input, { ...init, headers: h });
 }
 const isOther = (r) => !!(r && r.data && typeof r.data === 'object' && r.data.other === true && r.data.err === 'mj_session');
-/* 案内を出す頁は1つ：{as, back, relogin}。頁が替わったら ownerPage（null か次の頁）＝案内も外す＝古い頁の遅い返しで別の人の部屋を塞がない */
+/* 案内を出す頁は1つ：{as, back, relogin, txt?（部屋の外の頁の文・決まった字だけ）}。頁が替わったら ownerPage（null か次の頁）＝案内も外す＝古い頁の遅い返しで別の人の部屋を塞がない */
 let ownerHost = null, cover = null;
+export const OWNER_TXT = 'この画面は、前にログインしていた人の画面です。元の人で続けると、入れた内容はそのまま残ります。ホームへ行くと消えます。'; // UNSENT-OWNER-B1：対局の頁・リーグの頁
 export function ownerPage(host) { coverOff(); ownerHost = host || null; }
 const covered = (as) => !!(cover && ownerHost && ownerHost.as === as);
 /* 印を書く前に見る（offline() と同じ所）：端末にログインしている人が持ち主と違えば案内を出して true */
@@ -124,7 +125,7 @@ function coverOn(as) {
   box.id = 'ownCover'; box.className = 'own-cover';
   box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'ownTitle');
   box.innerHTML = '<div class="own-card"><p class="own-ttl" id="ownTitle">別の人でログインしています</p>'
-    + '<p class="own-txt">まだ送っていない点は、この端末に残っています。打ちかけの点は、元の人で続けると残り、ホームへ行くと消えます。</p>'
+    + '<p class="own-txt">' + (ownerHost.txt || 'まだ送っていない点は、この端末に残っています。打ちかけの点は、元の人で続けると残り、ホームへ行くと消えます。') + '</p>'
     + '<button type="button" class="btn btn-main" id="ownGo">元の人で続ける</button><button type="button" class="btn btn-line" id="ownHome">ホームへ</button></div>';
   const under = [...document.body.children].filter((n) => !n.inert && !n.matches('script,style,.login-ov,.nm-gate,.mj-swband'));
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); // 鍵盤をしまう

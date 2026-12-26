@@ -6,7 +6,7 @@
  *       mj_room_join(p_way 'name'|'url', p_room_no null, p_key, p_pass, p_name)・番号の道 'pass' は近くの対局の［入る］だけ（NEARBY v3.6）
  * ★送り直しは同じ op_id と同じ token で★（返事が切れても部屋を2つ作らない・token が変わると mismatch）。
  */
-import { needLogin, showLogin, rpc, ownerPage, errText, rememberRoom, patchRoom, myRooms, roomUrl, $, esc, uuid } from './gamen-core.mjs';
+import { needLogin, showLogin, rpc, ownerPage, otherHere, OWNER_TXT, errText, rememberRoom, patchRoom, myRooms, roomUrl, $, esc, uuid } from './gamen-core.mjs';
 import { rulesOk, defaultRules } from '../lib/rules.mjs';
 import { setBack, fitBar, backTap, histBack } from './appbar.mjs'; // 4j：‹戻る と題を重ねない
 import { mountRules, ruleKeyErr } from './gamen-rules.mjs';
@@ -47,7 +47,7 @@ function obi(msg, kind) {
 function busy(btn, on) { btn.disabled = on; btn.setAttribute('aria-busy', on ? 'true' : 'false'); }
 
 /* ── 作る ── */
-const PENDING = () => 'mj-pending-create:' + me.id;
+const PENDING = (uid = me.id) => 'mj-pending-create:' + uid;
 function nameAndPass() {
   if (makeKind === 'solo') return { name: null, pass: null };
   const name = $('cName').value.trim();
@@ -57,6 +57,8 @@ function nameAndPass() {
   return { name, pass };
 }
 async function goRules(kind) {
+  const uid = me.id;
+  if (otherHere(uid)) return; // UNSENT-OWNER-B1：別の人がログインしている間は、印も釦も動かさず案内だけ
   makeKind = kind;
   $('cErr0').textContent = '';
   const np = nameAndPass();
@@ -72,13 +74,14 @@ async function goRules(kind) {
   show('vRules');
   let timer;
   const res = await Promise.race([
-    rpc('mj_my_rules', {}),
+    rpc('mj_my_rules', {}, uid),
     new Promise((ok) => { timer = setTimeout(() => ok({ ok: false, err: 'timeout' }), MEMO_MS); }),
   ]);
   clearTimeout(timer);
   if (seq !== readSeq) return; // 後から来た古い返し
   busy(btn, false);
   if ($('vRules').hidden) { rulesCtl = null; return; } // 読み中に別の画面へ移った＝引き戻さない（次に入った時に読み直す）
+  if (otherHere(uid)) { rulesCtl = null; return; } // UNSENT-OWNER-B1：断られた読みから既定のルールを組まない（戻った時に pageBack が読み直す）
   const st = pickStart(res);
   const n = st.players, c = st.combo; // yon3：組（'4'|'3'|'4y'）で開く
   const memo = () => { $('cMemo').hidden = false; }; // 黙らない（読めない／崩れた覚え）
@@ -93,6 +96,8 @@ async function createSecrets(name, token) {
   return name === null ? { url_token_hash: h } : { url_token_hash: h, url_token: token };
 }
 async function doCreate() {
+  const uid = me.id;
+  if (otherHere(uid)) return; // UNSENT-OWNER-B1：別の人がログインしている間は、印も釦も動かさず案内だけ
   const btn = $('btnCreate');
   $('cErr').textContent = '';
   const np = nameAndPass();
@@ -114,25 +119,26 @@ async function doCreate() {
   try { p = JSON.parse(localStorage.getItem(PENDING()) || 'null'); } catch { p = null; }
   if (!p || p.bodyH !== bodyH) { p = { op_id: uuid(), token: newToken(), bodyH }; localStorage.setItem(PENDING(), JSON.stringify(p)); }
   busy(btn, true);
-  const res = await rpc('mj_room_create', { p_op_id: p.op_id, p_name: name, p_pass: pass, p_rules: rules, p_secrets: await createSecrets(name, p.token) });
+  const res = await rpc('mj_room_create', { p_op_id: p.op_id, p_name: name, p_pass: pass, p_rules: rules, p_secrets: await createSecrets(name, p.token) }, uid);
   busy(btn, false);
   if (!res.ok) {
     if (res.err === 'mj_session') { relogin(doCreate); return; }
     // 同じ op と token で送り直しても同じ返しになる物は印を消す（消さないと詰まる・dup／gone＝gamen_b3a_sadame v1.1）
-    if (['bad', 'common', 'range', 'mismatch', 'mj_op_other_user', 'dup', 'gone'].includes(res.err)) localStorage.removeItem(PENDING());
+    if (['bad', 'common', 'range', 'mismatch', 'mj_op_other_user', 'dup', 'gone'].includes(res.err)) localStorage.removeItem(PENDING(uid));
     $('cErr').textContent = res.err === 'range' && res.key ? ruleKeyErr(res.key) : errText(res, 'create');
     return;
   }
-  localStorage.removeItem(PENDING());
+  localStorage.removeItem(PENDING(uid));
   // rules＝倉庫の既定で埋めた形（倉庫の mj_read が来るまで、作った端末だけが部屋のルールを持つ）
   const solo = res.kind === 'solo';
   const room = { room_id: res.room_id, kind: solo ? 'solo' : 'shared', name: solo ? '対局' : name, role: 'kan', owner: true, token: solo ? undefined : p.token, channel_key: res.channel_key, rules: rulesOk(rules).rules };
-  rememberRoom(me.id, room);
-  markSynced(me.id, room.room_id); // 作った時の写しは空＝倉庫と同じ（2d の印・2d より前の写しと分ける）・他の端末の rules は openRoom の mj_read で控えに入る
+  rememberRoom(uid, room);
+  markSynced(uid, room.room_id); // 作った時の写しは空＝倉庫と同じ（2d の印・2d より前の写しと分ける）・他の端末の rules は openRoom の mj_read で控えに入る
+  if (me.id !== uid) return; // 返しを待つ間に別の人の画面になった（部屋は元の人の控えに入れた）
   lastMade = { body, room };
   if (posP && !solo) { // 作れた画面を先に出す（場所を待たせない）・置けなかった字は部屋の頁で1回
     nearAfter = null;
-    posP.then((pos) => (pos.ok ? nearPut(room.room_id, pos) : { ok: false, msg: nearErr(pos) })).then((r) => { if (!r.ok && r.msg) nearAfter = { rid: room.room_id, msg: r.msg }; });
+    posP.then((pos) => (pos.ok ? nearPut(room.room_id, pos, uid) : { ok: false, msg: nearErr(pos) })).then((r) => { if (!r.ok && r.msg) nearAfter = { rid: room.room_id, msg: r.msg }; });
   }
   reread = true; // 次の作りで覚えを読み直す（rulesCtl は残す＝‹ で戻っても押せる）
   made(room, pass);
@@ -142,6 +148,7 @@ function made(room, pass) { if (room.kind === 'solo') openRoom(room.room_id); el
 /* pass あり＝作った直後（‹ ルール設定・［この設定で対局を始める］）／pass なし＝対局の［ルール］の下から（‹ 対局・［対局に戻る］）。title＝SHARE §2-3 の［共有］から（題「共有」） */
 function showMade(room, pass, title, lid) {
   leaveRoom(); // SHARE v2.1：部屋の頁から［共有］で来た時、部屋の頁の読み・描き直しを止める（止めないと題が「対局」に戻る）。［対局に戻る］で openRoom が開き直す
+  pageHost(); // UNSENT-OWNER-B1：部屋から同じ頁へ戻る道はここだけ
   // LGSHARE（12-13 司さん）：リーグから（lid）・隠れたリーグの部屋は、部屋の名とパスを出さずリーグの名だけ（URL にリーグが付く＝パスは要らない）
   const lgN = pass ? null : lid ? (leagueNameOf(me.id, lid) || lgNameOfRoom(me.id, room) || (room.name || '').replace(/ [0-9a-f]{5}$/, '')) : lgNameOfRoom(me.id, room);
   const shown = lgN || room.name || '';
@@ -177,6 +184,8 @@ function showMade(room, pass, title, lid) {
 const PSHARE = (rid) => 'mj-pshare:' + me.id + ':' + rid;
 export { shareName }; // LGNOROOM：lib/share-pass.mjs へ移した（リーグの隠れた部屋と同じ物）
 async function doShare(room, again, near) { // near＝NEARBY の部屋なし［近くの人に出す］（名は秒まで・通ったら true を返し「部屋ができた」へ飛ばない）
+  const uid = me.id;
+  if (otherHere(uid)) return ''; // UNSENT-OWNER-B1：別の人がログインしている間は、印も釦も動かさず案内だけ
   const rid = room.room_id;
   let p = null;
   try { p = JSON.parse(localStorage.getItem(PSHARE(rid)) || 'null'); } catch { p = null; }
@@ -184,7 +193,7 @@ async function doShare(room, again, near) { // near＝NEARBY の部屋なし［�
     p = { op_id: uuid(), token: newToken(), name: near ? shareNameSec(new Date()) : shareName(new Date()) };
     localStorage.setItem(PSHARE(rid), JSON.stringify(p));
   }
-  const res = await rpc('mj_write', { p_room_id: rid, p_op_id: p.op_id, p_ops: [{ op: 'room_share', name: p.name, pass: await sharePass(p.token), url_token: p.token, url_token_hash: await tokenHash(p.token) }] });
+  const res = await rpc('mj_write', { p_room_id: rid, p_op_id: p.op_id, p_ops: [{ op: 'room_share', name: p.name, pass: await sharePass(p.token), url_token: p.token, url_token_hash: await tokenHash(p.token) }] }, uid);
   const e = res.err, at = res.at || res.what;
   if (res.ok === true) {
     localStorage.removeItem(PSHARE(rid));
@@ -215,6 +224,8 @@ export function qrSvg(text) {
 
 /* ── 入る（部屋名＋パス）＝パスは空かだけ見る（古い部屋の英字・4字以上も倉庫が受ける・鍵盤は数字に絞らない） ── */
 async function doJoin() {
+  const uid = me.id;
+  if (otherHere(uid)) return; // UNSENT-OWNER-B1：別の人がログインしている間は、印も釦も動かさず案内だけ
   const btn = $('btnJoin');
   $('jErr').textContent = '';
   const name = $('jName').value.trim();
@@ -222,7 +233,7 @@ async function doJoin() {
   if (!name) { $('jErr').textContent = '部屋名を入れてください。'; return; }
   if (!pass) { $('jErr').textContent = 'パスを入れてください。'; return; }
   busy(btn, true);
-  const res = await rpc('mj_room_join', { p_way: 'name', p_room_no: null, p_key: null, p_pass: pass, p_name: name });
+  const res = await rpc('mj_room_join', { p_way: 'name', p_room_no: null, p_key: null, p_pass: pass, p_name: name }, uid);
   busy(btn, false);
   if (!res.ok) {
     if (res.err === 'mj_session') { relogin(doJoin); return; }
@@ -247,8 +258,9 @@ function nearFail(res, def) {
   if (res.err === 'bad' && (res.what === 'league' || res.at === 'league')) return { ok: false, msg: 'この部屋は近くの人に出せません（部屋名を変えると出せます）。' }; // 隠れたリーグの名の形に当たる普通の部屋
   return { ok: false, msg: nearErr(res) || def || errText(res) };
 }
-async function nearPut(rid, pos) {
-  const res = await rpc('mj_near_set', { p_room: rid, p_lat: pos.lat, p_lng: pos.lng });
+async function nearPut(rid, pos, uid = me.id) {
+  if (otherHere(uid)) return nearFail({ ok: false, err: 'net' }); // UNSENT-OWNER-B1
+  const res = await rpc('mj_near_set', { p_room: rid, p_lat: pos.lat, p_lng: pos.lng }, uid);
   return res.ok ? { ok: true } : nearFail(res);
 }
 async function nearOn(room, pos0) {
@@ -263,7 +275,9 @@ async function nearOn(room, pos0) {
   return r;
 }
 async function nearOff(room) {
-  const res = await rpc('mj_near_off', { p_room: room.room_id });
+  const uid = me.id;
+  if (otherHere(uid)) return nearFail({ ok: false, err: 'net' }); // UNSENT-OWNER-B1
+  const res = await rpc('mj_near_off', { p_room: room.room_id }, uid);
   if (res.ok) return { ok: true };
   if (res.err === 'mj_session') { relogin(() => {}); return { ok: false, msg: '' }; }
   return { ok: false, msg: '消せませんでした。もう一度押してください。' };
@@ -282,13 +296,15 @@ function nearJoinShow(no, name) {
   bar({ back: 'ホーム', title: name || '近くの対局' });
 }
 async function doNearJoin() {
+  const uid = me.id;
+  if (otherHere(uid)) return; // UNSENT-OWNER-B1：別の人がログインしている間は、印も釦も動かさず案内だけ
   if (!nearQ) return;
   const btn = $('btnNearJoin');
   $('nErr').textContent = '';
   const pass = $('nPass').value.normalize('NFKC').trim();
   if (!pass) { $('nErr').textContent = 'パスを入れてください。'; return; }
   busy(btn, true);
-  const res = await rpc('mj_room_join', { p_way: 'pass', p_room_no: nearQ.no, p_key: null, p_pass: pass, p_name: null });
+  const res = await rpc('mj_room_join', { p_way: 'pass', p_room_no: nearQ.no, p_key: null, p_pass: pass, p_name: null }, uid);
   busy(btn, false);
   if (!res.ok) {
     if (res.err === 'mj_session') { relogin(doNearJoin); return; }
@@ -309,7 +325,7 @@ async function inviteJoin(token) {
   show('vUrlJoin');
   $('uErr').textContent = '';
   $('btnUrlRetry').hidden = true;
-  const res = await rpc('mj_room_join', { p_way: 'invite', p_room_no: null, p_key: token, p_pass: null, p_name: null });
+  const res = await rpc('mj_room_join', { p_way: 'invite', p_room_no: null, p_key: token, p_pass: null, p_name: null }, me.id);
   if (!res.ok) {
     if (res.err === 'mj_session') { relogin(() => inviteJoin(token)); return; }
     $('uMsg').textContent = '入れませんでした。';
@@ -334,7 +350,7 @@ async function urlJoin(token, lid) {
   show('vUrlJoin');
   $('uErr').textContent = '';
   $('btnUrlRetry').hidden = true;
-  const res = await rpc('mj_room_join', { p_way: 'url', p_room_no: null, p_key: token, p_pass: null, p_name: null });
+  const res = await rpc('mj_room_join', { p_way: 'url', p_room_no: null, p_key: token, p_pass: null, p_name: null }, me.id);
   if (!res.ok) {
     if (res.err === 'mj_session') { relogin(() => urlJoin(token, lid)); return; }
     $('uMsg').textContent = '入れませんでした。';
@@ -472,9 +488,12 @@ function relogin(next) {
     if (same) next(); else start(u);
   });
 }
+/* UNSENT-OWNER-B1：部屋の外の画面の案内。戻った時は、読みが断られたルールだけ読み直す（打った物には触らない） */
+function pageBack() { if (!$('vRules').hidden && !rulesCtl) goRules(makeKind); }
+function pageHost() { ownerPage({ as: me.id, relogin, txt: OWNER_TXT, back: pageBack }); }
 function start(user) {
-  ownerPage(null); // UNSENT-OWNER-A：前の人の部屋の案内を外す
   me = user;
+  pageHost(); // 前の人の案内はここで外れる
   obi('');
   const ent = urlEntry(location.pathname, location.hash, location.search);
   if (ent.kind === 'invite') { inviteJoin(ent.token); return; } // ID-TSUNAGU §3：/r/#i=（入った後は openRoom が URL を ?room= に替える＝ハッシュは残らない）
