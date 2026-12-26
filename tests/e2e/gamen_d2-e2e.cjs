@@ -746,7 +746,8 @@ async function run(br, port) {
       ok('T16 HISTMINE 座っていない卓（卓2）の札も回戦の表（左右の頁）も出さない', JSON.stringify((await tabs(P.pg)).map((x) => x.tid)) === JSON.stringify([T(81)]) && JSON.stringify(ktM) === JSON.stringify(['卓1']), [await tabs(P.pg), ktM]);
       ok('T16 HISTMINE 日を選ぶ・対局履歴の釦を出さない', !(await has(P.pg, '#rDay')) && !(await has(P.pg, '#rRireki')), [await has(P.pg, '#rDay'), await has(P.pg, '#rRireki')]);
       ok('T16 HISTMINE 表の列＝その半荘に座った4人・計＝その半荘の点', (await P.pg.$$eval('#vRoom .r-hyou thead th', (a) => a.length)) === 5, await P.pg.$$eval('#vRoom .r-hyou thead th', (a) => a.map((x) => x.textContent)));
-      ok('T16 HISTMINE 表の下の ± の札・✓合計0 を出さない（札は卓の全部＝座っていない人が出る・12-14 本物の絵）', !(await has(P.pg, '#vRoom .r-mado')) && !(await has(P.pg, '#vRoom .r-check.ok')), [await has(P.pg, '#vRoom .r-mado'), await has(P.pg, '#vRoom .r-check.ok')]);
+      const madoM = await P.pg.$$eval('#vRoom .r-mado .r-w-name', (a) => a.length); // HOMEHIST-A（12-26 司さん「消すなやそこに合計点がでるような作りやろが」）：札は出す・人はその半荘に座った4人だけ
+      ok('T16 HOMEHIST-A リーグ：札が在る・座っていない人は出さない（4人）・✓合計0 と［精算を見る］は出さない・この卓だけの字', madoM === 4 && !(await has(P.pg, '#vRoom .r-check.ok')) && !(await has(P.pg, '#rSeisan')) && (await txt(P.pg, '#rMineLg')) === 'この卓だけの合計です' && (await has(P.pg, '#rMineBu')), [madoM, await txt(P.pg, '#rMineLg'), await has(P.pg, '#rMineBu')]);
       await P.pg.reload(); await P.pg.waitForSelector('#rTaku [data-tk]'); await waitFor(async () => ((await txt(P.pg, '#vRoom')) || '').includes('44,100'), 6000); await sleep(400);
       ok('T16 HISTMINE 読み直しても hs が URL に残り同じ中身', new URL(P.pg.url()).searchParams.get('hs') === U(1643) && !((await txt(P.pg, '#vRoom')) || '').includes('44,300'), P.pg.url());
       const Q = await device('Q16', 'u1', {});
@@ -757,6 +758,38 @@ async function run(br, port) {
       await R.pg.goto(`http://127.0.0.1:${port}/taikyoku.html?room=r16m&league=${LID}&view=1&sid=${MS[0]}&tid=${T(81)}&hs=${U(1643)}`);
       await R.pg.waitForSelector('#rTaku [data-tk]'); await waitFor(async () => ((await txt(R.pg, '#vRoom')) || '').includes('44,300'), 6000); await sleep(400);
       ok('T16 HISTMINE from=hist でない（リーグの内容）は hs を見ない＝卓の全部', ((await txt(R.pg, '#vRoom')) || '').includes('44,100') && (await tabs(R.pg)).length === 2, await tabs(R.pg));
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
+    // T18 HOMEHIST-A（homehist_a_sadame §4）：戦績・対局履歴から開いた対局の札＝合計・ポイント・祝儀など。期待値は手計算（45,000＝15+20+20＝+55.0・35,000＝+45.0・1pt=100）
+    if (want('T18')) try { NM = 'T18';
+      const RA = RL.rulesOk({ ...RULES, rate: 100, chip_pt10: null, shugi_pt10: 50 }).rules;
+      const c1 = [45000, 30000, 15000, 10000], c2 = [35000, 30000, 20000, 15000], P4 = M.slice(0, 4);
+      const ex = (tid, a, b) => [[0, a], [1, b]].map(([i, x]) => ({ op: 'extra_set', table_id: tid, member_id: M[i], kind: 'shugi', value: x, base_version: 0 }));
+      const card = async (key, n, r0, r2, e1, e2, hsN) => {
+        const rid = 'r18' + key, sid = U(1800 + n), t1 = U(1810 + n), t2 = U(1820 + n), h1 = U(1830 + n), h2 = U(1840 + n);
+        mkRoom(rid); DB.get(rid).rules = r0;
+        seed(rid, [{ op: 'session_add', session_id: sid, date: '2026-11-21', rate: r0.rate }, tb(t1, sid, '卓1'), seats(t1, P4), H(h1, t1, P4, c1), ...e1.length ? ex(t1, ...e1) : []]);
+        if (r2) seed(rid, [{ op: 'table_rules', table_id: t1, new_table_id: t2, rules: r2 }, seats(t2, P4), H(h2, t2, P4, c2), ...e2.length ? ex(t2, ...e2) : []]);
+        const D = await device('D18' + key, 'u1', {});
+        await D.pg.goto(`http://127.0.0.1:${port}/taikyoku.html?room=${rid}&view=1&sid=${sid}&tid=${t1}&from=hist&sk=x&hs=${encodeURIComponent([h1, ...(r2 && hsN !== 1 ? [h2] : [])].join(','))}`);
+        await waitFor(async () => ((await txt(D.pg, '#vRoom')) || '').includes('45,000'), 8000); await sleep(400);
+        return D.pg.evaluate(() => { const q = (r, c) => { const e = r.querySelector(c); return e ? e.textContent.replace(/\s+/g, '').replace(/−/g, '-') : null; }; const v = document.querySelector('#vRoom'); const w = v.querySelector('.r-mado .r-w');
+          return { n: v.querySelectorAll('.r-mado .r-w').length, big: w && q(w, '.r-w-big'), han: w && q(w, '.r-w-han .r-w-sv'), ex: w && q(w, '.r-w-ex .r-w-sv'), cnt: w && q(w, '.r-cnt'), k: w && q(w, '.r-w-k'), split: w && q(w, '.r-w-split'), bu: !!v.querySelector('#rMineBu'), lg: !!v.querySelector('#rMineLg'), bad: q(v, '.r-check.bad'), pm: v.querySelectorAll('.r-pm').length, okc: !!v.querySelector('.r-check.ok') }; });
+      };
+      const is = (o, w) => Object.entries(w).every(([k, x]) => (typeof x === 'string' ? (o[k] || '').replace('+', '') === x : o[k] === x));
+      const a = await card('a', 1, RA, null, [5, -5], []);
+      ok('T18 祝儀+5枚（5pt）＝合計8,000・ポイント5,500・祝儀など2,500・5枚・1枚＝500・± と ✓ は無い', is(a, { n: 4, big: '8,000', han: '5,500', ex: '2,500', cnt: '5', k: '祝儀1枚＝500', split: null, bu: false, lg: false, bad: null, pm: 0, okc: false }), a);
+      const b = await card('b', 2, RL.rulesOk({ ...RA, shugi_pt10: null }).rules, null, [], []);
+      ok('T18 祝儀を使わない対局でも札は消えない＝合計5,500・ポイント5,500・祝儀など0', is(b, { n: 4, big: '5,500', han: '5,500', ex: '0', cnt: null, bad: null }), b);
+      const c = await card('c', 3, RA, RL.rulesOk({ ...RA, shugi_pt10: 100 }).rules, [5, -5], [3, -3]);
+      ok('T18 途中で祝儀5pt→10pt＝合計15,500・祝儀など5,500・8枚（最後の部の3枚でない）・1枚＝は出さない', is(c, { big: '15,500', han: '10,000', ex: '5,500', cnt: '8', k: '祝儀', split: null, bu: false }), c);
+      const d = await card('d', 4, RA, RL.rulesOk({ ...RA, shugi_pt10: null }).rules, [5, -5], []);
+      ok('T18 途中で祝儀なしへ＝合計12,500・祝儀など2,500・5枚の行が残る', is(d, { big: '12,500', han: '10,000', ex: '2,500', cnt: '5', k: '祝儀' }), d);
+      const e = await card('e', 5, RA, RL.rulesOk({ ...RA, rate: null }).rules, [5, -5], [3, -3]);
+      ok('T18 途中でレートなしへ＝合計140.0pt・レートあり8,000／なし60.0pt', is(e, { big: '140.0pt', cnt: '8' }) && (e.split || '').replace(/\+/g, '') === 'レートありの回8,000・レートなしの回60.0pt', e);
+      const g = await card('g', 6, RL.rulesOk({ ...RA, rate: null }).rules, RA, [5, -5], [3, -3]);
+      ok('T18 レートなしから100へ＝合計6,000・レートあり6,000／なし80.0pt', is(g, { big: '6,000' }) && (g.split || '').replace(/\+/g, '') === 'レートありの回6,000・レートなしの回80.0pt', g);
+      const h = await card('h', 7, RA, RL.rulesOk({ ...RA, shugi_pt10: 100 }).rules, [5, -5], [3, -2], 1);
+      ok('T18 一部の回だけ＝注が出る・祝儀が1枚合わない＝訳の字が出る（✓ は無い）', h.bu === true && (h.bad || '').includes('祝儀の合計が') && h.okc === false, h);
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
     // T17 LGSHARE（12-13 司さん「リーグの共有が別の部屋みたいに見える」）：リーグの卓の［共有］＝見出し「リーグ名」・リーグの名・パスの行なし・URL に ?league=（隠れた部屋もふつうの部屋も）
     if (want('T17')) try { NM = 'T17';
@@ -841,7 +874,11 @@ const MUT = [
   { file: G, from: '{ if (!MINE) return true; const ids', to: '{ return true; const ids', name: 'HISTMINE 座っていない卓の札も出す（T16）', only: 'T16' },
   { file: G, from: "    if (!VIEW || !LG || MINE) return '';", to: "    if (!VIEW || !LG) return '';", name: 'HISTMINE 日を選ぶを出す（T16）', only: 'T16' },
   { file: G, from: "(!MINE || r.liveIds.some((id) => MINE.has(id)))", to: 'true', name: 'HISTMINE 回戦の横に座っていない卓の釦も出す（T16）', only: 'T16' },
-  { file: G, from: '    if (!MINE && (v.windows.length || v.seatPeople.length)) h += renderWindows(v);', to: '    if ((v.windows.length || v.seatPeople.length)) h += renderWindows(v);', name: 'HISTMINE 表の下の札を出す（T16）', only: 'T16' },
+  { file: G, from: '    if (MINE && v.windows.length) h += mineMadoHtml(v);', to: '', name: 'HOMEHIST-A 開いた対局の札を消す（T18）', only: 'T18' },
+  { file: G, from: 'v.windows.filter((w) => on.has(w.member_id)).map', to: 'v.windows.map', name: 'HOMEHIST-A 座っていない人の札も出す（T16）', only: 'T16' },
+  { file: G, from: 'o[kind] = ws.reduce((a, [, x]) => addS(a, x[kind] || 0), 0);', to: 'o[kind] = w[kind];', name: 'HOMEHIST-A 枚数を最後の部だけにする（T18）', only: 'T18' },
+  { file: G, from: 'if (mix) o.split =', to: 'if (false) o.split =', name: 'HOMEHIST-A「レートありの回」の行を落とす（T18）', only: 'T18' },
+  { file: G, from: "(chk.includes('r-check bad') ? chk : '')", to: "''", name: 'HOMEHIST-A 合わない訳を出さない（T18）', only: 'T18' },
   { file: 'js/gamen-taikyoku.mjs', from: " + vq('sk') + vq('hs') :", to: " + vq('sk') :", name: 'HISTMINE replaceState で hs を落とす（T16）', only: 'T16' },
 ];
 (async () => {
