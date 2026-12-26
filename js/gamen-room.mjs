@@ -1472,18 +1472,15 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const total10 = Object.fromEntries(people.map((p) => [p.member_id, rows.reduce((a, x) => (x.ok && !x.voided && x.by[p.member_id] && x.by[p.member_id].pt10 !== null ? a + x.by[p.member_id].pt10 : a), 0)]));
     return { ...v, rows, people, total10, seatPeople: [] };
   }
-  /* HOMEHIST-A（homehist_a_sadame v4 §4）：開いた対局（MINE）の札。人＝出ている回の人だけ・額（big・hanBig）は chainView のまま＝新しく計算しない。
+  /* HOMEHIST-A（homehist_a_sadame v6 §4）：開いた対局（MINE）の札。人＝出ている回の人だけ・額（big・hanBig）は chainView のまま＝新しく計算しない。
    *   枚数と used は chainView では最後の部（ルール変更の後）の分だけ＝ここは部の和・どれかの部で使っていれば行を出す。
    *   split＝レートの在る部と無い部が混ざる鎖だけ：レートありの回の和（点）と無しの回の和（pt）{ ten, pt10 }＝「精算」とは呼ばない（対局前の得点・別の卓で本当の精算と違う） */
   function mineWinV(v) {
     const parts = v.parts || [v], on = new Set(mineV(v).people.map((p) => p.member_id));
-    const used = { ...v.used }, perHide = {};
-    for (const { kind } of KINDS) {
-      used[kind] = parts.some((p) => p.used[kind]);
-      const pers = parts.map((p) => (p.used[kind] ? p.rules[kind + '_pt10'] : null));
-      perHide[kind] = pers.some((x) => x === null || x !== pers[0]);
-    }
-    const live = parts.filter((p) => p.rows.length || p.windows.some((x) => x.pt10 !== 0)); // 半荘も枚も無い部（ルールを入れ直しただけ）は混ざりに数えない
+    const used = { ...v.used };
+    for (const { kind } of KINDS) used[kind] = parts.some((p) => p.used[kind]);
+    const perHide = parts.length > 1; // 途中でルールを変えた対局＝1枚の額は部ごとに違い得る（pt・レート）＝「1枚＝」を出さない
+    const live = parts.filter((p) => p.rows.some((x) => x.ok && !x.voided) || p.windows.some((x) => x.pt10 !== 0)); // 半荘も枚も無い部（ルールを入れ直しただけ）は混ざりに数えない
     const mix = live.some((p) => p.rate !== null) && live.some((p) => p.rate === null);
     const windows = v.windows.filter((w) => on.has(w.member_id)).map((w) => {
       const ws = parts.map((p) => [p, p.windows.find((x) => x.member_id === w.member_id)]).filter((x) => x[1]);
@@ -2084,7 +2081,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       for (const { kind, label } of KINDS) {
         if (!v.used[kind]) continue;
         const per = perOf(v, kind);
-        h += '<div class="r-w-k">' + label + (v.perHide && v.perHide[kind] ? '' : '<span>1枚＝' + unit(per) + '</span>') + '</div><div class="r-w-row"><span class="r-w-pmg">' + // LGCHIPALL：［−］数［＋］は1つの塊（280 で［＋］だけ次の行へ落ちない）・入らない時は数の字を縮める（fitNums '.r-cnt'）
+        h += '<div class="r-w-k">' + label + (v.perHide ? '' : '<span>1枚＝' + unit(per) + '</span>') + '</div><div class="r-w-row"><span class="r-w-pmg">' + // LGCHIPALL：［−］数［＋］は1つの塊（280 で［＋］だけ次の行へ落ちない）・入らない時は数の字を縮める（fitNums '.r-cnt'）
           (shut() ? '' : '<button class="r-pm" data-m="' + esc(w.member_id) + '" data-k="' + kind + '" data-a="-1"' + pmOff + ' aria-label="' + esc(w.name) + 'の' + label + 'を減らす">−</button>') + // 終えた部屋は［−］［＋］を出さない
           '<span class="r-cnt">' + fmtCnt(w[kind]) + '</span>' +
           (shut() ? '' : '<button class="r-pm" data-m="' + esc(w.member_id) + '" data-k="' + kind + '" data-a="1"' + pmOff + ' aria-label="' + esc(w.name) + 'の' + label + 'を増やす">＋</button>') + '</span></div>'; // CHIPUCHIWAKE 直し2（12-14 司さん「赤丸のところいらんやろ」）：［−］［＋］の横の額は出さない（祝儀などの行が持つ）

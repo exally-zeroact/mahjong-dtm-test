@@ -785,9 +785,11 @@ async function run(br, port) {
       const d = await card('d', 4, RA, RL.rulesOk({ ...RA, shugi_pt10: null }).rules, [5, -5], []);
       ok('T18 途中で祝儀なしへ＝合計12,500・祝儀など2,500・5枚の行が残る', is(d, { big: '12,500', han: '10,000', ex: '2,500', cnt: '5', k: '祝儀' }), d);
       const e = await card('e', 5, RA, RL.rulesOk({ ...RA, rate: null }).rules, [5, -5], [3, -3]);
-      ok('T18 途中でレートなしへ＝合計140.0pt・レートあり8,000／なし60.0pt', is(e, { big: '140.0pt', cnt: '8' }) && (e.split || '').replace(/\+/g, '') === 'レートありの回8,000・レートなしの回60.0pt', e);
+      ok('T18 途中でレートなしへ＝合計140.0pt・レートあり8,000／なし60.0pt', is(e, { big: '140.0pt', cnt: '8', k: '祝儀' }) && (e.split || '').replace(/\+/g, '') === 'レートありの回8,000・レートなしの回60.0pt', e);
       const g = await card('g', 6, RL.rulesOk({ ...RA, rate: null }).rules, RA, [5, -5], [3, -3]);
-      ok('T18 レートなしから100へ＝合計6,000・レートあり6,000／なし80.0pt', is(g, { big: '6,000' }) && (g.split || '').replace(/\+/g, '') === 'レートありの回6,000・レートなしの回80.0pt', g);
+      ok('T18 レートなしから100へ＝合計6,000・レートあり6,000／なし80.0pt', is(g, { big: '6,000', cnt: '8', k: '祝儀' }) && (g.split || '').replace(/\+/g, '') === 'レートありの回6,000・レートなしの回80.0pt', g);
+      const i = await card('i', 8, RA, RL.rulesOk({ ...RA, rate: 50 }).rules, [5, -5], [3, -3]); // 5,500＋45.0×50＝7,750・5枚×500＋3枚×250＝3,250
+      ok('T18 途中でレート100→50（祝儀の pt は同じ）＝合計11,000・祝儀など3,250・8枚・1枚＝は出さない', is(i, { big: '11,000', han: '7,750', ex: '3,250', cnt: '8', k: '祝儀', split: null }), i);
       const h = await card('h', 7, RA, RL.rulesOk({ ...RA, shugi_pt10: 100 }).rules, [5, -5], [3, -2], 1);
       ok('T18 一部の回だけ＝注が出る・祝儀が1枚合わない＝訳の字が出る（✓ は無い）', h.bu === true && (h.bad || '').includes('祝儀の合計が') && h.okc === false, h);
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
@@ -877,6 +879,7 @@ const MUT = [
   { file: G, from: '    if (MINE && v.windows.length) h += mineMadoHtml(v);', to: '', name: 'HOMEHIST-A 開いた対局の札を消す（T18）', only: 'T18' },
   { file: G, from: 'v.windows.filter((w) => on.has(w.member_id)).map', to: 'v.windows.map', name: 'HOMEHIST-A 座っていない人の札も出す（T16）', only: 'T16' },
   { file: G, from: 'o[kind] = ws.reduce((a, [, x]) => addS(a, x[kind] || 0), 0);', to: 'o[kind] = w[kind];', name: 'HOMEHIST-A 枚数を最後の部だけにする（T18）', only: 'T18' },
+  { file: G, from: 'const perHide = parts.length > 1;', to: 'const perHide = false;', name: 'HOMEHIST-A ルールを変えた対局に「1枚＝」を出す（T18）', only: 'T18' },
   { file: G, from: 'if (mix) o.split =', to: 'if (false) o.split =', name: 'HOMEHIST-A「レートありの回」の行を落とす（T18）', only: 'T18' },
   { file: G, from: "(chk.includes('r-check bad') ? chk : '')", to: "''", name: 'HOMEHIST-A 合わない訳を出さない（T18）', only: 'T18' },
   { file: 'js/gamen-taikyoku.mjs', from: " + vq('sk') + vq('hs') :", to: " + vq('sk') :", name: 'HISTMINE replaceState で hs を落とす（T16）', only: 'T16' },
