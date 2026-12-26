@@ -38,6 +38,7 @@ import { fromMarks, marksFromOrder, sameTie, tapMark, labels } from '../lib/kami
 import { poolMap, seatBusy } from '../lib/read-pool.mjs'; // 4l：倉庫の読みの席（人ごとに同時4本）を踏まない並べ読み
 import { orderCovered } from '../lib/needs-order.mjs'; // A13 §6：保存した人が見た同点の組だけ ton_order が効く
 import { nameKey } from '../lib/name-key.mjs';
+import { lostText, mochiLines } from '../lib/drafts.mjs'; // DRAFTS-PEEK：打ちかけを消さずに字の行にする
 import { leaguesAllOk } from '../lib/list-safe.mjs'; // ONEBAD N5
 import { pickRoomLeague } from '../lib/room-league.mjs'; // LGNOLID
 import { leagueRank, tableChains, tableRank, completeOf } from '../lib/league-rank.mjs'; // D3（d3_sadame v1.3）：リーグの途中経過
@@ -839,7 +840,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   // v8.1 止め1：D は置かない＝描くたびに今の st と lgDone から（lgDone が偽の間は無し）
   const dOf = () => { if (!lgDone) return null; const ds = lgDays(); return ds.length ? ds[ds.length - 1].session_id : null; };
   // v11.1 S2(A)：打ちかけを拾って行にする（拾った物は空にする）。黙って捨てない
-  function grabDrafts() {
+  // peek＝見るだけ（DRAFTS-PEEK）：何も空にせず、供託と対局前の得点の中身も行にする。peek でなければ今まで通り
+  function grabDrafts(peek) {
     const L = [];
     const KN = { chip: 'チップ', shugi: '祝儀', yaki: 'やきとり', tobi: '飛び賞' }; // 4o：知らない kind でも英字を出さない
     if (entry) {
@@ -852,24 +854,25 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
         if (x && Array.isArray(x.cells) && x.cells[i] !== null && x.cells[i] !== undefined && v === boxNum(Number(x.cells[i]))) return; // 直しは変えた箱だけ
         parts.push(nameOf(m) + ' ' + v);
       });
+      if (peek && lostText(entry)) parts.push(lostText(entry));
       if (parts.length) L.push((x ? '直し中の点（' : '') + hanText(entry.tid, entry.hanchan_id || null, entry.no) + '：' + parts.join('・') + (x ? '）' : ''));
-      entry = null;
+      if (!peek) entry = null;
     }
     if (picking) {
       const c = picking.carry || {};
       const parts = Object.keys(c).filter((m) => String(c[m]).trim() !== '').map((m) => nameOf(m) + ' ' + c[m]);
       if (parts.length) L.push(parts.join('・'));
-      picking = null;
+      if (!peek) picking = null;
     }
     if (prefill) {
       const parts = (prefill.seats || []).map((m, i) => (Number.isInteger(prefill.cells[i]) ? nameOf(m) + ' ' + boxNum(prefill.cells[i]) : null)).filter(Boolean);
       if (parts.length) L.push(parts.join('・'));
-      prefill = null;
+      if (!peek) prefill = null;
     }
     if (fixing) {
       const inp = el.querySelector('#sFixV'), v = inp ? String(inp.value).trim() : '';
       if (v) { const t = st.tables.find((y) => y.table_id === fixing.t); L.push('直しかけの枚（' + ((t && t.label) || '卓') + ' ' + nameOf(fixing.m) + ' ' + (KN[fixing.kind] || '') + ' ' + v + '枚）'); }
-      fixing = null;
+      if (!peek) fixing = null;
     }
     if (mochiForm) {
       const lt = st.tables.find((y) => y.table_id === mochiForm.tid);
@@ -880,8 +883,9 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
         const cv0 = mochiCv0(lt);
         if (mochiForm.rate !== (r0 === null || r0 === undefined ? '' : String(r0)) || mochiForm.cv !== (cv0 === undefined ? '' : mochiPtText(cv0)) || mochiForm.adding) diff = true;
       }
-      if (diff) L.push('対局前の得点の打ちかけ');
-      mochiForm = null; mochiOpen = false;
+      if (peek && lt) L.push(...mochiLines(mochiForm, mochiPeople(lt), mochiPtText));
+      else if (diff) L.push('対局前の得点の打ちかけ');
+      if (!peek) { mochiForm = null; mochiOpen = false; }
     }
     return L;
   }
