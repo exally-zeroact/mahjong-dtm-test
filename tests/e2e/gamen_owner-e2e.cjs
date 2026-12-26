@@ -1036,10 +1036,10 @@ async function run(br, only) {
   });
 
   /* ── UNSENT-2TAB：同じ人 B が同じ部屋を2つのタブで開く（t1＝先・t2＝後）。正解は手書き ── */
-  const TABK = 'mj-room-tab:' + OUTR, TTL = '別のタブでこの部屋を開きました', NOW = '今の操作はしていません。';
+  const TABK = 'mj-room-tab:' + OUTR, TABTTL = '別のタブでこの部屋を開きました', NOW = '今の操作はしていません。';
   const writes = (n = 0) => LOG.slice(n).filter((e) => e.fn === 'mj_write').length;
   const second = async (t2, q = '') => { const n = LOG.length; await t2.goto(base + '/taikyoku.html?room=r1' + q); await t2.waitForSelector('#vRoom .r-top'); await waitFor(() => LOG.slice(n).some((e) => e.fn === 'mj_read' && e.st)); await sleep(350); };
-  const cov = async (k, pg, pressed) => { await covered(pg); const t = await txt(pg, '#ownCover'); ok(k + ' 案内', (await txt(pg, '#ownTitle')) === TTL && t.includes('前に入れた点は、この端末に残っています。') && t.includes(NOW) === pressed, t); };
+  const cov = async (k, pg, pressed) => { await covered(pg); const t = await txt(pg, '#ownCover'); ok(k + ' 案内', (await txt(pg, '#ownTitle')) === TABTTL && t.includes('前に入れた点は、この端末に残っています。') && t.includes(NOW) === pressed, t); };
   // W1 A の未送信 ± を後のタブが引き継いで送り、A は送らない。どちらの点も1回ずつ
   await step('W1', async () => {
     const { t1, t2 } = await start(); await hid(t1);

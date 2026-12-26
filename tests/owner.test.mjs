@@ -225,7 +225,7 @@ if (!process.argv.includes('--self-test')) {
     ['別の人の返しを mj_session のまま返す', 'c', '  coverOn(as);\n  return NET_RES();', '  coverOn(as);\n  return r;'],
     ['案内を出さない', 'c', '  coverOn(as);\n  return NET_RES();', '  return NET_RES();'],
     ['案内中も出す', 'c', '  if (as && covered(as)) return NET_RES();\n', ''],
-    ['古い頁の持ち主でも案内', 'c', 'if (cover || !ownerHost || ownerHost.as !== as || ', 'if (cover || !ownerHost || '],
+    ['古い頁の持ち主でも案内', 'c', 'if (cover || !ownerHost || ownerHost.as !== as || typeof', 'if (cover || !ownerHost || typeof'],
     ['otherHere が案内を出さない', 'c', '  coverOn(as);\n  return true;', '  return true;'],
     ['otherHere が案内中を見ない', 'c', '  if (covered(as)) return true;\n', ''],
     ['だれも居ない時も別の人にする', 'c', '  if (!u || u.id === as) return false;', '  if (u && u.id === as) return false;'],
