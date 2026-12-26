@@ -362,6 +362,48 @@ async function run(br, port) {
       const pg2 = await open('T10c', [FX.ra], null, '/senseki.html?sk=zz');
       ok('T10b 居ない鍵＝一覧・URL は /senseki.html', canon(await bar(pg2)) === canon(['‹ ホーム', '戦績']) && (await has(pg2, '#sRank')) && (await pg2.evaluate(() => location.pathname + location.search)) === '/senseki.html', [await bar(pg2), await pg2.evaluate(() => location.href)]);
     });
+    // T20（HOMEHIST-B・homehist_b_sadame v4）ホームの［対局履歴］＝自分の対局を月ごとに。ra＝2026-11-20 レート100（卓1 2回 +60.0pt＝+6,000）・rb＝同じ点の別の部屋を 2026-10-05 レート無しにした物（pt で出す）
+    await step('T20', async () => {
+      const b = clone(FX.ra), r = b.rows[0]; r.room_id = '00000000-0000-4000-8000-0000000000bb'; r.name = '十月の部屋';
+      for (const s of r.st.sessions) { s.date = '2026-10-05'; s.rate = null; }
+      for (const t of r.st.tables) { if (t.rules) t.rules.rate = null; t.rate = null; t.rate_mode = 'none'; }
+      const two = clone(FX.ra); two.rows.push(r);
+      const U0 = '/senseki.html?rireki=1';
+      const at = (pg) => pg.evaluate(() => location.pathname + location.search);
+      const sel = (pg) => pg.evaluate(() => { const e = document.getElementById('sRkM'); return e ? [e.value, [...e.options].map((o) => o.textContent)] : null; });
+      const rows = (pg) => pg.evaluate(() => [...document.querySelectorAll('#sRk tr')].map((tr) => [...tr.querySelectorAll('td')].slice(1).map((td) => td.textContent.trim()).join('|')));
+      const go0 = (pg) => pg.evaluate(() => { const tr = document.querySelector('#sRk tr'); return [tr.dataset.go, tr.querySelector('a').getAttribute('href')]; });
+      const R11 = ['2回|+6,000 ›', '1回|+5,000 ›', '1回|+5,000 ›', '1回|+1,000 ›', '1回|+1,000 ›'], R10 = ['2回|+60.0pt ›', '1回|+50.0pt ›', '1回|+50.0pt ›', '1回|+10.0pt ›', '1回|+10.0pt ›'];
+      const pg = await open('T20', [two], null, U0); await pg.waitForSelector('#sRk');
+      ok('T20 題［対局履歴］・‹ ホーム', canon(await bar(pg)) === canon(['‹ ホーム', '対局履歴']), await bar(pg));
+      ok('T20 月の候補＝対局の在る月だけ・新しい順＋全期間・既定は一番新しい月', canon(await sel(pg)) === canon(['2026-11', ['2026年11月', '2026年10月', '全期間']]), await sel(pg));
+      ok('T20 11月の行（点）', canon(await rows(pg)) === canon(R11), await rows(pg));
+      ok('T20 URL に月', (await at(pg)) === U0 + '&m=2026-11', await at(pg));
+      await pg.selectOption('#sRkM', '2026-10');
+      ok('T20 10月＝レート無しの対局は pt の字', canon(await rows(pg)) === canon(R10), await rows(pg));
+      const g = await go0(pg);
+      ok('T20 行＝卓を見るだけの URL に rk=1 と選んだ月', g[0] === g[1] && g[0].startsWith('/taikyoku.html?room=' + r.room_id + '&view=1&sid=') && g[0].includes('&from=hist') && g[0].includes('&hs=') && g[0].endsWith('&rk=1&m=2026-10'), g);
+      await pg.reload(); await pg.waitForSelector('#sRk');
+      ok('T20 読み直しても10月のまま', (await sel(pg))[0] === '2026-10' && (await at(pg)) === U0 + '&m=2026-10', [await sel(pg), await at(pg)]);
+      await pg.selectOption('#sRkM', 'all');
+      ok('T20 全期間＝11月の後に10月', canon(await rows(pg)) === canon([...R11, ...R10]) && (await at(pg)) === U0 + '&m=all', await rows(pg));
+      for (const m of ['2026-09', 'x']) {
+        const p2 = await open('T20' + m, [two], null, U0 + '&m=' + m); await p2.waitForSelector('#sRk');
+        ok('T20 m=' + m + '（候補に無い・形違い）＝一番新しい月', (await sel(p2))[0] === '2026-11', await sel(p2));
+      }
+      const none = clone(FX.ra); none.rows = [];
+      const p0 = await open('T20z', [none], null, U0);
+      ok('T20 0件の字', (await txt(p0, '#sEmpty')) === '点の入った対局はまだありません', await all(p0));
+      const pf = await open('T20f', [two], { 1: { ok: false, err: 'server' } }, U0);
+      const f1 = [await has(pf, '#sFail'), await has(pf, '#sEmpty'), await has(pf, '#sRk')];
+      await pf.click('#sRetry'); await pf.waitForSelector('#sRk');
+      ok('T20 読めない＝［もう一度］（0件と言わない）・押すと出る', canon(f1) === canon([true, false, false]) && canon(await rows(pf)) === canon(R11), f1);
+      fixLib = { file: 'lib/my-stats.mjs', from: "(v.rate === null ? 0 : mulS(pt10, v.rate / 10))", to: "(v.rate === null ? 0 : null)" };
+      try {
+        const pn = await open('T20n', [two], null, U0); await pn.waitForSelector('#sRk');
+        ok('T20 額が数えられない＝「数えられません」（0 と書かない）', (await rows(pn)).length === 5 && (await rows(pn)).every((x) => x.endsWith('|数えられません ›')), await rows(pn));
+      } finally { fixLib = null; }
+    });
     // T12（3s・12-01 司さん「日付と時間で管理できるやろ」）同じ名のリーグ2つ＝札は名＋作った日時（端末の時刻 M/D H:MM）で別・絞りは league_id ごと（2つの半荘を足すと全部の6）・作った日時が無い／読めない時は名だけ
     await step('T12', async () => {
       const d = clone(FX.ra), row = d.rows[0], [sa, sb] = row.st.sessions;
@@ -530,6 +572,10 @@ async function run(br, port) {
 
 const GS = 'js/gamen-senseki.mjs';
 const MUT = [
+  { file: GS, from: "+ '&rk=1&m=' + rkM);", to: "+ '&rk=1');", name: 'HOMEHIST-B 行の URL に月を運ばない（T20）', only: 'T20' },
+  { file: GS, from: "history.replaceState(null, '', '/senseki.html?rireki=1&m=' + rkM);", to: "", name: 'HOMEHIST-B 選んだ月を URL に残さない（T20）', only: 'T20' },
+  { file: GS, from: "if (rkM !== 'all' && String(w.date).slice(0, 7) !== rkM) continue;", to: "", name: 'HOMEHIST-B 月で絞らない（T20）', only: 'T20' },
+  { file: GS, from: "w.unit === 'pt' ? fmtV(w.v) + 'pt' : fmtMoney(w.v)", to: "fmtMoney(w.v)", name: 'HOMEHIST-B レート無しの額を点で書く（T20）', only: 'T20' },
   { file: GS, from: "leagues.set(l.league_id, { label: leagueLabel(l),", to: "leagues.set(l.league_id, { label: l.name || '?',", name: 'リーグの札に作った日時を付けない（3s）', only: 'T12' },
   { file: GS, from: "return at ? nm + '（作った ' + at + '）' : nm;", to: "return nm + '（作った ' + at + '）';", name: '作った日時が無い／読めない時も（作った ）を付ける（3s）', only: 'T12' },
   { file: GS, from: "return (v > 0 ? '+' : minus) + s;", to: "return (v > 0 ? '' : minus) + s;", name: '＋の印を落とす（pt）', only: 'T17' },
@@ -572,7 +618,7 @@ const MUT = [
   { file: GS, from: "f.from = filt.period + '-01';", to: "f.from = '2099-01-01';", name: '期間の始めを違える', only: 'T9' },
   { file: GS, from: "'&view=1&sid=' + e(r.session_id) + '&tid='", to: "'&view=1&tid='", name: 'HISTVIEW 履歴の URL に sid を入れない', only: 'T10' },
   { file: GS, from: "(r.league_id ? '&league=' + e(r.league_id) : '')", to: "''", name: 'HISTVIEW リーグの行に league を付けない', only: 'T10' },
-  { file: GS, from: "location.href = tr.dataset.go; };", to: "};", name: 'HISTVIEW 行を押しても行かない', only: 'T10' },
+  { file: GS, from: "location.href = tr.dataset.go; }; // HISTVIEW §3", to: "}; // HISTVIEW §3", name: 'HISTVIEW 行を押しても行かない', only: 'T10' },
   { file: GS, from: "+ (hs ? '&hs=' + e(hs) : '');", to: ";", name: 'HISTMINE 履歴の URL に hs（その人の半荘）を付けない', only: 'T10' },
   { file: GS, from: "(r.games || []).map((x) => x.hanchan_id)", to: "(r.games || []).slice(1).map((x) => x.hanchan_id)", name: 'HISTMINE hs の半荘が1つ欠ける', only: 'T10' },
   { file: GS, from: "if (SK0 !== null) {", to: "if (false) {", name: 'HISTVIEW ?sk= を読まない', only: 'T10b' },

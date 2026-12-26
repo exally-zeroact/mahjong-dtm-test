@@ -522,6 +522,8 @@ async function run(br, port) {
       mkRoom('h13a', { name: '十三の会' });
       const A = await device('H13A', 'u1', seedOf('u1', [rowOf('h13a', 'u1', 9)]));
       await goHome(A.pg);
+      const ht = await A.pg.evaluate(() => { const a = document.getElementById('hRireki'); return [a && a.getAttribute('href'), a && a.textContent, document.querySelector('.h-grid').textContent.includes('待ち読み')]; });
+      ok('H13 HOMEHIST-B ホームに［対局履歴］（/senseki.html?rireki=1）・［待ち読み］は無い', ht[0] === '/senseki.html?rireki=1' && (ht[1] || '').includes('対局履歴') && ht[2] === false, ht);
       const here = () => A.pg.evaluate(() => location.pathname);
       await tap(A.pg, 'h13a', 'ask'); await sleep(500);
       await tap(A.pg, 'h13a', 'go');
