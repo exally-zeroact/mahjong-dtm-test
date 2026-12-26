@@ -1472,21 +1472,22 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const total10 = Object.fromEntries(people.map((p) => [p.member_id, rows.reduce((a, x) => (x.ok && !x.voided && x.by[p.member_id] && x.by[p.member_id].pt10 !== null ? a + x.by[p.member_id].pt10 : a), 0)]));
     return { ...v, rows, people, total10, seatPeople: [] };
   }
-  /* HOMEHIST-A（homehist_a_sadame v6 §4）：開いた対局（MINE）の札。人＝出ている回の人だけ・額（big・hanBig）は chainView のまま＝新しく計算しない。
+  /* HOMEHIST-A（homehist_a_sadame v7 §4）：開いた対局（MINE）の札。人＝出ている回の人だけ・額（big・hanBig）は chainView のまま＝新しく計算しない。
    *   枚数と used は chainView では最後の部（ルール変更の後）の分だけ＝ここは部の和・どれかの部で使っていれば行を出す。
-   *   split＝レートの在る部と無い部が混ざる鎖だけ：レートありの回の和（点）と無しの回の和（pt）{ ten, pt10 }＝「精算」とは呼ばない（対局前の得点・別の卓で本当の精算と違う） */
+   *   split＝レートの在る部と無い部が混ざる鎖だけ：レートありの回の和（点）と無しの回の和（pt）と合計に入っている対局前の得点（点）{ ten, pt10, mo }＝「精算」とは呼ばない（対局前の得点・別の卓で本当の精算と違う） */
   function mineWinV(v) {
     const parts = v.parts || [v], on = new Set(mineV(v).people.map((p) => p.member_id));
     const used = { ...v.used };
     for (const { kind } of KINDS) used[kind] = parts.some((p) => p.used[kind]);
     const perHide = parts.length > 1; // 途中でルールを変えた対局＝1枚の額は部ごとに違い得る（pt・レート）＝「1枚＝」を出さない
     const live = parts.filter((p) => p.rows.some((x) => x.ok && !x.voided) || p.windows.some((x) => x.pt10 !== 0)); // 半荘も枚も無い部（ルールを入れ直しただけ）は混ざりに数えない
-    const mix = live.some((p) => p.rate !== null) && live.some((p) => p.rate === null);
+    const mix = live.some((p) => (p.rate === null) !== (v.rate === null)); // 札の単位は最後の部で決まる＝それと違う部に中身が在れば（最後の部が空・取り消しだけでも）内訳の行を出す
     const windows = v.windows.filter((w) => on.has(w.member_id)).map((w) => {
       const ws = parts.map((p) => [p, p.windows.find((x) => x.member_id === w.member_id)]).filter((x) => x[1]);
       const o = { ...w };
       for (const { kind } of KINDS) o[kind] = ws.reduce((a, [, x]) => addS(a, x[kind] || 0), 0);
-      if (mix) o.split = ws.reduce((a, [p, x]) => (p.rate !== null ? { ...a, ten: addS(a.ten, x.big) } : { ...a, pt10: addS(a.pt10, x.pt10) }), { ten: 0, pt10: 0 });
+      const moIn = (p, x) => (p.extrasOk && p.rate !== null && p.mochiRate !== null ? x.mochiYen : 0); // 対局前の得点が big に入っている分（lib tableView の mochiIn と同じ条件）
+      if (mix) o.split = ws.reduce((a, [p, x]) => (p.rate !== null ? { ...a, ten: addS(a.ten, addS(x.big, -moIn(p, x))), mo: addS(a.mo, moIn(p, x)) } : { ...a, pt10: addS(a.pt10, x.pt10) }), { ten: 0, pt10: 0, mo: 0 });
       return o;
     });
     return { ...v, windows, seatPeople: [], used, perHide };
@@ -2074,7 +2075,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       // CHIPUCHIWAKE（uchiwake_sadame v1.1・12-14 司さん）：合計の下に「ポイント」（半荘の点だけ）と「祝儀など」（合計−ポイント）の2行。! が在っても同じ（big に今数えている物の内訳）・他の卓の人の札にも出す
       const exBig = addS(w.big, -w.hanBig), sub = (cls, label, x) => '<div class="r-w-sub ' + cls + '"><span class="r-w-sl">' + label + '</span><span class="r-w-sv ' + (x === 0 ? 'zero' : sign(x)) + '">' + (ten ? fmt(x) : fmtPt(x) + '<small>pt</small>') + '</span></div>';
       h += sub('r-w-han', 'ポイント', w.hanBig) + sub('r-w-ex', '祝儀など', exBig);
-      if (w.split) h += '<div class="r-w-split">レートありの回 ' + fmt(w.split.ten) + '・レートなしの回 ' + fmtPt(w.split.pt10) + 'pt</div>'; // HOMEHIST-A：レートの在る回と無い回が混ざる対局
+      if (w.split) h += '<div class="r-w-split">レートありの回 ' + fmt(w.split.ten) + '・レートなしの回 ' + fmtPt(w.split.pt10) + 'pt' + (w.split.mo ? '・対局前の得点 ' + fmt(w.split.mo) : '') + '</div>'; // HOMEHIST-A：レートの在る回と無い回が混ざる対局
       // LGZENIN（lgzenin_sadame v1.1）：この卓に居ない日の人（lib の other）＝名と日の額と家の卓の名だけ。± の行・［−］［＋］は出さない（祝儀はその人の卓で入れる＝違う卓に枚を書かない）
       if (w.other) { h += (w.other.label ? '<div class="r-w-home">' + esc(w.other.label) + '</div>' : '') + '</div>'; continue; }
       // ③-2：やきとりはチップと同じ行（chip → shugi → yaki）。1枚の pt10 は lib の tableForSeisan.yaki_pt10（lib と同じ数）

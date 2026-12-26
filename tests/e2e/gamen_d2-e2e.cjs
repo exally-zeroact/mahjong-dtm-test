@@ -746,8 +746,9 @@ async function run(br, port) {
       ok('T16 HISTMINE 座っていない卓（卓2）の札も回戦の表（左右の頁）も出さない', JSON.stringify((await tabs(P.pg)).map((x) => x.tid)) === JSON.stringify([T(81)]) && JSON.stringify(ktM) === JSON.stringify(['卓1']), [await tabs(P.pg), ktM]);
       ok('T16 HISTMINE 日を選ぶ・対局履歴の釦を出さない', !(await has(P.pg, '#rDay')) && !(await has(P.pg, '#rRireki')), [await has(P.pg, '#rDay'), await has(P.pg, '#rRireki')]);
       ok('T16 HISTMINE 表の列＝その半荘に座った4人・計＝その半荘の点', (await P.pg.$$eval('#vRoom .r-hyou thead th', (a) => a.length)) === 5, await P.pg.$$eval('#vRoom .r-hyou thead th', (a) => a.map((x) => x.textContent)));
-      const madoM = await P.pg.$$eval('#vRoom .r-mado .r-w-name', (a) => a.length); // HOMEHIST-A（12-26 司さん「消すなやそこに合計点がでるような作りやろが」）：札は出す・人はその半荘に座った4人だけ
-      ok('T16 HOMEHIST-A リーグ：札が在る・座っていない人は出さない（4人）・✓合計0 と［精算を見る］は出さない・この卓だけの字', madoM === 4 && !(await has(P.pg, '#vRoom .r-check.ok')) && !(await has(P.pg, '#rSeisan')) && (await txt(P.pg, '#rMineLg')) === 'この卓だけの合計です' && (await has(P.pg, '#rMineBu')), [madoM, await txt(P.pg, '#rMineLg'), await has(P.pg, '#rMineBu')]);
+      const madoM = await P.pg.$$eval('#vRoom .r-mado .r-w-name', (a) => a.length), bigM = ((await txt(P.pg, '#vRoom .r-mado .r-w-big')) || '').replace(/[\s+]/g, ''); // m1＝(44.1−30＋20＋20)×50＝2,705（この卓だけ）
+      // HOMEHIST-A（12-26 司さん「消すなやそこに合計点がでるような作りやろが」）：札は出す・人はその半荘に座った4人だけ
+      ok('T16 HOMEHIST-A リーグ：札が在る・座っていない人は出さない（4人）・✓合計0 と［精算を見る］は出さない・この卓だけの字と額 2,705', madoM === 4 && bigM === '2,705' && !(await has(P.pg, '#vRoom .r-check.ok')) && !(await has(P.pg, '#rSeisan')) && (await txt(P.pg, '#rMineLg')) === 'この卓だけの合計です' && (await has(P.pg, '#rMineBu')), [madoM, bigM, await txt(P.pg, '#rMineLg'), await has(P.pg, '#rMineBu')]);
       await P.pg.reload(); await P.pg.waitForSelector('#rTaku [data-tk]'); await waitFor(async () => ((await txt(P.pg, '#vRoom')) || '').includes('44,100'), 6000); await sleep(400);
       ok('T16 HISTMINE 読み直しても hs が URL に残り同じ中身', new URL(P.pg.url()).searchParams.get('hs') === U(1643) && !((await txt(P.pg, '#vRoom')) || '').includes('44,300'), P.pg.url());
       const Q = await device('Q16', 'u1', {});
@@ -764,16 +765,17 @@ async function run(br, port) {
       const RA = RL.rulesOk({ ...RULES, rate: 100, chip_pt10: null, shugi_pt10: 50 }).rules;
       const c1 = [45000, 30000, 15000, 10000], c2 = [35000, 30000, 20000, 15000], P4 = M.slice(0, 4);
       const ex = (tid, a, b) => [[0, a], [1, b]].map(([i, x]) => ({ op: 'extra_set', table_id: tid, member_id: M[i], kind: 'shugi', value: x, base_version: 0 }));
-      const card = async (key, n, r0, r2, e1, e2, hsN) => {
+      const card = async (key, n, r0, r2, e1, e2, hsN, o2 = {}) => { // o2＝後の部：empty 半荘なし・void 取り消しだけ・mochi 対局前の得点（m1 +10.0pt・m2 −10.0pt・レート100）
         const rid = 'r18' + key, sid = U(1800 + n), t1 = U(1810 + n), t2 = U(1820 + n), h1 = U(1830 + n), h2 = U(1840 + n);
         mkRoom(rid); DB.get(rid).rules = r0;
         seed(rid, [{ op: 'session_add', session_id: sid, date: '2026-11-21', rate: r0.rate }, tb(t1, sid, '卓1'), seats(t1, P4), H(h1, t1, P4, c1), ...e1.length ? ex(t1, ...e1) : []]);
-        if (r2) seed(rid, [{ op: 'table_rules', table_id: t1, new_table_id: t2, rules: r2 }, seats(t2, P4), H(h2, t2, P4, c2), ...e2.length ? ex(t2, ...e2) : []]);
+        if (r2) seed(rid, [{ op: 'table_rules', table_id: t1, new_table_id: t2, rules: r2 }, seats(t2, P4), ...o2.empty ? [] : [H(h2, t2, P4, c2)], ...o2.void ? [{ op: 'hanchan_void', hanchan_id: h2 }] : [], ...e2.length ? ex(t2, ...e2) : [],
+          ...o2.mochi ? [[0, 100], [1, -100]].map(([i, x]) => ({ op: 'extra_set', table_id: t2, member_id: M[i], kind: 'mochi', value: x, base_version: 0 })).concat([{ op: 'mochi_rate', table_id: t2, rate: 100, base_version: 1 }]) : []]);
         const D = await device('D18' + key, 'u1', {});
         await D.pg.goto(`http://127.0.0.1:${port}/taikyoku.html?room=${rid}&view=1&sid=${sid}&tid=${t1}&from=hist&sk=x&hs=${encodeURIComponent([h1, ...(r2 && hsN !== 1 ? [h2] : [])].join(','))}`);
         await waitFor(async () => ((await txt(D.pg, '#vRoom')) || '').includes('45,000'), 8000); await sleep(400);
         return D.pg.evaluate(() => { const q = (r, c) => { const e = r.querySelector(c); return e ? e.textContent.replace(/\s+/g, '').replace(/−/g, '-') : null; }; const v = document.querySelector('#vRoom'); const w = v.querySelector('.r-mado .r-w');
-          return { n: v.querySelectorAll('.r-mado .r-w').length, big: w && q(w, '.r-w-big'), han: w && q(w, '.r-w-han .r-w-sv'), ex: w && q(w, '.r-w-ex .r-w-sv'), cnt: w && q(w, '.r-cnt'), k: w && q(w, '.r-w-k'), split: w && q(w, '.r-w-split'), bu: !!v.querySelector('#rMineBu'), lg: !!v.querySelector('#rMineLg'), bad: q(v, '.r-check.bad'), pm: v.querySelectorAll('.r-pm').length, okc: !!v.querySelector('.r-check.ok') }; });
+          return { kei: q(v, 'tfoot td'), n: v.querySelectorAll('.r-mado .r-w').length, big: w && q(w, '.r-w-big'), han: w && q(w, '.r-w-han .r-w-sv'), ex: w && q(w, '.r-w-ex .r-w-sv'), cnt: w && q(w, '.r-cnt'), k: w && q(w, '.r-w-k'), split: w && q(w, '.r-w-split'), bu: !!v.querySelector('#rMineBu'), lg: !!v.querySelector('#rMineLg'), bad: q(v, '.r-check.bad'), pm: v.querySelectorAll('.r-pm').length, okc: !!v.querySelector('.r-check.ok') }; });
       };
       const is = (o, w) => Object.entries(w).every(([k, x]) => (typeof x === 'string' ? (o[k] || '').replace('+', '') === x : o[k] === x));
       const a = await card('a', 1, RA, null, [5, -5], []);
@@ -792,6 +794,16 @@ async function run(br, port) {
       ok('T18 途中でレート100→50（祝儀の pt は同じ）＝合計11,000・祝儀など3,250・8枚・1枚＝は出さない', is(i, { big: '11,000', han: '7,750', ex: '3,250', cnt: '8', k: '祝儀', split: null }), i);
       const h = await card('h', 7, RA, RL.rulesOk({ ...RA, shugi_pt10: 100 }).rules, [5, -5], [3, -2], 1);
       ok('T18 一部の回だけ＝注が出る・祝儀が1枚合わない＝訳の字が出る（✓ は無い）', h.bu === true && (h.bad || '').includes('祝儀の合計が') && h.okc === false, h);
+      // v7 S1・S2：最後の部が空・取り消しだけでも内訳の行を出す（出さないと「合計 0」だけになる）・対局前の得点は回の和に混ぜず別に書く
+      const RN = RL.rulesOk({ ...RA, rate: null }).rules, sp = (o) => (o.split || '').replace(/\+/g, '');
+      const j = await card('j', 9, RN, RA, [5, -5], [], 1, { empty: true });
+      ok('T18 レートなしから100へ・後の部が空＝合計0・レートなしの回80.0pt の行が出る・計55.0', is(j, { kei: '55.0', big: '0' }) && sp(j) === 'レートありの回0・レートなしの回80.0pt', j);
+      const k = await card('k', 10, RN, RA, [5, -5], [], 1, { void: true });
+      ok('T18 レートなしから100へ・後の部が取り消しだけ＝同じ', is(k, { kei: '55.0', big: '0' }) && sp(k) === 'レートありの回0・レートなしの回80.0pt', k);
+      const l = await card('l', 11, RA, RN, [5, -5], [], 1, { empty: true });
+      ok('T18 100からレートなしへ・後の部が空＝合計80.0pt・レートありの回8,000', is(l, { kei: '55.0', big: '80.0pt' }) && sp(l) === 'レートありの回8,000・レートなしの回0.0pt', l);
+      const m = await card('m', 12, RN, RA, [5, -5], [3, -3], 2, { mochi: true });
+      ok('T18 混ざり＋対局前の得点10.0pt×100＝合計7,000・レートありの回6,000・対局前の得点1,000 は別', is(m, { big: '7,000' }) && sp(m) === 'レートありの回6,000・レートなしの回80.0pt・対局前の得点1,000', m);
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
     // T17 LGSHARE（12-13 司さん「リーグの共有が別の部屋みたいに見える」）：リーグの卓の［共有］＝見出し「リーグ名」・リーグの名・パスの行なし・URL に ?league=（隠れた部屋もふつうの部屋も）
     if (want('T17')) try { NM = 'T17';
@@ -880,6 +892,9 @@ const MUT = [
   { file: G, from: 'v.windows.filter((w) => on.has(w.member_id)).map', to: 'v.windows.map', name: 'HOMEHIST-A 座っていない人の札も出す（T16）', only: 'T16' },
   { file: G, from: 'o[kind] = ws.reduce((a, [, x]) => addS(a, x[kind] || 0), 0);', to: 'o[kind] = w[kind];', name: 'HOMEHIST-A 枚数を最後の部だけにする（T18）', only: 'T18' },
   { file: G, from: 'const perHide = parts.length > 1;', to: 'const perHide = false;', name: 'HOMEHIST-A ルールを変えた対局に「1枚＝」を出す（T18）', only: 'T18' },
+  { file: G, from: 'live.some((p) => (p.rate === null) !== (v.rate === null));', to: 'live.some((p) => p.rate !== null) && live.some((p) => p.rate === null);', name: 'HOMEHIST-A 混ざりを最後の部と比べない（T18）', only: 'T18' },
+  { file: G, from: 'addS(a.ten, addS(x.big, -moIn(p, x)))', to: 'addS(a.ten, x.big)', name: 'HOMEHIST-A 対局前の得点を回の和に混ぜる（T18）', only: 'T18' },
+  { file: G, from: 'if (!MINE && table && lgDay(table)) { const d = leagueDayWindows', to: 'if (table && lgDay(table)) { const d = leagueDayWindows', name: 'HOMEHIST-A 日の全卓の和にする（T16）', only: 'T16' },
   { file: G, from: 'if (mix) o.split =', to: 'if (false) o.split =', name: 'HOMEHIST-A「レートありの回」の行を落とす（T18）', only: 'T18' },
   { file: G, from: "(chk.includes('r-check bad') ? chk : '')", to: "''", name: 'HOMEHIST-A 合わない訳を出さない（T18）', only: 'T18' },
   { file: 'js/gamen-taikyoku.mjs', from: " + vq('sk') + vq('hs') :", to: " + vq('sk') :", name: 'HISTMINE replaceState で hs を落とす（T16）', only: 'T16' },
