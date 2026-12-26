@@ -92,7 +92,7 @@ function rpcOf(uid, fn, a) {
     if (g.since !== undefined && g.since !== null && g.since === R.ver) return { ok: true, same: true, read_ver: R.ver };
     const o = clone(R.st); for (const k of ['rules', 'needs_upload', 'loaded', 'absent']) delete o[k];
     const st = { ...o, v: 3, members: o.members.map((m) => ({ ...m, n: 0, last: null })), loaded: o.sessions.map((s) => s.session_id), absent: [] };
-    if (a.p_what === 'league') return { ok: true, read_ver: R.ver, room: roomOut(), league: { league_id: 'L1', name: 'リーグ', l: true, rules: RULES }, days: [], st };
+    if (a.p_what === 'league') return { ok: true, read_ver: R.ver, room: roomOut(), league: { league_id: 'L1', name: 'リーグ', l: true, rules: RULES, ...(R.lgEnd ? { ended_at: '2026-12-27T00:00:00Z' } : {}) }, days: [], st };
     return { ok: true, read_ver: R.ver, room: roomOut(), leagues: R.lgs || [], st };
   }
   if (fn === 'mj_write') {
@@ -1038,7 +1038,7 @@ async function run(br, only) {
   /* ── UNSENT-2TAB：同じ人 B が同じ部屋を2つのタブで開く（t1＝先・t2＝後）。正解は手書き ── */
   const TABK = 'mj-room-tab:' + OUTR, TTL = '別のタブでこの部屋を開きました', NOW = '今の操作はしていません。';
   const writes = (n = 0) => LOG.slice(n).filter((e) => e.fn === 'mj_write').length;
-  const second = async (t2) => { const n = LOG.length; await t2.goto(base + '/taikyoku.html?room=r1'); await t2.waitForSelector('#vRoom .r-top'); await waitFor(() => LOG.slice(n).some((e) => e.fn === 'mj_read' && e.st)); await sleep(350); };
+  const second = async (t2, q = '') => { const n = LOG.length; await t2.goto(base + '/taikyoku.html?room=r1' + q); await t2.waitForSelector('#vRoom .r-top'); await waitFor(() => LOG.slice(n).some((e) => e.fn === 'mj_read' && e.st)); await sleep(350); };
   const cov = async (k, pg, pressed) => { await covered(pg); const t = await txt(pg, '#ownCover'); ok(k + ' 案内', (await txt(pg, '#ownTitle')) === TTL && t.includes('前に入れた点は、この端末に残っています。') && t.includes(NOW) === pressed, t); };
   // W1 A の未送信 ± を後のタブが引き継いで送り、A は送らない。どちらの点も1回ずつ
   await step('W1', async () => {
@@ -1115,6 +1115,62 @@ async function run(br, only) {
     await t1.click(PM('m1')); await cov('W10', t1, true);
     await Promise.all([t1.waitForNavigation(), t1.click('#ownGo')]); await t1.waitForSelector('#vRoom .r-top'); await sleep(700);
     await t1.click(PM('m1')); await waitFor(() => chip('m1') === 1); ok('W10 書ける', chip('m1') === 1 && !(await has(t1, '#ownCover')));
+  });
+  const look = async (pg) => { await hid(pg, false); await pg.evaluate(() => { window.dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('online')); }); await sleep(900); };
+  const shown = (pg) => pg.evaluate((s) => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: s })), true);
+  // W11 A で［出る］＝案内・呼び0・出たかもの印を置かない・B は部屋に居る
+  await step('W11', async () => {
+    const { t1, t2 } = await start(); await hid(t1); await rulesPage(t1); await t1.click('#rLeave'); await t1.waitForSelector('#rLeaveGo');
+    await second(t2); await hid(t2); const n = LOG.length; await t1.click('#rLeaveGo'); await cov('W11', t1, true); await sleep(500);
+    ok('W11 退出は出ない・印なし・部屋に居る', writes(n) === 0 && (await lsRaw(t1, PLEAVE)) === null && R.users.has(B), [LOG.slice(n).map((e) => e.fn), await lsRaw(t1, PLEAVE)]);
+  });
+  // W12 リーグの対局：A で［終える］＝案内・呼び0
+  await step('W12', async () => {
+    const q = '&league=L1', { t1, t2 } = await start({ league: true, q }); await hid(t1); await t1.click('#rLgEnd'); await t1.waitForSelector('#rLgEndGo');
+    await second(t2, q); await hid(t2); const n = LOG.length; await t1.click('#rLgEndGo'); await cov('W12', t1, true); await sleep(500);
+    ok('W12 リーグの終了は出ない', writes(n) === 0, LOG.slice(n).map((e) => e.fn));
+  });
+  // W13 終えた部屋・終えたリーグ・卓の無いリーグの日：後のタブが在っても見るだけなら案内なし・頁は描けたまま
+  await step('W13', async () => {
+    for (const [nm, o, q] of [['終えた部屋', {}, ''], ['終えたリーグ', { league: true, end: true }, '&league=L1'], ['卓の無いリーグの日', { league: true, noSeat: true }, '&league=L1']]) {
+      const { t1, t2 } = await start({ ...o, noOpen: true }); R.closed = nm === '終えた部屋'; R.lgEnd = !!o.end;
+      await openRoom(t1, q); await hid(t1); await second(t2, q); await hid(t2); const n = LOG.length; await look(t1);
+      ok('W13 ' + nm + ' 案内なし・書き0', !(await has(t1, '#ownCover')) && (await has(t1, '#vRoom .r-top')) && writes(n) === 0, LOG.slice(n).map((e) => e.fn));
+      await ctx.close(); ctx = null;
+    }
+  });
+  // W14 A が［共有］→ 後のタブ → A が［対局に戻る］＝案内なし・部屋は後のタブの物のまま（A の開き直しでは取り返さない）
+  await step('W14', async () => {
+    const { t1, t2 } = await start(); await hid(t1); await t1.waitForSelector('#rShareTop'); await t1.click('#rShareTop'); await t1.waitForSelector('#vMade:not([hidden])');
+    await second(t2); await hid(t2); const own = await lsRaw(t2, TABK); await look(t1); ok('W14 共有の頁に案内なし', !(await has(t1, '#ownCover')));
+    await t1.click('#btnToRoom'); await t1.waitForSelector('#vRoom .r-top'); await sleep(700);
+    ok('W14 戻っても案内なし・持ち主は後のタブ', !!own && !(await has(t1, '#ownCover')) && (await lsRaw(t1, TABK)) === own, [own, await lsRaw(t1, TABK)]);
+    const n = LOG.length; await t1.click(PM('m1')); await cov('W14', t1, true); ok('W14 書き0', writes(n) === 0 && chip('m1') === 0);
+    await t2.click(PM('m2')); ok('W14 後のタブは書ける', await waitFor(() => chip('m2') === 1), R.rows);
+  });
+  // W15 ［戻る］で前の頁がそのまま出た時：打ちかけなし＝読み直して続く／打ちかけあり＝案内に数字／1つのタブ＝何もしない
+  await step('W15', async () => {
+    const { t1, t2 } = await start(); await hid(t1); await second(t2); await hid(t2); const own = await lsRaw(t1, TABK);
+    await Promise.all([t1.waitForNavigation(), shown(t1)]); await t1.waitForSelector('#vRoom .r-top'); await sleep(700);
+    ok('W15 読み直して A が持つ', !(await has(t1, '#ownCover')) && (await lsRaw(t1, TABK)) !== own, own);
+    await t1.click(PM('m1')); ok('W15 書ける', await waitFor(() => chip('m1') === 1), R.rows);
+    await t1.evaluate(() => { window.__same = 1; }); await shown(t1); await sleep(700); ok('W15 渡していない頁は読み直さない', (await t1.evaluate(() => window.__same)) === 1 && !(await has(t1, '#ownCover')));
+    await hid(t1); await typeNew(t1, NEW4); await second(t2); await hid(t2); await shown(t1); await cov('W15 打ちかけ', t1, false);
+    const d = (await txt(t1, '#ownDrafts')) || ''; ok('W15 数字が4つとも出る', NEW4.every((v) => d.replace(/,/g, '').includes(String(v))), d);
+  });
+  // W16 番号を端末に置けない＝今まで通り（案内なし・書ける）
+  await step('W16', async () => {
+    const { t1 } = await start({ noOpen: true, ls: { [TABK]: '999999.bbbbbbbb-1' } });
+    await t1.addInitScript(() => { const f = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'mj-tab-seq') throw new Error('QuotaExceededError'); return f.call(this, k, v); }; });
+    await openRoom(t1); await t1.click(PM('m1')); ok('W16 書ける・案内なし', (await waitFor(() => chip('m1') === 1)) && !(await has(t1, '#ownCover')), R.rows);
+  });
+  // W17 卓の無い部屋：A で［＋名前］＝案内・呼び0
+  await step('W17', async () => {
+    for (const solo of [false, true]) {
+      const { t1, t2 } = await start({ noSeat: true, solo }); await hid(t1); await second(t2); await hid(t2);
+      const n = LOG.length; await t1.click('#vRoom [data-seats]'); await cov('W17 ' + solo, t1, true); ok('W17 書き0 ' + solo, writes(n) === 0);
+      if (!solo) { await ctx.close(); ctx = null; }
+    }
   });
   return { pass, fail, bad };
 }
@@ -1214,6 +1270,12 @@ const MUT2 = [
   ['W 打ちかけを出さない', ['W5'], [[GR, 'tab: () => grabDrafts(true)', 'tab: () => []']]],
   ['W 預かりの押しを黙って捨てる', ['W8'], [[GR, 'const parked = !!pendingRule || ', 'const parked = ']]],
   ['W 点を入れるを黙る', ['W9'], [[GR, 'if (tabStop()) return; if (!writeBlocked()) needTable(() => startEntry(null));', 'if (gave()) return; if (!writeBlocked()) needTable(() => startEntry(null));']]],
+  ['W 出るの前に見ない', ['W11'], [[GC, 'if (tabGave(as)) { tabCover(as, true); return true; }', '']]],
+  ['W 前の頁の書きを通す', ['W12'], [[GC, 'if (as && !READS.has(fn) && tabGave(as)) {', 'if (false) {']]],
+  ['W 開き直しで取り返す', ['W14'], [['lib/tab-room.mjs', 'return p.n < me.n || (p.n === me.n && p.u < me.u);', 'return true;']]],
+  ['W そのまま出た頁を見ない', ['W15'], [[GR, " window.addEventListener('pageshow', onShow);", '']]],
+  ['W 置けない時も番号を持つ', ['W16'], [[GR, "PAGE = n + '.' + uuid(); } catch { PAGE = null; }", "PAGE = n + '.' + uuid(); } catch { PAGE = '1.aaaaaaaa-1'; }"]]],
+  ['W ＋名前を黙る', ['W17'], [[GR, "b.onclick = () => { if (tabStop()) return; if (!shut()) needTable(() => { picking = pickOf({ seats: preSeats()", "b.onclick = () => { if (gave()) return; if (!shut()) needTable(() => { picking = pickOf({ seats: preSeats()"]]],
 ];
 (async () => {
   const st = await import(pathToFileURL(path.join(ROOT, 'lib/room-state.mjs')).href);
