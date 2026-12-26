@@ -709,14 +709,14 @@ async function run(br, port) {
       await A.pg.click('#barBack'); await waitFor(async () => A.pg.url().includes('/senseki.html'), 5000);
       ok('T16 ‹＝/senseki.html?sk=その人（history.back でない）', new URL(A.pg.url()).pathname === '/senseki.html' && new URL(A.pg.url()).searchParams.get('sk') === SK, A.pg.url());
       // HOMEHIST-B §3：ホームの［対局履歴］から（rk=1&m=）＝‹ 対局履歴・同じ月へ戻る。読み直し・［点数］の後も残る／m の形が違う＝月を付けない
-      const B = await device('B16', 'u1', {});
-      await B.pg.goto(url('r16', SS[0], TT[0]) + '&rk=1&m=2026-11'); await B.pg.waitForSelector('#vRoom .r-top'); await sleep(600);
-      const bk = async () => ((await txt(B.pg, '#barBack')) || '').trim();
-      const b1 = await bk(); await B.pg.reload(); await B.pg.waitForSelector('#vRoom .r-top'); await sleep(600);
-      ok('T16 HOMEHIST-B ‹ 対局履歴・読み直しても rk と月が残る', b1.includes('対局履歴') && (await bk()).includes('対局履歴') && B.pg.url().includes('&rk=1&m=2026-11'), [b1, await bk(), B.pg.url()]);
-      const tenB = await B.pg.evaluate(() => { const a = document.getElementById('barTen'); return a && !a.hidden ? a.getAttribute('href') : null; });
-      if (tenB) { await B.pg.goto(`http://127.0.0.1:${port}` + tenB); await B.pg.waitForSelector('#back'); await B.pg.click('#back'); await B.pg.waitForSelector('#vRoom .r-top'); await sleep(600); }
-      await B.pg.click('#barBack'); await waitFor(async () => B.pg.url().includes('/senseki.html'), 5000);
+      const RKD = await device('RK16', 'u1', {});
+      await RKD.pg.goto(url('r16', SS[0], TT[0]) + '&rk=1&m=2026-11'); await RKD.pg.waitForSelector('#vRoom .r-top'); await sleep(600);
+      const bk = async () => ((await txt(RKD.pg, '#barBack')) || '').trim();
+      const b1 = await bk(); await RKD.pg.reload(); await RKD.pg.waitForSelector('#vRoom .r-top'); await sleep(600);
+      ok('T16 HOMEHIST-B ‹ 対局履歴・読み直しても rk と月が残る', b1.includes('対局履歴') && (await bk()).includes('対局履歴') && RKD.pg.url().includes('&rk=1&m=2026-11'), [b1, await bk(), RKD.pg.url()]);
+      const tenB = await RKD.pg.evaluate(() => { const a = document.getElementById('barTen'); return a && !a.hidden ? a.getAttribute('href') : null; });
+      if (tenB) { await RKD.pg.goto(`http://127.0.0.1:${port}` + tenB); await RKD.pg.waitForSelector('#back'); await RKD.pg.click('#back'); await RKD.pg.waitForSelector('#vRoom .r-top'); await sleep(600); }
+      await RKD.pg.click('#barBack'); await waitFor(async () => RKD.pg.url().includes('/senseki.html'), 5000);
       ok('T16 HOMEHIST-B ‹（［点数］の後でも）＝同じ月の対局履歴', new URL(RKD.pg.url()).searchParams.get('rireki') === '1' && new URL(RKD.pg.url()).searchParams.get('m') === '2026-11', RKD.pg.url());
       await RKD.pg.goto(url('r16', SS[0], TT[0]) + '&rk=1&m=zz'); await RKD.pg.waitForSelector('#vRoom .r-top'); await sleep(600);
       await RKD.pg.click('#barBack'); await waitFor(async () => RKD.pg.url().includes('/senseki.html'), 5000);
@@ -724,11 +724,11 @@ async function run(br, port) {
       // solo の部屋（控えに無い）
       mkRoom('r16s'); DB.get('r16s').kind = 'solo';
       seed('r16s', [{ op: 'session_add', session_id: U(1621), date: '2026-11-05', rate: RULES.rate }, tb(T(66), U(1621), '卓1'), seats(T(66), M.slice(0, 4)), H(U(1622), T(66), M.slice(0, 4), [52000, 28000, 20000, 0])]);
-      const RKD = await device('B16', 'u1', {});
-      await RKD.pg.goto(url('r16s', U(1621), T(66)));
-      await RKD.pg.waitForSelector('#vRoom .r-top');
-      await waitFor(async () => ((await txt(RKD.pg, '#vRoom')) || '').includes('52,000'), 6000); await sleep(400);
-      ok('T16 solo も見るだけで開く（点が出る・入れる釦なし・控えに足さない）', ((await txt(RKD.pg, '#vRoom')) || '').includes('52,000') && !(await has(RKD.pg, '#rAdd')) && !((await ls(RKD.pg, 'mj-rooms:u1')) || []).some((r) => r.room_id === 'r16s') && writes('B16').length === 0, [(await txt(RKD.pg, '#vRoom') || '').slice(0, 120), await ls(RKD.pg, 'mj-rooms:u1')]);
+      const B = await device('B16', 'u1', {});
+      await B.pg.goto(url('r16s', U(1621), T(66)));
+      await B.pg.waitForSelector('#vRoom .r-top');
+      await waitFor(async () => ((await txt(B.pg, '#vRoom')) || '').includes('52,000'), 6000); await sleep(400);
+      ok('T16 solo も見るだけで開く（点が出る・入れる釦なし・控えに足さない）', ((await txt(B.pg, '#vRoom')) || '').includes('52,000') && !(await has(B.pg, '#rAdd')) && !((await ls(B.pg, 'mj-rooms:u1')) || []).some((r) => r.room_id === 'r16s') && writes('B16').length === 0, [(await txt(B.pg, '#vRoom') || '').slice(0, 120), await ls(B.pg, 'mj-rooms:u1')]);
       // 消えた（入れない）部屋
       const C = await device('C16', 'u3', {});
       await C.pg.goto(url('r16', SS[0], TT[0]));
