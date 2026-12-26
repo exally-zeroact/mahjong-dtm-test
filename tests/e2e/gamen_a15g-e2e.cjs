@@ -418,7 +418,7 @@ const MUT = [
   { file: 'js/gamen-room.mjs', from: "if (known() && (offline() || fresh())) {", to: "if (offline() || fresh() || true) {", name: '4i 読んだことの無い端末でも端末で作る', only: 'H7f2' },
   { file: 'js/gamen-room.mjs', from: "if (known() && (offline() || fresh())) {", to: "if (known()) {", name: '4i 電波がある時も読まずに作る', only: 'H7b' },
   { file: 'js/gamen-room.mjs', from: "const fresh = () => okAt > 0 && Date.now() - okAt <= STALE_MS;", to: "const fresh = () => Date.now() - lastIn <= STALE_MS;", name: '4i fresh を lastIn で数える', only: 'H7b' },
-  { file: 'js/gamen-room.mjs', from: "else startShared(() => { if (page === pf.pg) pf.t(); else rerender(); });", to: "else needTable(pf.t);", name: '4i 読みを約束した押しを読まずに作る', only: 'H7i' },
+  { file: 'js/gamen-room.mjs', from: "else startShared(() => { if (page === pf.pg) pf.t(); else rerender(); }, true);", to: "else needTable(pf.t);", name: '4i 読みを約束した押しを読まずに作る', only: 'H7i' },
   { file: 'js/gamen-room.mjs', from: "if (known() && (offline() || fresh())) {", to: "if (false) {", name: '4i 電波なしの釦でも作らない', only: 'H7e' },
   { file: GH, from: "return { ok: false, err: (res && res.err) || 'net' }; // 途中の頁", to: "return rows.length ? { ok: true, rows } : { ok: false, err: (res && res.err) || 'net' }; // 途中の頁", name: '途中で読めない頁の前の行を使う', only: 'H3b' },
   { file: GC, from: 'JSON.stringify(a)); // A15g', to: 'JSON.stringify(a.slice(0, 30))); // A15g', name: '30件切りを戻す', only: 'H5' },

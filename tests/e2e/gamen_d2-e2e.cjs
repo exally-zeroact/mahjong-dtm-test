@@ -843,7 +843,7 @@ const MUT = [
   { file: 'js/gamen-taikyoku.mjs', from: "$('mLabel').textContent = lgN ? 'リーグ名' : '部屋名';", to: "$('mLabel').textContent = '部屋名';", name: 'LGSHARE 見出しを「部屋名」のまま（T17）', only: 'T17' },
   { file: 'js/gamen-taikyoku.mjs', from: "const shown = lgN || room.name || '';", to: "const shown = room.name || '';", name: 'LGSHARE 部屋の名を出す（T17）', only: 'T17' },
   { file: 'js/gamen-taikyoku.mjs', from: "$('mPass').hidden = room.from_share === true || !!lgN;", to: "$('mPass').hidden = room.from_share === true;", name: 'LGSHARE パスの行を出す（T17）', only: 'T17' },
-  { file: G, from: '  const keep = (k, v) => { if (!VIEW) save(k, v); };', to: '  const keep = (k, v) => { save(k, v); };', name: '5v S2 見るだけでも写し・並びを保存する（T15）', only: 'T15' },
+  { file: G, from: '  const keep = (k, v) => { if (!VIEW && !gave()) save(k, v); };', to: '  const keep = (k, v) => { if (!gave()) save(k, v); };', name: '5v S2 見るだけでも写し・並びを保存する（T15）', only: 'T15' },
   { file: G, from: '    if (VIEW) return; // 5v S2', to: '    if (false) return; //', name: '5v S2 見るだけでも並びを送る（T15）', only: 'T15' },
   { file: G, from: "return VIEW ? h.replace(/<button\\b[^>]*>[\\s\\S]*?<\\/button>/g, '') : h;", to: 'return h;', name: '5v S1 見るだけでも帯に釦（T15）', only: 'T15' },
   { file: G, from: 'const shut = () => !!room.closed || VIEW || lgEnded();', to: 'const shut = () => !!room.closed || lgEnded();', name: '5v 見るだけでも入れる釦（T15）', only: 'T15' },
