@@ -292,6 +292,10 @@ jobs:
         run: node tests/drafts-room.test.mjs
       - name: 部屋の頁の打ちかけの一覧の自己確認（わざと壊して赤になるか）
         run: node tests/drafts-room.test.mjs --self-test
+      - name: 2つのタブの持ち主（lib/tab-room.mjs）＝後から開いた頁が持つ・前の頁は書かない・止める所の数（UNSENT-2TAB）
+        run: node tests/tab-room.test.mjs
+      - name: 2つのタブの持ち主の自己確認（わざと壊して赤になるか）
+        run: node tests/tab-room.test.mjs --self-test
       - name: 返しの字の full（js/gamen-core.mjs errText）＝H2 の後に close と league で「記録がいっぱい」を出さない・入る／作るの字は残す（fullji_sadame v1.1）
         run: node tests/fullji.test.mjs
       - name: full の字の見張りの自己確認（字を前に戻す・league の枝を消すと赤になるか）
@@ -564,6 +568,8 @@ jobs:
           - { name: 2b, script: tests/e2e/gamen_2b-e2e.cjs, yuka: 11 }
           - { name: owner, script: tests/e2e/gamen_owner-e2e.cjs, yuka: 74 }  # UNSENT-OWNER-A 別のタブで A がログインした時の B の部屋（mahjong_unsent_owner_sadame v9.1・本物の vendor/supabase・2つのタブ）
           - { name: owner-ch, script: "tests/e2e/gamen_owner-e2e.cjs . --chromium", yuka: 74 }  # 同じ物を Chromium（Android の Chrome）でも
+          - { name: tab2, script: "tests/e2e/gamen_owner-e2e.cjs . --tab2", yuka: 11 }  # UNSENT-2TAB 同じ人が同じ部屋を2つのタブで開く（本物の頁2枚・偽の倉庫）
+          - { name: tab2-ch, script: "tests/e2e/gamen_owner-e2e.cjs . --tab2 --chromium", yuka: 11 }  # 同じ物を Chromium でも
           - { name: pa, script: tests/e2e/gamen_pa-e2e.cjs, yuka: 11 }  # TOCHU-FUTSUU P7 +5・P-a ± は押した時に並びへ（pa_sadame v1.2 §3）
           - { name: pb, script: tests/e2e/gamen_pb-e2e.cjs, yuka: 10 }  # P-b 同じ名前の人で止まった時に点を捨てない（pb_sadame v5.1 §3）
           - { name: k2, script: tests/e2e/gamen_k2-e2e.cjs, yuka: 11 }  # K-2 変更履歴から取り消す（k2scr_sadame v3.1 §5）・3l F5 K8 で +2・3m F8 で +2・3l F5 再触り K8b で +1

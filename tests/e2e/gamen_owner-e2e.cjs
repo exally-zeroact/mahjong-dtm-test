@@ -7,7 +7,7 @@
 const http = require('http'), fs = require('fs'), path = require('path'), { pathToFileURL } = require('url');
 const pw = require(require.resolve('playwright', { paths: ['C:/Users/zeroa/Exally-test', process.cwd()] }));
 const ROOT = path.resolve(process.argv[2]);
-const SELF = process.argv.includes('--self') || process.argv.includes('--self-test'), CR = process.argv.includes('--chromium');
+const SELF = process.argv.includes('--self') || process.argv.includes('--self-test'), CR = process.argv.includes('--chromium'), TAB2 = process.argv.includes('--tab2'); // --tab2＝同じ人が同じ部屋を2つのタブで開く段（W…）だけ（UNSENT-2TAB）
 const SHOTS = process.env.OWN_SHOTS || '';
 const MT = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -235,7 +235,7 @@ async function run(br, only) {
   const fitOf = (pg, sel) => pg.evaluate((s) => { const W = innerWidth, H = innerHeight; const out = []; if (document.documentElement.scrollWidth > W) out.push('横 ' + document.documentElement.scrollWidth); for (const e of document.querySelectorAll(s)) { const r = e.getBoundingClientRect(); if (r.left < 0 || r.right > W + 0.5 || r.top < 0 || r.bottom > H + 0.5 || r.width < 1 || e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1) out.push((e.id || e.className) + ' ' + [r.left, r.top, r.right, r.bottom, e.scrollWidth, e.clientWidth, e.scrollHeight, e.clientHeight].map(Math.round)); } return out; }, sel);
   const want = (k) => (only ? only.includes(k) : !process.env.ONLY || process.env.ONLY.split(',').includes(k));
   const step = async (k, f) => {
-    if (!want(k) || (SELF && fail)) return;
+    if (!want(k) || (SELF && fail) || /^W/.test(k) !== TAB2) return;
     try { await f(); ok(k + ' 外へ出た呼び 0', EXT.length === 0, EXT.slice(0, 3)); } catch (e) {
       if (!String(e.message).startsWith('赤 ')) { fail++; let pv = ''; if (process.env.DBG && last) pv = '  頁=' + (await last.evaluate(() => location.pathname + location.search + ' ' + document.body.innerText.replace(/\\s+/g, ' ').slice(0, 400)).catch(() => '?')); bad.push('止まった(' + k + '): ' + String(e.message || e).split('\n')[0].slice(0, 300) + pv); }
     }
@@ -348,8 +348,8 @@ async function run(br, only) {
     const id = (await out(t1))[0].op_id;
     await auth(t2, B); await openRoom(t2); await waitFor(() => news() >= 1);
     ok('O8 先に開いた B のタブが送った', news() === 1, R.rows);
-    await t1.click('#ownGo'); await uncovered(t1); await waitFor(() => LOG.filter((e) => e.fn === 'mj_write' && e.op_id === id).length >= 2, 5000); await sleep(1200);
-    ok('O8 戻ったタブも同じ op_id で確かめるだけ＝倉庫は1行', news() === 1 && R.rows.filter((x) => x.op_id === id).length === 1 && LOG.filter((e) => e.fn === 'mj_write').every((e) => e.op_id === id), [R.rows, LOG.filter((e) => e.fn === 'mj_write').map((e) => e.op_id)]);
+    await t1.click('#ownGo'); await waitFor(async () => (await txt(t1, '#ownTitle')) === '別のタブでこの部屋を開きました'); await sleep(1200); // UNSENT-2TAB：部屋は後のタブが持っている＝戻ったタブは送らずに案内
+    ok('O8 戻ったタブは送らない＝倉庫は1行', news() === 1 && R.rows.filter((x) => x.op_id === id).length === 1 && LOG.filter((e) => e.fn === 'mj_write').every((e) => e.op_id === id), [R.rows, LOG.filter((e) => e.fn === 'mj_write').map((e) => e.op_id)]);
     ok('O8 並びは空', (await out(t1)).length === 0, await out(t1));
     noLeak('O8');
   });
@@ -1034,6 +1034,88 @@ async function run(br, only) {
       await goHome(t1); await t1.waitForSelector(sel); await t1.click(sel); ok('H13 ' + nm + 'で対局の頁へ移る', await waitFor(() => url.test(urlOf(t1))), urlOf(t1));
     }
   });
+
+  /* ── UNSENT-2TAB：同じ人 B が同じ部屋を2つのタブで開く（t1＝先・t2＝後）。正解は手書き ── */
+  const TABK = 'mj-room-tab:' + OUTR, TTL = '別のタブでこの部屋を開きました', NOW = '今の操作はしていません。';
+  const writes = (n = 0) => LOG.slice(n).filter((e) => e.fn === 'mj_write').length;
+  const second = async (t2) => { const n = LOG.length; await t2.goto(base + '/taikyoku.html?room=r1'); await t2.waitForSelector('#vRoom .r-top'); await waitFor(() => LOG.slice(n).some((e) => e.fn === 'mj_read' && e.st)); await sleep(350); };
+  const cov = async (k, pg, pressed) => { await covered(pg); const t = await txt(pg, '#ownCover'); ok(k + ' 案内', (await txt(pg, '#ownTitle')) === TTL && t.includes('前に入れた点は、この端末に残っています。') && t.includes(NOW) === pressed, t); };
+  // W1 A の未送信 ± を後のタブが引き継いで送り、A は送らない。どちらの点も1回ずつ
+  await step('W1', async () => {
+    const { t1, t2 } = await start(); await hid(t1);
+    CTL.mj_write = { reply: { st: 503, body: { message: 'upstream' } } };
+    await t1.click(PM('m1')); await waitFor(() => writes() >= 1); ok('W1 A の並びに1組', (await out(t1)).length === 1, await out(t1));
+    await second(t2); await hid(t2); await t2.click(PM('m2')); await waitFor(async () => (await out(t2)).length === 0, 9000); await sleep(1500);
+    ok('W1 倉庫に1回ずつ', chip('m1') === 1 && chip('m2') === 1 && rowsOf('extra_add').length === 2, [chip('m1'), chip('m2'), R.rows]);
+    await online(t1); await sleep(800); ok('W1 A は足さない・端末の並びも戻さない', chip('m1') === 1 && (await out(t1)).length === 0, [R.rows, await out(t1)]);
+  });
+  // W2 並びが空の A で ± を押す＝案内・呼び0・端末に書かない
+  await step('W2', async () => {
+    const { t1, t2 } = await start(); await hid(t1); await second(t2); await hid(t2); await sleep(300);
+    ok('W2 見ているだけは案内なし', !(await has(t1, '#ownCover')));
+    const n = LOG.length, k0 = await lsRaw(t1, KEYR); await t1.click(PM('m1')); await cov('W2', t1, true); await sleep(700);
+    ok('W2 呼び0・書き0', writes(n) === 0 && (await out(t1)).length === 0 && (await lsRaw(t1, KEYR)) === k0 && chip('m1') === 0, LOG.slice(n).map((e) => e.fn));
+    const fit = await fitOf(t1, '#ownCover .own-card,#ownCover button'); ok('W2 案内が収まる', fit.length === 0, fit);
+  });
+  // W3 ［ここで続ける］で A が持ち主に戻り、書ける。t2 は押すと案内
+  await step('W3', async () => {
+    const { t1, t2 } = await start(); await hid(t1); await second(t2); await hid(t2);
+    await t1.click(PM('m1')); await covered(t1); const own = await lsRaw(t1, TABK);
+    await Promise.all([t1.waitForNavigation(), t1.click('#ownGo')]); await t1.waitForSelector('#vRoom .r-top'); await sleep(700);
+    ok('W3 A が持ち主', (await lsRaw(t1, TABK)) !== own && !(await has(t1, '#ownCover')));
+    await t1.click(PM('m1')); await waitFor(() => chip('m1') === 1); await t2.click(PM('m2')); await cov('W3 後', t2, true); await sleep(600);
+    ok('W3 点は A の1つだけ', chip('m1') === 1 && chip('m2') === 0, R.rows);
+  });
+  // W4 送りの返りが飛んでいる間に後のタブが開く＝返りは使わない・倉庫は1行
+  await step('W4', async () => {
+    const { t1, t2 } = await start(); await hid(t1);
+    const h = held(); CTL.mj_write = { hold: h.hold, got: h.got }; await t1.click(PM('m1')); await h.came;
+    await second(t2); await hid(t2); await waitFor(async () => (await out(t2)).length === 0, 9000);
+    await t2.evaluate((k) => { window.__k = localStorage.getItem(k); }, OUTR); h.go(); await sleep(900);
+    ok('W4 倉庫は1行・端末の並びは t2 の物のまま', chip('m1') === 1 && rowsOf('extra_add').length === 1 && (await t2.evaluate((k) => window.__k === localStorage.getItem(k), OUTR)), R.rows);
+  });
+  // W5 打ちかけの点が案内に出る
+  await step('W5', async () => {
+    const { t1, t2 } = await start(); await hid(t1); await typeNew(t1, NEW4); await second(t2); await hid(t2);
+    const n = LOG.length; await t1.click('#eOk'); await cov('W5', t1, true); const d = await txt(t1, '#ownDrafts');
+    ok('W5 打った数が4つとも出る', !!d && d.startsWith('次の数字はまだ入っていません。') && NEW4.every((v) => d.replace(/,/g, '').includes(String(v))) && writes(n) === 0 && news() === 0, d);
+  });
+  // W6 A に未送信が在る時は、見えた時に案内（押していない＝「今の操作」は出さない）
+  await step('W6', async () => {
+    const { t1, t2 } = await start(); await hid(t1); CTL.mj_write = { reply: { st: 503, body: { message: 'upstream' } } };
+    await t1.click(PM('m1')); await waitFor(() => writes() >= 1); await second(t2); await cov('W6', t1, false);
+  });
+  // W7 見るだけのタブは取らない／1つのタブの読み込み直しは案内なし
+  await step('W7', async () => {
+    const { t1, t2 } = await start(); await hid(t1); const own = await lsRaw(t1, TABK);
+    await t2.goto(base + '/taikyoku.html?room=r1&view=1'); await t2.waitForSelector('#vRoom'); await sleep(900);
+    ok('W7 見るだけは取らない', !!own && (await lsRaw(t1, TABK)) === own, [own, await lsRaw(t1, TABK)]);
+    await t2.close(); await t1.reload(); await t1.waitForSelector('#vRoom .r-top'); await sleep(500); await t1.click(PM('m1')); await waitFor(() => chip('m1') === 1);
+    ok('W7 1つのタブは今まで通り', !(await has(t1, '#ownCover')) && chip('m1') === 1);
+  });
+  // W8 読みを止める → A でルールを押す → 後のタブ → 読みを流す＝預かりの押しも案内で言う
+  await step('W8', async () => {
+    const { t1, t2 } = await start(); await rulesPage(t1); await waitFor(() => has(t1, '#rRuleGo'));
+    const h = held(); CTL.mj_read = { hold: h.hold, got: h.got }; await t1.evaluate(() => window.dispatchEvent(new Event('online'))); await h.came;
+    await t1.evaluate(() => document.querySelector('#rRuleGo').click()); const n = LOG.length;
+    await second(t2); await hid(t2); h.go(); await cov('W8', t1, true); ok('W8 ルールの書き0', writes(n) === 0, LOG.slice(n).map((e) => e.fn));
+  });
+  // W9 卓の無い部屋：A で［点を入れる］＝案内・呼び0
+  await step('W9', async () => {
+    for (const solo of [false, true]) {
+      const { t1, t2 } = await start({ noSeat: true, solo }); await hid(t1); await second(t2); await hid(t2);
+      const n = LOG.length; await t1.click('#rAdd'); await cov('W9 ' + solo, t1, true); ok('W9 書き0 ' + solo, writes(n) === 0);
+      if (!solo) { await ctx.close(); ctx = null; }
+    }
+  });
+  // W10 番号だけ消えた端末：案内から［ここで続ける］で取れる
+  await step('W10', async () => {
+    const { t1 } = await start(); await hid(t1);
+    await t1.evaluate((k) => { localStorage.removeItem('mj-tab-seq'); localStorage.setItem(k, '999999.bbbbbbbb-1'); }, TABK);
+    await t1.click(PM('m1')); await cov('W10', t1, true);
+    await Promise.all([t1.waitForNavigation(), t1.click('#ownGo')]); await t1.waitForSelector('#vRoom .r-top'); await sleep(700);
+    await t1.click(PM('m1')); await waitFor(() => chip('m1') === 1); ok('W10 書ける', chip('m1') === 1 && !(await has(t1, '#ownCover')));
+  });
   return { pass, fail, bad };
 }
 
@@ -1119,6 +1201,20 @@ const MUT = [
   ['B3 一覧の読みに持ち主を渡さない', ['H11r'], [[GH, '{ p_open: true }) }, uid)', '{ p_open: true }) })']]],
   ['B3 近くの読みに持ち主を渡さない', ['H11n'], [[GH, 'p_lng: pos.lng }, uid)', 'p_lng: pos.lng })']]],
 ];
+/* --tab2 の壊し（UNSENT-2TAB） */
+const MUT2 = [
+  ['W 後のタブが取らない', ['W2'], [['lib/tab-room.mjs', 'return p.n < me.n || (p.n === me.n && p.u < me.u);', 'return false;']]],
+  ['W 続けるの印を見ない', ['W10'], [['lib/tab-room.mjs', 'if (!p || force) return true;', 'if (!p) return true;']]],
+  ['W ± を止めない', ['W2'], [[GR, "  function plusMinus(mid, kind, add) {\n    if (tabStop()) return { ok: false, err: 'tab' };\n", '  function plusMinus(mid, kind, add) {\n']]],
+  ['W commit を止めない', ['W5'], [[GR, "  function commit(ops) {\n    if (tabStop()) return { ok: false, err: 'tab' };\n", '  function commit(ops) {\n']]],
+  ['W 今の操作を言わない', ['W2'], [[GC, '今の操作はしていません。', '']]],
+  ['W 押していないのに言う', ['W6'], [[GR, 'if (parked || outbox.length) tabCover(uid, parked);', 'if (parked || outbox.length) tabCover(uid, true);']]],
+  ['W 見ただけで案内', ['W2'], [[GR, 'if (parked || outbox.length) tabCover(uid, parked);', 'tabCover(uid, parked);'], [GR, "if (ev.type !== 'storage' || ev.key === TABK) tabSee();", 'tabSee();']]],
+  ['W 見るだけが取る', ['W7'], [[GR, '  if (!VIEW && PAGE) {', '  if (PAGE) {']]],
+  ['W 打ちかけを出さない', ['W5'], [[GR, 'tab: () => grabDrafts(true)', 'tab: () => []']]],
+  ['W 預かりの押しを黙って捨てる', ['W8'], [[GR, 'const parked = !!pendingRule || ', 'const parked = ']]],
+  ['W 点を入れるを黙る', ['W9'], [[GR, 'if (tabStop()) return; if (!writeBlocked()) needTable(() => startEntry(null));', 'if (gave()) return; if (!writeBlocked()) needTable(() => startEntry(null));']]],
+];
 (async () => {
   const st = await import(pathToFileURL(path.join(ROOT, 'lib/room-state.mjs')).href);
   LIB = { emptyState: st.emptyState, applyOps: st.applyOps };
@@ -1133,7 +1229,7 @@ const MUT = [
     console.log(`owner-e2e ${CR ? 'Chromium' : 'WebKit'}: ${r.pass} passed, ${r.fail} failed`);
     await br.close(); srv.close(); process.exit(r.fail ? 1 : 0);
   }
-  const L = process.env.MUT ? MUT.filter((m) => m[0].includes(process.env.MUT)) : MUT;
+  const ALLM = TAB2 ? MUT2 : MUT, L = process.env.MUT ? ALLM.filter((m) => m[0].includes(process.env.MUT)) : ALLM;
   let red = 0;
   for (const [nm, segs, at] of L) {
     mutate = { at }; const r = await run(br, segs);

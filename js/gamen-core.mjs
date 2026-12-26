@@ -6,6 +6,7 @@
  * - 外から呼ぶのは public.mj_* の RPC だけ。jwt 切れの 401 も {err:'mj_session'} と同じに扱う（K-10）。
  * - 入った部屋は端末に「人（user_id）ごとに」覚える（別の人が同じ端末で入っても前の人の部屋を出さない・K-10）。
  */
+import { READS } from '../lib/tab-room.mjs'; // UNSENT-2TAB
 import { histAdd, histRename, histDrop } from '../lib/name-hist.mjs';
 import { nameKey } from '../lib/name-key.mjs'; // FIX2 §12：隠す一覧は gamen-room と同じ nameKey
 import { nameGate } from './gamen-namae.mjs'; // ID-TSUNAGU §1：登録の後に名前（使う前に必ず）
@@ -103,10 +104,23 @@ const isOther = (r) => !!(r && r.data && typeof r.data === 'object' && r.data.ot
 let ownerHost = null, cover = null;
 export const OWNER_TXT = 'この画面は、前にログインしていた人の画面です。元の人で続けると、入れた内容はそのまま残ります。ホームへ行くと消えます。'; // UNSENT-OWNER-B1：対局の頁・リーグの頁
 export function ownerPage(host) { coverOff(); ownerHost = host || null; }
+/* UNSENT-2TAB：host.gave()＝同じ人の後のタブがこの部屋を持った／host.tab()＝まだ入っていない数字の行（esc はここ） */
+const tabGave = (as) => !!(ownerHost && ownerHost.as === as && ownerHost.gave && ownerHost.gave());
+export function tabCover(as, pressed) {
+  if (cover || !ownerHost || ownerHost.as !== as || !ownerHost.tab || typeof document === 'undefined') return;
+  const h = ownerHost, L = h.tab();
+  const me = coverBox('別のタブでこの部屋を開きました',
+    (pressed ? '<p class="own-txt" id="ownNo">今の操作はしていません。</p>' : '') + '<p class="own-txt">前に入れた点は、この端末に残っています。</p>'
+    + (L.length ? '<p class="own-txt" id="ownDrafts">次の数字はまだ入っていません。<br>' + L.map(esc).join('<br>') + '</p>' : ''), 'ここで続ける');
+  me.modoruOff = () => {};
+  me.box.querySelector('#ownHome').onclick = () => { location.href = '/'; };
+  me.box.querySelector('#ownGo').onclick = () => { h.take(); location.reload(); };
+}
 const covered = (as) => !!(cover && ownerHost && ownerHost.as === as);
 /* 印を書く前に見る（offline() と同じ所）：端末にログインしている人が持ち主と違えば案内を出して true */
 export function otherHere(as) {
   if (covered(as)) return true;
+  if (tabGave(as)) { tabCover(as, true); return true; }
   const u = deviceUser();
   if (!u || u.id === as) return false;
   coverOn(as);
@@ -119,19 +133,22 @@ function coverOff() {
   c.modoruOff();
   for (const n of c.inert) n.inert = false;
 }
-function coverOn(as) {
-  if (cover || !ownerHost || ownerHost.as !== as || typeof document === 'undefined') return;
+/* 案内の箱（下の頁を押せなくする）＝別の人・別のタブで同じ */
+function coverBox(title, body, goText) {
   const box = document.createElement('div');
   box.id = 'ownCover'; box.className = 'own-cover';
   box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'ownTitle');
-  box.innerHTML = '<div class="own-card"><p class="own-ttl" id="ownTitle">別の人でログインしています</p>'
-    + '<p class="own-txt">' + (ownerHost.txt || 'まだ送っていない点は、この端末に残っています。打ちかけの点は、元の人で続けると残り、ホームへ行くと消えます。') + '</p>'
-    + '<button type="button" class="btn btn-main" id="ownGo">元の人で続ける</button><button type="button" class="btn btn-line" id="ownHome">ホームへ</button></div>';
+  box.innerHTML = '<div class="own-card"><p class="own-ttl" id="ownTitle">' + title + '</p>' + body
+    + '<button type="button" class="btn btn-main" id="ownGo">' + goText + '</button><button type="button" class="btn btn-line" id="ownHome">ホームへ</button></div>';
   const under = [...document.body.children].filter((n) => !n.inert && !n.matches('script,style,.login-ov,.nm-gate,.mj-swband'));
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); // 鍵盤をしまう
   for (const n of under) n.inert = true;
   document.body.appendChild(box);
-  const me = cover = { box, inert: under, at: Date.now(), modoru: null };
+  return cover = { box, inert: under, at: Date.now(), modoru: null };
+}
+function coverOn(as) {
+  if (cover || !ownerHost || ownerHost.as !== as || typeof document === 'undefined') return;
+  const me = coverBox('別の人でログインしています', '<p class="own-txt">' + (ownerHost.txt || 'まだ送っていない点は、この端末に残っています。打ちかけの点は、元の人で続けると残り、ホームへ行くと消えます。') + '</p>', '元の人で続ける'), box = me.box;
   const go = box.querySelector('#ownGo'), home = box.querySelector('#ownHome');
   const wait = (on) => { go.disabled = on; home.disabled = on; };
   /* 戻り：案内を外してから、頁の続き（［ログインし直す］の後と同じ）。6日を越えたら開き直す（倉庫の控えが掃除される前に、端末の並びから今まで通りに） */
@@ -162,6 +179,7 @@ const NET_RES = () => ({ data: null, error: { message: 'net (auth)' } }); // sta
  * ★1回の呼びにつき引き直しは1回★・電波で届かなかった時は数えない（呼び手の今の送り直しが次にまた来る） */
 async function rpcAuth(fn, args, as) {
   if (as && covered(as)) return NET_RES();
+  if (as && !READS.has(fn) && tabGave(as)) { tabCover(as, true); return NET_RES(); } // 後のタブが持った部屋へ、前の頁からは書かない
   const r = await rpcAuth1(fn, args, as);
   if (!isOther(r)) return r;
   coverOn(as);
