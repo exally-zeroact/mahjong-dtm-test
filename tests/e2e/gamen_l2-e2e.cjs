@@ -1026,7 +1026,7 @@ const MUT = [
   { file: G, from: "<th>' + (rkAll ? '合計' : 'pt') + '</th></tr>'", to: "<th>pt</th></tr>'", name: 'CHIPUCHIWAKE 直し2 卓ごとの列の頭を替えない（L7U）', only: 'L7U' },
   { file: G, from: "const r = leagueRank(st, { rank_by: rb, complete: lgDone, all: rkAll });", to: 'const r = leagueRank(st, { rank_by: rb, complete: true, all: rkAll });', name: '読めなくても数を出す（L8）', only: 'L8' },
   { file: G, from: "|| ln !== loadNote || ld !== lgDone) rerender();", to: '|| ln !== loadNote) rerender();', name: '読めなかった時に途中経過を描き直さない（L8）', only: 'L8' },
-  { file: G, from: "readLeague(rid, LG, lgDone ? sn : null)", to: 'readLeague(rid, LG, sn)', name: '読めていない間も since を付ける（L8）', only: 'L8' },
+  { file: G, from: "readLeague(rid, LG, lgDone ? sn : null, uid)", to: 'readLeague(rid, LG, sn, uid)', name: '読めていない間も since を付ける（L8）', only: 'L8' },
   { file: G, from: "lgEndSid(sid) && !st.settles.some((x) => x.session_id === sid) && dayHeads(sid).length > 1;", to: 'lgEndSid(sid) && !st.settles.some((x) => x.session_id === sid);', name: '卓が1つの日も［卓を消す］（L10）', only: 'L10' },
   { file: G, from: 'if (chainPts(hd)) { takuDel = hd; render(); return; }', to: '', name: '点が在っても確かめずに消す（L10）', only: 'L10' },
   { file: G, from: "b.onclick = () => takuVoid(b.dataset.tkback, false);", to: 'b.onclick = () => takuVoid(b.dataset.tkback, true);', name: '［戻す］で消す印を送る（L10）', only: 'L10' },

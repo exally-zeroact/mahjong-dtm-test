@@ -455,7 +455,7 @@ const MUT = [
   { file: GR, from: 'function homeOff() { if (!goHome) return; goHome = false; rerender(); }', to: 'function homeOff() {}', name: 'homeOff を空にする', only: 'S4' },
   { file: GR, from: 'if (pendingStart || pendingRule) { homeOff(); kick(); return; }', to: "if (goHome) { goHome = false; location.assign('/'); return; } if (pendingStart || pendingRule) { homeOff(); kick(); return; }", also: ["if (goHome && page !== 'seisan') goHome = false;", ''], name: 'pendingRule が在ってもホームへ（render の page 条件も消す＝二重の守りの片方だけでは効かない）', only: 'S7' },
   { file: GR, from: "if (s.kind === 'retry') { clearTimeout(retryTimer);", to: "if (s.kind === 'retry') { homeOff(); clearTimeout(retryTimer);", name: 'retry で goHome を落とす', only: 'S6' },
-  { file: GR, from: "if (offline()) return; // 'online' を待つ", to: "if (offline()) { homeOff(); return; } // 'online' を待つ", name: 'offline で goHome を落とす', only: 'S5' },
+  { file: GR, from: "if (offline() || otherHere(uid)) return; // 'online' を待つ", to: "if (offline() || otherHere(uid)) { homeOff(); return; } // 'online' を待つ", name: 'offline で goHome を落とす', only: 'S5' },
   { file: GR, from: "goHome = false; rerender(); return true; // 12-04", to: "goHome = false; location.assign('/'); return true; // 壊し", name: '送り切ったらホームへ飛ぶ（12-04 の前の形）', only: 'S1,S5,S6,S9' },
   { file: 'lib/room-state.mjs', from: 'return (st.sessions || []).some((s) => !s.voided && s.league_id == null) && pickSession(st) === null;', to: 'return (st.settles || []).length > 0;', name: '終えた＝settle が1つでも在る（pickSession でない）', only: 'S8' },
   { file: 'lib/room-state.mjs', from: 'return (st.sessions || []).some((s) => !s.voided && s.league_id == null) && pickSession(st) === null;', to: 'return pickSession(st) === null;', name: '生きた開催 0 も終えたと見る', only: 'S8' },

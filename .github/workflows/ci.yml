@@ -236,6 +236,8 @@ jobs:
         run: node tests/name-hist.test.mjs --self-test
       - name: 2b ログイン済みならログインの画面を出さない（gamen-core の authCheck・rpcRaw・currentUser・needLogin・部屋の読み書き・ホームの描き直しの形）
         run: node tests/login2b.test.mjs
+      - name: UNSENT-OWNER-A 別のタブで別の人がログインしたら前の人の部屋の呼びを倉庫へ出さない（gamen-core の包み ownerFetch・rpcRaw／rpc・otherHere・部屋の全部の呼びが持ち主を渡す・印の前に見る3か所）
+        run: node tests/owner.test.mjs
       - name: OFFMSG ログインの電波の字（js/exally-login.js friendly）＝期待値（包まれた失敗・Load failed・Failed to fetch・網なし→電波の字／パス違い・5xx は化けない）
         run: node tests/offmsg.test.mjs
       - name: ONEBAD 倉庫の一覧の1つが悪くても頁を白くしない（lib/name-group namesRes・canAct・lib/list-safe）＝期待値（悪い組だけ外す・先を残す・外した key の行は釦なし・悪いリーグは出さず外すは止める・頁の鍵が作れない＝読めなかった）
@@ -447,6 +449,11 @@ jobs:
         run: |
           node tests/login2b.test.mjs --self-test | tee login2b-self.out
           sh scripts/ci-yuka.sh login2b-self.out 17
+      - name: UNSENT-OWNER-A の見張りの自己確認（26か所壊して全部赤になるか）
+        shell: bash
+        run: |
+          node tests/owner.test.mjs --self-test | tee owner-self.out
+          sh scripts/ci-yuka.sh owner-self.out 26
       - name: OFFMSG の見張りの自己確認（friendly を6か所壊して全部赤になるか）
         shell: bash
         run: |
@@ -545,6 +552,8 @@ jobs:
           - { name: l7, script: tests/e2e/gamen_l7-e2e.cjs, yuka: 45 }  # LEAGUE-SHUURYOU（定め v11.1 §8 L7 の画面の段）リーグを終える・結果の画面・終えた後の帯
           - { name: a25r, script: tests/e2e/gamen_a25r-e2e.cjs, yuka: 27 }  # FIX2 R16〜R20 の壊しで 27・A33 前に使った名前（a33_sadame v1.1）で +4
           - { name: 2b, script: tests/e2e/gamen_2b-e2e.cjs, yuka: 11 }
+          - { name: owner, script: tests/e2e/gamen_owner-e2e.cjs, yuka: 25 }  # UNSENT-OWNER-A 別のタブで A がログインした時の B の部屋（mahjong_unsent_owner_sadame v9.1・本物の vendor/supabase・2つのタブ）
+          - { name: owner-ch, script: "tests/e2e/gamen_owner-e2e.cjs . --chromium", yuka: 25 }  # 同じ物を Chromium（Android の Chrome）でも
           - { name: pa, script: tests/e2e/gamen_pa-e2e.cjs, yuka: 11 }  # TOCHU-FUTSUU P7 +5・P-a ± は押した時に並びへ（pa_sadame v1.2 §3）
           - { name: pb, script: tests/e2e/gamen_pb-e2e.cjs, yuka: 10 }  # P-b 同じ名前の人で止まった時に点を捨てない（pb_sadame v5.1 §3）
           - { name: k2, script: tests/e2e/gamen_k2-e2e.cjs, yuka: 11 }  # K-2 変更履歴から取り消す（k2scr_sadame v3.1 §5）・3l F5 K8 で +2・3m F8 で +2・3l F5 再触り K8b で +1

@@ -288,8 +288,8 @@ async function run(br) {
     ['mj_reauth でも引き直す', C, "r.data.ok === false && r.data.err === 'mj_session');", "r.data.ok === false && (r.data.err === 'mj_session' || r.data.err === 'mj_reauth'));"],
     ['30秒の守りを外す', C, '  if (okAt && t0 - okAt < GUARD_MS) return r;', ''],
     ['電波の引き直しを1回と数える', C, "  if (a.kind === 'net') return NET_RES();", "  if (a.kind === 'net') return r;"],
-    ['ルールの読みが引き直さない', 'js/gamen-room.mjs', "return await rpcRaw('mj_read', { p_room_id: rid, p_what: 'room', p_args: args });", "return await sb().rpc('mj_read', { p_room_id: rid, p_what: 'room', p_args: args });"],
-    ['部屋の送りが引き直さない', 'js/gamen-room.mjs', "try { res = await rpcRaw('mj_write', { p_room_id: rid, p_op_id: head.op_id, p_ops: head.ops }); }", "try { res = await sb().rpc('mj_write', { p_room_id: rid, p_op_id: head.op_id, p_ops: head.ops }); }"],
+    ['ルールの読みが引き直さない', 'js/gamen-room.mjs', "return await rpcRaw('mj_read', { p_room_id: rid, p_what: 'room', p_args: args }, as);", "return await sb().rpc('mj_read', { p_room_id: rid, p_what: 'room', p_args: args });"],
+    ['部屋の送りが引き直さない', 'js/gamen-room.mjs', "try { res = await rpcRaw('mj_write', { p_room_id: rid, p_op_id: head.op_id, p_ops: head.ops }, uid); }", "try { res = await sb().rpc('mj_write', { p_room_id: rid, p_op_id: head.op_id, p_ops: head.ops }); }"],
   ];
   let red = 0;
   for (const [nm, file, from, to] of W) {

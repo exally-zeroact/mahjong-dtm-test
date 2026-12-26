@@ -23,6 +23,7 @@ export function sb() {
   sbClient = globalThis.supabase.createClient(S.url, S.key, {
     // ★リンクでは誰もログインさせない（detectSessionInUrl:false）★＝true だと、B の端末で A の再設定リンクを開いただけで B が A に入れ替わる（末尾の PWRESET）
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'mj-auth' },
+    global: { fetch: ownerFetch },
   });
   return sbClient;
 }
@@ -73,14 +74,103 @@ function loginErr(r) {
   }
   return !!(r.data && typeof r.data === 'object' && r.data.ok === false && r.data.err === 'mj_session');
 }
+/* ── UNSENT-OWNER-A（mahjong_unsent_owner_sadame v9.1）：この端末の別のタブで別の人がログインしたら、前の人の部屋の呼びを倉庫へ出さない ──
+ * 呼びに持ち主（as＝部屋を開いた人の id）を付け、★出る時の券★の人と違えば送らずに返す。その間は「電波なし」と同じ扱い＝並び・送った印・写しには触らない（記憶が正） */
+const OWNER_H = 'x-mj-as';
+const OWNER_MAX_MS = 6 * 24 * 3600e3; // gamen-room の SENT_MAX_MS と同じ（op_results は7日で掃除）
+function tokenSub(auth) {
+  try {
+    const p = /^Bearer\s+[^.\s]+\.([^.\s]+)\./i.exec(String(auth || ''));
+    if (!p) return null;
+    const sub = JSON.parse(atob(p[1].replace(/-/g, '+').replace(/_/g, '/'))).sub; // 名などの字は化けてもよい＝見るのは sub（英数）だけ
+    return typeof sub === 'string' && sub ? sub : null;
+  } catch { return null; }
+}
+export function ownerFetch(input, init) {
+  let as = null, h = null;
+  try {
+    h = new Headers((init && init.headers) || {});
+    as = h.get(OWNER_H);
+  } catch { h = null; }
+  if (!as) return fetch(input, init); // 部屋の外の呼び・ログインの呼びは今まで通り
+  h.delete(OWNER_H); // 倉庫へは出さない（CORS で弾かれる）
+  const sub = tokenSub(h.get('authorization'));
+  if (sub && sub !== as) return Promise.resolve(new Response(JSON.stringify({ ok: false, err: 'mj_session', other: true }), { status: 200, headers: { 'content-type': 'application/json' } }));
+  return fetch(input, { ...init, headers: h });
+}
+const isOther = (r) => !!(r && r.data && typeof r.data === 'object' && r.data.other === true && r.data.err === 'mj_session');
+/* 案内を出す頁は1つ：{as, back, relogin}。頁が替わったら ownerPage（null か次の頁）＝案内も外す＝古い頁の遅い返しで別の人の部屋を塞がない */
+let ownerHost = null, cover = null;
+export function ownerPage(host) { coverOff(); ownerHost = host || null; }
+const covered = (as) => !!(cover && ownerHost && ownerHost.as === as);
+/* 印を書く前に見る（offline() と同じ所）：端末にログインしている人が持ち主と違えば案内を出して true */
+export function otherHere(as) {
+  if (covered(as)) return true;
+  const u = deviceUser();
+  if (!u || u.id === as) return false;
+  coverOn(as);
+  return true;
+}
+function coverOff() {
+  if (!cover) return;
+  const c = cover; cover = null;
+  c.box.remove();
+  c.modoruOff();
+  for (const n of c.inert) n.inert = false;
+}
+function coverOn(as) {
+  if (cover || !ownerHost || ownerHost.as !== as || typeof document === 'undefined') return;
+  const box = document.createElement('div');
+  box.id = 'ownCover'; box.className = 'own-cover';
+  box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'ownTitle');
+  box.innerHTML = '<div class="own-card"><p class="own-ttl" id="ownTitle">別の人でログインしています</p>'
+    + '<p class="own-txt">まだ送っていない点は、この端末に残っています。打ちかけの点は、元の人で続けると残り、ホームへ行くと消えます。</p>'
+    + '<button type="button" class="btn btn-main" id="ownGo">元の人で続ける</button><button type="button" class="btn btn-line" id="ownHome">ホームへ</button></div>';
+  const under = [...document.body.children].filter((n) => !n.inert && !n.matches('script,style,.login-ov,.nm-gate,.mj-swband'));
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); // 鍵盤をしまう
+  for (const n of under) n.inert = true;
+  document.body.appendChild(box);
+  const me = cover = { box, inert: under, at: Date.now(), modoru: null };
+  const go = box.querySelector('#ownGo'), home = box.querySelector('#ownHome');
+  const wait = (on) => { go.disabled = on; home.disabled = on; };
+  /* 戻り：案内を外してから、頁の続き（［ログインし直す］の後と同じ）。6日を越えたら開き直す（倉庫の控えが掃除される前に、端末の並びから今まで通りに） */
+  const back = () => {
+    if (cover !== me) return;
+    const h = ownerHost, old = Date.now() - me.at > OWNER_MAX_MS;
+    coverOff();
+    if (old) { location.reload(); return; }
+    h.back();
+  };
+  home.onclick = () => { location.href = '/'; };
+  go.onclick = async () => {
+    wait(true);
+    const u = await currentUser().catch(() => null);
+    if (cover !== me) return;
+    if (u && u.id === as) { back(); return; }
+    try { ownerHost.relogin(back); } catch { wait(false); return; } // 同じ人が入ったら back・別の人なら頁の始めから（start が案内を外す）
+    const m = me.modoru = document.createElement('button');
+    m.type = 'button'; m.id = 'ownBack'; m.className = 'btn btn-line own-back'; m.textContent = '戻る';
+    m.onclick = () => { loginNext = null; if (loginUi) loginUi.hide(); modoruOff(); };
+    document.body.appendChild(m); document.body.classList.add('own-login');
+  };
+  me.modoruOff = () => { if (me.modoru) { me.modoru.remove(); me.modoru = null; document.body.classList.remove('own-login'); } wait(false); };
+}
+const modoruOff = () => { if (cover) cover.modoruOff(); };
 const NET_RES = () => ({ data: null, error: { message: 'net (auth)' } }); // status 無しの error＝どの呼び手でも「電波」の道（outboxStep は retry）
 /* sb().rpc を直に呼ぶ（返し＝{data,error,status} の形のまま）。ログインの誤りなら鍵を引き直して1回だけやり直す
  * ★1回の呼びにつき引き直しは1回★・電波で届かなかった時は数えない（呼び手の今の送り直しが次にまた来る） */
-async function rpcAuth(fn, args) {
+async function rpcAuth(fn, args, as) {
+  if (as && covered(as)) return NET_RES();
+  const r = await rpcAuth1(fn, args, as);
+  if (!isOther(r)) return r;
+  coverOn(as);
+  return NET_RES(); // 倉庫へは出ていない＝どの呼び手にも「電波なし」（ログイン切れ・部屋が無い、にしない）
+}
+async function rpcAuth1(fn, args, as) {
   const t0 = Date.now();
-  const call = async () => { try { return await sb().rpc(fn, args); } catch (e) { return { error: { message: String((e && e.message) || e) } }; } };
+  const call = async () => { try { const b = sb().rpc(fn, args); return await (as && b && typeof b.setHeader === 'function' ? b.setHeader(OWNER_H, as) : b); } catch (e) { return { error: { message: String((e && e.message) || e) } }; } };
   const r = await call();
-  if (!loginErr(r)) return r;
+  if (!loginErr(r) || isOther(r)) return r;
   if (okAt > t0) return await call(); // 走っている間に別の呼びが引き直した＝新しい鍵でやり直すだけ
   if (okAt && t0 - okAt < GUARD_MS) return r; // 引き直した後に始めた呼びがまた弾かれた＝本当に切れている
   const a = await authCheck();
@@ -89,14 +179,14 @@ async function rpcAuth(fn, args) {
   return r;
 }
 /* P10b（p10b_sadame v2）：Turnstile をやめた＝人の確かめのやり直しは無い（rpcRaw は rpcAuth と同じ） */
-export async function rpcRaw(fn, args) {
-  return await rpcAuth(fn, args);
+export async function rpcRaw(fn, args, as) {
+  return await rpcAuth(fn, args, as);
 }
 
 /* ── 倉庫の呼び：返しは必ず object（{ok:true,…} か {ok:false, err, …}）にそろえる ── */
-export async function rpc(fn, args) {
+export async function rpc(fn, args, as) {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false, err: 'offline' };
-  const r = await rpcRaw(fn, args);
+  const r = await rpcRaw(fn, args, as);
   if (r.error) {
     const st = r.status || 0;
     if (st === 401 || st === 403 || /jwt/i.test(r.error.message || '')) return { ok: false, err: 'mj_session' };
@@ -286,6 +376,7 @@ export function showLogin(onUser) {
         if (CARD) { leaveCard(); return; } // 札で始まったタブ＝必ず読み直す
         const u = user || (await currentUser());
         const next = loginNext; loginNext = null;
+        modoruOff();
         if (u && next) { await afterLogin(u); next(u); }
       },
     });

@@ -516,6 +516,15 @@ html.mj-swband-on .nm-gate { padding-bottom: calc(16px + var(--mj-swband-h)); }
 /* ── ID-TSUNAGU（id_tsunagu_sadame v4.1）名前の画面・つないだ1行・ask・名簿の招待 ── */
 .nm-gate { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--c-haikei); }
 .nm-card { width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 8px; }
+/* UNSENT-OWNER-A：別の人がログインしている間の案内（部屋と鍵盤30の上・名前の門50とログイン400の下） */
+.own-cover { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 16px; overflow: auto; background: var(--c-haikei); }
+.own-card { width: 100%; max-width: 360px; margin: auto; display: flex; flex-direction: column; gap: 12px; }
+.own-ttl { margin: 0; font-size: 20px; font-weight: 700; color: var(--c-ji); }
+.own-txt { margin: 0; font-size: 16px; line-height: 1.6; color: var(--c-ji); }
+/* 案内から開いたログインの窓の［戻る］＝画面の下。窓はその上に収める（題や欄に重ねない・長い時は窓の中で送る） */
+.btn.own-back { position: fixed; left: 18px; right: 18px; bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 401; width: auto; max-width: 380px; margin: 0 auto; }
+body.own-login .login-ov { bottom: calc(60px + env(safe-area-inset-bottom)); align-items: flex-start; }
+body.own-login .login-card { margin: auto; }
 .nm-ttl { margin: 0; font-size: 20px; font-weight: 700; color: var(--c-ji); }
 .nm-in { min-height: 44px; padding: 0 12px; font: inherit; font-size: 16px; border: 1px solid var(--c-sen); border-radius: 10px; background: var(--c-men); color: var(--c-ji); }
 .nm-in:focus { outline: 0; border-color: var(--c-kin); } /* 12-05 司さん「枠2つもいらんから黒枠のけろ」 */

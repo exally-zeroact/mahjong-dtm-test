@@ -43,7 +43,7 @@ import { pickRoomLeague } from '../lib/room-league.mjs'; // LGNOLID
 import { leagueRank, tableChains, tableRank, completeOf } from '../lib/league-rank.mjs'; // D3（d3_sadame v1.3）：リーグの途中経過
 import { nextSeats, baseSeats, rounds, hanPos, newPos, hasKai, curKai } from '../lib/league-round.mjs'; // L A23（l_sadame v1.3 §1 A23）：リーグの日の次の半荘の人（卓の席 t.seats が正・他の卓と重なれば選ぶ）
 import { meiboErr, nameCheck, memberOp, memberUse, offText, pressOp } from '../lib/meibo.mjs'; // 8b A25r（a25r_sadame v2.1）：対局の画面の［名簿を直す］＝リーグの名簿と同じ部品
-import { esc, uuid, sb, patchRoom, forgetRoom, rpc, rpcRaw, errText, myRooms, ROOM_DEFAULT, namesRead, namesAdd, namesRename, namesDrop, hideRead, hideAdd } from './gamen-core.mjs'; // 2b：mj_read・mj_write は rpcRaw（ログインの誤りなら鍵を1回引き直す・電波は送り直しの道）
+import { esc, uuid, sb, patchRoom, forgetRoom, rpc, rpcRaw, ownerPage, otherHere, errText, myRooms, ROOM_DEFAULT, namesRead, namesAdd, namesRename, namesDrop, hideRead, hideAdd } from './gamen-core.mjs'; // 2b：mj_read・mj_write は rpcRaw（ログインの誤りなら鍵を1回引き直す・電波は送り直しの道）
 import { mountRules, ruleKeyErr, swapPlayers } from './gamen-rules.mjs';
 import { linkView } from '../lib/tsunagi.mjs'; // ID-TSUNAGU §2b：つないだ1行・ask（12-05 司さん「ごちゃごちゃ」＝名簿の［招待］［つながりを外す］は画面から外した）
 import { revertPlan } from '../lib/revert.mjs'; // K-2（k2scr_sadame v3.1 §2）：履歴の1組を逆向きの普通の op にする（押した時の写しで作り直す）
@@ -117,16 +117,16 @@ const SHARE_REOPENED = new Set(); // SHARE v2.1 §2-5：控え solo→倉庫 sha
 const offline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
 /* mj_read を直に呼ぶ（gamen-core の rpc() は data だけで error・status を落とす＝約束⑤と同じ形）。返し＝{data,error,status} か {error} */
 /* P5（p5_sadame v1.3 §4）：a＝readArgs の {v:3, sessions, since?}（mountRoom の読み）か since（数・null）＝その時は {v:3} と since だけ（★v を付ける＝最後の3開催＋取り消していない最後だけが来る★） */
-export async function readRoom(rid, a) {
+export async function readRoom(rid, a, as) {
   const args = a && typeof a === 'object' ? a : a === null || a === undefined ? { v: 3 } : { v: 3, since: a };
   try {
-    return await rpcRaw('mj_read', { p_room_id: rid, p_what: 'room', p_args: args });
+    return await rpcRaw('mj_read', { p_room_id: rid, p_what: 'room', p_args: args }, as);
   } catch (e) { return { error: { message: String((e && e.message) || e) } }; }
 }
 /* D2：mj_read 'league'（返し＝{data,error,status} か {error}・readRoom と同じ形） */
-export async function readLeague(rid, lid, since) {
+export async function readLeague(rid, lid, since, as) {
   try {
-    return await rpcRaw('mj_read', { p_room_id: rid, p_what: 'league', p_args: since === null || since === undefined ? { league_id: lid } : { league_id: lid, since } });
+    return await rpcRaw('mj_read', { p_room_id: rid, p_what: 'league', p_args: since === null || since === undefined ? { league_id: lid } : { league_id: lid, since } }, as);
   } catch (e) { return { error: { message: String((e && e.message) || e) } }; }
 }
 /* D2：リーグの控え（league＝D1 §2 の形・days＝その日の版）。'league' の返しが ok で league が在る時だけ書く */
@@ -500,7 +500,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (!canSend(outbox)) { homeOff(); return; }
     if (outbox[0].namedup) { homeOff(); return; } // P-b §1-2：印の組は送らない（前の組は送る・:449 で外れない印）
     if (outbox[0].open) return; // P-a §1-3：open の組（押している最中）は送らない＝閉じる時（flushMerge）が送る
-    if (offline()) return; // 'online' を待つ（先回りはここ・outboxStep は返しの判じだけ）
+    if (offline() || otherHere(uid)) return; // 'online' を待つ・別の人がログインしている間も送らない（送った印を付ける前に見る・UNSENT-OWNER-A）（先回りはここ・outboxStep は返しの判じだけ）
     let head = outbox[0];
     if (head.sent_at && Date.now() - Date.parse(head.sent_at) > SENT_MAX_MS) {
       outbox = holdHead(outbox, 'stale'); keep(OUTR, outbox); homeOff(); refreshTag(); return; // 倉庫に入ったか確かめられない＝自動で送り直さない
@@ -508,7 +508,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (!head.sent_at) { head = { ...head, sent_at: new Date().toISOString() }; outbox = [head, ...outbox.slice(1)]; keep(OUTR, outbox); } // ★送った印を先に保存★（v1 止め1）
     lane = true;
     let res;
-    try { res = await rpcRaw('mj_write', { p_room_id: rid, p_op_id: head.op_id, p_ops: head.ops }); }
+    try { res = await rpcRaw('mj_write', { p_room_id: rid, p_op_id: head.op_id, p_ops: head.ops }, uid); }
     catch (e) { res = { error: { message: String((e && e.message) || e) } }; }
     lane = false;
     if (dead) return;
@@ -747,7 +747,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (want.size) delete a.since; // P5 §3：unloaded の後の読み直し・まだ読んでいない開催を頼む読みは since を付けない（same で中身が来ない）
     return a;
   }
-  const readSt = (sn) => (LG ? readLeague(rid, LG, lgDone ? sn : null) : readRoom(rid, roomArgs(sn))); // D3 §2：全部読めていない間は since を付けない（same で false のまま戻らない事を避ける） // D2：リーグの対局は 'league' を読む
+  const readSt = (sn) => (LG ? readLeague(rid, LG, lgDone ? sn : null, uid) : readRoom(rid, roomArgs(sn), uid)); // D3 §2：全部読めていない間は since を付けない（same で false のまま戻らない事を避ける） // D2：リーグの対局は 'league' を読む
   // 読み直しを頼む。返し＝今読み始めたか（false＝止まっている・1本の最中＝syncAgain・網が無い・間が足りず遅らせた）
   function sync() {
     if (!WRITE_READY || dead || stopped) return false;
@@ -945,7 +945,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (outbox.length || st.needs_upload) { render(); return; } // §2 押した時の確かめ：この端末の並びが空
     q.busy = true; q.msg = null; render();
     let res;
-    try { res = await rpcRaw('mj_write', { p_room_id: rid, p_op_id: q.op_id, p_ops: [{ op: 'league_end', league_id: LG }] }); }
+    try { res = await rpcRaw('mj_write', { p_room_id: rid, p_op_id: q.op_id, p_ops: [{ op: 'league_end', league_id: LG }] }, uid); }
     catch (e) { res = { error: { message: String((e && e.message) || e) } }; }
     if (dead) return;
     q.busy = false;
@@ -1104,7 +1104,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
           { op: 'table_add', table_id: ids.tid, session_id: ids.sid, label: '卓1' },
         ];
         let res;
-        try { res = await rpcRaw('mj_write', { p_room_id: rid, p_op_id: ids.op_id, p_ops: ops }); }
+        try { res = await rpcRaw('mj_write', { p_room_id: rid, p_op_id: ids.op_id, p_ops: ops }, uid); }
         catch (e) { res = { error: { message: String((e && e.message) || e) } }; }
         if (dead) return;
         const d = res && res.data;
@@ -2195,7 +2195,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     ruleMem = 'loading';
     const seq = ++ruleMemSeq;
     let timer, res;
-    try { res = await Promise.race([rpc('mj_my_rules', {}), new Promise((ok) => { timer = setTimeout(() => ok({ ok: false, err: 'timeout' }), 5000); })]); }
+    try { res = await Promise.race([rpc('mj_my_rules', {}, uid), new Promise((ok) => { timer = setTimeout(() => ok({ ok: false, err: 'timeout' }), 5000); })]); }
     catch (e) { res = { ok: false, err: 'net' }; }
     clearTimeout(timer);
     if (dead || seq !== ruleMemSeq) return; // 頁を離れた後の古い返し
@@ -2223,7 +2223,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const op = { ...op0, new_table_id: ids.new_table_id };
     lane = true; ruleBusy = true; rerender();
     let res;
-    try { res = await rpcRaw('mj_write', { p_room_id: rid, p_op_id: ids.op_id, p_ops: [op] }); }
+    try { res = await rpcRaw('mj_write', { p_room_id: rid, p_op_id: ids.op_id, p_ops: [op] }, uid); }
     catch (e) { res = { error: { message: String((e && e.message) || e) } }; }
     lane = false; ruleBusy = false;
     if (dead) return;
@@ -2291,11 +2291,12 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   async function sendClose() {
     if (closeBusy || dead || !canClose()) return;
     if (closeGate()) { closeUi.msg = null; closeUi.retry = false; rerender(); return; } // 増えていたら送らない
+    if (otherHere(uid)) { closeUi.open = true; closeUi.msg = errText({ err: 'net' }, 'close'); closeUi.retry = true; rerender(); return; } // UNSENT-OWNER-A：印を置く前に
     let op = null;
     try { op = localStorage.getItem(PCLOSE); } catch { op = null; }
     if (!op) { op = uuid(); localStorage.setItem(PCLOSE, op); } // ★印を置いた後は ± が merge に入らない（closing）★
     closeBusy = true; closeUi.open = true; closeUi.msg = null; closeUi.retry = false; rerender();
-    const res = await rpc('mj_write', { p_room_id: rid, p_op_id: op, p_ops: [{ op: 'room_close' }] });
+    const res = await rpc('mj_write', { p_room_id: rid, p_op_id: op, p_ops: [{ op: 'room_close' }] }, uid);
     closeBusy = false;
     if (dead) return;
     aizuOut(res); // 2c-2f：終えた事も合図（他の端末がすぐ読んで読み専になる）・rpc() の返しは data そのもの
@@ -2398,7 +2399,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     hist.loading = true; hist.err = null;
     const args = more && hist.next !== null && hist.next !== undefined ? { before_id: hist.next, limit: HIST_LIMIT } : { limit: HIST_LIMIT };
     let res;
-    try { res = await rpcRaw('mj_read', { p_room_id: rid, p_what: 'history', p_args: args }); }
+    try { res = await rpcRaw('mj_read', { p_room_id: rid, p_what: 'history', p_args: args }, uid); }
     catch (e) { res = { error: { message: String((e && e.message) || e) } }; }
     if (dead || seq !== histSeq || !hist || page !== 'hist') return; // 頁を離れた・後の読みが在る＝古い返しを捨てる
     hist.loading = false;
@@ -2507,13 +2508,13 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     flushMerge(true, true);
     if (outbox.length) { kick(); return say('前に入れた点を送っています。送れたら、もう一度押してください。'); }
     if (st.needs_upload) return say('この端末の点をまだ部屋に入れていません。先に部屋に入れてください。');
-    if (offline()) return say('電波がつながってから出られます。');
+    if (offline() || otherHere(uid)) return say('電波がつながってから出られます。'); // UNSENT-OWNER-A：印を置く前に
     if (lane) { leaveBusy = true; say(LANE_WAIT); const ok = await laneFree(); leaveBusy = false; if (dead) return; if (!ok) return say('読み込み中です。少し待ってもう一度押してください。'); leaveUi.msg = null; return goLeave(); } // 3m F9 と同じ待ち
     try { localStorage.setItem(PLEAVE, '1'); } catch { /* 下で読めなければ書けていない */ }
     if (!leaveOn()) return say('この端末に書けないため出られません。');
     lane = true; leaveBusy = true; leaveUi.msg = null; rerender();
     let res;
-    try { res = await rpcRaw('mj_write', { p_room_id: rid, p_op_id: uuid(), p_ops: [{ op: 'room_leave' }] }); }
+    try { res = await rpcRaw('mj_write', { p_room_id: rid, p_op_id: uuid(), p_ops: [{ op: 'room_leave' }] }, uid); }
     catch (e) { res = { error: { message: String((e && e.message) || e) } }; }
     lane = false; leaveBusy = false;
     if (dead) return;
@@ -2561,7 +2562,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     p.ppl = null;
     const seq = ++pplSeq;
     let timer, res;
-    try { res = await Promise.race([rpc('mj_my_people', {}), new Promise((ok) => { timer = setTimeout(() => ok({ ok: false, err: 'timeout' }), 5000); })]); }
+    try { res = await Promise.race([rpc('mj_my_people', {}, uid), new Promise((ok) => { timer = setTimeout(() => ok({ ok: false, err: 'timeout' }), 5000); })]); }
     catch (e) { res = { ok: false, err: 'net' }; }
     clearTimeout(timer);
     if (picking === p && seq === pplSeq) p.ppl = []; else return; // 別の picking の古い返し＝捨てる
@@ -2681,13 +2682,13 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (!mb) return;
     const seq = (mb.seq = (mb.seq || 0) + 1);
     mb.mm = null;
-    const r = await readRoom(rid, null);
+    const r = await readRoom(rid, null, uid);
     const d = r && r.data;
     if (dead || !mb || mb.seq !== seq) return;
     if (r.error || !d || d.ok !== true || !d.st) { mb.mm = { err: true }; meDraw(); return; }
     if (Array.isArray(d.leagues) && !leaguesAllOk(d.leagues)) { mb.mm = { err: true }; meDraw(); return; } // ONEBAD N5：形の悪いリーグが在る＝点が分からない＝消すを押せない（止まる側）
     const live = (Array.isArray(d.leagues) ? d.leagues : []).filter((l) => !l.voided);
-    const got = await poolMap(live, (l) => readLeague(rid, l.league_id, null), { isSeatBusy: (x) => !!x && !!x.data && seatBusy(x.data) }); // 4l
+    const got = await poolMap(live, (l) => readLeague(rid, l.league_id, null, uid), { isSeatBusy: (x) => !!x && !!x.data && seatBusy(x.data) }); // 4l
     if (dead || !mb || mb.seq !== seq) return;
     if (got.some((x) => !x || x.error || !x.data || x.data.ok !== true || !x.data.st)) { mb.mm = { err: true }; meDraw(); return; }
     mb.mm = { room: d.st, sts: got.map((x) => x.data.st), ends: got.map((x) => !!(x.data.league && x.data.league.ended_at)) }; // LEAGUE-SHUURYOU §5
@@ -2710,7 +2711,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     ed.p = pressOp(ed, ops, uuid);
     lane = true; ed.busy = true; ed.msg = null; meDraw();
     let res;
-    try { res = await rpcRaw('mj_write', { p_room_id: rid, p_op_id: ed.p.op_id, p_ops: ops }); } // 2b：ログインの誤りなら鍵を1回引き直す
+    try { res = await rpcRaw('mj_write', { p_room_id: rid, p_op_id: ed.p.op_id, p_ops: ops }, uid); } // 2b：ログインの誤りなら鍵を1回引き直す
     catch (e) { res = { error: { message: String((e && e.message) || e) } }; }
     lane = false; ed.busy = false;
     if (dead) return;
@@ -2776,7 +2777,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   async function tgOpen() {
     if (VIEW || dead || shut()) return; // §2-1：終えた部屋・見るだけは呼ばない
     let r;
-    try { r = await rpc('mj_link_me', { p_room: rid, p_member: null, p_none: false }); } catch { return; }
+    try { r = await rpc('mj_link_me', { p_room: rid, p_member: null, p_none: false }, uid); } catch { return; }
     if (dead) return;
     if (shut()) { tgOff(); return; } // S1：控えが closed:false のまま開き、mj_read の closed が先に来た
     if (!r || r.ok !== true) return; // 読めない・門＝何も出さない（入室は済んでいる）
@@ -2788,7 +2789,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (tg.busy || dead || !mid || shut()) return;
     tg.busy = true; rerender();
     let r;
-    try { r = await rpc('mj_link_me', { p_room: rid, p_member: mid, p_none: false }); } catch { r = { ok: false, err: 'net' }; }
+    try { r = await rpc('mj_link_me', { p_room: rid, p_member: mid, p_none: false }, uid); } catch { r = { ok: false, err: 'net' }; }
     tg.busy = false;
     if (dead) return;
     if (shut()) { tgOff(); rerender(); return; } // S1：送っている間に終えた
@@ -2800,7 +2801,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (tg.busy || meBusy || dead || shut() || !tg.ask || tg.conf) return; // 帯の釦と同じ押せない形（［登録］を送っている間も押さない）
     tg.busy = true; tg.msg = null; rerender();
     let r;
-    try { r = await rpc('mj_link_me', { p_room: rid, p_member: null, p_none: true, p_stamp: tg.ask.stamp || null }); } catch { r = { ok: false, err: 'net' }; }
+    try { r = await rpc('mj_link_me', { p_room: rid, p_member: null, p_none: true, p_stamp: tg.ask.stamp || null }, uid); } catch { r = { ok: false, err: 'net' }; }
     tg.busy = false;
     if (dead) return;
     if (shut()) { tgOff(); rerender(); return; }
@@ -2885,7 +2886,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const opId = meOp.op_id;
     lane = true; meBusy = true; meMsg = null; meDraw();
     let res;
-    try { res = await rpcRaw('mj_write', { p_room_id: rid, p_op_id: opId, p_ops: ops }); }
+    try { res = await rpcRaw('mj_write', { p_room_id: rid, p_op_id: opId, p_ops: ops }, uid); }
     catch (e) { res = { error: { message: String((e && e.message) || e) } }; }
     lane = false; meBusy = false;
     if (dead) return;
@@ -3169,7 +3170,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (!H.p || H.p.k !== k) H.p = { k, op_id: uuid() }; // 返りが切れた後の押し直しは同じ op_id（倉庫は made 0）
     lane = true; H.busy = true; H.msg = null; redraw();
     let res;
-    try { res = await rpcRaw('mj_write', { p_room_id: rid, p_op_id: H.p.op_id, p_ops: ops }); }
+    try { res = await rpcRaw('mj_write', { p_room_id: rid, p_op_id: H.p.op_id, p_ops: ops }, uid); }
     catch (e) { res = { error: { message: String((e && e.message) || e) } }; }
     lane = false; H.busy = false;
     if (dead) return false;
@@ -3950,6 +3951,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   unmountPrev = () => {
     flushMerge(true, true);
     dead = true;
+    ownerPage(null);
     clearInterval(poll); clearInterval(tick); clearTimeout(retryTimer); clearTimeout(mergeTimer); clearTimeout(gapTimer); clearTimeout(firstTimer); clearTimeout(psTimer); // 4i
     leaveChan(); // 2c-2f：部屋を出る・別の部屋へ移る時は合図から外す
     document.removeEventListener('visibilitychange', onVis);
@@ -3958,6 +3960,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (flushNow === myFlush) flushNow = null; // P-a（naoshi 任意）：108・109 の flushNow も古い頁を呼ばない
   };
   mounted = true;
+  // UNSENT-OWNER-A：案内から元の人で戻った時＝［ログインし直す］の後と同じ（並び・印・写しには触らない）
+  ownerPage({ as: uid, relogin, back: () => { if (dead) return; if (stopped === 'login') { stopped = null; loginErr = null; } retryN = 0; rerender(); kick(); sync(); } });
   joinChan(); // 2c-2f：控えの channel_key で合図に入る（無ければ最初の mj_read の後に roomInfo で入る）
   render();
   if (!sync() && firstWait && offline()) firstDone('offline'); // 開いた時（読み終えたら並びを送る）・4i：電波なしで開いた＝待たない

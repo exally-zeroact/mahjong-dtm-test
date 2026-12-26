@@ -6,7 +6,7 @@
  *       mj_room_join(p_way 'name'|'url', p_room_no null, p_key, p_pass, p_name)・番号の道 'pass' は近くの対局の［入る］だけ（NEARBY v3.6）
  * ★送り直しは同じ op_id と同じ token で★（返事が切れても部屋を2つ作らない・token が変わると mismatch）。
  */
-import { needLogin, showLogin, rpc, errText, rememberRoom, patchRoom, myRooms, roomUrl, $, esc, uuid } from './gamen-core.mjs';
+import { needLogin, showLogin, rpc, ownerPage, errText, rememberRoom, patchRoom, myRooms, roomUrl, $, esc, uuid } from './gamen-core.mjs';
 import { rulesOk, defaultRules } from '../lib/rules.mjs';
 import { setBack, fitBar, backTap, histBack } from './appbar.mjs'; // 4j：‹戻る と題を重ねない
 import { mountRules, ruleKeyErr } from './gamen-rules.mjs';
@@ -359,6 +359,7 @@ const CLOSED_OBI = 'この部屋は終わりました。見ることはできま
  *   リーグの一覧は倉庫の mj_my_rooms から＝この端末の控えに部屋が無くても開く（控えには足さない・最初の mj_read 'league' で rules を知る） */
 async function openRoom(roomId, note, lid) {
   if (!note && nearAfter && nearAfter.rid === roomId) { note = nearAfter.msg; nearAfter = null; } // NEARBY v3.6
+  ownerPage(null);
   leaveRoom(); // 前の部屋の読み・送り・時計・合図を止める（ルールを読む道でも・2c-2f）
   let room = myRooms(me.id).find((x) => x.room_id === roomId);
   if (!room && lid) room = { room_id: roomId, kind: 'shared', name: '', role: null };
@@ -400,7 +401,7 @@ function readRules(roomId, share0, seq, lid, room0) {
     if (!alive() || busyRead) return;
     if (navigator.onLine === false) { $('rReadErr').textContent = errText({ err: 'offline' }); return; }
     busyRead = true;
-    const res = lid ? await readLeague(roomId, lid, null) : await readRoom(roomId, null); // D2：リーグの対局は 'league'（room・league・days が来る）
+    const res = lid ? await readLeague(roomId, lid, null, me.id) : await readRoom(roomId, null, me.id); // D2：リーグの対局は 'league'（room・league・days が来る）
     busyRead = false;
     if (!alive()) { clearInterval(timer); return; }
     const d = res && res.data;
@@ -439,6 +440,7 @@ function readRules(roomId, share0, seq, lid, room0) {
     $('rReadErr').textContent = errText({ err });
   };
   $('rReadAgain').onclick = once;
+  ownerPage({ as: me.id, relogin, back: () => once() }); // UNSENT-OWNER-A：部屋を組む前の読みで案内が出た時の続き
   timer = setInterval(() => { if (!alive()) { clearInterval(timer); return; } if (document.visibilityState === 'visible') once(); }, 10000);
   once();
 }
@@ -471,6 +473,7 @@ function relogin(next) {
   });
 }
 function start(user) {
+  ownerPage(null); // UNSENT-OWNER-A：前の人の部屋の案内を外す
   me = user;
   obi('');
   const ent = urlEntry(location.pathname, location.hash, location.search);

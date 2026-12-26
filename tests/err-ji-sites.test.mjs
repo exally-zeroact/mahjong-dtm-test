@@ -22,7 +22,7 @@ const SHAPES = [
 const KEEP = [
   ["js/exally-login.js","var m = String((e && e.message) || e || \"\");"],
   ["js/gamen-core.mjs","return /JWT expired|invalid JWT|JWSError|not authenticated/i.test(String(e.message || ''));"],
-  ["js/gamen-core.mjs","const call = async () => { try { return await sb().rpc(fn, args); } catch (e) { return { error: { message: String((e && e.message) || e) } }; } };"],
+  ["js/gamen-core.mjs","const call = async () => { try { const b = sb().rpc(fn, args); return await (as && b && typeof b.setHeader === 'function' ? b.setHeader(OWNER_H, as) : b); } catch (e) { return { error: { message: String((e && e.message) || e) } }; } };"],
   ["js/gamen-core.mjs","const at = res && (res.at || res.what);"],
   ["js/gamen-core.mjs","const at = res && (res.at || res.what);"],
   ["js/gamen-core.mjs","const at = res && (res.at || res.what);"], // 5x errText league_delete（中の値）
