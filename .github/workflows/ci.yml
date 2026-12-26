@@ -284,6 +284,10 @@ jobs:
         run: node tests/outbox.test.mjs
       - name: 送り口の見張りの自己確認（振り分けをわざと壊して赤になるか）
         run: node tests/outbox.test.mjs --self-test
+      - name: 打ちかけの字の行（lib/drafts.mjs）＝供託・対局前の得点・枚・レートを打った字のまま・正解は手書き（DRAFTS-PEEK）
+        run: node tests/drafts.test.mjs
+      - name: 打ちかけの字の行の自己確認（わざと壊して赤になるか）
+        run: node tests/drafts.test.mjs --self-test
       - name: 返しの字の full（js/gamen-core.mjs errText）＝H2 の後に close と league で「記録がいっぱい」を出さない・入る／作るの字は残す（fullji_sadame v1.1）
         run: node tests/fullji.test.mjs
       - name: full の字の見張りの自己確認（字を前に戻す・league の枝を消すと赤になるか）
