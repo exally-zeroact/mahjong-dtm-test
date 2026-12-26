@@ -284,7 +284,7 @@ function drawRireki(main) {
   if (!(RK_M.test(rkM || '') && (rkM === 'all' || r.months.includes(rkM)))) rkM = r.months[0] || 'all';
   history.replaceState(null, '', '/senseki.html?rireki=1&m=' + rkM);
   const opt = (v, l) => '<option value="' + esc(v) + '"' + (rkM === v ? ' selected' : '') + '>' + esc(l) + '</option>';
-  let h = '<div class="s-fl"><select class="s-sel" id="sRkM" aria-label="月">' + r.months.map((m) => opt(m, m.slice(0, 4) + '年' + Number(m.slice(5, 7)) + '月')).join('') + opt('all', '全期間') + '</select></div><table class="s-tb s-hist" id="sRk">';
+  let h = '<div class="s-fl"><select class="s-sel" id="sRkM" aria-label="月">' + r.months.map((m) => opt(m, m.slice(0, 4) + '年' + Number(m.slice(5, 7)) + '月')).join('') + opt('all', '全期間') + '</select></div><table class="s-tb s-hist" id="sRk"><thead><tr><th>対局</th><th></th><th>ポイント</th></tr></thead>';
   for (const w of r.rows) {
     if (rkM !== 'all' && String(w.date).slice(0, 7) !== rkM) continue;
     const go = esc(histUrl(w, ME_KEY) + '&rk=1&m=' + rkM);

@@ -371,13 +371,15 @@ async function run(br, port) {
       const U0 = '/senseki.html?rireki=1';
       const at = (pg) => pg.evaluate(() => location.pathname + location.search);
       const sel = (pg) => pg.evaluate(() => { const e = document.getElementById('sRkM'); return e ? [e.value, [...e.options].map((o) => o.textContent)] : null; });
-      const rows = (pg) => pg.evaluate(() => [...document.querySelectorAll('#sRk tr')].map((tr) => [...tr.querySelectorAll('td')].slice(1).map((td) => td.textContent.trim()).join('|')));
-      const go0 = (pg) => pg.evaluate(() => { const tr = document.querySelector('#sRk tr'); return [tr.dataset.go, tr.querySelector('a').getAttribute('href')]; });
+      const rows = (pg) => pg.evaluate(() => [...document.querySelectorAll('#sRk tr[data-hist]')].map((tr) => [...tr.querySelectorAll('td')].slice(1).map((td) => td.textContent.trim()).join('|')));
+      const go0 = (pg) => pg.evaluate(() => { const tr = document.querySelector('#sRk tr[data-hist]'); return [tr.dataset.go, tr.querySelector('a').getAttribute('href')]; });
       const R11 = ['2回|+6,000 ›', '1回|+5,000 ›', '1回|+5,000 ›', '1回|+1,000 ›', '1回|+1,000 ›'], R10 = ['2回|+60.0pt ›', '1回|+50.0pt ›', '1回|+50.0pt ›', '1回|+10.0pt ›', '1回|+10.0pt ›'];
       const pg = await open('T20', [two], null, U0); await pg.waitForSelector('#sRk');
       ok('T20 題［対局履歴］・‹ ホーム', canon(await bar(pg)) === canon(['‹ ホーム', '対局履歴']), await bar(pg));
       ok('T20 月の候補＝対局の在る月だけ・新しい順＋全期間・既定は一番新しい月', canon(await sel(pg)) === canon(['2026-11', ['2026年11月', '2026年10月', '全期間']]), await sel(pg));
       ok('T20 11月の行（点）', canon(await rows(pg)) === canon(R11), await rows(pg));
+      const thK = await pg.evaluate(() => [...document.querySelectorAll('#sRk thead th')].map((x) => x.textContent)); // 行の額＝祝儀抜き。開いた札の「ポイント」と同じ字を列の頭に出す（合計と取り違えない）
+      ok('T20 列の頭＝対局・ポイント', canon(thK) === canon(['対局', '', 'ポイント']), thK);
       ok('T20 URL に月', (await at(pg)) === U0 + '&m=2026-11', await at(pg));
       await pg.selectOption('#sRkM', '2026-10');
       ok('T20 10月＝レート無しの対局は pt の字', canon(await rows(pg)) === canon(R10), await rows(pg));
@@ -572,6 +574,7 @@ async function run(br, port) {
 
 const GS = 'js/gamen-senseki.mjs';
 const MUT = [
+  { file: GS, from: '<th>ポイント</th></tr></thead>', to: '<th></th></tr></thead>', name: 'HOMEHIST-B 何の額かを列の頭に書かない（T20）', only: 'T20' },
   { file: GS, from: "+ '&rk=1&m=' + rkM);", to: "+ '&rk=1');", name: 'HOMEHIST-B 行の URL に月を運ばない（T20）', only: 'T20' },
   { file: GS, from: "history.replaceState(null, '', '/senseki.html?rireki=1&m=' + rkM);", to: "", name: 'HOMEHIST-B 選んだ月を URL に残さない（T20）', only: 'T20' },
   { file: GS, from: "if (rkM !== 'all' && String(w.date).slice(0, 7) !== rkM) continue;", to: "", name: 'HOMEHIST-B 月で絞らない（T20）', only: 'T20' },
