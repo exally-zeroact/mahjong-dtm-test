@@ -120,7 +120,7 @@ async function doCreate() {
     if (res.err === 'mj_session') { relogin(doCreate); return; }
     // 同じ op と token で送り直しても同じ返しになる物は印を消す（消さないと詰まる・dup／gone＝gamen_b3a_sadame v1.1）
     if (['bad', 'common', 'range', 'mismatch', 'mj_op_other_user', 'dup', 'gone'].includes(res.err)) localStorage.removeItem(PENDING());
-    $('cErr').textContent = res.err === 'range' && RULE_ERR[res.key] ? RULE_ERR[res.key] : errText(res, 'create');
+    $('cErr').textContent = res.err === 'range' && res.key ? ruleKeyErr(res.key) : errText(res, 'create');
     return;
   }
   localStorage.removeItem(PENDING());

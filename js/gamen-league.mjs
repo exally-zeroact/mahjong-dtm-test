@@ -625,7 +625,7 @@ async function afterWrite(res, rid, kind, lid) {
     form = null; listMsg = { text }; renderList(); return;
   }
   let t = text;
-  if (e === 'bad' && (at === 'rules' || at === 'rules_alt' || at === 'rules_alt2') && res.key && RULE_ERR[res.key]) t = RULE_ERR[res.key];
+  if (e === 'bad' && (at === 'rules' || at === 'rules_alt' || at === 'rules_alt2') && res.key) t = ruleKeyErr(res.key);
   say({ text: t });
 }
 /* ── 5x［リーグを消す］（5x_sadame v2 §4・§5・§10）──
