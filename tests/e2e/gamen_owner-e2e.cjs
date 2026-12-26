@@ -31,7 +31,7 @@ const subOf = (h) => { const m = /^Bearer [^.]+\.([^.]+)\./.exec(h || ''); if (!
 /* ── 偽の倉庫（1段ごとに作り直す） ── */
 let LIB = null, RULES = null, STATS = null, mutate = null, PORT = 0;
 let ENVN = 'test'; // supa-config の env（'prod'＝客の見た目＝テストの帯なし・向き先はどちらも自分の http）
-let R = null, LOG = [], EXT = [], REFRESH = 0, CTL = {};
+let R = null, LOG = [], EXT = [], REFRESH = 0, CTL = {}, OUTN = 0; // OUTN＝ログアウトの呼びの数
 const NM = ['山田', '鈴木', '佐藤', '高橋'], M = ['m1', 'm2', 'm3', 'm4'];
 function mkRoom(o = {}) {
   let st = LIB.emptyState(); st.rules = RULES;
@@ -43,7 +43,7 @@ function mkRoom(o = {}) {
   R = { st: r.state, ver: 1, closed: false, users: new Set(o.users || [B]), results: new Map(), rows: [], ask: !!o.ask, league: !!o.league };
   R.solo = !!o.solo; R.lgs = o.lg ? [{ league_id: 'L1', name: '金曜', l: true, version: 1, voided: false, ended_at: null, rank_by: 'pt', min_games: 0, players_main: 4, rules: RULES, rules_alt: null, rules_alt2: null, ...o.lg }] : null; // UNSENT-OWNER-B1
   R.names = { [A]: 'エー', [B]: 'ビー', ...(o.names || {}) }; R.grp = { [A]: { rev: 0, groups: [] }, [B]: { rev: 0, groups: clone(o.groups || []) } }; // UNSENT-OWNER-B2：人ごとの名と、戦績の名前の組
-  R.st.rules = RULES; LOG = []; EXT = []; REFRESH = 0; CTL = {};
+  R.st.rules = RULES; LOG = []; EXT = []; REFRESH = 0; CTL = {}; OUTN = 0;
 }
 const roomOut = () => ({ ...(R.solo ? { near: false } : {}), kind: R.solo ? 'solo' : 'shared', name: '卓', role: 'kan', owner: true, closed: R.closed, rules: RULES });
 /* UNSENT-OWNER-B2：戦績の頁（my_stats v:2・人ごとに2部屋）。1半荘ずつ・返し25000・ウマ0・レート100＝手で：40000→+1,500／30000→+500／20000→−500／10000→−1,500 */
@@ -77,6 +77,8 @@ function rpcOf(uid, fn, a) {
   if (fn === 'mj_my_names') return { ok: true, rev: R.grp[uid].rev, groups: clone(R.grp[uid].groups) };
   if (fn === 'mj_name_group') return nameGroup(R.grp[uid], a.p_rev, a.p_op);
   if (fn === 'mj_account' && a.p_what === 'my_stats') return { ok: true, v: 2, me_name: R.names[uid], rows: clone(STATS[uid]), more: false, next_after: null, at: '2026-12-27T00:00:00Z' };
+  if (fn === 'mj_my_rooms' && R.mine) { const l = a.p_deleted ? [] : R.mine[uid], i = a.p_before_id ? l.findIndex((x) => x.room_id === a.p_before_id) + 1 : 0; return { ok: true, rooms: clone(l.slice(i, i + a.p_limit)) }; } // UNSENT-OWNER-B3：人ごとの一覧
+  if (fn === 'mj_near') return { ok: true, rooms: [{ room_no: uid === A ? '222222' : '111111', name: uid === A ? 'エーの近く' : '近い卓', owner_name: null }] };
   if (fn === 'mj_my_rooms') return { ok: true, rooms: R.lgs && R.users.has(uid) ? [{ room_id: 'r1', kind: 'shared', name: '卓', role: 'kan', owner: true }] : [] };
   if (fn === 'mj_my_rules') return { ok: true, rules: uid === B ? { 4: { players: 4, rate: 50 } } : {} };
   if (fn === 'mj_room_create') return { ok: true, kind: a.p_name ? 'shared' : 'solo', room_id: 'r2' };
@@ -99,6 +101,8 @@ function rpcOf(uid, fn, a) {
     const put = (res) => { R.results.set(a.p_op_id, { uid, res }); return res; };
     const kinds = a.p_ops.map((o) => o.op);
     const row = () => R.rows.push({ who: uid === A ? 'A' : uid === B ? 'B' : '?', op_id: a.p_op_id, kinds: kinds.join('+') });
+    if (R.mine && R.mine[uid] && /^room_(leave|delete)$/.test(kinds[0])) R.mine[uid] = R.mine[uid].filter((x) => x.room_id !== a.p_room_id);
+    if (kinds.includes('room_delete')) { row(); return put({ ok: true, read_ver: ++R.ver }); }
     if (kinds.includes('room_leave')) { R.users.delete(uid); row(); return put({ ok: true, read_ver: ++R.ver }); }
     if (R.closed) return { ok: false, err: 'bad', at: 'closed', i: 0 };
     if (kinds.includes('room_close')) { R.closed = true; row(); return put({ ok: true, read_ver: ++R.ver }); }
@@ -121,10 +125,11 @@ async function sbApi(q, r, u, body) {
     const uid = Object.keys(MAIL).find((k) => MAIL[k] === b.email);
     return uid && b.password === 'pass-own-1' ? send(200, session(uid)) : send(400, { code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials' });
   }
+  if (u.pathname === '/auth/v1/logout') OUTN++;
   const m = /^\/rest\/v1\/rpc\/([a-z_]+)$/.exec(u.pathname);
   if (!m) return send(u.pathname === '/auth/v1/logout' ? 204 : 404, u.pathname === '/auth/v1/logout' ? undefined : { message: 'no fake ' + u.pathname });
   const a = JSON.parse(body || '{}'), sub = subOf(q.headers.authorization);
-  const e = { fn: m[1], sub, who: sub === A ? 'A' : sub === B ? 'B' : String(sub), what: a.p_what, room: a.p_room_id || a.p_room || null, op_id: a.p_op_id || null, ops: a.p_ops ? clone(a.p_ops) : null, ref: String(q.headers.referer || ''), xas: 'x-mj-as' in q.headers, member: a.p_member, none: a.p_none, nm: e0nm(m[1], a), gop: a.p_op ? clone(a.p_op) : null, t: Date.now() };
+  const e = { fn: m[1], sub, who: sub === A ? 'A' : sub === B ? 'B' : String(sub), what: a.p_what, open: a.p_open === true, room: a.p_room_id || a.p_room || null, op_id: a.p_op_id || null, ops: a.p_ops ? clone(a.p_ops) : null, ref: String(q.headers.referer || ''), xas: 'x-mj-as' in q.headers, member: a.p_member, none: a.p_none, nm: e0nm(m[1], a), gop: a.p_op ? clone(a.p_op) : null, t: Date.now() };
   LOG.push(e);
   const h = CTL[e.what === 'history' ? 'history' : e.fn]; // 1回だけ：{ hold: Promise, before（適用しないで返す）/after（適用した後にこの返し） }
   if (h && (!h.if || h.if(e))) {
@@ -858,12 +863,183 @@ async function run(br, only) {
     ok(k + ' 名の書きは0', nameW().length === 0, nameW()); names0(k);
     await t1.goto(base + url); ok(k + ' この URL は開けば本当に入る（空振りでない）', await waitFor(() => J1(calls('mj_room_join')) === '["A"]'), calls('mj_room_join'));
   });
+  /* ── UNSENT-OWNER-B3（mahjong_unsent_owner_b3_sadame v4）：ホーム ──
+   * 頁は1人の物：別の人になったら頁ごと読み直す・それまでの押しは描いた人（B）と端末の人（A）を比べて断る。
+   * 手で：B の続き＝r1 卓（持ち主＝［消す］）・r3 借りた卓（入＝［出る］）／A の続き＝ra エーの卓。近く＝B に「近い卓」・A に「エーの近く」 */
+  const OWN_T = '別の人でログインしています。今の操作はしていません。', NETJ = 'つながりませんでした。電波を確かめてもう一度押してください。';
+  const mine = (room_id, name, owner) => ({ room_id, kind: 'shared', name, role: owner ? 'kan' : 'nyu', owner, last_write_at: '2026-12-26T00:00:00Z' });
+  const GEO = (perm) => `(() => { const w = window, geo = { getCurrentPosition(f) { w.__geoN = (w.__geoN || 0) + 1; const go = () => f({ coords: { latitude: 35.681236, longitude: 139.767125, accuracy: 20 } }); if (w.__geoHold) w.__geoGo = go; else setTimeout(go, 30); } };
+    Object.defineProperty(navigator, 'geolocation', { value: geo, configurable: true }); Object.defineProperty(navigator, 'permissions', { value: { query: async () => ({ state: '${perm}' }) }, configurable: true }); })();`;
+  /* 字が出たその場（400ms の内）で1回押す＝2度押しの2つ目の代わり。押した後も字が残っているかを __q に置く */
+  const QTAP = `new MutationObserver(() => { const p = document.getElementById('hOwn'); if (p && !p.hidden && window.__q === undefined) { window.__q = '押した'; document.body.click(); window.__q = p.hidden ? '消えた' : '残った'; } }).observe(document, { subtree: true, attributes: true, attributeFilter: ['hidden'] });`;
+  const cards = (pg) => pg.evaluate(() => [...document.querySelectorAll('#tsuzuki .h-card')].map((c) => c.dataset.rid).join(',')).catch(() => '?');
+  const cardsAre = async (k, pg, w) => ok(k, await waitFor(async () => (await cards(pg)) === w, 6000), await cards(pg));
+  const own = (pg) => pg.evaluate(() => { const p = document.getElementById('hOwn'); return !p.hidden && p.getBoundingClientRect().height > 0 ? p.textContent : null; });
+  const keysOf = (pg, uid) => pg.evaluate((u) => JSON.stringify(Object.keys(localStorage).filter((x) => x.includes(u)).sort().map((x) => [x, localStorage.getItem(x)])), uid);
+  const goHome = async (pg) => { await pg.goto(base + '/'); await pg.waitForSelector('#btnOut'); };
+  const hPage = async (o = {}) => {
+    const s = await start({ noOpen: true, ...o });
+    R.mine = { [B]: [mine('r1', '卓', true), mine('r3', '借りた卓', false)], [A]: [mine('ra', 'エーの卓', true)] };
+    await ctx.addInitScript(GEO(o.perm || 'denied')); if (o.qtap) await ctx.addInitScript(QTAP);
+    await goHome(s.t1); await cardsAre('前提＝B のカードが2枚', s.t1, 'r1,r3');
+    await waitFor(() => LOG.filter((e) => e.fn === 'mj_my_rooms' && e.st).length >= 2); await sleep(250);
+    return s;
+  };
+  const CF = { r3: ['lask', 'lgo', 'room_leave'], r1: ['ask', 'go', 'room_delete'] };
+  const xb = (x, rid) => '#tsuzuki [data-x="' + x + '"][data-rid="' + rid + '"]';
+  const openCf = async (pg, rid) => { await pg.click(xb(CF[rid][0], rid)); await pg.waitForSelector(xb(CF[rid][1], rid)); };
+  /* 替わると同時に n 回押す（同じ1つの仕事の中）。back＝押した後すぐ B に戻る。頁が読み直されるので返しは待たない */
+  const pressH = (pg, sel, n = 1, back = false) => pg.evaluate(([s, q, m, b]) => { localStorage.setItem('mj-auth', s); for (let i = 0; i < m; i++) { const e = document.querySelector(q); if (e) e.click(); } if (b) localStorage.setItem('mj-auth', b); }, [JSON.stringify(session(A)), sel, n, back ? JSON.stringify(session(B)) : null]).catch(() => {});
+  /* 先に押す（門は通る）→ すぐ A に替える（券を取るのは後）＝呼びの持ち主（as）だけが守る */
+  const thenA = (pg, sel) => pg.evaluate(([s, q]) => { document.querySelector(q).click(); localStorage.setItem('mj-auth', s); }, [JSON.stringify(session(A)), sel]);
+  const holdA = () => { const h = held(); let came = false; h.came.then(() => { came = true; }); CTL.mj_my_rooms = { if: (e) => e.who === 'A' && e.open, hold: h.hold, got: h.got }; return { go: h.go, came: () => waitFor(() => came) }; };
+  /* 断られて A のホームになった形（h＝A の一覧を止めている時は、放す前に B のカードが1枚も無い事も見る） */
+  const refusedA = async (k, t1, k0, c, h) => {
+    await once1(k, c);
+    if (h) { ok(k + ' A の一覧を待つ間も B のカード・確かめは0', (await h.came()) && (await cards(t1)) === '' && !(await has(t1, '.h-xq')), await cards(t1)); h.go(); }
+    await cardsAre(k + ' A のホーム', t1, 'ra');
+    ok(k + ' 頁は移らない（ホームのまま）', urlOf(t1) === '/', urlOf(t1));
+    ok(k + ' 断った字が見える', (await own(t1)) === OWN_T, await own(t1));
+    ok(k + ' 倉庫への書きは0', calls('mj_write').length === 0, calls('mj_write'));
+    ok(k + ' B の鍵は字まで同じ', (await keysOf(t1, B)) === k0, [k0, await keysOf(t1, B)]);
+    const ka = JSON.parse(await keysOf(t1, A));
+    ok(k + ' A の送りの印0・A の覚えに B の部屋なし', !ka.some(([x]) => /^mj-(pending-|outbox:|room:)/.test(x)) && !ka.some(([x, v]) => x.startsWith('mj-rooms:') && /"r[13]"/.test(v)), ka);
+  };
+
+  // H1 ［出る］・H2 ［消す］：確かめを開いた B のホームで A に替わって押す（w＝続けて2回）→ B に戻って押すとちょうど1回
+  for (const [k, rid, n] of [['H1', 'r3', 1], ['H1w', 'r3', 2], ['H2', 'r1', 1], ['H2w', 'r1', 2]]) await step(k, async () => {
+    const { t1, t2 } = await hPage({ qtap: k === 'H1' });
+    await openCf(t1, rid); const k0 = await keysOf(t1, B), h = holdA(), c = loadsOf(t1);
+    await pressH(t1, xb(CF[rid][1], rid), n); await refusedA(k, t1, k0, c, h);
+    if (k === 'H1') {
+      for (const [w, hh] of [[280, 653], [844, 390]]) { await t1.setViewportSize({ width: w, height: hh }); await sleep(150); const f = await fitOf(t1, '#hOwn'); ok('H1 字が ' + w + 'px で見切れない', f.length === 0, f); }
+      await t1.setViewportSize({ width: 390, height: 844 });
+      ok('H1 出てすぐ（400ms の内）の押しでは消えない', (await t1.evaluate(() => window.__q)) === '残った', await t1.evaluate(() => window.__q));
+      await t1.click('.h-n1'); ok('H1 次の押しで消える', (await own(t1)) === null, await own(t1));
+      await goHome(t1); await cardsAre('H1 読み直しても A のホーム', t1, 'ra'); ok('H1 読み直した後は字が出ない（1回だけ）', (await own(t1)) === null, await own(t1));
+    }
+    await auth(t2, B); await goHome(t1); await cardsAre(k + ' B に戻ると B のカード', t1, 'r1,r3'); ok(k + ' B には字を出さない', (await own(t1)) === null, await own(t1));
+    await openCf(t1, rid); await t1.click(xb(CF[rid][1], rid)); await once(k, 'mj_write', CF[rid][2]);
+    await cardsAre(k + ' そのカードだけ無くなる', t1, rid === 'r3' ? 'r1' : 'r3');
+  });
+  // H3 カードのリンク：A の名で B の部屋の頁へ移らない
+  await step('H3', async () => {
+    const { t1 } = await hPage({ users: [A, B] }), k0 = await keysOf(t1, B), c = loadsOf(t1);
+    await pressH(t1, '#tsuzuki .h-card[data-rid="r1"] a.h-cont'); await refusedA('H3', t1, k0, c);
+  });
+  /* リーグの帯：L1＝続いている（［開く］だけ）・L2＝終えた（［捨てる］が在る） */
+  const BAND = { ['mj-league-out:' + B + ':L1']: '[{"op_id":"o1","ops":[]}]', ['mj-league-info:' + B + ':L1']: '{"rid":"r1","league":{"name":"金曜"}}', ['mj-league-out:' + B + ':L2']: '[{"op_id":"o2","ops":[]}]', ['mj-league-info:' + B + ':L2']: '{"rid":"r1","league":{"name":"土曜","ended_at":"2026-12-20T00:00:00Z"}}' };
+  const bandsOf = (pg) => pg.evaluate(() => [...document.querySelectorAll('#hLgOut [data-lgout]')].map((e) => e.dataset.lgout).join(','));
+  // H4 帯の［開く］：A がそのリーグの L で今日の日が無くても、A の名で日と卓を作らない
+  await step('H4', async () => {
+    const { t1 } = await hPage({ users: [A, B], lg: {}, ls: BAND }); ok('H4 替わる前に B の帯が2枚', (await bandsOf(t1)) === 'L1,L2', await bandsOf(t1));
+    const k0 = await keysOf(t1, B), c = loadsOf(t1);
+    await pressH(t1, '#hLgOut [data-lgout="L1"] a[data-lgopen]'); await refusedA('H4', t1, k0, c);
+    ok('H4 A のホームに B の帯は出ない', (await bandsOf(t1)) === '', await bandsOf(t1));
+  });
+  // H5 帯の［捨てる］：B の控えが残る → B に戻ると捨てられる
+  await step('H5', async () => {
+    const { t1, t2 } = await hPage({ ls: BAND }), D = '#hLgOut [data-lgdrop2="L2"]';
+    await t1.click('#hLgOut [data-lgdrop="L2"]'); await t1.waitForSelector(D);
+    const k0 = await keysOf(t1, B), c = loadsOf(t1); await pressH(t1, D); await refusedA('H5', t1, k0, c);
+    await auth(t2, B); await goHome(t1); await t1.click('#hLgOut [data-lgdrop="L2"]'); await t1.click(D);
+    ok('H5 B に戻ると L2 だけ捨てられる', (await bandsOf(t1)) === 'L1' && (await lsRaw(t1, 'mj-league-out:' + B + ':L2')) === null, await bandsOf(t1));
+  });
+  // H6 ［ログアウト］：A をログアウトさせない
+  await step('H6', async () => {
+    const { t1 } = await hPage(), k0 = await keysOf(t1, B), c = loadsOf(t1);
+    await pressH(t1, '#btnOut'); await refusedA('H6', t1, k0, c);
+    ok('H6 ログアウトの呼びは0・端末は A のまま', OUTN === 0 && ((await lsRaw(t1, 'mj-auth')) || '').includes(A), OUTN);
+  });
+  // H7 近くの［入る］・H8 ［近くの対局］
+  await step('H7', async () => {
+    const { t1 } = await hPage({ perm: 'granted' }); await t1.waitForSelector('#hNear a.h-cont');
+    ok('H7 替わる前に B の近くの行', (await txt(t1, '#hNear .h-r')) === '近い卓', await txt(t1, '#hNear .h-r'));
+    const k0 = await keysOf(t1, B), c = loadsOf(t1); await pressH(t1, '#hNear a.h-cont'); await refusedA('H7', t1, k0, c);
+    ok('H7 近くは A の物', await waitFor(async () => (await txt(t1, '#hNear .h-r')) === 'エーの近く'), await txt(t1, '#hNear .h-r'));
+  });
+  await step('H8', async () => {
+    const { t1 } = await hPage({ perm: 'prompt' }); await t1.waitForSelector('#hNearAsk');
+    const k0 = await keysOf(t1, B), c = loadsOf(t1); await pressH(t1, '#hNearAsk'); await refusedA('H8', t1, k0, c);
+    ok('H8 近くの呼びは0・場所も訊かない', calls('mj_near').length === 0 && !(await t1.evaluate(() => window.__geoN)), calls('mj_near'));
+  });
+  // H9 押さずに知らせだけ：頁ごと読み直す（字は出さない・B のカードと確かめは残さない）
+  await step('H9', async () => {
+    const { t1, t2 } = await hPage(); await openCf(t1, 'r3'); const k0 = await keysOf(t1, B), h = holdA(), c = loadsOf(t1);
+    await loginA2(t2);
+    if (!(await waitFor(() => c.n >= 1, 2500))) await t1.evaluate(() => window.dispatchEvent(new Event('visibilitychange'))).catch(() => {}); // 別のタブの知らせが来ない所＝タブを前に出した時の知らせ
+    ok('H9 A の一覧を読み始めた', await h.came()); await sleep(500);
+    ok('H9 その間 B のカード・確かめは0', (await cards(t1)) === '' && !(await has(t1, '.h-xq')), await cards(t1));
+    await once1('H9', c); h.go(); await cardsAre('H9 A のホーム', t1, 'ra');
+    ok('H9 押していない＝字は出ない', (await own(t1)) === null, await own(t1));
+    ok('H9 書きは0・B の鍵は字まで同じ', calls('mj_write').length === 0 && (await keysOf(t1, B)) === k0, calls('mj_write'));
+  });
+  // H10 同じタブで B がログアウト→A＝1回だけ読み直す・H10b 同じ B＝読み直さない
+  for (const [k, who] of [['H10', A], ['H10b', B]]) await step(k, async () => {
+    const { t1 } = await hPage(), c = loadsOf(t1);
+    await t1.click('#btnOut'); await t1.waitForSelector('#btnIn');
+    ok(k + ' B は自分でログアウトできる・カードは消える・読み直さない', (await waitFor(() => OUTN === 1)) && (await cards(t1)) === '' && c.n === 0, [OUTN, c.n]);
+    await t1.click('#btnIn'); await t1.waitForSelector('#loginOv.open #loginEmail'); await login(t1, who);
+    if (who === A) { await once1(k, c); await cardsAre(k + ' A のホーム', t1, 'ra'); } else { await cardsAre(k + ' B のホーム', t1, 'r1,r3'); await sleep(1500); ok(k + ' 読み直さない', c.n === 0, c.n); }
+    ok(k + ' 字は出ない・書きは0', (await own(t1)) === null && calls('mj_write').length === 0, await own(t1));
+  });
+  // H11 呼びの持ち主（as）：押した時は B・券を取る時は A。d＝消す・l＝出る・r＝一覧の2頁目・n＝近く
+  await step('H11d', async () => {
+    const { t1, t2 } = await hPage(), K = 'mj-pending-delete:' + B + ':r1'; await openCf(t1, 'r1');
+    await thenA(t1, xb('go', 'r1')); await sleep(1000);
+    const op = await lsRaw(t1, K);
+    ok('H11d 倉庫への書きは0・B の消す印は残る', calls('mj_write').length === 0 && !!op, [calls('mj_write'), op]); await cardsAre('H11d カードは出さないまま', t1, 'r3');
+    await auth(t2, B); await online(t1); await once('H11d', 'mj_write', 'room_delete');
+    ok('H11d 同じ op_id・印は外れる', LOG.find((e) => e.fn === 'mj_write').op_id === op && (await waitFor(async () => (await lsRaw(t1, K)) === null)), op); onlyB('H11d');
+  });
+  await step('H11l', async () => {
+    const { t1, t2 } = await hPage(); await openCf(t1, 'r3');
+    await thenA(t1, xb('lgo', 'r3'));
+    ok('H11l 電波の字', await waitFor(async () => (await txt(t1, '#tsuzuki .h-xq-e')) === NETJ), await txt(t1, '#tsuzuki .h-xq-e')); await sleep(400);
+    ok('H11l 倉庫への書きは0・B の印は残る', calls('mj_write').length === 0 && (await lsRaw(t1, 'mj-pending-leave:' + B + ':r3')) === '1', calls('mj_write'));
+    await auth(t2, B); await t1.click(xb('lgo', 'r3')); await once('H11l', 'mj_write', 'room_leave'); await cardsAre('H11l カードが無くなる', t1, 'r1'); onlyB('H11l');
+  });
+  await step('H11r', async () => {
+    const { t1, t2 } = await start({ noOpen: true }); await ctx.addInitScript(GEO('denied'));
+    R.mine = { [B]: [mine('r1', '卓', true), ...Array.from({ length: 50 }, (_, i) => mine('x' + i, '卓' + i, true))], [A]: [mine('ra', 'エーの卓', true)] }; // 51部屋＝50＋1の2頁
+    const h = held(); CTL.mj_my_rooms = { if: (e) => e.open, hold: h.hold, got: h.got };
+    await t1.goto(base + '/'); await h.came; await auth(t2, A); h.go(); // 1頁目を待つ間に替わる＝2頁目は A の券になる
+    ok('H11r 読めなかった帯（端末の覚え）', await waitFor(() => has(t1, '#hBand:not([hidden])'))); await sleep(400); onlyB('H11r');
+    await cardsAre('H11r 覚えの1部屋', t1, 'r1');
+    await auth(t2, B); await t1.click('#hBandAgain');
+    ok('H11r B に戻って［もう一度］＝51部屋・帯なし', await waitFor(async () => (await cards(t1)).split(',').length === 51 && !(await has(t1, '#hBand:not([hidden])'))), (await cards(t1)).split(',').length); onlyB('H11r 戻った後');
+  });
+  await step('H11n', async () => {
+    const { t1, t2 } = await hPage({ perm: 'prompt' }); await t1.waitForSelector('#hNearAsk'); await t1.evaluate(() => { window.__geoHold = true; });
+    await t1.click('#hNearAsk'); ok('H11n 場所の返しを待っている', await waitFor(() => t1.evaluate(() => !!window.__geoGo)));
+    await auth(t2, A); await t1.evaluate(() => { window.__geoHold = false; window.__geoGo(); });
+    ok('H11n 電波の字', await waitFor(async () => (await txt(t1, '#hNear .h-near-e')) === NETJ), await txt(t1, '#hNear .h-near-e')); await sleep(400);
+    ok('H11n 近くの呼びは0', calls('mj_near').length === 0, calls('mj_near'));
+    await auth(t2, B); await t1.click('#hNearAsk'); await once('H11n', 'mj_near'); ok('H11n B の近くの行', (await txt(t1, '#hNear .h-r')) === '近い卓', await txt(t1, '#hNear .h-r')); onlyB('H11n');
+  });
+  // H12 断った直後に B へ戻っていた＝読み直した頁は B の物：同じ人には字を出さない
+  await step('H12', async () => {
+    const { t1 } = await hPage(); await openCf(t1, 'r3'); const k0 = await keysOf(t1, B), c = loadsOf(t1);
+    await pressH(t1, xb('lgo', 'r3'), 1, true); await once1('H12', c); await cardsAre('H12 B のホーム', t1, 'r1,r3');
+    ok('H12 字は出ない・印も残らない', (await own(t1)) === null && (await t1.evaluate(() => sessionStorage.getItem('mj-own-msg'))) === null, await own(t1));
+    ok('H12 書きは0・B の鍵は字まで同じ', calls('mj_write').length === 0 && (await keysOf(t1, B)) === k0, calls('mj_write')); onlyB('H12');
+  });
+  // H13 替わっていない時は今まで通り押せる
+  await step('H13', async () => {
+    const { t1 } = await hPage({ perm: 'granted', ls: BAND }), c = loadsOf(t1);
+    for (const [rid, no] of [['r1', 'no'], ['r3', 'lno']]) { await openCf(t1, rid); await t1.click(xb(no, rid)); ok('H13 ' + rid + ' やめるで閉じる', await waitFor(async () => !(await has(t1, '.h-xq')))); }
+    await t1.click('#hLgOut [data-lgdrop="L2"]'); await t1.click('#hLgOut [data-lgno]'); ok('H13 帯のやめるで閉じる', (await has(t1, '#hLgOut [data-lgdrop="L2"]')) && (await bandsOf(t1)) === 'L1,L2', await bandsOf(t1));
+    await sleep(500); ok('H13 読み直さない・字なし・書き0', c.n === 0 && (await own(t1)) === null && calls('mj_write').length === 0, c.n);
+    for (const [nm, sel, url] of [['カード', '#tsuzuki .h-card[data-rid="r1"] a.h-cont', /^\/taikyoku\.html\?room=r1/], ['帯の開く', '#hLgOut [data-lgout="L1"] a[data-lgopen]', /^\/taikyoku\.html\?room=r1/], ['近くの入る', '#hNear a.h-cont', /^\/taikyoku\.html/]]) {
+      await goHome(t1); await t1.waitForSelector(sel); await t1.click(sel); ok('H13 ' + nm + 'で対局の頁へ移る', await waitFor(() => url.test(urlOf(t1))), urlOf(t1));
+    }
+  });
   return { pass, fail, bad };
 }
 
 const GC = 'js/gamen-core.mjs', GR = 'js/gamen-room.mjs', GT = 'js/gamen-taikyoku.mjs';
 /* 壊し：[名, 段, [[file, from, to], …]]（項目＝定めの Done means 1〜6） */
-const GL = 'js/gamen-league.mjs', GS = 'js/gamen-senseki.mjs', GN = 'js/gamen-namae.mjs';
+const GL = 'js/gamen-league.mjs', GS = 'js/gamen-senseki.mjs', GN = 'js/gamen-namae.mjs', GH = 'js/gamen-home.mjs';
 const B1N = (h) => h + '\n  const uid = me.id;\n', B1H = (h) => B1N(h) + '  if (otherHere(uid)) return; // UNSENT-OWNER-B1：別の人がログインしている間は、印も釦も動かさず案内だけ\n';
 const MUT = [
   ['1 券の人が違っても倉庫へ出す', ['O1', 'O18'], [[GC, 'if (sub && sub !== as) return Promise.resolve(', 'if (false) return Promise.resolve(']]],
@@ -924,6 +1100,24 @@ const MUT = [
   ['B2 名前の読みに持ち主を渡さない', ['Q5c'], [[GN, '{ p_name: null }, user.id)', '{ p_name: null })']]],
   ['B2 部屋の URL でも読み直す（token）', ['Q6t'], [[GN, "if (inRoomUrl()) location.replace('/'); else location.reload();", 'location.reload();']]],
   ['B2 部屋の URL でも読み直す（招待）', ['Q6i'], [[GN, "if (inRoomUrl()) location.replace('/'); else location.reload();", 'location.reload();']]],
+  // B3：押した時の門（H1〜H8）と呼びの持ち主（H11）は別々に赤にする＝門を外しても呼びは出ないが B の印が書かれる・持ち主を外すと押した直後の替わりで漏れる
+  ['B3 人が替わっても頁を読み直さない', ['H9'], [[GH, 'if (u && pageUid && u.id !== pageUid) { location.reload(); return; }', '']]],
+  ['B3 押した時の門なし', ['H1'], [[GH, '  if (!el || !curUid || !el.closest(', '  if (el || !curUid || !el.closest(']]],
+  ['B3 断った後に読み直さない', ['H1w'], [[GH, '字が出ないだけ */ }\n  location.reload();\n}, true);', '字が出ないだけ */ }\n}, true);']]],
+  ['B3 門がリンクを見ない', ['H3'], [[GH, "closest('a[href], button')", "closest('button')"]]],
+  ['B3 門が続きの部屋を見ない', ['H2'], [[GH, "'#tsuzuki, #hLgOut, #hNear, #acct'", "'#hLgOut, #hNear, #acct'"]]],
+  ['B3 門がリーグの帯を見ない', ['H5'], [[GH, "'#tsuzuki, #hLgOut, #hNear, #acct'", "'#tsuzuki, #hNear, #acct'"]]],
+  ['B3 門が近くを見ない', ['H7'], [[GH, "'#tsuzuki, #hLgOut, #hNear, #acct'", "'#tsuzuki, #hLgOut, #acct'"]]],
+  ['B3 門がログアウトを見ない', ['H6'], [[GH, "'#tsuzuki, #hLgOut, #hNear, #acct'", "'#tsuzuki, #hLgOut, #hNear'"]]],
+  ['B3 同じ人の押しも断る', ['H13'], [[GH, "#acct') || !otherHere(curUid)) return;", "#acct')) return;"]]],
+  ['B3 断った印を置かない', ['H8'], [[GH, 'sessionStorage.setItem(OWN_MSG, curUid);', '']]],
+  ['B3 断った印を消さない', ['H1'], [[GH, ' sessionStorage.removeItem(OWN_MSG);', '']]],
+  ['B3 同じ人にも字を出す', ['H12'], [[GH, 'if (!was || !uid || was === uid) return;', 'if (!was || !uid) return;']]],
+  ['B3 2度押しの2つ目で字が消える', ['H1'], [[GH, 'if (performance.now() - t0 < 400) return; ', '']]],
+  ['B3 消すの書きに持ち主を渡さない', ['H11d'], [[GH, "[{ op: 'room_delete' }] }, uid)", "[{ op: 'room_delete' }] })"]]],
+  ['B3 出るの書きに持ち主を渡さない', ['H11l'], [[GH, "[{ op: 'room_leave' }] }, uid)", "[{ op: 'room_leave' }] })"]]],
+  ['B3 一覧の読みに持ち主を渡さない', ['H11r'], [[GH, '{ p_open: true }) }, uid)', '{ p_open: true }) })']]],
+  ['B3 近くの読みに持ち主を渡さない', ['H11n'], [[GH, 'p_lng: pos.lng }, uid)', 'p_lng: pos.lng })']]],
 ];
 (async () => {
   const st = await import(pathToFileURL(path.join(ROOT, 'lib/room-state.mjs')).href);

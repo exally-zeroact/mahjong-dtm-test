@@ -13,7 +13,7 @@
  *   §2.1：読みごとに始めの時刻 t0 を持ち、t0 より新しい消した印の部屋は、その読みが返しても出さず印も外さない（遅れて返った古い一覧で戻さない）。この頁で消した部屋（doneNow）も同じ。
  * A32（a32_sadame v1.1・司さん 11-29「消す押したらすぐ消せやぼけ」）：確かめの［消す］でその場でカードを出さない・送りは裏・電波やログイン切れは黙って印を残し開いた時と online で送り直す（途中の字・［もう一度］・ログインは出さない）。
  */
-import { currentUser, showLogin, logout, myRooms, patchRoom, forgetRoom, rpc, errText, uuid, esc, $, sb, roomLabel, afterLogin } from './gamen-core.mjs';
+import { currentUser, showLogin, logout, myRooms, patchRoom, forgetRoom, rpc, errText, uuid, esc, $, sb, roomLabel, afterLogin, otherHere } from './gamen-core.mjs';
 import { pageKey } from '../lib/list-safe.mjs'; // ONEBAD N6
 import { lgNameOfRoom } from '../lib/lg-room-name.mjs'; // LGSHARE
 import { applyDel } from './heya-modosu.mjs';
@@ -125,7 +125,7 @@ async function sendDel(uid, rid) {
   if (!op) return;
   inflight.add(key);
   let r0 = null;
-  try { r0 = await rpc('mj_write', { p_room_id: rid, p_op_id: op, p_ops: [{ op: 'room_delete' }] }); } catch { r0 = null; } finally { inflight.delete(key); }
+  try { r0 = await rpc('mj_write', { p_room_id: rid, p_op_id: op, p_ops: [{ op: 'room_delete' }] }, uid); } catch { r0 = null; } finally { inflight.delete(key); }
   const res = r0 && typeof r0 === 'object' ? r0 : {};
   const e = res.err;
   const mine = curUid === uid; // 人が替わった＝印と控えはその人の物を直す・字は出さない
@@ -183,7 +183,7 @@ async function goLeave(uid, rid) {
   inflightL.add(key);
   ui.set(rid, { lopen: true, busy: true }); repaint();
   let r0 = null;
-  try { r0 = await rpc('mj_write', { p_room_id: rid, p_op_id: uuid(), p_ops: [{ op: 'room_leave' }] }); } catch { r0 = null; } finally { inflightL.delete(key); }
+  try { r0 = await rpc('mj_write', { p_room_id: rid, p_op_id: uuid(), p_ops: [{ op: 'room_leave' }] }, uid); } catch { r0 = null; } finally { inflightL.delete(key); }
   const res = r0 && typeof r0 === 'object' ? r0 : {};
   const e = res.err, mine = curUid === uid;
   if (mine) ui.set(rid, { lopen: true });
@@ -257,11 +257,11 @@ function cardsOf(uid, rows, t0) {
   return [...head.map((x) => localCard(uid, x)), ...rows.map((r) => dbCard(uid, r, lx.get(r.room_id)))];
 }
 /* 倉庫を before で最後まで。返し＝{ok:true, rows}｜{ok:false, err}｜null（古い読み）。onPage＝頁を頼む前に呼ぶ（時間切れの時計を回し直す） */
-async function readAll(seq, onPage, deleted) {
+async function readAll(uid, seq, onPage, deleted) {
   const rows = []; let before = null;
   for (;;) {
     onPage();
-    const res = await rpc('mj_my_rooms', { p_before_at: before ? before.at : null, p_before_id: before ? before.id : null, p_limit: PAGE, ...(deleted ? { p_deleted: true } : { p_open: true }) });
+    const res = await rpc('mj_my_rooms', { p_before_at: before ? before.at : null, p_before_id: before ? before.id : null, p_limit: PAGE, ...(deleted ? { p_deleted: true } : { p_open: true }) }, uid);
     if (seq !== drawSeq) return null;
     if (!res || res.ok !== true || !Array.isArray(res.rooms)) return { ok: false, err: (res && res.err) || 'net' }; // 途中の頁で読めない＝倉庫の行は捨てる（半分だけ出さない）
     for (const r of res.rooms) if (r && typeof r.room_id === 'string') rows.push(r);
@@ -323,7 +323,7 @@ async function nearPull(uid, ask) {
   if (seq !== nearSeq || uid !== nearUid) return;
   nearAt = Date.now();
   if (!pos.ok) { nearBusy = false; nearRows = null; nearMsg = ask ? nearErr(pos) : ''; nearAsk = pos.err !== 'denied'; nearPaint(); return; } // 自分で引いた（granted）時は字を出さない
-  const res = await rpc('mj_near', { p_lat: pos.lat, p_lng: pos.lng });
+  const res = await rpc('mj_near', { p_lat: pos.lat, p_lng: pos.lng }, uid);
   if (seq !== nearSeq || uid !== nearUid) return;
   nearBusy = false;
   if (res.ok && Array.isArray(res.rooms)) {
@@ -345,6 +345,30 @@ async function nearStart(uid) {
   nearAsk = true; nearPaint(); // prompt・不明＝自動で訊かない
 }
 
+/* UNSENT-OWNER-B3：1回の頁の読み込みは1人の物。別のタブで人が替わったら頁ごと読み直す（前の人のカード・確かめ・覚えを1つも残さない）。
+ * 読み直すまでの押しは、描いた人（curUid）と端末の人を比べて断る＝釦もリンクもここ1か所で（押した先の書きより先に動く capture） */
+let pageUid = null;
+const OWN_MSG = 'mj-own-msg'; // 断った印（値＝断った時に描いていた人）。読み直した頁が1回だけ読む
+document.addEventListener('click', (ev) => {
+  const el = ev.target instanceof Element && ev.target.closest('a[href], button');
+  if (!el || !curUid || !el.closest('#tsuzuki, #hLgOut, #hNear, #acct') || !otherHere(curUid)) return;
+  ev.preventDefault(); ev.stopImmediatePropagation();
+  try { sessionStorage.setItem(OWN_MSG, curUid); } catch { /* 字が出ないだけ */ }
+  location.reload();
+}, true);
+let ownRead = false;
+function ownMsg(uid) {
+  if (ownRead) return;
+  ownRead = true;
+  let was = null;
+  try { was = sessionStorage.getItem(OWN_MSG); sessionStorage.removeItem(OWN_MSG); } catch { /* 字が出ないだけ */ }
+  if (!was || !uid || was === uid) return;
+  const p = $('hOwn'), t0 = performance.now();
+  p.hidden = false;
+  const off = () => { if (performance.now() - t0 < 400) return; p.hidden = true; document.removeEventListener('click', off, true); }; // 2度押しの2つ目では消さない
+  document.addEventListener('click', off, true);
+}
+
 let drawSeq = 0;
 let drawnId; // 2b：最後に描いた人（null＝ログインしていない・undefined＝まだ描いていない）
 let readFell = false; // 2b：最後の読みが届かなかった（電波）＝鍵が戻った時に描き直す
@@ -352,6 +376,9 @@ async function draw() {
   const seq = ++drawSeq;
   const u = await currentUser();
   if (seq !== drawSeq) return;
+  if (u && pageUid && u.id !== pageUid) { location.reload(); return; } // curUid は前の人のまま＝頁が替わるまでの押しは上の門が断る
+  if (u) pageUid = u.id;
+  ownMsg(u ? u.id : null);
   drawnId = u ? u.id : null; readFell = false;
   if ((u ? u.id : null) !== curUid) { for (const [rid, s] of ui) if (!s.busy) ui.delete(rid); }
   curUid = u ? u.id : null; repaint = () => {};
@@ -382,12 +409,12 @@ async function draw() {
   // A6：消した一覧の読みは並べて走らせる＝印を合わせるだけ（A27：帯は出さない）。読めない時は何もしない（カードは控えの印のまま）
   (async () => {
     const t0del = Date.now();
-    const r = await readAll(seq, () => {}, true);
+    const r = await readAll(u.id, seq, () => {}, true);
     if (!r || seq !== drawSeq || !r.ok) return;
     const changed = applyDel(u.id, r.rows, t0del, doneNow); // ★全頁読めた後だけ印を書く★（A28 §2.1：t0del より新しい印と doneNow は触らない）
     if (changed && painted) repaint(); // §2 S1：先に描いたカードを新しい印で描き直す
   })();
-  const res = await readAll(seq, () => { clearTimeout(timer); timer = setTimeout(fallback, WAIT_MS); });
+  const res = await readAll(u.id, seq, () => { clearTimeout(timer); timer = setTimeout(fallback, WAIT_MS); });
   clearTimeout(timer);
   if (!res || seq !== drawSeq) return;
   if (res.ok) {

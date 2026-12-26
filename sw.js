@@ -8,7 +8,7 @@
  * ★install は続きの置き場を作らない★（swupd_sadame v1.3.1 §1：WebKit は落ちた install だけが触った控えを中身ごと捨て、名前だけ残して以後の put を黙って捨てる＝11-27 測った）。
  * 入れ替え：install で skipWaiting しない。画面の［入れ替える］で SKIP_WAITING が来た時だけ（js/sw-reg.js）。
  */
-const VER = '1f45ddda4a7f';
+const VER = 'bb66a05bea41';
 const ASSETS = /*ASSETS-BEGIN*/[
   ['/css/app.css', 'c34914a219901b77948c1776e5a8f3c5a8f051af46cfc0cd32c85ddd08dd3555'],
   ['/css/gamen.css', 'b5f0e60b80591b3ce6ea3bf4d9c6cc4f82ce6816f60dc8e9f66a657c2d95ab0c'],
@@ -16,13 +16,13 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/icons/apple-touch-icon.png', '21c5521d6542c0ba80efacadf3821ee9a56c499a008619075f75f6c6d9f56ff0'],
   ['/icons/icon-192.png', '5857277bafb6ddcbfa834336110ec15859121db6bc7371f4bab8021fc5b6dc6a'],
   ['/icons/icon-512.png', 'ff686a73f1bc0a7fb0c475cee7f023fa12b92b1f5d3796b5b66c8f9231f794f3'],
-  ['/index.html', 'd3442f8a751101feb9d7a39377d4b3a7a6878d4a715b6c76b14908ee9eea6e27'],
+  ['/index.html', '8c377546a6d74fa3d8b248c58b0f147a4d07a101cbea62912e30fdd7969ce82d'],
   ['/js/appbar.mjs', '4175cd85be21cae594b958d6f7164f80adecc843b5e4af5b3bcc2131b4727583'],
   ['/js/env-badge.js', '30640dd937852a701454d15305038370525bb5d836156d910e7691118fc736df'],
   ['/js/exally-login.js', 'c1ae4c8326817a57034585403957437635903f5b70f4015f0fefdc2fdc59b29f'],
   ['/js/fit-num.mjs', 'ce0500096a124d76d672953760a0ddbad90c579ff5186c7d37ecfea10fdbfe48'],
   ['/js/gamen-core.mjs', '04fc481b6207a4acefeba744591257eb7d29c09e100b0e9a83e411dcc6870d32'],
-  ['/js/gamen-home.mjs', '8ccd18b11395304a0367728e8f72eec6a51dd7b5ca7dbf501223943aa3d88ed8'],
+  ['/js/gamen-home.mjs', '201d70a412b64f738b5da02898a99715ed5012e3b710bf4ab25452f947eac676'],
   ['/js/gamen-league.mjs', '0714ef27bf8d5344d6a5eb997c63c00f654f6321aebf85bd13388f4ed8fec9a8'],
   ['/js/gamen-namae.mjs', '81d8f5821daaa09b0bdbd416e86ca09456deb0e36847631540a68d2cc6b23fd2'],
   ['/js/gamen-room.mjs', 'b5bfe03efc9fd6f000fc9d8979625c8eeb2a26783990820d965a8064e90c9a8b'],

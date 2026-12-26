@@ -76,7 +76,7 @@ function callsOf(src, name) {
   return out;
 }
 
-async function run(core, quiet, room = rd('gamen-room.mjs'), taik = rd('gamen-taikyoku.mjs'), sen = rd('gamen-senseki.mjs'), nam = rd('gamen-namae.mjs')) {
+async function run(core, quiet, room = rd('gamen-room.mjs'), taik = rd('gamen-taikyoku.mjs'), sen = rd('gamen-senseki.mjs'), nam = rd('gamen-namae.mjs'), home = rd('gamen-home.mjs')) {
   let p = 0, f = 0;
   const ok = (n, c, info) => { if (c) p++; else { f++; if (!quiet) console.log('  ✗ ' + n + (info !== undefined ? '  ' + J(info) : '')); } };
   const T = async (n, fn) => { try { await fn(); } catch (e) { ok(n + ' 例外', false, String((e && e.stack) || e).slice(0, 300)); } };
@@ -181,6 +181,19 @@ async function run(core, quiet, room = rd('gamen-room.mjs'), taik = rd('gamen-ta
     ok('B2 名前の画面の印の前に otherHere', pre(nam, 'const go = async () => {', 'busy = true', 'if (otherHere(user.id)) {'));
     ok('B2 me を替えるのは1か所（人の比べの後）', (sen.match(/(?<!let )\bme = /g) || []).length === 1 && pre(sen, 'function start(user) {', '  me = user;', 'if (me && me.id !== user.id) {'));
   }
+  // UNSENT-OWNER-B3：ホームの rpc は4本（消す・出る・一覧・近く）とも uid・一覧の2つの読みは描く人（u.id）・押しの門と頁の読み直し
+  { const cs = callsOf(home, 'rpc'), ra = callsOf(home, 'readAll');
+    ok('B3 ホームの rpc は4本', J(cs.map((c) => c.args[0])) === J(["'mj_write'", "'mj_write'", "'mj_my_rooms'", "'mj_near'"]), cs.map((c) => c.args[0]));
+    for (const c of cs) ok('B3 gamen-home:' + c.line + ' rpc が uid を渡す', c.args[2] === 'uid', c.args);
+    ok('B3 一覧の読みは2つとも u.id', ra.length === 2 && ra.every((c) => c.args[0] === 'u.id' && c.args[1] === 'seq'), ra.map((c) => c.args));
+    ok('B3 ホームは sb().rpc・rpcRaw を直に呼ばない', !/sb\(\)\.rpc\(|\brpcRaw\(/.test(home));
+    const d = home.slice(home.indexOf('async function draw() {')), rl = d.indexOf('if (u && pageUid && u.id !== pageUid) { location.reload(); return; }');
+    ok('B3 人の比べは、描いた人を替える前', rl > 0 && rl < d.indexOf('pageUid = u.id') && rl < d.indexOf('ownMsg(') && rl < d.indexOf('drawnId = ') && rl < d.indexOf('curUid = '), rl);
+    const g = (/document\.addEventListener\('click', \(ev\) => \{\n  const el = ([^\n]*)\n  if \(([^\n]*)\) return;\n([\s\S]*?)\n\}, true\);/.exec(home) || []);
+    ok('B3 門：釦とリンクの両方', /closest\('a\[href\], button'\)/.test(g[1] || ''), g[1]);
+    ok('B3 門：続き・帯・近く・ログアウトの4か所で、描いた人と端末の人を比べる', g[2] === "!el || !curUid || !el.closest('#tsuzuki, #hLgOut, #hNear, #acct') || !otherHere(curUid)", g[2]);
+    ok('B3 門：止めて読み直す', /ev\.preventDefault\(\); ev\.stopImmediatePropagation\(\);/.test(g[3] || '') && /location\.reload\(\);$/.test(g[3] || ''), g[3]);
+  }
   ok('N 部屋は sb().rpc を直に呼ばない', !/sb\(\)\.rpc\(/.test(room));
   /* 印を置く前に見る3か所：送り（送った印の前）・終える（PCLOSE の前）・出る（PLEAVE の前） */
   const before = (a, b) => { const i = room.indexOf(a), k = room.indexOf(b, i); return i >= 0 && k > i && room.slice(i, k).includes('otherHere(uid)'); };
@@ -198,7 +211,7 @@ if (!process.argv.includes('--self-test')) {
   process.exit(f ? 1 : 0);
 }
 {
-  const src = rd('gamen-core.mjs'), room = rd('gamen-room.mjs'), taik = rd('gamen-taikyoku.mjs'), sen = rd('gamen-senseki.mjs'), nam = rd('gamen-namae.mjs');
+  const src = rd('gamen-core.mjs'), room = rd('gamen-room.mjs'), taik = rd('gamen-taikyoku.mjs'), sen = rd('gamen-senseki.mjs'), nam = rd('gamen-namae.mjs'), home = rd('gamen-home.mjs');
   const MUT = [
     ['券の人が違っても出す', 'c', 'if (sub && sub !== as) return Promise.resolve(', 'if (false) return Promise.resolve('],
     ['sub が読めない時も止める', 'c', 'if (sub && sub !== as)', 'if (sub !== as)'],
@@ -237,16 +250,28 @@ if (!process.argv.includes('--self-test')) {
     ['B2 名前の読みが持ち主を渡さない', 'n', '{ p_name: null }, user.id)', '{ p_name: null })'],
     ['B2 名前の書きが持ち主を渡さない', 'n', '{ p_name: c.name }, user.id)', '{ p_name: c.name })'],
     ['B2 名前の印の前に見ない', 'n', 'if (otherHere(user.id)) {', 'if (false) {'],
+    ['B3 消すの書きが持ち主を渡さない', 'h', "[{ op: 'room_delete' }] }, uid)", "[{ op: 'room_delete' }] })"],
+    ['B3 出るの書きが持ち主を渡さない', 'h', "[{ op: 'room_leave' }] }, uid)", "[{ op: 'room_leave' }] })"],
+    ['B3 一覧の読みが持ち主を渡さない', 'h', '{ p_open: true }) }, uid)', '{ p_open: true }) })'],
+    ['B3 近くの読みが持ち主を渡さない', 'h', 'p_lng: pos.lng }, uid)', 'p_lng: pos.lng })'],
+    ['B3 消した一覧の持ち主が今の人（curUid）', 'h', 'readAll(u.id, seq, () => {}, true)', 'readAll(curUid, seq, () => {}, true)'],
+    ['B3 続きの一覧の持ち主なし', 'h', 'readAll(u.id, seq, () => { clearTimeout', 'readAll(null, seq, () => { clearTimeout'],
+    ['B3 人が替わっても読み直さない', 'h', 'if (u && pageUid && u.id !== pageUid) { location.reload(); return; }', ''],
+    ['B3 描いた人を替えた後に比べる', 'h', '  if (u && pageUid && u.id !== pageUid) {', '  curUid = u ? u.id : null;\n  if (u && pageUid && u.id !== pageUid) {'],
+    ['B3 門が端末の人を見ない', 'h', " || !otherHere(curUid)) return;", ') return;'],
+    ['B3 門がリンクを見ない', 'h', "closest('a[href], button')", "closest('button')"],
+    ['B3 門がログアウトを見ない', 'h', '#hNear, #acct', '#hNear'],
+    ['B3 門が読み直さない', 'h', '字が出ないだけ */ }\n  location.reload();\n}, true);', '字が出ないだけ */ }\n}, true);'],
   ];
   let p = 0, f = 0;
   console.log('[owner --self-test] わざと壊して赤になるか');
   if ((await run(CORE, true)).f) { console.log('  ✗ 壊す前から赤'); process.exit(1); }
   for (const [n, w, from, to] of MUT) {
-    const s = { c: src, r: room, t: taik, s: sen, n: nam }[w];
+    const s = { c: src, r: room, t: taik, s: sen, n: nam, h: home }[w];
     if (s.split(from).length !== 2) { f++; console.log('  ✗ ' + n + ' — 壊す所が1か所でない'); continue; }
     const m = s.replace(from, () => to); let r;
     if (w === 'c') { const tmp = path.join(path.dirname(CORE), '.core.owner.' + process.pid + '.' + p + f + '.mjs'); fs.writeFileSync(tmp, m); try { r = await run(tmp, true); } finally { fs.unlinkSync(tmp); } }
-    else r = await run(CORE, true, w === 'r' ? m : room, w === 't' ? m : taik, w === 's' ? m : sen, w === 'n' ? m : nam);
+    else r = await run(CORE, true, w === 'r' ? m : room, w === 't' ? m : taik, w === 's' ? m : sen, w === 'n' ? m : nam, w === 'h' ? m : home);
     if (r.f) { p++; console.log('  ✓ ' + n); } else { f++; console.log('  ✗ ' + n + ' — 赤にならなかった'); }
   }
   console.log('\n' + p + ' passed, ' + f + ' failed');
