@@ -468,6 +468,24 @@ async function run(br, port) {
       ok('L5r 間を空けた次の押しで閉じる', (await A.pg.getAttribute('[data-roster="ra"]', 'aria-expanded')) === 'false', await A.pg.getAttribute('[data-roster="ra"]', 'aria-expanded'));
     } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); }
 
+    // L5f LGFORM-KEEP：一覧の裏の読み（点が入ったか）が遅れて届いても、開いた「リーグを作る」「リーグの設定」は閉じない
+    if (want('L5f')) try { NM = 'L5f';
+      DB.clear(); mkRoom('ra'); mkLeague('ra', { league_id: LID, name: '金曜リーグ', rules: LR4 });
+      const A = await device('A5f', 'u1'), lr = () => LOG.filter((x) => x.dev === 'A5f' && x.fn === 'mj_read' && x.what === 'league').length;
+      LG_HOLD = mkHold(); await openList(A.pg);
+      ok('L5f 前提＝裏の読みが答え待ち', (await waitFor(() => lr() >= 1, 5000)) >= 0, lr());
+      await openForm(A.pg); await A.pg.fill('#fName', '打ちかけ');
+      LG_HOLD.go(); LG_HOLD = null; await sleep(800);
+      ok('L5f 作る画面は開いたまま・打った字も残る', (await A.pg.isVisible('#vForm')) && !(await A.pg.isVisible('#vList')) && (await A.pg.inputValue('#fName')) === '打ちかけ');
+      await A.pg.click('#barBack'); await A.pg.waitForSelector('#vList:not([hidden]) #lAdd');
+      ok('L5f 戻ると一覧にリーグが出る', ((await txt(A.pg, '#vList')) || '').includes('金曜リーグ'), await txt(A.pg, '#vList'));
+      const n = lr(); LG_HOLD = mkHold(); await openList(A.pg);
+      ok('L5f 前提2＝裏の読みが答え待ち', (await waitFor(() => lr() > n, 5000)) >= 0, lr() - n);
+      await A.pg.click('[data-edit="' + LID + '"]'); await A.pg.waitForSelector('#vForm:not([hidden]) #fGo'); await A.pg.fill('#fName', '直しかけ');
+      LG_HOLD.go(); LG_HOLD = null; await sleep(800);
+      ok('L5f 設定の画面は開いたまま・打った字も残る', (await A.pg.isVisible('#vForm')) && !(await A.pg.isVisible('#vList')) && (await A.pg.inputValue('#fName')) === '直しかけ');
+    } catch (e) { fail++; bad.push('止まった ' + NM + ': ' + String(e.message || e).split(String.fromCharCode(10)).slice(0, 3).join(' | ')); } finally { if (LG_HOLD) { LG_HOLD.go(); LG_HOLD = null; } }
+
     // L4b LGNAME-2OPEN：2つのリーグの名簿で同時に名前を直す（自分の欄の字だけを自分の人へ・打ちかけは残る・触っていない欄は読んだ名）
     if (want('L4b')) try { NM = 'L4b';
       DB.clear();
@@ -783,6 +801,7 @@ async function run(br, port) {
 
 const G = 'js/gamen-league.mjs';
 const MUT = [
+  { file: G, from: "function lateList() { if (!$('vList').hidden) renderList(); }", to: 'function lateList() { renderList(); }', name: 'LGFORM 遅れた答えで一覧を出す（L5f）', only: 'L5f' },
   { file: G, from: "const ed = b.closest('.lg-ed'), i = ed && ed.querySelector('[data-rnin]');", to: "const i = $('rnIn');", name: 'LGNAME ［保存］が頁の先頭の欄を読む（L4b）', only: 'L4b' },
   { file: G, from: "i = box && box.querySelector('[data-rnin]');\n    if (i) i.focus();", to: "i = $('rnIn');\n    if (i) i.focus();", name: 'LGNAME 頁の先頭の欄に焦点（L4b）', only: 'L4b' },
   { file: G, from: "  keepNames(); // LGNAME-2OPEN", to: "  // LGNAME-2OPEN", name: 'LGNAME 描き直しで打ちかけを捨てる（L4b）', only: 'L4b' },

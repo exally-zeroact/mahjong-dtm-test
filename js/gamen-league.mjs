@@ -168,7 +168,7 @@ async function playLoad(rid) {
   const m = new Map();
   live.forEach((l, i) => { const r = got[i]; if (r && r.ok === true && r.st) m.set(l.league_id, leaguePlayed(r.st)); }); // 読めないリーグは入れない＝今の釦
   x.played = m;
-  renderList();
+  lateList();
 }
 async function playAll(seq) {
   for (const rid of order) { if (seq !== loadSeq) return; await playLoad(rid); }
@@ -215,6 +215,8 @@ function msgHtml(m, pre) {
     (m.again ? '<button class="btn-s lg-mbtn" type="button" id="' + pre + 'Again">もう一度</button>' : '') +
     (m.reread ? '<button class="btn-s lg-mbtn" type="button" id="' + pre + 'Reread">読み直す</button>' : '') + '</div>';
 }
+/* LGFORM-KEEP：待った後の描き直し。その間に「リーグを作る／設定」を開いていたら一覧を出さない（打っている画面が閉じる）。［‹リーグ］で戻る時に今の中身で描く */
+function lateList() { if (!$('vList').hidden) renderList(); }
 function renderList() {
   keepNames(); // LGNAME-2OPEN：描き直しの前に、打ちかけの名前を持っておく
   show('vList');
@@ -285,7 +287,7 @@ function renderList() {
   wireDel($('vList'));
   for (const b of $('vList').querySelectorAll('[data-roster]')) b.onclick = () => { const x = rooms.get(b.dataset.roster); if (performance.now() < (x.rosterTo || 0)) return; x.rosterTo = performance.now() + 400; x.roster = !x.roster; /* ROSTDBL（G3 12-07）：2度押しで開いてすぐ閉じない＝400ms は次の押しを捨てる */ x.mm = null; x.redit = null; if (x.roster) rosterLoad(b.dataset.roster); renderList(); };
   wireRoster();
-  for (const b of $('vList').querySelectorAll('[data-reread]')) b.onclick = async () => { const k = await readOne(b.dataset.reread); if (k === 'mj_session') relogin(() => loadAll()); renderList(); if (k === 'ok') playLoad(b.dataset.reread); };
+  for (const b of $('vList').querySelectorAll('[data-reread]')) b.onclick = async () => { const k = await readOne(b.dataset.reread); if (k === 'mj_session') relogin(() => loadAll()); lateList(); if (k === 'ok') playLoad(b.dataset.reread); };
 }
 let outAsk = null; // LEAGUE-SHUURYOU §5：［この端末の分を捨てる］の確かめを開いているリーグ
 function wireOut() {
@@ -308,13 +310,13 @@ function wireMsg(pre, m) {
 async function rosterLoad(rid) {
   const x = rooms.get(rid); if (!x || !x.read) return;
   const seq = (x.rseq = (x.rseq || 0) + 1);
-  if (!leaguesAllOk(x.read.leagues)) { x.mm = { err: true }; renderList(); return; } // ONEBAD N4：形の悪いリーグが在る＝点が分からない＝外すを押せない（止まる側）
+  if (!leaguesAllOk(x.read.leagues)) { x.mm = { err: true }; lateList(); return; } // ONEBAD N4：形の悪いリーグが在る＝点が分からない＝外すを押せない（止まる側）
   const live = x.read.leagues.filter((l) => !l.voided);
   const got = await poolMap(live, (l) => rpc('mj_read', { p_room_id: rid, p_what: 'league', p_args: { league_id: l.league_id } }, me.id)); // 4l
   if (rooms.get(rid) !== x || x.rseq !== seq) return;
-  if (got.some((r) => !r || r.ok !== true || !r.st)) { x.mm = { err: true }; renderList(); return; }
+  if (got.some((r) => !r || r.ok !== true || !r.st)) { x.mm = { err: true }; lateList(); return; }
   x.mm = { sts: got.map((r) => r.st), ends: got.map((r) => !!(r.league && r.league.ended_at)) }; // LEAGUE-SHUURYOU §5：終えたリーグの日は締めた扱い
-  renderList();
+  lateList();
 }
 function rosterHtml(rid, x, mem, gone, closed) {
   const ed = x.redit || null; // { mid, kind 'rename'|'off'|'on', msg, busy, p }
@@ -369,21 +371,21 @@ async function rosterSend(rid, mid, kind, op) {
     else if (k !== 'ok' && k !== 'gone') listMsg = { text: errText({ err: k }), reread: true };
     const y = rooms.get(rid);
     if (y && y.roster) rosterLoad(rid);
-    renderList(); return;
+    lateList(); return;
   }
   const e = (res && res.err) || 'net';
   if (!keepId(e)) ed.p = null; // 決まった答え＝次は新しい id
   ed.msg = LOGIN.has(e) ? errText(res, 'league') : rosterErr(res || { err: 'net' });
   if (e === 'tsunagi') { // 確かめの後に誰かがつないだ＝確かめを閉じて字を残し、部屋と名簿を読み直す（a25r §1-8）
     if (x.redit === ed) x.redit = { mid, kind: 'tsunagi', msg: ed.msg };
-    renderList();
+    lateList();
     const k = await readOne(rid);
     if (rooms.get(rid) !== x) return;
     if (k === 'mj_session') relogin(() => loadAll());
     if (x.roster) rosterLoad(rid);
-    renderList(); return;
+    lateList(); return;
   }
-  renderList();
+  lateList();
   if (LOGIN.has(e)) relogin(() => rosterSend(rid, mid, kind, op));
 }
 function wireRoster() {
