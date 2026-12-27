@@ -482,7 +482,7 @@ async function run(br, port) {
       const [up, lo] = await pg.$$eval('[data-names]', (a) => a.map((b) => b.dataset.names));
       const nm = (rid, m = 'm1') => DB.get(rid).st.members.find((x) => x.member_id === m).name;
       const box = (rid) => `[data-names="${rid}"] [data-ed="rename"] input`;
-      const v = async (rid) => ((await pg.$(box(rid))) ? await pg.inputValue(box(rid)) : null);
+      const v = (rid) => pg.$$eval(box(rid), (a) => (a.length ? a[0].value : null)); // 在るかと字を1手で読む（2手だと、保存で欄が閉じる間に挟まって20秒待って止まった）
       const old = { up: nm(up), lo: nm(lo), up2: nm(up, 'm2') };
       await pg.click(`[data-names="${up}"] [data-rn="m1"]`);
       await pg.fill(box(up), '上の甲');
