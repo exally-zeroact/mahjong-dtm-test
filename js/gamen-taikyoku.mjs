@@ -7,7 +7,7 @@
  * ★送り直しは同じ op_id と同じ token で★（返事が切れても部屋を2つ作らない・token が変わると mismatch）。
  */
 import { needLogin, showLogin, rpc, ownerPage, otherHere, OWNER_TXT, errText, rememberRoom, patchRoom, myRooms, roomUrl, $, esc, uuid } from './gamen-core.mjs';
-import { rulesOk, defaultRules } from '../lib/rules.mjs';
+import { rulesOk, defaultRules, taneErr } from '../lib/rules.mjs';
 import { setBack, fitBar, backTap, histBack } from './appbar.mjs'; // 4j：‹戻る と題を重ねない
 import { mountRules, ruleKeyErr } from './gamen-rules.mjs';
 import { pickStart } from './rules-memory.mjs';
@@ -87,7 +87,7 @@ async function goRules(kind) {
   const memo = () => { $('cMemo').hidden = false; }; // 黙らない（読めない／崩れた覚え）
   if (st.unread || st.bad.includes(c === '4y' ? c : n)) memo();
   const memory = { 3: st.bad.includes(3) ? 'bad' : st.memory[3], 4: st.bad.includes(4) ? 'bad' : st.memory[4], '4y': st.bad.includes('4y') ? 'bad' : st.memory['4y'] };
-  rulesCtl = mountRules($('cRules'), { rules: st.memory[c] || { ...defaultRules(n), rate: 100, ...(c === '4y' ? { yon3: true } : {}) }, readOnly: false, memory, onBad: memo, sp: $('cKpSp') });
+  rulesCtl = mountRules($('cRules'), { rules: st.memory[c] || { ...defaultRules(n), rate: 100, ...(c === '4y' ? { yon3: true } : {}) }, readOnly: false, custEdit: true, memory, onBad: memo, sp: $('cKpSp') });
   reread = false;
 }
 // SHARE v2.1 §1-3：作る部屋（shared）は url_token の平文も倉庫へ＝持ち主の2台目・入った人の端末でも［共有］で URL と QR が出る（本番前 taiketsu 12-05 止め S1）。部屋なし（solo）は hash だけ（［共有］の room_share で初めて置く）
@@ -106,6 +106,8 @@ async function doCreate() {
   const rules = rulesCtl.read(); // 倉庫に送るのは read() が持つ RULE_KEYS の鍵の全部（画面に出ていない鍵も覚えた値・保存した値のまま・P-d）＋画面に出ている鍵を上に重ねる
   // やきとりの門（gamen_32b_sadame.md v1.1 止め1）＝rulesOk は pt 0 を通す（古い部屋のため）＝画面からは on で 1〜999 の整数でない部屋を作らせない（黙って0円の種にしない）
   if (rules.yakitori === true && !(Number.isInteger(rules.yakitori_pt) && rules.yakitori_pt >= 1 && rules.yakitori_pt <= 999)) { $('cErr').textContent = 'やきとり1枚の pt は 1〜999 です（整数）。'; return; }
+  const te = taneErr(rules.tane_custom || []); // CUSTOM-A2：どの行が誤りかを言う
+  if (te) { $('cErr').textContent = te; return; }
   const chk = rulesOk(rules);
   if (!chk.ok) { $('cErr').textContent = ruleKeyErr(chk.err); return; }
   // 送り直しの印：同じ中身なら同じ op_id と token（返事が切れた時に部屋を2つ作らない）

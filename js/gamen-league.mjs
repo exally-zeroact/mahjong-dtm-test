@@ -21,7 +21,7 @@ import { needLogin, showLogin, rpc, ownerPage, otherHere, OWNER_TXT, errText, sb
 import { newToken, tokenHash, TOKEN_RE } from '../lib/url-token.mjs'; // LGNOROOM：リーグの隠れた部屋の URL の token
 import { rememberLgRoom, isHiddenName } from '../lib/lg-room-name.mjs'; // LGSHARE：ホームの続きの部屋をリーグの名で出す控え
 import { sharePass } from '../lib/share-pass.mjs'; // LGNOROOM：部屋なしの［共有］と同じ人に見せないパス
-import { rulesOk, defaultRules } from '../lib/rules.mjs';
+import { rulesOk, defaultRules, taneErr } from '../lib/rules.mjs';
 import { setBack, fitBar, backTap } from './appbar.mjs'; // 4j
 import { playersLabel, comboOf, COMBO_LABEL } from '../lib/players-label.mjs'; // yon3 §4 止め6
 import { mountRules, ruleKeyErr, umaText } from './gamen-rules.mjs';
@@ -436,14 +436,31 @@ function openForm(f) {
   form.mainN = v.players_main;
   form.mainK = comboOf(v.rules) || (v.players_main === 3 ? '3' : '4');
   form.others = othersFrom(v); form.aOpen = new Set();
-  form.ctl = mountRules($('fRules'), {
-    rules: v.rules, readOnly: false, sp: $('fKpSp'), lockPlayers: f.mode === 'edit', labels: { sec: '打ち方とレート', players: '主の打ち方' },
-    // LGMIX §3：主になった組の「ほかの打ち方」の行は切る（同じ組が2つにならない）
-    onPlayers: (n, c) => { readOthers(); form.mainN = n; form.mainK = c || (n === 3 ? '3' : '4'); if (form.others[form.mainK]) form.others[form.mainK].on = false; renderOthers(); },
-  });
+  mountFormRules(v.rules, !!pendingCreate());
   $('fGo').textContent = f.mode === 'create' ? 'このルールでリーグを作る' : '保存';
   ldel = null;
   renderOthers(); renderRank(); renderFormMsg();
+}
+/* CUSTOM-A2 の9：作るの印（答えが決まっていない送り）が在る間、送り直すのは印の中身＝ルールの欄も印の中身を見るだけで出す（直した単価が黙って捨てられて、作った後に直せない、を作らない） */
+function pendingCreate() {
+  if (!form || form.mode !== 'create') return null;
+  const nr = form.rid ? null : loadNR(), p = form.rid ? loadP(form.rid).create : nr && nr.league;
+  return p && p.op ? p.op : null;
+}
+function syncLock() {
+  if (!form || !form.ctl || form.mode !== 'create') return;
+  const op = pendingCreate();
+  if (!!op !== form.locked) mountFormRules(op ? op.rules : form.ctl.full(), !!op);
+}
+function mountFormRules(rules, locked) {
+  const f = form;
+  form.locked = locked;
+  $('fRules').onclick = null; // 前の部品の押した時を残さない
+  form.ctl = mountRules($('fRules'), {
+    rules, readOnly: locked, custEdit: f.mode === 'create', sp: $('fKpSp'), lockPlayers: f.mode === 'edit', labels: { sec: '打ち方とレート', players: '主の打ち方' },
+    // LGMIX §3：主になった組の「ほかの打ち方」の行は切る（同じ組が2つにならない）
+    onPlayers: (n, c) => { readOthers(); form.mainN = n; form.mainK = c || (n === 3 ? '3' : '4'); if (form.others[form.mainK]) form.others[form.mainK].on = false; renderOthers(); },
+  });
 }
 /* LGMIX §3（lgmix_sadame v3）「ほかの打ち方」＝主でない組ごとに1行（入切）・入の時だけ その組の持ち点／返し・ウマ（字の注は置かない 12-04） */
 function renderOthers() {
@@ -487,6 +504,7 @@ function renderRank() {
   $('fRank').innerHTML = opts.map(([v, t]) => '<button type="button" data-rank="' + v + '" aria-pressed="' + (form.rank === v) + '">' + esc(t) + '</button>').join('');
 }
 function renderFormMsg() {
+  syncLock();
   const m = form.msg;
   $('fMsg').innerHTML = m ? esc(m.text) : '';
   $('fAgain').hidden = !(m && m.again);
@@ -511,6 +529,8 @@ function readForm(lg) {
   // 5x §7：期間の欄は外した（作る＝null で送る・直す＝日付の鍵を送らない）
   const rr = form.ctl.read();
   if (rr.yakitori === true && !(Number.isInteger(rr.yakitori_pt) && rr.yakitori_pt >= 1 && rr.yakitori_pt <= 999)) return { err: 'やきとり1枚の pt は 1〜999 です（整数）。' };
+  const te = form.mode === 'create' ? taneErr(rr.tane_custom || []) : null; // CUSTOM-A2：どの行が誤りかを言う（作る時だけ直せる）
+  if (te) return { err: te };
   const chk = rulesOk(rr);
   if (!chk.ok) return { err: ruleKeyErr(chk.err) };
   // LGMIX §3：ほかの打ち方は組ごと（主の写し＋その組の人数・yon3・持ち点・返し・ウマ）・欄と鍵は lib/league-alt（作る＝rules_alt2 は入の時だけ・直す＝在るか入の時）

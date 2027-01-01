@@ -8,10 +8,10 @@
  * ★install は続きの置き場を作らない★（swupd_sadame v1.3.1 §1：WebKit は落ちた install だけが触った控えを中身ごと捨て、名前だけ残して以後の put を黙って捨てる＝11-27 測った）。
  * 入れ替え：install で skipWaiting しない。画面の［入れ替える］で SKIP_WAITING が来た時だけ（js/sw-reg.js）。
  */
-const VER = 'b60560ab4287';
+const VER = 'a7cfac781acf';
 const ASSETS = /*ASSETS-BEGIN*/[
   ['/css/app.css', 'c34914a219901b77948c1776e5a8f3c5a8f051af46cfc0cd32c85ddd08dd3555'],
-  ['/css/gamen.css', '8fdf11129e3077c2b7212466c591266ca4bea75f1c2d98c70dda25b520babdcc'],
+  ['/css/gamen.css', '48c287fa53b1e9066a93820b9650215a68122de9f1d74d73c41ad64faa4a354a'],
   ['/hayami.html', 'c7bc810ac6db0b854f1c390ed4eeaba37c95f4c4685d4ad8f50db8f36d598cc4'],
   ['/icons/apple-touch-icon.png', '21c5521d6542c0ba80efacadf3821ee9a56c499a008619075f75f6c6d9f56ff0'],
   ['/icons/icon-192.png', '5857277bafb6ddcbfa834336110ec15859121db6bc7371f4bab8021fc5b6dc6a'],
@@ -23,12 +23,12 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/js/fit-num.mjs', 'ce0500096a124d76d672953760a0ddbad90c579ff5186c7d37ecfea10fdbfe48'],
   ['/js/gamen-core.mjs', 'c6de47cddf644edd2c93b1568b70613c4cdbbc0dc6e1ab34b5f97b254d49dfab'],
   ['/js/gamen-home.mjs', '201d70a412b64f738b5da02898a99715ed5012e3b710bf4ab25452f947eac676'],
-  ['/js/gamen-league.mjs', '13c45d480244156fad9ecc7aaf037c8d4c22f888fe6aa07f6855373ffb29c04b'],
+  ['/js/gamen-league.mjs', '9a72baa1096ecdf9e592bfe18e7a3d914f1a0ea9a2039f0ff95235ad3c33c33f'],
   ['/js/gamen-namae.mjs', '81d8f5821daaa09b0bdbd416e86ca09456deb0e36847631540a68d2cc6b23fd2'],
   ['/js/gamen-room.mjs', '7a484d8f276544b9a2a383a74675bc2f68903e668160c22840a73223acd94991'],
-  ['/js/gamen-rules.mjs', '13c04934050b8b783c0f490118a9e9cc35d539897bdee3830cc51b00ee450e08'],
+  ['/js/gamen-rules.mjs', '5cac008fb222a9730b4d0ab918364e5996166d2e307f49013fdb595a82b32a2f'],
   ['/js/gamen-senseki.mjs', 'd4b0738f5c224b5efbcc07ab2288c8e90fa27545f497fd9cc66a0e0b6ee3e882'],
-  ['/js/gamen-taikyoku.mjs', 'aa1b670078e15b1699311e12f7a5b506114fb314227bbed3497766e57ed4c59b'],
+  ['/js/gamen-taikyoku.mjs', '53ed0cea57af957c249b92001a57ee2e8d47192a681a1cceecc6fcf219548a23'],
   ['/js/hayami.js', '6ee71fe3a4b5d20fe0c0074186b5be3b0e14eeb4af57942bae94cf6a7396c5a0'],
   ['/js/heya-modosu.mjs', 'b20a4fee6d28a8c9c7a2987c982658a29efdb8a20e6a5833e590eb95e4d7e283'],
   ['/js/kenban.mjs', 'fcdf11b46dc6b1a341b5de30666e31b22025d72ce594ddff9457a1aa8026e462'],
@@ -62,7 +62,7 @@ const ASSETS = /*ASSETS-BEGIN*/[
   ['/lib/revert.mjs', 'eb3a5a56df4f0772cfd4bce131772a51584e464c6b1db911151838ea38481a1c'],
   ['/lib/room-league.mjs', '397cb69b2b747d8b69ef5ebbb566f039b99647db7737f790e34d4c908994389b'],
   ['/lib/room-state.mjs', 'dd6f1038ea3a96a41ce0937a5b368fbb0e15d5e58cccaee1cef03970582e08d1'],
-  ['/lib/rules.mjs', '26192fadeeb81a74815ee8e836b89664f9194cf89f7a0f8c69326b18f5814043'],
+  ['/lib/rules.mjs', 'ea6abc5e4c53ed49ec5c3ba1b34154fcbade578b917c45fbef6d6775da4eab41'],
   ['/lib/safe-int.mjs', 'c3d97c57acb9e2308a2e0e827a715a18b39659985877044b8c5b8d4379fb6b83'],
   ['/lib/score-table.mjs', 'ebde7f0da8aa0905d774caeef696b46e1c2c6832f8674cf2c3fbb38a73644dd0'],
   ['/lib/score.mjs', '8bb312dcb210b70cf618df8f3b8bf30a40260f21a3943443cefe0fddb118d824'],

@@ -12,6 +12,7 @@
  *   対局にリーグ戦の入切は置かない（司さん 11-20「ごちゃごちゃになる」）。
  */
 import { defaultRules, RULE_KEYS } from '../lib/rules.mjs';
+import { btrim } from '../lib/name-key.mjs';
 import { comboOf, comboPlayers, playersLabel } from '../lib/players-label.mjs';
 
 /* A20 §1-7：人数で既定が違う鍵（players を除く）＝rules.mjs の def3≠def4 から作る（手で並べない） */
@@ -79,9 +80,12 @@ export function umaText(uma) {
 // memory＝A14g（tataki/a14g_sadame_v1_1.md）新しい対局だけ：{3,4}＝rules-memory.mjs の fromMemory の返し（覚えの形／null＝無し／'bad'＝崩れ）。
 //   人数を押した時、覚えが在ればそれを全部出す・'bad' は既定（rate 100）＋onBad(n)・null（その人数の覚え無し）は既定＋rate 100（3q_sadame_v1.1＝その人数で開いた時と同じ・前の人数の覚え／打ちかけを持ち越さない）。リーグは渡さない（渡さない時は P-d＝人数で違う鍵だけ既定・他は今のまま）
 //   途中の変え（midGame・A20 §1-7）も渡す＝その人数の覚えから PLAYERS_KEYS だけ写す（swapPlayers）。full()＝画面に出ない鍵も入れた今の rules の写し（aka・kita など＝read() に無い鍵を前の人数のまま送らない）
-export function mountRules(el, { rules, readOnly, lockPlayers, labels, onPlayers, memory, onBad, midGame, sp }) {
+export function mountRules(el, { rules, readOnly, lockPlayers, labels, onPlayers, memory, onBad, midGame, sp, custEdit = false }) { // custEdit（CUSTOM-A2）：自由な項目を足す・直す・消せる＝部屋とリーグを★作る★画面だけが true を渡す（司さん 11-20「部屋を作る時だけ」・渡し忘れたら見るだけ）
   const LB = { sec: '人数とレート', players: '人数', ...(labels || {}) };
   const r = JSON.parse(JSON.stringify(rules || defaultRules(4)));
+  const items = () => (Array.isArray(r.tane_custom) ? r.tane_custom : []);
+  let itemBase = JSON.stringify(items()); // この組の初めの項目＝違えば「手を触れた」（人数の釦で持ち越す）
+  const newId = () => { for (;;) { const s = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => 'abcdefghijklmnopqrstuvwxyz012345'[b % 32]).join(''); if (!items().some((x) => x.id === s)) return s; } };
   const open = new Set(); // 開いている行（ps＝持ち点／返し・uma・tobi）
 
   function li(label, right, opts = {}) {
@@ -144,6 +148,16 @@ export function mountRules(el, { rules, readOnly, lockPlayers, labels, onPlayers
       if (readOnly) h += li(label, on ? '1枚 ＝ <b>' + v + '</b> pt' : 'なし');
       else h += '<div class="li"><span>' + label + '</span><span class="li-v">1枚 ＝ ' + box(id, v, 'decimal') + ' pt ' + sw(id + 'On', on) + '</span></div>';
     }
+    // CUSTOM-A2：自由な項目（合計0の物だけ・外へ払う種は出さずそのまま写す）。名前の箱は普通の字の入力＝class box を付けない（付くと鍵盤が readonly にする）
+    items().forEach((x, i) => {
+      if (x.sum0 === false) return;
+      const pt = Number.isInteger(x.pt10) ? pt1(x.pt10) : '';
+      if (readOnly || !custEdit) { h += li(esc(x.name), '1枚 ＝ <b>' + pt + '</b> pt'); return; }
+      h += '<div class="li r-tane"><input class="h-in r-tane-n" data-tn="' + i + '" value="' + esc(x.name) + '" placeholder="項目の名前" aria-label="項目の名前" autocomplete="off">' +
+        '<span class="li-v">1枚 ＝ <input class="box" data-tp="' + i + '" data-kpdec readonly inputmode="none" autocomplete="off" value="' + pt + '" aria-label="' + esc(x.name) + ' 1枚の pt"> pt</span>' +
+        '<button type="button" class="btn-s" data-tdel="' + i + '" aria-label="' + esc(x.name) + 'を消す">消す</button></div>';
+    });
+    if (!readOnly && custEdit && items().length < 5) h += '<button type="button" class="li r-tane-add" data-tadd="1">＋ 項目を足す</button>';
     h += '</div>';
     if (!readOnly) h += keypadHtml({ sp: !sp });
     el.innerHTML = h;
@@ -161,6 +175,8 @@ export function mountRules(el, { rules, readOnly, lockPlayers, labels, onPlayers
       const on = el.querySelector('#' + id + 'On');
       if (on) r[k] = on.getAttribute('aria-checked') === 'true' ? toPt10(v(id)) : null;
     }
+    for (const x of el.querySelectorAll('[data-tn]')) items()[Number(x.dataset.tn)].name = btrim(x.value);
+    for (const x of el.querySelectorAll('[data-tp]')) { const q = toPt10(x.value); items()[Number(x.dataset.tp)].pt10 = Number.isNaN(q) ? null : q; } // 空・崩れ＝null（0.0 や NaN を出さない・作る時の門で止める）
     // やきとり（A29）：あり＝箱の字のまま（空・崩れは NaN＝作る時の門で止める）。なし＝箱は無い＝r の値（正しい数ならそれ・他は 0・NaN を残さない）
     if (r.yakitori === true && v('rYaki') !== null) r.yakitori_pt = toInt(v('rYaki'));
     else if (r.yakitori !== true && !(Number.isInteger(r.yakitori_pt) && r.yakitori_pt >= 1 && r.yakitori_pt <= 999)) r.yakitori_pt = 0;
@@ -168,17 +184,21 @@ export function mountRules(el, { rules, readOnly, lockPlayers, labels, onPlayers
   // A8（a8_sadame_v1）＝箱は全部アプリの数字鍵盤。− を打てるのはウマだけ・チップ／祝儀は小数1桁（「.」）
   // P-c（11-28・11-26 司さん「勝手に点数の上限決めるな」）＝レート・持ち点・返しは10桁＝lib の機械の線 2,000,000,000 まで打てる（その外は作る時に RULE_ERR）
   const KP_MAX = { rRate: 10, rStart: 10, rReturn: 10, rTobi: 3, rChip: 3, rShugi: 3, rYaki: 3 };
-  const kpSpec = (x) => (x.dataset.uma !== undefined ? { neg: true, dec: false, max: 3 } : { neg: false, dec: x.dataset.kpdec !== undefined, max: KP_MAX[x.id] || 6 });
+  const kpSpec = (x) => (x.dataset.uma !== undefined ? { neg: true, dec: false, max: 3 } : { neg: false, dec: x.dataset.kpdec !== undefined, max: x.dataset.tp !== undefined ? 3 : KP_MAX[x.id] || 6 });
   function wire() {
     wireKeypad(el, { boxes: () => [...el.querySelectorAll('input.box')], spec: kpSpec, sp, onChange: () => { readBoxes(); for (const s of el.querySelectorAll('[data-sum]')) s.innerHTML = sumText(s.dataset.sum); } });
     el.onclick = (e) => {
       const b = e.target.closest('button'); if (!b || b.closest('.kp')) return; // 鍵盤の鍵は render しない（箱の focus と字を落とさない）
       readBoxes();
-      if (b.dataset.open) { open.has(b.dataset.open) ? open.delete(b.dataset.open) : open.add(b.dataset.open); }
+      let focusNew = false;
+      if (b.dataset.tdel !== undefined) r.tane_custom = items().filter((_, i) => i !== Number(b.dataset.tdel));
+      else if (b.dataset.tadd !== undefined) { if (items().length < 5) { r.tane_custom = [...items(), { id: newId(), name: '', pt10: 10, sum0: true }]; focusNew = true; } }
+      else if (b.dataset.open) { open.has(b.dataset.open) ? open.delete(b.dataset.open) : open.add(b.dataset.open); }
       else if (b.dataset.players !== undefined) {
         // yon3 v1.1 §4 止め3：釦は組（'4'｜'3'｜'4y'）で判じ、組が替わる時に覚えを入れ替える・どの釦も yon3 を必ず書く（'4y' は true・他は鍵を消す）
         const v = JSON.parse(b.dataset.players), c = v === 3 ? '3' : v === 4 ? '4' : '4y', n = comboPlayers(c);
         if (c !== comboOf(r)) {
+          const mine = JSON.stringify(items()), touched = custEdit && mine !== itemBase; // CUSTOM-A2 の6：手で足した・直した項目は人数を替えても消さない（触っていなければその組の覚え）
           const m = memory ? memory[c] : null;
           if (midGame) { const x = swapPlayers(r, n, m); for (const k of Object.keys(r)) delete r[k]; Object.assign(r, x); if (m === 'bad' && onBad) onBad(n); }
           else if (m && typeof m === 'object') { for (const k of Object.keys(r)) delete r[k]; Object.assign(r, JSON.parse(JSON.stringify(m))); }
@@ -187,6 +207,7 @@ export function mountRules(el, { rules, readOnly, lockPlayers, labels, onPlayers
           else if (memory && typeof memory === 'object') { for (const k of Object.keys(r)) delete r[k]; Object.assign(r, { ...defaultRules(n), rate: 100 }); }
           // P-d：覚えが無い時は人数で既定が違う鍵（PLAYERS_KEYS＝aka・kita も）を新しい人数の既定へ＋飛び賞。他の鍵（画面に出ない物も）は今のまま
           else { const d = defaultRules(n); const x = swapPlayers(r, n, null); for (const k of Object.keys(r)) delete r[k]; Object.assign(r, x, { tobi_pt: d.tobi_pt }); }
+          if (touched) r.tane_custom = JSON.parse(mine); else itemBase = JSON.stringify(items());
           if (c === '4y') r.yon3 = true; else delete r.yon3;
           if (onPlayers) onPlayers(n, c);
         }
@@ -205,6 +226,7 @@ export function mountRules(el, { rules, readOnly, lockPlayers, labels, onPlayers
         for (const d of DETAIL) if (b.dataset['d-' + d.key] !== undefined || b.getAttribute('data-d-' + d.key) !== null) r[d.key] = JSON.parse(b.getAttribute('data-d-' + d.key));
       }
       render();
+      if (focusNew) { const a = el.querySelectorAll('[data-tn]'); if (a.length) a[a.length - 1].focus(); }
     };
   }
   render();
