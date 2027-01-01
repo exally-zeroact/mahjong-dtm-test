@@ -31,7 +31,7 @@
  *   入力・人を選ぶは開いた時の table_id に結ぶ（保存はその卓へ）・± のまとめの鍵は 卓|人|種（流す時もその卓へ）。
  * L でない入の1回目（§3 止め1）：リーグの日で L でない人は、半荘0本の卓でも table_seats を送らない（席は hanchan_start の seats だけ）。
  */
-import { snapContentOk, emptyState, applyOps, tableView, chainView, tableChain, leagueDayWindows, colOrder, needOf, WHO, sessionSeisan, sessionBreakdown, leagueSeisan, leagueBreakdown, tenChanged, tableRate, rateModeOf, checkEntry, pickSession, sessionSig, migrateState, readArgs, sessionOfRef, roomGate, gateText, orderIdx, canon, tobiUsed, bustedSeats, yakiUsed, yakiR, yakiV, OPS_MAX, CELL_MAX, LOST_MAX, sameKey } from '../lib/room-state.mjs';
+import { snapContentOk, emptyState, applyOps, tableView, chainView, tableChain, leagueDayWindows, colOrder, needOf, WHO, sessionSeisan, sessionBreakdown, leagueSeisan, leagueBreakdown, custList, tenChanged, tableRate, rateModeOf, checkEntry, pickSession, sessionSig, migrateState, readArgs, sessionOfRef, roomGate, gateText, orderIdx, canon, tobiUsed, bustedSeats, yakiUsed, yakiR, yakiV, OPS_MAX, CELL_MAX, LOST_MAX, sameKey } from '../lib/room-state.mjs';
 import { histBack } from './appbar.mjs'; // HOMEHIST-B §3
 import { heldInfo, outboxStep, retryDelay, holdHead, dropHead, canSend, heldClosed, aizuSendV, aizuReadV, AIZU_GAP_MS, unholdBusy, heldAny, stripOldHuman } from '../lib/outbox.mjs';
 import { fromMarks, marksFromOrder, sameTie, tapMark, labels } from '../lib/kamicha.mjs';
@@ -905,7 +905,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     }
     if (fixing) {
       const inp = el.querySelector('#sFixV'), v = inp ? String(inp.value).trim() : '';
-      if (v) { const t = st.tables.find((y) => y.table_id === fixing.t); L.push('直しかけの枚（' + ((t && t.label) || '卓') + ' ' + nameOf(fixing.m) + ' ' + (KN[fixing.kind] || '') + ' ' + v + '枚）'); }
+      if (v) { const t = st.tables.find((y) => y.table_id === fixing.t); L.push('直しかけの枚（' + ((t && t.label) || '卓') + ' ' + nameOf(fixing.m) + ' ' + (KN[fixing.kind] || custName(fixing.t, fixing.kind)) + ' ' + v + '枚）'); }
       if (!peek) fixing = null;
     }
     if (mochiForm) {
@@ -2102,6 +2102,11 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
 
   // 窓の種＝人ごとに ±・合計0（司さん 11-21「チップと同じやろが」＝飛び賞も同じ形）。lib の tableView が used[kind]・w[kind]・w[kind+'Big'|'Pt10']・v[kind+'Sum'] を返す種だけ出る
   //   ＝飛び賞（'tobi'・B2 tobi_chip_v3.md）は tobi が true かつ tobi_pt≥1 の卓だけ used.tobi が立つ。受け取る人を選ぶ窓は無くした
+  /* CUSTOM-A1：c:<id> の名＝その卓のルールから（写しに卓か項目が無ければ「自由な項目」＝英字の id を出さない） */
+  function custName(tid, kind) {
+    const t = (st.tables || []).find((y) => y.table_id === tid), x = ((t && t.rules && t.rules.tane_custom) || []).find((y) => 'c:' + y.id === kind);
+    return x ? x.name : '自由な項目';
+  }
   const KINDS = [{ kind: 'chip', label: 'チップ' }, { kind: 'shugi', label: '祝儀' }]; // A29：やきとりも窓の行でなく点の行の［焼鳥］釦（hanchanView の yakiPt） // E1（A19）：飛び賞は窓の行でなく点の行の［飛び賞］釦（hanchanView の tobiPt）
   const perOf = (v, kind) => (kind === 'chip' ? R.chip_pt10 : kind === 'shugi' ? R.shugi_pt10 : (v.tableForSeisan || {})[kind + '_pt10']);
   /* CHIPPART：途中でルールを変えた対局の札＝枚数も額（big）と同じ部を足す（1枚の額が変わると前の部の枚は前の卓に残る＝最後の部だけ出すと「祝儀など」と合わない）。
@@ -2132,7 +2137,16 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const pmOff = closingOn() ? ' disabled' : ''; // 終える送りの最中は ± を押せない形
     const ten = v.rate !== null;
     const unit = (pt10) => (ten ? mulS(pt10, v.rate / 10).toLocaleString('ja-JP') : (pt10 < 0 ? '-' : '') + ptAbs(pt10) + 'pt'); // A18：1枚の額は lib の mulS（bigNg が false の間は null にならない）
+    // CUSTOM-A1：自由に作れる項目の行＝祝儀の下に1項目1行。足す部はチップと同じ（対局の札＝最後の部にレートが在ればレートなしの部を入れない・対局履歴の札＝全部の部）
+    const items = custList((v.parts || [v]).filter((p) => MINE || v.rate === null || p.rate !== null));
     let h = '<div class="r-mado" data-nmg>';
+    const kindRow = (w, kind, label, per, pmNo, mix, n) => { // label は HTML に入れられる字（自由な項目の名は esc 済み）
+        const noPm = shut() || pmNo;
+        h += '<div class="r-w-k">' + label + (v.perHide || mix ? '' : '<span>1枚＝' + unit(per) + '</span>') + '</div><div class="r-w-row"><span class="r-w-pmg">' + // LGCHIPALL：［−］数［＋］は1つの塊（280 で［＋］だけ次の行へ落ちない）・入らない時は数の字を縮める（fitNums '.r-cnt'）
+          (noPm ? '' : '<button class="r-pm" data-m="' + esc(w.member_id) + '" data-k="' + kind + '" data-a="-1"' + pmOff + ' aria-label="' + esc(w.name) + 'の' + label + 'を減らす">−</button>') + // 終えた部屋は［−］［＋］を出さない
+          '<span class="r-cnt">' + fmtCnt(n) + '</span>' +
+          (noPm ? '' : '<button class="r-pm" data-m="' + esc(w.member_id) + '" data-k="' + kind + '" data-a="1"' + pmOff + ' aria-label="' + esc(w.name) + 'の' + label + 'を増やす">＋</button>') + '</span></div>'; // CHIPUCHIWAKE 直し2（12-14 司さん「赤丸のところいらんやろ」）：［−］［＋］の横の額は出さない（祝儀などの行が持つ）
+    };
     for (const w of seatWin(v)) {
       const big = ten ? fmt(w.big) : fmtPt(w.big) + '<small>pt</small>';
       h += '<div class="r-w' + (w.other ? ' r-w-other' : '') + '"><div class="r-w-name">' + N5(w.name) + '</div>' + (
@@ -2146,12 +2160,9 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       // ③-2：やきとりはチップと同じ行（chip → shugi → yaki）。1枚の pt10 は lib の tableForSeisan.yaki_pt10（lib と同じ数）
       for (const { kind, label } of KINDS) {
         if (!v.used[kind]) continue;
-        const per = perOf(v, kind), noPm = shut() || !!(v.pmNo && v.pmNo[kind]);
-        h += '<div class="r-w-k">' + label + (v.perHide || (v.perMix && v.perMix[kind]) ? '' : '<span>1枚＝' + unit(per) + '</span>') + '</div><div class="r-w-row"><span class="r-w-pmg">' + // LGCHIPALL：［−］数［＋］は1つの塊（280 で［＋］だけ次の行へ落ちない）・入らない時は数の字を縮める（fitNums '.r-cnt'）
-          (noPm ? '' : '<button class="r-pm" data-m="' + esc(w.member_id) + '" data-k="' + kind + '" data-a="-1"' + pmOff + ' aria-label="' + esc(w.name) + 'の' + label + 'を減らす">−</button>') + // 終えた部屋は［−］［＋］を出さない
-          '<span class="r-cnt">' + fmtCnt(w[kind]) + '</span>' +
-          (noPm ? '' : '<button class="r-pm" data-m="' + esc(w.member_id) + '" data-k="' + kind + '" data-a="1"' + pmOff + ' aria-label="' + esc(w.name) + 'の' + label + 'を増やす">＋</button>') + '</span></div>'; // CHIPUCHIWAKE 直し2（12-14 司さん「赤丸のところいらんやろ」）：［−］［＋］の横の額は出さない（祝儀などの行が持つ）
+        kindRow(w, kind, label, perOf(v, kind), !!(v.pmNo && v.pmNo[kind]), !!(v.perMix && v.perMix[kind]), w[kind]);
       }
+      for (const c of items) kindRow(w, c.key, esc(c.name), c.pt10, !c.now, c.mix, (c.by[w.member_id] || { n: 0 }).n);
       // mochi §1-9【4.2 単位】：卓のレートか紙のレートが無い時は大きい数に足さず別の行（pt と点を1つの数にしない）
       if (w.mochiSep) h += '<div class="r-w-k r-w-mochi">対局前の得点<span class="' + sign(w.mochiRate === null ? w.mochiPt10 : w.mochiYen) + '">' + (w.mochiRate === null ? fmtPt(w.mochiPt10) + 'pt' : fmt(w.mochiYen) + '点') + '</span></div>';
       h += '</div>';
@@ -2182,6 +2193,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (mochiAny(v)) okParts.push('対局前の得点の合計 0');
     if (chipAny(v)) okParts.push('対局前のチップの合計 0');
     for (const { kind, label } of KINDS) if (v.used[kind]) okParts.push(label + 'の合計 0');
+    for (const c of custList(v.parts || [v])) okParts.push(esc(c.name) + 'の合計 0');
     okParts.push('合計 0');
     return '<p class="r-check ok">✓ ' + okParts.join('・') + '</p>';
   }
@@ -2432,7 +2444,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
         const b = Number.isSafeInteger(r.before_value) ? r.before_value : 0, d = Number.isSafeInteger(r.after_value) ? r.after_value - b : null;
         if (k.kind === 'mochi_chip') out.push('対局前のチップ ' + nameOf(k.member_id) + ' ' + (d === null ? '—' : fmt(d) + '枚')); // 4k
         else if (k.kind === 'mochi') out.push('対局前の得点 ' + nameOf(k.member_id) + ' ' + (d === null ? '—' : fmtPt(d) + 'pt')); // mochi §8-2：pt で出す
-        else out.push((KN[k.kind] || k.kind || '') + ' ' + nameOf(k.member_id) + ' ' + (d === null ? '—' : fmt(d)));
+        else out.push((KN[k.kind] || custName(k.table_id, k.kind)) + ' ' + nameOf(k.member_id) + ' ' + (d === null ? '—' : fmt(d)));
       } else if (r.tbl === 'tables' && r.col === 'mochi_rate') { const rt = (x) => (x === null || x === undefined ? 'レートなし' : Number.isSafeInteger(x) ? x.toLocaleString('ja-JP') : '?'); out.push('対局前のレート ' + rt(r.before_value) + '→' + rt(r.after_value)); // mochi §8-2
       } else if (r.tbl === 'tables' && r.col === 'mochi_chip_pt10') { const cv = (x) => (x === null || x === undefined ? 'なし' : Number.isSafeInteger(x) ? fmtPt(x) + 'pt' : '?'); out.push('対局前のチップ1枚 ' + cv(r.before_value) + '→' + cv(r.after_value)); // 4k
       } else if (r.tbl === 'members' && r.col === 'name') out.push('名前 ' + (r.before_value ?? '—') + '→' + (r.after_value ?? '—'));
@@ -3646,7 +3658,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (!viewSnap) {
       h += goBtn;
       if (!partial) {
-        if (!s.noRateTables.length) h += '<p class="r-check ok">✓ ' + d.count + '回とも合計0' + (d.used.chip ? '・チップ0' : '') + (d.used.shugi ? '・祝儀0' : '') + (d.used.yaki ? '・やきとり0' : '') + '</p>';
+        if (!s.noRateTables.length) h += '<p class="r-check ok">✓ ' + d.count + '回とも合計0' + (d.used.chip ? '・チップ0' : '') + (d.used.shugi ? '・祝儀0' : '') + (d.used.yaki ? '・やきとり0' : '') + d.cust.map((c) => '・' + esc(c.name) + '0').join('') + '</p>';
         else h += '<div class="r-red"><b>レートなしの卓は点に入れていません（pt で下に別に出します）</b></div>';
       }
     }
@@ -3668,6 +3680,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
           if (d.used.chip) parts.push('チップ ' + fmtCnt(b.chip) + '枚 ' + fmtPt(b.chip10));
           if (d.used.shugi) parts.push('祝儀 ' + fmtCnt(b.shugi) + '枚 ' + fmtPt(b.shugi10));
           if (d.used.yaki) parts.push('やきとり ' + fmtCnt(b.yaki) + '枚 ' + fmtPt(b.yaki10));
+          for (const c of d.cust) { const x = c.by[m]; if (x && (x.n || x.pt10)) parts.push(c.name + ' ' + fmtCnt(x.n) + '枚 ' + fmtPt(x.pt10)); } // CUSTOM-A1：これが無いと内訳の和が計と合わない
           if (b.mochi10) parts.push('対局前の得点 ' + fmtPt(b.mochi10)); // mochi §6-6：kei と内訳の和を合わせる
           const total10 = b.han + b.chip10 + b.shugi10 + b.yaki10 + (b.tobi10 || 0) + b.cust10 + (b.mochi10 || 0); // lib の kei と同じ足し方（E1：飛び賞は半荘の pt に入る・昔の種 tobi の行は0）
           h += head + '<div class="r-card-sub">' + parts.map(esc).join('　') + '</div><div class="r-card-kei">計 ' + (Object.keys(b.kei).length ? keiText(b.kei) : fmtPt(total10) + 'pt') + '</div></div>';
@@ -3721,6 +3734,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
           const bits = [];
           if (!partial) bits.push('半荘 ' + fmtPt(w.hanPt10));
           for (const { kind, label } of KINDS) if (p.used[kind] && !fix) bits.push(label + ' ' + fmtCnt(w[kind]) + '枚');
+          if (!fix) for (const c of custList([p])) bits.push(c.name + ' ' + fmtCnt((c.by[w.member_id] || { n: 0 }).n) + '枚');
           h += '<div class="li"><span class="b">' + esc(w.name) + '</span><span class="li-v">' + esc(bits.join('・')) + '</span></div>';
           if (!fix || shut()) continue;
           // A35 §7-4b：前の卓の［直す］＝チップ・祝儀（使う物）＋合計0の自由な項目（c:<id>・外へ払う種は出さない）。値は窓の枚／種の by
@@ -3730,7 +3744,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
             const on = fixing && fixing.t === p.table_id && fixing.m === w.member_id && fixing.kind === kind;
             const key = esc(p.table_id + '|' + w.member_id + '|' + kind);
             h += '<div class="li li-sub" data-fixrow="' + key + '"><span>' + esc(label) + '</span><span class="li-v">' + (on
-              ? '<input class="box" id="sFixV" inputmode="numeric" value="' + esc(fmtCnt(n)) + '" autocomplete="off" aria-label="' + esc(w.name) + 'の' + label + 'の枚"><button type="button" class="btn-s" id="sFixNeg" aria-label="＋−を替える">±</button><button type="button" class="btn-s" id="sFixGo">入れる</button>'
+              ? '<input class="box" id="sFixV" inputmode="numeric" value="' + esc(fmtCnt(n)) + '" autocomplete="off" aria-label="' + esc(w.name) + 'の' + esc(label) + 'の枚"><button type="button" class="btn-s" id="sFixNeg" aria-label="＋−を替える">±</button><button type="button" class="btn-s" id="sFixGo">入れる</button>'
               : '<b class="r-fixv">' + fmtCnt(n) + '</b>枚<button type="button" class="btn-s" data-fix="' + key + '"' + (closingOn() || goHome ? ' disabled' : '') + '>直す</button>') + '</span></div>';
           }
         }

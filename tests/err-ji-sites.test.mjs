@@ -28,7 +28,7 @@ const KEEP = [
   ["js/gamen-core.mjs","const at = res && (res.at || res.what);"], // 5x errText league_delete（中の値）
   ["js/gamen-core.mjs","const at = res && (res.at || res.what);"], // LGEND P2 errText league_end（中の値）
   ["js/gamen-room.mjs","catch (e) { res = { error: { message: String((e && e.message) || e) } }; }"], // LGEND P2 sendLgEnd（中の値・字は errText）
-  ["js/gamen-room.mjs","if (v) { const t = st.tables.find((y) => y.table_id === fixing.t); L.push('直しかけの枚（' + ((t && t.label) || '卓') + ' ' + nameOf(fixing.m) + ' ' + (KN[fixing.kind] || '') + ' ' + v + '枚）'); }"], // LGEND P2 grabDrafts（卓・名前・数だけ）
+  ["js/gamen-room.mjs","if (v) { const t = st.tables.find((y) => y.table_id === fixing.t); L.push('直しかけの枚（' + ((t && t.label) || '卓') + ' ' + nameOf(fixing.m) + ' ' + (KN[fixing.kind] || custName(fixing.t, fixing.kind)) + ' ' + v + '枚）'); }"], // LGEND P2 grabDrafts（卓・名前・数だけ）
   ["js/gamen-league.mjs","const e = (res && res.err) || 'net', at = res && (res.at || res.what);"], // 5x sendDel（中の値）
   ["js/gamen-taikyoku.mjs","const e = res.err, at = res.at || res.what;"], // SHARE v2.1 doShare（中の値・比べるだけ・字は errText）
   ["js/gamen-league.mjs","const e = (res && res.err) || 'net', at = res && (res.at || res.what);"],
