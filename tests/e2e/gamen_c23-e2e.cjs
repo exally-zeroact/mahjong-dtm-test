@@ -592,6 +592,8 @@ async function run(br, port) {
       ok('T21 まとめ（両方 平均pt）＝平均pt の順', (await head(pg)) === H_P && canon(await rankNames(pg)) === canon(N_P), [await head(pg), await rankNames(pg)]);
       pg = await go(two('pt')); await mgv(pg);
       ok('T21 まとめ（決め方が混ざる）＝合計の順のまま', (await head(pg)) === H_V && canon(await rankNames(pg)) === canon(N_V), [await head(pg), await rankNames(pg)]);
+      const mx = two('avg_pt'); mx.rows[0].leagues[0].rank_by = 'pt'; pg = await go(mx); await mgv(pg);
+      ok('T21 まとめ（新しい方だけ平均pt）＝合計の順のまま', (await head(pg)) === H_V && canon(await rankNames(pg)) === canon(N_V), [await head(pg), await rankNames(pg)]);
       // 同率：卓5 の山田と伊藤を入れ替え、リーグ＝卓2・卓3・卓5 → 山田 +100.0÷2＝鈴木 +50.0÷1・佐藤 0÷3・伊藤 −70.0÷3・高橋 −80.0÷3
       const d = two('avg_pt'), s = d.rows[0].st, id = (n) => s.members.find((m) => m.name === n).member_id, t5 = s.tables.find((t) => t.label === '卓5');
       t5.session_id = '00000000-0000-4000-8000-00000000c012';
