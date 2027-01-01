@@ -64,6 +64,7 @@ async function run(br, port) {
   const open = async (qs) => {
     await pg.goto(`http://127.0.0.1:${port}/__h.html?${qs}`); await pg.waitForSelector('body[data-ready="1"]');
     const e = await pg.getAttribute('body', 'data-err'); if (e) throw new Error('台の op が弾かれた ' + e);
+    if (/open=1/.test(qs)) { await pg.click('#rEnd'); return; } // 終えていない部屋に［精算を見る］は無い（12-04 司さん）＝［対局終了］が精算へ移してそのまま終える
     await pg.click('#rSeisan'); await pg.waitForFunction(() => [...document.querySelectorAll('.r-top span')].some((x) => /半荘\d+回/.test(x.textContent)));
   };
   const rows = (id) => pg.$$eval('#' + id + ' .li', (xs) => xs.map((x) => [...x.children].map((y) => y.textContent)));
@@ -90,7 +91,7 @@ async function run(br, port) {
     const r2 = (await texts('.r-red')).join('|'); ok('点と払う額の両方が変わった人は1人と数える（2人）', r2.includes('終えた後に変わりました（2人）'), r2);
     await open('c=plain&snap=old');
     ok('out の無い古い控え・場代0＝変わった帯は出ない', !(await texts('.r-red')).join('|').includes('変わりました') && (await texts('.r-card')).length === 4, await texts('.r-red'));
-    await open('c=a&open=1'); await pg.click('#sClose');
+    await open('c=a&open=1');
     const kept = await pg.waitForFunction(() => Object.values(localStorage).some((v) => /"out":\{"m1":1000,"m2":500\}/.test(v)), null, { timeout: SELF ? 4000 : 15000 }).then(() => true, () => false);
     ok('［対局終了］の控えに払う額が残る', kept);
     noWait = false; await open('c=a'); noWait = true;
