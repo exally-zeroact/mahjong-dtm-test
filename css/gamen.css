@@ -100,7 +100,7 @@
 .r-w-sl { font-size: 12px; color: var(--c-ji-usui); white-space: nowrap; }
 .r-w-sv { min-width: 0; max-width: 100%; margin-left: auto; font-size: 16px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; } /* CHIPUCHIWAKE 直し1（CI 49282425750 mikire room/3p-big8・4p-big8 280 の textclash）：札の幅を越えない箱にして fitNums が縮められる形（前は flex の子が字の幅のまま＝縮めが効かず隣の札へ出た） */
 .r-w-sv small { margin-left: 1px; font-size: 11px; font-weight: 600; }
-.r-w-k { margin-top: 4px; font-size: 12px; color: var(--c-ji-usui); }
+.r-w-k { margin-top: 4px; font-size: 12px; color: var(--c-ji-usui); overflow-wrap: anywhere; } /* CUSTOM-A1：項目の名（10字まで・英字の続きも）は札の幅で折る */
 .r-w-home { margin-top: 4px; font-size: 12px; color: var(--c-ji-usui); white-space: nowrap; } /* LGZENIN：他の卓の人の札＝家の卓の名だけ（± の行は無い） */
 .r-w-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; } /* LGCHIPALL：額が札の幅に入らない時は額だけ次の行の右へ（280 で 7桁の額が札の外へ出ていた）*/
 .r-w-pmg { display: flex; align-items: center; gap: 2px; min-width: 0; max-width: 100%; } /* LGCHIPALL：［−］数［＋］の塊（折れない）*/

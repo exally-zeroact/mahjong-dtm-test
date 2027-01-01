@@ -69,6 +69,7 @@ const roleOf = (R, uid) => R.roles[uid] || 'kan';
 function mjRead(uid, a) {
   const R = DB.get(a.p_room_id);
   if (!R) return { ok: false, err: 'gone' };
+  if (a.p_what === 'history') return { ok: true, groups: clone(R.hist || []), more: false, next_before: null };
   const since = a.p_args && a.p_args.since;
   if (since === R.read_ver) return { ok: true, same: true, read_ver: R.read_ver };
   return { ok: true, read_ver: R.read_ver, room: { kind: R.kind, name: R.name, role: roleOf(R, uid), owner: true, closed: R.closed, rules: R.rules }, st: stOut(R.st) };
@@ -385,6 +386,43 @@ async function run(br, port) {
     }
 
     // C3c（A35 §7-4b）合計0の自由な項目（c:*）が片側だけの前の卓＝［直す］が出る・直すと合計0＝前の卓の止めが消える
+    if (want('C13')) { // CUSTOM-A1：自由に作れる項目の行（定め v4・正解は手計算：5.0pt×3＋10.0pt×1＝25.0pt）。前の部 ko（5.0pt）を消して同じ名で ne（10.0pt）を作り直した台
+      const NM = '<b>"花&', T3 = '00000000-0000-4000-8000-000000000003', C4 = [40000, 30000, 20000, 10000];
+      const rA = RL.rulesOk({ ...RULES, tane_custom: [{ id: 'ko', name: NM, pt10: 50, sum0: true }] }).rules;
+      const rB = RL.rulesOk({ ...RULES, tane_custom: [{ id: 'ne', name: NM, pt10: 100, sum0: true }, { id: 'ya', name: '役満', pt10: 30, sum0: true }] }).rules;
+      const dai = (rid) => mkRoom(rid, [...base(), split(rA), { op: 'hanchan_start', hanchan_id: 'h1', table_id: T2, seats: M4, cells: C4 },
+        { op: 'extra_add', table_id: T2, member_id: 'm1', kind: 'c:ko', add: 3 }, { op: 'extra_add', table_id: T2, member_id: 'm2', kind: 'c:ko', add: -3 }, split(rB, T2, T3)]);
+      const gyou = (pg, m) => pg.evaluate((m) => { // その人の札の項目の行＝[名と「1枚＝」の字, 枚の字]
+        const b = document.querySelector('#vRoom .r-mado .r-pm[data-m="' + m + '"]'), w = b ? b.closest('.r-w') : document.querySelector('#vRoom .r-mado .r-w');
+        return w ? [...w.querySelectorAll('.r-w-k')].map((k) => [k.textContent, ((k.nextElementSibling && k.nextElementSibling.querySelector('.r-cnt')) || {}).textContent]).filter((x) => !/^(チップ|祝儀|対局前)/.test(x[0])) : null;
+      }, m);
+      const osu = (pg, m, a) => pg.evaluate(([m, a]) => { const b = [...document.querySelectorAll('#vRoom .r-pm[data-m="' + m + '"][data-a="' + a + '"]')].find((x) => x.dataset.k.startsWith('c:')); if (b) b.click(); return !!b; }, [m, a]);
+      dai('k1');
+      DB.get('k1').hist = [{ group_id: 'g1', min_id: 1, max_id: 1, at: '2026-11-29T03:04:00Z', actor_role: 'kan', actor_name: '鈴木', rows: [{ id: 1, col: 'value', op: 'extra_add', tbl: 'extras', row_key: { table_id: T2, member_id: 'm1', kind: 'c:ko' }, before_value: null, after_value: 3 }], touched: {}, hidden: 0 }];
+      const A = await device('C13', 'u1', seedOf('u1', 'k1'));
+      await openR(A.pg, 'k1'); await sleep(300);
+      const g0 = await gyou(A.pg, 'm1');
+      ok('C13 札＝同じ名は1行で前の部の +3（単価が違う＝「1枚＝」なし）・0枚の項目も「1枚＝300」で出る・名は字のまま', JSON.stringify(g0) === JSON.stringify([[NM, '+3'], ['役満1枚＝300', '0']]), g0);
+      ok('C13 ＋ と − が押せる', (await osu(A.pg, 'm1', 1)) && (await osu(A.pg, 'm2', -1)));
+      await waitFor(() => opsOf('C13', 'extra_add').length >= 2, 8000);
+      const xa = opsOf('C13', 'extra_add').map((o) => [o.table_id, o.member_id, o.kind, o.add]).sort((a, b) => (a[1] < b[1] ? -1 : 1));
+      ok('C13 送り＝今の卓・今の id（c:ne）・±1', JSON.stringify(xa) === JSON.stringify([[T3, 'm1', 'c:ne', 1], [T3, 'm2', 'c:ne', -1]]), xa);
+      await waitFor(async () => ((await gyou(A.pg, 'm1')) || [[]])[0][1] === '+4', 4000);
+      ok('C13 押した後の札 +4', ((await gyou(A.pg, 'm1')) || [[]])[0][1] === '+4', await gyou(A.pg, 'm1'));
+      await A.pg.click('#barR'); await waitFor(() => has(A.pg, '#rHistGo'), 6000);
+      await A.pg.click('#rHistGo'); await waitFor(() => has(A.pg, '#rHist .r-hist-row'), 6000);
+      const hi = (await txt(A.pg, '#rHist .r-hist-row')) || '';
+      ok('C13 変更履歴＝項目の名と +3（c: の id を出さない）', hi.includes(NM) && hi.includes('+3') && !hi.includes('c:ko'), hi);
+      await openR(A.pg, 'k1'); await sleep(300);
+      await A.pg.click('#rEnd'); await waitFor(() => has(A.pg, '.r-card .r-card-sub'), 8000);
+      const sub = await A.pg.evaluate(() => [...document.querySelectorAll('.r-card .r-card-sub')].map((e) => e.textContent));
+      ok('C13 精算の1人ずつの内訳＝+4枚 +25.0／−4枚 −25.0・0枚の項目は出ない', sub.filter((x) => x.includes(NM + ' +4枚 +25.0')).length === 1 && sub.filter((x) => x.includes(NM + ' −4枚 −25.0')).length === 1 && !sub.some((x) => x.includes('役満')), sub);
+      dai('k2'); DB.get('k2').closed = true;
+      const B = await device('C13b', 'u1', seedOf('u1', 'k2', ctlRoom('k2', { closed: true })));
+      await openR(B.pg, 'k2'); await sleep(300);
+      const cl = await B.pg.evaluate(() => [document.querySelectorAll('#vRoom .r-pm').length, [...document.querySelectorAll('#vRoom .r-mado .r-cnt')].map((e) => e.textContent)]);
+      ok('C13 終えた部屋＝±は無い・枚は残る', cl[0] === 0 && cl[1].includes('+3') && cl[1].includes('−3'), cl);
+    }
     if (want('C3')) {
       const TC = [{ id: 'ab12', name: '花', pt10: 10, sum0: true }];
       const cuR = RL.rulesOk({ ...RULES, tane_custom: TC }).rules, cuR2 = RL.rulesOk({ ...RULES, chip_pt10: 30, tane_custom: TC }).rules;
@@ -551,6 +589,12 @@ const MUT = [
   { file: G, from: 'perMix[kind] = !last.used[kind] ||', to: 'perMix[kind] = false &&', name: 'CHIPPART 1枚の額が違うのに「1枚＝」を出す（C12）', only: 'C12' },
   { file: G, from: 'pmNo[kind] = !last.used[kind];', to: 'pmNo[kind] = false;', name: 'CHIPPART 使わない種に ± を出す（C12）', only: 'C12' },
   { file: G, from: "bv: row ? row.version : 0, err:", to: 'bv: fixing.bv, err:', name: 'LOSTUPD conflict の後も古い版のまま＝次も通らない（C10）', only: 'C10' },
+  { file: G, from: 'for (const c of items) kindRow(w, c.key,', to: 'for (const c of []) kindRow(w, c.key,', name: 'CUSTOM-A1 札に項目の行が無い（C13）', only: 'C13' },
+  { file: G, from: 'for (const c of items) kindRow(w, c.key,', to: "for (const c of items) kindRow(w, 'c:ko',", name: 'CUSTOM-A1 ± が古い id へ行く（C13）', only: 'C13' },
+  { file: G, from: 'esc(c.name), c.pt10, !c.now', to: 'c.name, c.pt10, !c.now', name: 'CUSTOM-A1 項目の名を esc しない（C13）', only: 'C13' },
+  { file: G, from: 'for (const c of d.cust) { const x = c.by[m];', to: 'for (const c of []) { const x = c.by[m];', name: 'CUSTOM-A1 精算の内訳に項目の行が無い（C13）', only: 'C13' },
+  { file: G, from: 'custName(k.table_id, k.kind)', to: 'k.kind', name: 'CUSTOM-A1 変更履歴に生の c: の id（C13）', only: 'C13' },
+  { file: G, from: 'const noPm = shut() || pmNo;', to: 'const noPm = pmNo;', name: 'CUSTOM-A1 終えた部屋でも ± が出る（C13）', only: 'C13' },
 ];
 (async () => {
   LIB = await import(pathToFileURL(path.join(ROOT, 'lib/room-state.mjs')).href);

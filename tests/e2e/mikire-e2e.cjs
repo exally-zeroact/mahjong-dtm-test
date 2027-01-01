@@ -591,6 +591,14 @@ function roomMine(rid) {
   seed(rid, [...roomOps(4, LONG, { hanchans: 6, pool: 6 }), ex(t1, 1, 'shugi', 120), ex(t1, 2, 'shugi', -119), ex(t1, 3, 'chip', 99), ex(t1, 4, 'chip', -99),
     { op: 'table_rules', table_id: t1, new_table_id: t2, rules: r2 }, ...[0, 1].map((h) => ({ op: 'hanchan_start', hanchan_id: U(350 + h), table_id: t2, seats: ['m1', 'm2', 'm3', 'm4'], cells: cellsOf(4, h) })), ex(t2, 1, 'shugi', 30), ex(t2, 2, 'shugi', -30)]);
 }
+// CUSTOM-A1：自由に作れる項目5つ（名10字＝かな・英字の続き）・±999・1枚の額が大きい
+function roomCust(rid) {
+  const nm = ['とてもながい項目の名', 'WWWWWWWWWW', 'リーチ代', '役満ご祝儀の分です', 'MMMMMMMMMM'];
+  const q = RL.rulesOk({ ...R4big(), shugi_pt10: 50, tane_custom: nm.map((name, i) => ({ id: 'c' + i, name, pt10: 9999, sum0: true })) });
+  if (!q.ok) throw new Error('roomCust のルールが通らない ' + JSON.stringify(q));
+  mkRoom(rid, { names: LONG, rules: q.rules, name: LONGROOM });
+  seed(rid, [...roomOps(4, LONG, { hanchans: 4 }), ...nm.flatMap((_, i) => [[1, 999], [2, -999]].map(([m, value]) => ({ op: 'extra_set', table_id: U(100), member_id: 'm' + m, kind: 'c:c' + i, value, base_version: 0 })))]);
+}
 function leagueRoom(rid, n, names = LONG) {
   const rules = n === 4 ? R4big() : R3big();
   mkRoom(rid, { names, rules, name: LONGROOM });
@@ -662,6 +670,8 @@ const STATES = [
   { page: 'room', state: 'empty-short', db: () => { mkRoom('re', { names: SHORT.slice(0, 4), rules: R4big(), name: '卓' }); }, ls: () => lsRooms('re'), url: T('?room=re'), ready: roomReady },
   { page: 'room', state: '4p-view', db: () => { room4('r4v', LONG, { tables: 2, hanchans: 8 }); }, ls: () => lsRooms('r4v'), url: T('?room=r4v&view=1'), ready: roomReady, sweep: true }, // AU4：見るだけで開いた対局（戦績の履歴・途中経過から）
   { page: 'room', state: '4p-mine', db: () => { CFG.big = true; roomMine('r4m'); }, ls: () => lsRooms('r4m'), url: T('?room=r4m&view=1&sid=' + U(1) + '&tid=' + U(100) + '&from=hist&sk=x&hs=' + encodeURIComponent(MINE_HS.join(','))), ready: '#vRoom .r-mado .r-w-split', sweep: true }, // HOMEHIST-A：戦績から開いた対局の札
+  { page: 'room', state: '4p-cust', db: () => { CFG.big = true; roomCust('r4c'); }, ls: () => lsRooms('r4c'), url: T('?room=r4c'), ready: roomReady }, // CUSTOM-A1：札の項目の行
+  { page: 'room', state: '4p-cust-end', db: () => { CFG.big = true; roomCust('r4ce'); }, ls: () => lsRooms('r4ce'), url: T('?room=r4ce'), ready: roomReady, act: async (pg) => { await pg.click('#rEnd'); await pg.waitForSelector('.r-card .r-card-sub'); } }, // CUSTOM-A1：精算の内訳の行
   // リーグ
   { page: 'league', state: 'list', db: () => { leagueRoom('lg4', 4); leagueRoom('lg3', 3); }, ls: () => lsRooms('lg4', 'lg3'), url: 'league.html', ready: '#vList:not([hidden]) [data-lg], #vList:not([hidden]) .lg-row', sweep: true },
   { page: 'league', state: 'room-only', db: () => { leagueRoom('lg4', 4); }, ls: () => lsRooms('lg4'), url: 'league.html?room=lg4', ready: '#vList:not([hidden]) [data-lg], #vList:not([hidden]) .lg-row' },
