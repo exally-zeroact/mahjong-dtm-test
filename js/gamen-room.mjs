@@ -3649,7 +3649,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       ms.sort((a, b) => { const i = d.order.indexOf(a), k = d.order.indexOf(b); return (i < 0 ? 1e9 : i) - (k < 0 ? 1e9 : k); }); // 「1人ずつ」と同じ並び・席に居ない人は後ろ
       return '<p class="sec">' + title + '</p><div class="list" id="' + id + '">' + ms.map((m) => {
         const bits = list.filter((c) => c.by[m] && c.by[m].n).map((c) => c.name + ' ' + c.by[m].n + '枚');
-        return '<div class="li">' + N5(s.name(m)) + '<span class="b">' + f(by[m]) + '</span>' + (bits.length ? '<span class="r-out-sub">' + bits.map(esc).join('　') + '</span>' : '') + '</div>';
+        return '<div class="li">' + N5(s.name(m)) + '<span class="b">' + f(by[m]) + '</span>' + (bits.length ? '<span class="r-out-sub">' + bits.map((x) => '<span>' + esc(x) + '</span>').join('') + '</span>' : '') + '</div>';
       }).join('') + '<div class="li r-out-sum"><span class="b">合計</span><span class="b">' + f(ms.reduce((a, m) => a + by[m], 0)) + '</span></div></div>';
     };
     if (changed && !viewSnap) {

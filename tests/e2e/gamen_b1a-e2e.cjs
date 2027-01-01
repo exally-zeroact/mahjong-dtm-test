@@ -116,7 +116,7 @@ async function run(br, port) {
     ['終えた時のまま見る間に今の額を出す', 'js/gamen-room.mjs', 'const src = viewSnap ? last.content : s;', 'const src = s;'],
     ['変わったの比べから外す', 'js/gamen-room.mjs', '...ptCh, ...outCh, ...outPtCh', '...ptCh'],
     ['人を重ねて数える', 'js/gamen-room.mjs', '[...new Set([...tenCh, ...ptCh, ...outCh, ...outPtCh])]', '[...tenCh, ...ptCh, ...outCh, ...outPtCh]'],
-    ['項目の名を esc しない', 'js/gamen-room.mjs', "bits.map(esc).join('　')", "bits.join('　')"],
+    ['項目の名を esc しない', 'js/gamen-room.mjs', "bits.map((x) => '<span>' + esc(x) + '</span>')", "bits.map((x) => '<span>' + x + '</span>')"],
     ['控えに払う額を残さない', 'js/gamen-room.mjs', 'out: s.out, outPt10NoRate: s.outPt10NoRate, pay', 'pay'],
     ['空の種の見出しを出す', 'js/gamen-room.mjs', "if (tenCh.length) h += '<p class=\"sec\">終えた時", "h += '<p class=\"sec\">終えた時"],
   ];
