@@ -137,11 +137,11 @@ function lgList(sorted) {
 }
 /* ── 絞りの候補（頁の中の開催と卓から拾うだけ） ── */
 function choices() {
-  lgRoom.clear();
+  lgRoom.clear(); lgBy.clear();
   const leagues = new Map(), rates = new Set(), months = new Set();
   let noLeague = false;
   for (const pg of pages) for (const row of pg.data.rows) {
-    for (const l of row.leagues || []) if (l && l.league_id) { leagues.set(l.league_id, { label: leagueLabel(l), at: typeof l.created_at === 'string' ? l.created_at : '', name: l.name || '?' }); lgRoom.set(l.league_id, row.room_id); }
+    for (const l of row.leagues || []) if (l && l.league_id) { leagues.set(l.league_id, { label: leagueLabel(l), at: typeof l.created_at === 'string' ? l.created_at : '', name: l.name || '?' }); lgRoom.set(l.league_id, row.room_id); lgBy.set(l.league_id, l.rank_by); }
     const ses = new Map((row.st.sessions || []).map((s) => [s.session_id, s]));
     for (const s of row.st.sessions || []) {
       if (s.voided) continue;
@@ -179,8 +179,16 @@ function filterObj(extra) {
  */
 const PL_CHOICE = [['all', '全体'], [4, COMBO_LABEL[4] + '打ち'], [3, COMBO_LABEL[3] + '打ち'], ['4y', COMBO_LABEL['4y']]];
 const COLS = [['name', '名前'], ['v', '合計'], ['avg', '平均順位'], ['n', '半荘']];
-const SORT_DIR = { name: 1, v: -1, avg: 1, n: -1 }; // 初めに押した時の向き（1＝小さい順）
-let sort = { col: 'v', dir: -1 };
+const SORT_DIR = { name: 1, v: -1, avg: 1, ap: -1, n: -1 }; // 初めに押した時の向き（1＝小さい順）
+let sort = null; // null＝押していない＝表ごとの初めの並び（RKAVG）
+/* RKAVG（2027-01-01）：リーグの「順位の決め方」（倉庫の rank_by）で、そのリーグの表の初めの並びを決める。平均pt の時は［平均順位］の列を［平均pt］に替える（途中経過の［ポイント］の平均と同じ数） */
+const COLS_AP = COLS.map((x) => (x[0] === 'avg' ? ['ap', '平均pt'] : x));
+const colsOf = (by) => (by === 'avg_pt' ? COLS_AP : COLS);
+const sortOf = (by) => (sort && colsOf(by).some(([c]) => c === sort.col) ? sort : by === 'avg_pt' ? { col: 'ap', dir: -1 } : by === 'avg_rank' ? { col: 'avg', dir: 1 } : { col: 'v', dir: -1 });
+const lgBy = new Map(); // リーグ→rank_by
+/* 絞りのリーグの決め方：1つ＝その物／同じ名のまとめ＝全部同じ時だけ／ほか（リーグ全体など）＝無し */
+const byOf = (f) => { const a = f.league ? [f.league] : f.leagues || []; const b = lgBy.get(a[0]); return a.length && a.every((id) => lgBy.get(id) === b) ? b : undefined; };
+const avgPt = (v, n) => (v > 0 ? '+' : v < 0 ? '−' : '') + (Math.round((Math.abs(v) * 10) / n) / 100).toFixed(2); // gamen-room の avgPtText と同じ字
 let lgView = false;    // 5s：［リーグ］＝リーグの対局だけ
 let lgPick = undefined; // 5s：リーグを選ぶ（undefined＝全部のリーグ）
 const lgRoom = new Map(); // 5v：リーグ→部屋（［内容］の行き先・1つのリーグは1つの部屋）
@@ -316,7 +324,7 @@ function section(ch, res) {
     cs.map(([r, lb]) => '<option value="' + (r === null ? 'none' : r) + '"' + (ratePick === r ? ' selected' : '') + '>' + esc(lb) + '</option>').join('') + '</select>' : null;
   return cardHtml('全レート', res.rows, res.mode, 'sRank', ratePick, undefined, true, sel); // v2.3：題の右に［名前を統一］
 }
-const lgCard = (title, f, id, lg) => { const v = view(f); return v.ok && v.rows.length ? cardHtml(title, v.rows, v.mode, id, undefined, lg) : ''; }; // RATEMONEY：表ごとに単位を決める
+const lgCard = (title, f, id, lg) => { const v = view(f); return v.ok && v.rows.length ? cardHtml(title, v.rows, v.mode, id, undefined, lg, undefined, undefined, byOf(f)) : ''; }; // RATEMONEY：表ごとに単位を決める
 function leagueBody(ch) {
   const ls = ch.league.filter(([id]) => id !== null);
   if (!ls.length) return '<p class="empty" id="sEmpty">リーグの対局はまだありません</p>';
@@ -333,29 +341,30 @@ function leagueBody(ch) {
   for (const [id, lb] of ls) { if (isMg(id)) continue; h += lgCard(lb, { league: id }, null, id); }
   return h;
 }
-function cardHtml(title, rows, mode, id, rate, lg, mg, sel) {
+function cardHtml(title, rows, mode, id, rate, lg, mg, sel, by) {
   const rid = lg !== undefined ? lgRoom.get(lg) : undefined; // 5v：リーグの表の題の右に［内容］＝そのリーグの対局の画面を見るだけで開く
   const mgOn = mg && mgCands().length >= 2; // v2.3：まとめる候補が2つ未満なら［名前を統一］を出さない
   const go = rid ? '<a class="btn-s s-naiyou" data-naiyou="' + esc(lg) + '" href="taikyoku.html?room=' + encodeURIComponent(rid) + '&amp;league=' + encodeURIComponent(lg) + '&amp;view=1">内容</a>'
     : mgOn ? '<button type="button" class="btn-s s-naiyou" id="sMgOpen" aria-expanded="' + (pnl?.k === 'mg') + '">名前を変更・統一</button>' : '';
   const big = rows.some((y) => y.g.v === null); // RATEMONEY §2：1行でも null なら表を出さず箱（字の関数・並べ替えに null を渡さない）
-  return '<div class="card s-rank" data-unit="' + mode + '"' + (rate !== undefined ? ' data-rate="' + (rate === null ? 'none' : rate) + '"' : '') + (lg !== undefined ? ' data-lg="' + esc(lg) + '"' : '') + '><p class="s-ttl' + (go || sel ? ' s-ttl-go' : '') + '">' + (sel ? '<span>' + sel + '</span>' : '<span>' + esc(title) + '</span>') + go + '</p>' + (mgOn ? mgHtml() : '') + (big ? bigBox() : rankHtml(rows, mode, id)) + '</div>';
+  return '<div class="card s-rank" data-unit="' + mode + '"' + (rate !== undefined ? ' data-rate="' + (rate === null ? 'none' : rate) + '"' : '') + (lg !== undefined ? ' data-lg="' + esc(lg) + '"' : '') + '><p class="s-ttl' + (go || sel ? ' s-ttl-go' : '') + '">' + (sel ? '<span>' + sel + '</span>' : '<span>' + esc(title) + '</span>') + go + '</p>' + (mgOn ? mgHtml() : '') + (big ? bigBox() : rankHtml(rows, mode, id, by)) + '</div>';
 }
 
-function rankHtml(rows, mode, id) {
+function rankHtml(rows, mode, id, by) {
+  const sort = sortOf(by), cols = colsOf(by);
   const unit = unitOf(mode);
-  const val = (y, c) => (c === 'v' ? y.g.v : c === 'avg' ? y.g.rankSum / y.g.n : c === 'n' ? y.g.n : 0);
+  const val = (y, c) => (c === 'v' ? y.g.v : c === 'avg' ? y.g.rankSum / y.g.n : c === 'ap' ? y.g.pt10 / y.g.n : c === 'n' ? y.g.n : 0);
   const list = rows.slice().sort((a, b) => (sort.col === 'name' ? nameCmp(a.x, b.x) * sort.dir : (val(a, sort.col) - val(b, sort.col)) * sort.dir) || nameCmp(a.x, b.x));
   const keys = CNT.filter(([k]) => rows.some((y) => onOf(y.g, k))); // 5t §3：表の範囲の卓にその項目のルールが在れば（または数≠0）出す・出す時は 0 の人も 0
   let h = '<table class="s-tb s-rk' + (keys.length ? ' s-rkc' : '') + '"' + (id ? ' id="' + id + '"' : '') + '><thead><tr><th>順位</th>';
-  for (const [c, lb] of COLS) h += '<th><button type="button" class="s-sort" data-sort="' + c + '" aria-sort="' + (sort.col === c ? (sort.dir < 0 ? 'descending' : 'ascending') : 'none') + '">' + (c === 'v' ? '合計' + unit : lb) + (sort.col === c ? (sort.dir < 0 ? ' ▼' : ' ▲') : '') + '</button></th>';
+  for (const [c, lb] of cols) h += '<th><button type="button" class="s-sort" data-sort="' + c + '" aria-sort="' + (sort.col === c ? (sort.dir < 0 ? 'descending' : 'ascending') : 'none') + '">' + (c === 'v' ? '合計' + unit : lb) + (sort.col === c ? (sort.dir < 0 ? ' ▼' : ' ▲') : '') + '</button></th>';
   h += '</tr></thead><tbody>';
   let rk = 0, prev = null;
   list.forEach((y, i) => {
     const k = sort.col === 'name' ? i : val(y, sort.col);
     if (i === 0 || k !== prev) rk = i + 1;
     prev = k;
-    h += '<tr class="s-tap s-row" data-person="' + esc(y.x.key) + '"><td>' + rk + '</td><td class="s-nmc">' + N5(y.x.name) + (keys.length ? '<small class="s-cnt">' + cntText(y.g, keys) + '</small>' : '') + '</td><td class="' + cls(y.g.v) + '">' + fmtU(y.g.v, mode) + '</td><td>' + avg(y.g.rankSum, y.g.n) + '</td><td>' + y.g.n + '</td></tr>';
+    h += '<tr class="s-tap s-row" data-person="' + esc(y.x.key) + '"><td>' + rk + '</td><td class="s-nmc">' + N5(y.x.name) + (keys.length ? '<small class="s-cnt">' + cntText(y.g, keys) + '</small>' : '') + '</td><td class="' + cls(y.g.v) + '">' + fmtU(y.g.v, mode) + '</td><td>' + (by === 'avg_pt' ? avgPt(y.g.pt10, y.g.n) : avg(y.g.rankSum, y.g.n)) + '</td><td>' + y.g.n + '</td></tr>';
   });
   return h + '</tbody></table>';
 }
@@ -451,7 +460,8 @@ function wire(ch) {
   for (const b of document.querySelectorAll('#sPl button')) b.onclick = () => { players = b.dataset.v === 'all' || b.dataset.v === '4y' ? b.dataset.v : Number(b.dataset.v); draw({}); };
   for (const b of document.querySelectorAll('[data-sort]')) b.onclick = () => {
     const c = b.dataset.sort;
-    sort = sort.col === c ? { col: c, dir: -sort.dir } : { col: c, dir: SORT_DIR[c] };
+    const now = b.getAttribute('aria-sort'); // 押した表で今効いている列なら向きを返す（初めの並びは表ごとに違う）
+    sort = now !== 'none' ? { col: c, dir: now === 'descending' ? 1 : -1 } : { col: c, dir: SORT_DIR[c] };
     draw({});
   };
   for (const tr of document.querySelectorAll('[data-person]')) tr.onclick = () => {

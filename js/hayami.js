@@ -40,7 +40,7 @@ function render() {
   $('hy-main').innerHTML = h + '</tbody>';
   $('hy-main').classList.toggle('tsumo', tsumo);
   const n3 = R.players === 3;
-  $('hy-note').textContent = '色付き＝満貫。' + (R.kiriage ? '30符4翻・60符3翻は切り上げて満貫。' : '30符4翻・60符3翻を満貫に切り上げるかはルール設定で選ぶ。')
+  $('hy-note').textContent = '色付き＝満貫。' + (R.kiriage ? '30符4翻・60符3翻は切り上げて満貫。' : '30符4翻・60符3翻を満貫に切り上げるかは下の［ルール］で選ぶ。')
     + (tsumo ? (oya ? '親ツモは子の1人ずつの払い（オール）。' : '子ツモは上が子の払い・下が親の払い。') : '')
     + (n3 && tsumo ? (R.tsumo3 === 'son' ? '3人のツモ損＝居ない人の分は払わない。' : '3人の折半＝4人の時の払いに、居ない人の払いの半分を足して100点に切り上げ。') : '');
   let L = '<thead><tr><th scope="col"></th><th scope="col">翻</th><th scope="col">子</th><th scope="col">親</th></tr></thead><tbody>';

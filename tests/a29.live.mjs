@@ -116,6 +116,7 @@ begin
     update mahjong.rooms x set created_at = x.created_at - interval '1 hour' where x.id = ra;
     update mahjong.sessions x set created_at = x.created_at - interval '1 hour' where x.room_id = ra;
     ${READS.map(([, e], k) => `${RS} ${T('rd' + k, e)}`).join('\n    ')}
+    ${ROW('rb_want', `select jsonb_object_agg(x.id::text, x.rank_by) from mahjong.leagues x where x.room_id = ra`)}
     ${ROW('lc_want', `select jsonb_object_agg(x.id::text, to_char(x.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')) from mahjong.leagues x where x.room_id = ra`)}`)}
   raise exception 'MJRESULT%', res::text;
 end ${q('a29')};`;
@@ -179,9 +180,12 @@ function check(o) {
     const ms = (o['rd' + READS.findIndex((x) => x[0] === 'my_stats')]?.rows || []).filter((w) => w.room_id === o.made?.room_id).flatMap((w) => w.leagues || []);
     const want = o.lc_want || {}, CA = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
     ok(CA_NAME, ms.length >= 1 && Object.keys(want).length >= 1 && ms.every((x) => typeof x.created_at === 'string' && CA.test(x.created_at) && x.created_at === want[x.league_id]), J([ms, want]).slice(0, 600));
+    const rb = o.rb_want || {}; // RKAVG：順位の決め方（戦績のリーグの表の初めの並び）＝当て忘れはここで赤
+    ok(RB_NAME, ms.length >= 1 && Object.values(rb).includes('avg_pt') && ms.every((x) => typeof x.rank_by === 'string' && x.rank_by === rb[x.league_id]), J([ms, rb]).slice(0, 600));
   }
   return L;
 }
+const RB_NAME = 'RKAVG my_stats の leagues[].rank_by が倉庫の順位の決め方と同じ';
 const CA_NAME = '3s my_stats の leagues[].created_at が倉庫の作った日時（UTC・Z・小数なし）';
 
 /* ── --waza ── */
@@ -209,6 +213,7 @@ const WZ = [
   ['Z6 my_stats の leagues に作った日時を出さない（3s）', () => brk('public.mj_account', [[",\n                 " + CA3S, ')']]), [CA_NAME]],
   ['Z7 my_stats の作った日時に小数（3s）', () => brk('public.mj_account', [[CA3S, CA3S.replace('HH24:MI:SS', 'HH24:MI:SS.US')]]), [CA_NAME]],
   ['Z8 my_stats の作った日時を東京で（3s）', () => brk('public.mj_account', [[CA3S, CA3S.replace("time zone 'UTC'", "time zone 'Asia/Tokyo'")]]), [CA_NAME]],
+  ['Z9 my_stats の leagues に順位の決め方を出さない（RKAVG）', () => brk('public.mj_account', [["'rank_by', l.rank_by,", '']]), [RB_NAME]],
 ];
 
 let pass = 0, fail = 0;

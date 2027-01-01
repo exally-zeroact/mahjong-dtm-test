@@ -557,6 +557,49 @@ async function run(br, port) {
       const r = await myRow(pg);
       ok('T17c ［リーグ］＝選んだレートは効かない（リーグの対局 山田 2・点）・▾は無い', r && r[4] === '2' && (await units(pg)).length >= 1 && (await units(pg)).every((u) => u === 'rate') && !(await has(pg, '#sRate')), [r, await units(pg)]);
     });
+    // T21（RKAVG 2027-01-01）：リーグの「順位の決め方」＝平均pt／平均順位なら、そのリーグの表の初めの並びもそれで。期待値＝手計算（6半荘・山田 +180.0÷6／鈴木 +150.0÷3／佐藤 −30.0÷6／伊藤 −120.0÷3／高橋 −180.0÷6）
+    await step('T21', async () => {
+      const LA = '00000000-0000-4000-8000-00000000a001', LB = '00000000-0000-4000-8000-00000000a002';
+      const one = (rb) => { const d = clone(FX.ra), row = d.rows[0]; row.st.sessions[0].league_id = LA; row.leagues = [{ league_id: LA, name: '金曜リーグ', date_from: null, date_to: null, created_at: '2026-11-20T01:05:00Z', ...(rb === undefined ? {} : { rank_by: rb }) }]; return d; };
+      const go = async (d, lg) => { const pg = await open('T21', [d]); await pg.click('#sLg'); await pg.waitForSelector('#sLgPick'); if (lg) { await pg.selectOption('#sLgPick', lg); await pg.waitForFunction((v) => document.getElementById('sLgPick').value === v, lg); } return pg; };
+      const col = (pg, i) => pg.evaluate((k) => [...document.querySelectorAll('#sRank tbody tr')].map((tr) => tr.children[k].textContent), i);
+      const head = async (pg) => (await cells(pg, '#sRank'))[0];
+      const H_V = '順位|名前|合計 ▼|平均順位|半荘', N_V = ['1山田', '2鈴木', '3佐藤', '4伊藤', '5高橋'];
+      const H_P = '順位|名前|合計|平均pt ▼|半荘', N_P = ['1鈴木', '2山田', '3佐藤', '4高橋', '5伊藤'];
+      let pg = await go(one('avg_pt'), LA);
+      ok('T21 平均pt のリーグ＝［平均順位］の列が［平均pt ▼］', (await head(pg)) === H_P, await head(pg));
+      ok('T21 平均pt の大きい順（合計の順とは違う）', canon(await rankNames(pg)) === canon(N_P), await rankNames(pg));
+      ok('T21 平均pt の数＝小数2桁・符号', canon(await col(pg, 3)) === canon(['+50.00', '+30.00', '−5.00', '−30.00', '−40.00']), await col(pg, 3));
+      const LR = await import(require('url').pathToFileURL(path.join(ROOT, 'lib/league-rank.mjs')).href);
+      const st = one('avg_pt').rows[0].st, lr = LR.leagueRank(st, { rank_by: 'avg_pt', complete: true });
+      const nmOf = (id) => (st.members.find((m) => m.member_id === id) || {}).name;
+      ok('T21 途中経過の並び（leagueRank）と同じ', canon((lr.rows || []).filter((r) => r.n > 0).map((r) => r.rank + nmOf(r.member_id))) === canon(N_P), lr);
+      await pg.click('#sRank [data-sort="ap"]');
+      ok('T21 ［平均pt］を1回押す＝小さい順 ▲', canon(await rankNames(pg)) === canon(['1伊藤', '2高橋', '3佐藤', '4山田', '5鈴木']) && (await head(pg)) === '順位|名前|合計|平均pt ▲|半荘', [await rankNames(pg), await head(pg)]);
+      await pg.click('#sRank [data-sort="v"]');
+      ok('T21 ［合計］を押す＝合計の大きい順・列は平均pt のまま', canon(await rankNames(pg)) === canon(N_V) && (await head(pg)) === '順位|名前|合計 ▼|平均pt|半荘', [await rankNames(pg), await head(pg)]);
+      pg = await go(one('avg_pt'));
+      ok('T21 リーグ全体＝合計の順のまま', (await head(pg)) === H_V && canon(await rankNames(pg)) === canon(N_V), [await head(pg), await rankNames(pg)]);
+      await pg.click('#sRank [data-sort="v"]');
+      ok('T21 リーグ全体の［合計］を1回押す＝小さい順 ▲（初めの並びの列は向きを返す）', (await head(pg)) === '順位|名前|合計 ▲|平均順位|半荘', await head(pg));
+      pg = await go(one('avg_rank'), LA);
+      ok('T21 平均順位のリーグ＝列はそのまま・平均順位の小さい順', (await head(pg)) === '順位|名前|合計|平均順位 ▲|半荘' && canon(await rankNames(pg)) === canon(['1鈴木', '2山田', '3佐藤', '4高橋', '5伊藤']), [await head(pg), await rankNames(pg)]);
+      for (const rb of ['pt', undefined, 'x']) { pg = await go(one(rb), LA); ok('T21 ' + (rb || '鍵なし') + '＝今と同じ合計の順', (await head(pg)) === H_V && canon(await rankNames(pg)) === canon(N_V), [await head(pg), await rankNames(pg)]); }
+      // 同じ名のまとめ：LB＝卓2・卓3（2026-11-21）・残りは LA。両方 平均pt の時だけ平均pt
+      const two = (b) => { const d = one('avg_pt'), row = d.rows[0]; const sc = { date: '2026-11-21', rate: 100, session_id: '00000000-0000-4000-8000-00000000c012', league_id: LB }; row.st.sessions.push(sc); for (const t of row.st.tables) if (/^(aa1fed|d7c82c)/.test(t.table_id)) t.session_id = sc.session_id; row.leagues.push({ ...row.leagues[0], league_id: LB, created_at: '2026-11-21T12:30:00Z', rank_by: b }); return d; };
+      const mgv = async (pg) => { const v = await pg.evaluate(() => [...document.querySelectorAll('#sLgPick option')].find((o) => o.textContent.endsWith('（まとめ）')).value); await pg.selectOption('#sLgPick', v); await pg.waitForFunction((x) => document.getElementById('sLgPick').value === x, v); };
+      pg = await go(two('avg_pt')); await mgv(pg);
+      ok('T21 まとめ（両方 平均pt）＝平均pt の順', (await head(pg)) === H_P && canon(await rankNames(pg)) === canon(N_P), [await head(pg), await rankNames(pg)]);
+      pg = await go(two('pt')); await mgv(pg);
+      ok('T21 まとめ（決め方が混ざる）＝合計の順のまま', (await head(pg)) === H_V && canon(await rankNames(pg)) === canon(N_V), [await head(pg), await rankNames(pg)]);
+      // 同率：卓5 の山田と伊藤を入れ替え、リーグ＝卓2・卓3・卓5 → 山田 +100.0÷2＝鈴木 +50.0÷1・佐藤 0÷3・伊藤 −70.0÷3・高橋 −80.0÷3
+      const d = two('avg_pt'), s = d.rows[0].st, id = (n) => s.members.find((m) => m.name === n).member_id, t5 = s.tables.find((t) => t.label === '卓5');
+      t5.session_id = '00000000-0000-4000-8000-00000000c012';
+      const sw = (o) => JSON.parse(JSON.stringify(o).split(id('山田')).join('#Y#').split(id('伊藤')).join(id('山田')).split('#Y#').join(id('伊藤')));
+      s.tables = s.tables.map((t) => (t.table_id === t5.table_id ? sw(t) : t)); s.hanchans = s.hanchans.map((h) => (h.table_id === t5.table_id ? sw(h) : h));
+      pg = await go(d, LB);
+      ok('T21 同率＝同じ順位・0 は符号なし・割り切れない数は四捨五入', canon([...(await rankNames(pg))].sort()) === canon(['1山田', '1鈴木', '3佐藤', '4伊藤', '5高橋']) && canon(await col(pg, 3)) === canon(['+50.00', '+50.00', '0.00', '−23.33', '−26.67']), [await rankNames(pg), await col(pg, 3)]);
+    });
     // T17d 数が大きすぎる（lib の点を null にして写す）＝表も人の頁も数を出さず赤の箱（精算 A18 と同じ字）
     await step('T17d', async () => {
       fixLib = { file: 'lib/my-stats.mjs', from: "(v.rate === null ? 0 : mulS(pt10, v.rate / 10))", to: "(v.rate === null ? 0 : null)" };
@@ -633,13 +676,18 @@ const MUT = [
   { file: GS, from: "(openAcc.has(k) ? ' open' : '')", to: "' open'", name: '見出しを開いたまま出す（見せ方 v1）', only: 'T1' },
   { file: GS, from: "else h += personHtml(P.x, P.g, mode, ch);", to: "else h += section(ch, res) + personHtml(P.x, P.g, mode, ch);", name: '人の頁にも順位表を出す（見せ方 v1）', only: 'T1' },
   { file: GS, from: "if (i === 0 || k !== prev) rk = i + 1;", to: "rk = i + 1;", name: '同じ数でも順位を分ける（見せ方 v1）', only: 'T3' },
-  { file: GS, from: "sort = sort.col === c ? { col: c, dir: -sort.dir } : { col: c, dir: SORT_DIR[c] };", to: 'void 0;', name: '見出しを押しても並べ替えない（見せ方 v1）', only: 'T3' },
+  { file: GS, from: "sort = now !== 'none' ? { col: c, dir: now === 'descending' ? 1 : -1 } : { col: c, dir: SORT_DIR[c] };", to: 'void 0;', name: '見出しを押しても並べ替えない（見せ方 v1）', only: 'T3' },
   { file: GS, from: "person = null; draw({});", to: "draw({});", name: '戻っても人の頁のまま（見せ方 v1）', only: 'T13' },
   { file: GS, from: "if (!g.vs.length) return '';", to: "return '';", name: '相性を出さない', only: 'T1' },
   { file: GS, from: "if (ids.length >= 2 && !done.has(x.name))", to: "if (false)", name: 'L2 まとめの行を出さない', only: 'T12' },
   { file: GS, from: "{ leagues: (curLg.find(([id]) => id === v) || [0, 0, []])[2] }", to: "{ leagues: [(curLg.find(([id]) => id === v) || [0, 0, []])[2][0]] }", name: 'L2 まとめを一番新しい1つだけで数える', only: 'T12' },
   { file: GS, from: "for (const id of g[2]) h += lgCard", to: "for (const id of []) h += lgCard", name: 'L2 まとめで各リーグの表を出さない', only: 'T12' },
   { file: GS, from: "let h = lgCard(g[1], { leagues: g[2] }, 'sRank');", to: "let h = lgCard(g[1], { leagues: g[2] }, 'sRank', g[2][0]);", name: 'L2 まとめの表に［内容］を付ける', only: 'T12' },
+  { file: GS, from: " lgBy.set(l.league_id, l.rank_by);", to: "", name: 'RKAVG 順位の決め方を読まない（T21）', only: 'T21' },
+  { file: GS, from: "const colsOf = (by) => (by === 'avg_pt' ? COLS_AP : COLS);", to: "const colsOf = (by) => COLS;", name: 'RKAVG 列を平均pt に替えない（T21）', only: 'T21' },
+  { file: GS, from: "a.length && a.every((id) => lgBy.get(id) === b) ? b : undefined", to: "b", name: 'RKAVG まとめで決め方が混ざっても平均pt（T21）', only: 'T21' },
+  { file: GS, from: "c === 'ap' ? y.g.pt10 / y.g.n :", to: "c === 'ap' ? y.g.pt10 :", name: 'RKAVG 平均でなく合計で並べる（T21）', only: 'T21' },
+  { file: GS, from: "by === 'avg_rank' ? { col: 'avg', dir: 1 } : ", to: "", name: 'RKAVG 平均順位のリーグを合計で並べる（T21）', only: 'T21' },
 ];
 
 (async () => {

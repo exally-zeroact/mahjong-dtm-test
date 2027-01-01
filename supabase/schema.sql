@@ -5974,6 +5974,7 @@ begin
         -- その頁の開催のリーグ（名・日・作った日時・取り消し）。3s（12-01 司さん「日付と時間で管理できるやろ」）：created_at＝A24 と同じ形（UTC・Z・小数なし）＝戦績の絞りで同じ名のリーグを作った日時で見分ける
         select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('league_id', l.id, 'name', l.name,
                  'date_from', pg_catalog.to_char(l.date_from, 'YYYY-MM-DD'), 'date_to', pg_catalog.to_char(l.date_to, 'YYYY-MM-DD'),
+                 'rank_by', l.rank_by,
                  'created_at', pg_catalog.to_char(l.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
                  || case when l.voided then '{"voided": true}'::jsonb else '{}'::jsonb end order by l.created_at, l.id), '[]'::jsonb)
           into v_lg from mahjong.leagues l
