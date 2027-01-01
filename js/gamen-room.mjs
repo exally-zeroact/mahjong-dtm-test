@@ -1211,6 +1211,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     : w === 'write:rk1d' ? '部屋の持ち主の全員で24時間に入れられる数を越えました。この点はまだ保存されていません。部屋に入った人に入れてもらう時は［捨てる］（残すと後で2重）'
     : w === 'write:rn1d' ? '部屋に入った人の全員で24時間に入れられる数を越えました。この点はまだ保存されていません。部屋の持ち主に入れてもらう時は［捨てる］（残すと後で2重）'
     : '入れられる数を越えたので止めました。この点はまだ保存されていません。');
+  const outMinus = (o) => { if (o.op !== 'extra_add' || !(o.add < 0)) return false; const v = tableView(st, o.table_id); return !!v && (v.cust || []).some((c) => c.kind === o.kind && !c.sum0); };
   const HELD_WHY = { conflict: '他の端末が先に直しました', dup: '同じ名前の人がもういます', range: '範囲の外です', server: '保存できませんでした', full: '保存できませんでした', mj_role: 'この役ではできません', settled: SETTLED_T };
   /* 帯（頁の上）＝足し①・消えた部屋・ログイン・止まった並び・読んだ st の門・始められなかった字 */
   function bandsHtml() {
@@ -1236,6 +1237,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       else if (hi.why === 'bad' && tblGone()) h += tgHtml(tblGone(), hi.n); // TBLGONE v2 §2：他の端末が卓を消した（ルール違いより先）
       // C4 §3 T3：鍵が違う区切りの後の extra_add（倉庫が bad at table_id）＝前のルールで押した枚を新しい単価で数えない
       else if (hi.why === 'bad' && outbox[0].held.at === 'table_id' && outbox[0].ops.some((o) => o.op === 'extra_add')) h += '<div class="r-red" id="rHeld"><b>ルールが変わりました。チップ等を入れ直してください</b><button class="btn btn-line" id="rDrop">捨てる</button></div>';
+      // CUSTOM-B1b：外へ払う項目（場代など）の［−］が2台で重なった＝足した後が負（倉庫 bad at add・束ねた −2 なども）
+      else if (hi.why === 'bad' && outbox[0].held && outbox[0].held.at === 'add' && outbox[0].ops.some(outMinus)) h += '<div class="r-red" id="rHeld" data-why="outminus"><b>ほかの端末で先に減らされています。捨ててから、今の枚数を見て入れ直してください。</b><button class="btn btn-line" id="rDrop">捨てる</button></div>';
       // 8b §1-7：古い写しのまま積んだ hanchan_start に消された人（倉庫が bad at seats）＝［選び直す］（その組を外して点を人ごとに残し人を選ぶ頁へ）
       else if (hi.why === 'bad' && outbox[0].held && outbox[0].held.at === 'seats' && outbox[0].ops.some((o) => o.op === 'hanchan_start')) h += '<div class="r-red" id="rHeld" data-why="offseat"><b>消された人がいるので入れられませんでした</b><button class="btn btn-main" id="rRePick">選び直す</button><button class="btn btn-line" id="rDrop">捨てる</button></div>';
       else h += '<div class="r-red" id="rHeld"><b>まだ保存されていない点 ' + hi.n + ' 件・入れられません：' + esc(HELD_WHY[hi.why] || errText({ err: hi.why })) + '</b><button class="btn btn-line" id="rDrop">捨てる</button></div>';
@@ -2138,19 +2141,21 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     const ten = v.rate !== null;
     const unit = (pt10) => (ten ? mulS(pt10, v.rate / 10).toLocaleString('ja-JP') : (pt10 < 0 ? '-' : '') + ptAbs(pt10) + 'pt'); // A18：1枚の額は lib の mulS（bigNg が false の間は null にならない）
     // CUSTOM-A1：自由に作れる項目の行＝祝儀の下に1項目1行。足す部はチップと同じ（対局の札＝最後の部にレートが在ればレートなしの部を入れない・対局履歴の札＝全部の部）
-    const items = custList((v.parts || [v]).filter((p) => MINE || v.rate === null || p.rate !== null));
+    const kParts = (v.parts || [v]).filter((p) => MINE || v.rate === null || p.rate !== null);
+    const items = custList(kParts), outs = outList(kParts); // CUSTOM-B1b：外へ払う項目（場代など）＝自由な項目の下・数は符号なし・大きい数と「合計 0」には入れない
+    const lastN = (key, mid) => { const c = (v.cust || []).find((x) => x.kind === key); return (c && c.by[mid]) || 0; }; // 最後の部の枚（送っていない押しも写しに入っている）＝前の部の枚は引けない
     let h = '<div class="r-mado" data-nmg>';
-    const kindRow = (w, kind, label, per, pmNo, mix, n) => { // label は HTML に入れられる字（自由な項目の名は esc 済み）
+    const kindRow = (w, kind, label, per, pmNo, mix, n, out, minusNo) => { // label は HTML に入れられる字（自由な項目の名は esc 済み）
         const noPm = shut() || pmNo;
         h += '<div class="r-w-k">' + label + (v.perHide || mix ? '' : '<span>1枚＝' + unit(per) + '</span>') + '</div><div class="r-w-row"><span class="r-w-pmg">' + // LGCHIPALL：［−］数［＋］は1つの塊（280 で［＋］だけ次の行へ落ちない）・入らない時は数の字を縮める（fitNums '.r-cnt'）
-          (noPm ? '' : '<button class="r-pm" data-m="' + esc(w.member_id) + '" data-k="' + kind + '" data-a="-1"' + pmOff + ' aria-label="' + esc(w.name) + 'の' + label + 'を減らす">−</button>') + // 終えた部屋は［−］［＋］を出さない
-          '<span class="r-cnt">' + fmtCnt(n) + '</span>' +
+          (noPm ? '' : '<button class="r-pm" data-m="' + esc(w.member_id) + '" data-k="' + kind + '" data-a="-1"' + (pmOff || (minusNo ? ' disabled' : '')) + ' aria-label="' + esc(w.name) + 'の' + label + 'を減らす">−</button>') + // 終えた部屋は［−］［＋］を出さない
+          '<span class="r-cnt">' + (out ? String(n) : fmtCnt(n)) + '</span>' +
           (noPm ? '' : '<button class="r-pm" data-m="' + esc(w.member_id) + '" data-k="' + kind + '" data-a="1"' + pmOff + ' aria-label="' + esc(w.name) + 'の' + label + 'を増やす">＋</button>') + '</span></div>'; // CHIPUCHIWAKE 直し2（12-14 司さん「赤丸のところいらんやろ」）：［−］［＋］の横の額は出さない（祝儀などの行が持つ）
     };
     for (const w of seatWin(v)) {
       const big = ten ? fmt(w.big) : fmtPt(w.big) + '<small>pt</small>';
       h += '<div class="r-w' + (w.other ? ' r-w-other' : '') + '"><div class="r-w-name">' + N5(w.name) + '</div>' + (
-        '<div class="r-w-big ' + sign(w.big) + (w.dim ? ' dim' : '') + '">' + big + (w.dim ? '<span class="r-bang" aria-label="' + (v.custWait || (v.cust || []).some((c) => c.ng) ? 'チップ・祝儀・やきとり・飛び賞・自由な項目のどれかが合わないか数えられません' : 'チップ・祝儀・やきとり・飛び賞のどれかの合計が合いません') + '">!</span>' : '') + '</div>');
+        '<div class="r-w-big ' + sign(w.big) + (w.dim ? ' dim' : '') + '">' + big + (w.dim ? '<span class="r-bang" aria-label="' + ((v.cust || []).some((c) => c.ng) ? 'チップ・祝儀・やきとり・飛び賞・自由な項目のどれかの合計が合いません' : 'チップ・祝儀・やきとり・飛び賞のどれかの合計が合いません') + '">!</span>' : '') + '</div>');
       // CHIPUCHIWAKE（uchiwake_sadame v1.1・12-14 司さん）：合計の下に「ポイント」（半荘の点だけ）と「祝儀など」（合計−ポイント）の2行。! が在っても同じ（big に今数えている物の内訳）・他の卓の人の札にも出す
       const exBig = addS(w.big, -w.hanBig), sub = (cls, label, x) => '<div class="r-w-sub ' + cls + '"><span class="r-w-sl">' + label + '</span><span class="r-w-sv ' + (x === 0 ? 'zero' : sign(x)) + '">' + (ten ? fmt(x) : fmtPt(x) + '<small>pt</small>') + '</span></div>';
       h += sub('r-w-han', 'ポイント', w.hanBig) + sub('r-w-ex', '祝儀など', exBig);
@@ -2163,6 +2168,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
         kindRow(w, kind, label, perOf(v, kind), !!(v.pmNo && v.pmNo[kind]), !!(v.perMix && v.perMix[kind]), w[kind]);
       }
       for (const c of items) kindRow(w, c.key, esc(c.name), c.pt10, !c.now, c.mix, (c.by[w.member_id] || { n: 0 }).n);
+      for (const c of outs) kindRow(w, c.key, esc(c.name), c.pt10, !c.now, c.mix, (c.by[w.member_id] || { n: 0 }).n, true, lastN(c.key, w.member_id) <= 0);
       // mochi §1-9【4.2 単位】：卓のレートか紙のレートが無い時は大きい数に足さず別の行（pt と点を1つの数にしない）
       if (w.mochiSep) h += '<div class="r-w-k r-w-mochi">対局前の得点<span class="' + sign(w.mochiRate === null ? w.mochiPt10 : w.mochiYen) + '">' + (w.mochiRate === null ? fmtPt(w.mochiPt10) + 'pt' : fmt(w.mochiYen) + '点') + '</span></div>';
       h += '</div>';
@@ -2172,10 +2178,9 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
   function renderCheck(v) {
     const bad = [];
     for (const { kind, label } of KINDS) if (v.used[kind] && v[kind + 'Sum'] !== 0) bad.push(label + 'の合計が ' + fmtCnt(v[kind + 'Sum']) + ' 合いません');
-    // 自由な項目（2c-3b）：合わない・この版で数えられない物が在る間は緑の ✓ を出さない
+    // 自由な項目（2c-3b）：合わない物が在る間は緑の ✓ を出さない
     for (const c of v.cust || []) {
       if (c.ng) bad.push(c.name + 'の合計が ' + fmtCnt(c.sum) + ' 合いません');
-      else if (c.wait) bad.push(c.name + 'はこの版では数えられません');
     }
     // A29：前の形のやきとりの枚（0 でない行）が残る卓＝精算は止まる（yaki_old）＝緑の ✓ を出さない
     if ((v.parts || [v]).some((p) => (p.missing || []).some((m) => m.what === 'yaki_old'))) bad.push('前の形のやきとりの枚数が残っているので、やきとりを数えられません');
@@ -3572,7 +3577,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     // 自由な項目（2c-3b）：合計が合わない／お金の数え方がこの版に無い（③-2 の前）
     if (typeof m.what === 'string' && m.what.startsWith('c:')) {
       const nm = typeof m.name === 'string' ? m.name : m.what;
-      return pre + (m.why === 'not_yet' ? nm + 'はこの版では精算に入れられません' : nm + 'の合計が ' + fmtCnt(m.diff) + ' で合いません');
+      return pre + nm + 'の合計が ' + fmtCnt(m.diff) + ' で合いません';
     }
     // A29 §4：前の形のやきとり（チップと同じ枚数の行）が0でない卓＝止める（黙って0円にしない）
     if (m.what === 'yaki_old') return pre + '前の形のやきとりの枚数が残っているので、やきとりを数えられません';
@@ -3752,17 +3757,19 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
           if (!partial) bits.push('半荘 ' + fmtPt(w.hanPt10));
           for (const { kind, label } of KINDS) if (p.used[kind] && !fix) bits.push(label + ' ' + fmtCnt(w[kind]) + '枚');
           if (!fix) for (const c of custList([p])) bits.push(c.name + ' ' + fmtCnt((c.by[w.member_id] || { n: 0 }).n) + '枚');
+          if (!fix) for (const c of outList([p])) bits.push(c.name + ' ' + (c.by[w.member_id] || { n: 0 }).n + '枚');
           h += '<div class="li"><span class="b">' + esc(w.name) + '</span><span class="li-v">' + esc(bits.join('・')) + '</span></div>';
           if (!fix || shut()) continue;
-          // A35 §7-4b：前の卓の［直す］＝チップ・祝儀（使う物）＋合計0の自由な項目（c:<id>・外へ払う種は出さない）。値は窓の枚／種の by
+          // A35 §7-4b：前の卓の［直す］＝チップ・祝儀（使う物）＋自由な項目（c:<id>・外へ払う種は符号なし・0〜999・［±］なし）。値は窓の枚／種の by
           const fk = KINDS.filter(({ kind }) => p.used[kind]).map(({ kind, label }) => ({ kind, label, n: w[kind] }))
-            .concat((p.cust || []).filter((c) => c.sum0).map((c) => ({ kind: c.kind, label: c.name, n: c.by[w.member_id] || 0 })));
-          for (const { kind, label, n } of fk) {
+            .concat([true, false].flatMap((z) => (p.cust || []).filter((c) => c.sum0 === z)).map((c) => ({ kind: c.kind, label: c.name, n: c.by[w.member_id] || 0, out: !c.sum0 })));
+          for (const { kind, label, n, out } of fk) {
+            const nT = out ? String(n) : fmtCnt(n);
             const on = fixing && fixing.t === p.table_id && fixing.m === w.member_id && fixing.kind === kind;
             const key = esc(p.table_id + '|' + w.member_id + '|' + kind);
             h += '<div class="li li-sub" data-fixrow="' + key + '"><span>' + esc(label) + '</span><span class="li-v">' + (on
-              ? '<input class="box" id="sFixV" inputmode="numeric" value="' + esc(fmtCnt(n)) + '" autocomplete="off" aria-label="' + esc(w.name) + 'の' + esc(label) + 'の枚"><button type="button" class="btn-s" id="sFixNeg" aria-label="＋−を替える">±</button><button type="button" class="btn-s" id="sFixGo">入れる</button>'
-              : '<b class="r-fixv">' + fmtCnt(n) + '</b>枚<button type="button" class="btn-s" data-fix="' + key + '"' + (closingOn() || goHome ? ' disabled' : '') + '>直す</button>') + '</span></div>';
+              ? '<input class="box" id="sFixV" inputmode="numeric" value="' + esc(nT) + '" autocomplete="off" aria-label="' + esc(w.name) + 'の' + esc(label) + 'の枚">' + (out ? '' : '<button type="button" class="btn-s" id="sFixNeg" aria-label="＋−を替える">±</button>') + '<button type="button" class="btn-s" id="sFixGo">入れる</button>'
+              : '<b class="r-fixv">' + nT + '</b>枚<button type="button" class="btn-s" data-fix="' + key + '"' + (closingOn() || goHome ? ' disabled' : '') + '>直す</button>') + '</span></div>';
           }
         }
         h += '</div>';
@@ -3772,15 +3779,16 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     return h;
   }
   function wireFix() {
-    for (const b of el.querySelectorAll('[data-fix]')) b.onclick = () => { const [t, m, kind] = b.dataset.fix.split('|'); const r0 = st.extras.find((e) => e.table_id === t && e.member_id === m && e.kind === kind); fixing = { t, m, kind, bv: r0 ? r0.version : 0 }; render(); const i = el.querySelector('#sFixV'); if (i) i.focus(); };
+    for (const b of el.querySelectorAll('[data-fix]')) b.onclick = () => { const [t, m, kind] = b.dataset.fix.split('|'); const r0 = st.extras.find((e) => e.table_id === t && e.member_id === m && e.kind === kind); fixing = { t, m, kind, out: (tableView(st, t).cust || []).some((c) => c.kind === kind && !c.sum0), bv: r0 ? r0.version : 0 }; render(); const i = el.querySelector('#sFixV'); if (i) i.focus(); };
     const neg = el.querySelector('#sFixNeg'), go = el.querySelector('#sFixGo'), inp = el.querySelector('#sFixV');
     if (neg) neg.onclick = () => { const x = toInt(inp.value); if (!Number.isNaN(x)) inp.value = fmtCnt(-x); };
     if (go) go.onclick = () => {
       const x = toInt(String(inp.value).replace(/^\+/, ''));
+      if (fixing.out && !(x >= 0 && x <= 999)) { fixing = { ...fixing, err: '枚は 0〜999 の整数です。' }; render(); return; }
       if (Number.isNaN(x) || Math.abs(x) > 999) { fixing = { ...fixing, err: '枚は −999〜999 の整数です。' }; render(); return; }
       // LOSTUPD §3b：base_version＝［直す］を押した時に握った版（押した時の st の版は使わない＝他の端末の枚を黙って戻さない）。倉庫で当たる conflict は今の並びの帯
       const r = commit([{ op: 'extra_set', table_id: fixing.t, member_id: fixing.m, kind: fixing.kind, value: x, base_version: fixing.bv }]);
-      if (!r.ok && r.err === 'conflict') { const row = st.extras.find((e) => e.table_id === fixing.t && e.member_id === fixing.m && e.kind === fixing.kind); fixing = { t: fixing.t, m: fixing.m, kind: fixing.kind, bv: row ? row.version : 0, err: '他の人が先に直しました。今の枚を出したので、もう一度入れてください。' }; render(); return; } // LOSTUPD §3b：今の版に握り直して今の枚を出す（次の［入れる］は通る）
+      if (!r.ok && r.err === 'conflict') { const row = st.extras.find((e) => e.table_id === fixing.t && e.member_id === fixing.m && e.kind === fixing.kind); fixing = { t: fixing.t, m: fixing.m, kind: fixing.kind, out: fixing.out, bv: row ? row.version : 0, err: '他の人が先に直しました。今の枚を出したので、もう一度入れてください。' }; render(); return; } // LOSTUPD §3b：今の版に握り直して今の枚を出す（次の［入れる］は通る）
       if (!r.ok) { fixing = { ...fixing, err: r.msg || '入れられませんでした。' + errText(r) }; render(); return; }
       fixing = null; render();
     };

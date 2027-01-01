@@ -423,6 +423,70 @@ async function run(br, port) {
       const cl = await B.pg.evaluate(() => [document.querySelectorAll('#vRoom .r-pm').length, [...document.querySelectorAll('#vRoom .r-mado .r-cnt')].map((e) => e.textContent)]);
       ok('C13 終えた部屋＝±は無い・枚は残る', cl[0] === 0 && cl[1].includes('+3') && cl[1].includes('−3'), cl);
     }
+    if (want('C14')) { // CUSTOM-B1b：場代など外へ払う項目の札（定め v3・正解は手計算：レート100・1枚5.0pt＝500点）
+      const NM = '<b>"場&', T3 = '00000000-0000-4000-8000-000000000003', C4 = [40000, 30000, 20000, 10000];
+      const ba = (add, t = T2, m = 'm1') => ({ op: 'extra_add', table_id: t, member_id: m, kind: 'c:ba', add });
+      const rA = RL.rulesOk({ ...RULES, tane_custom: [{ id: 'ba', name: NM, pt10: 50, sum0: false }, { id: 'ko', name: 'リーチ代', pt10: 50, sum0: true }] }).rules;
+      const rB = RL.rulesOk({ ...rA, chip_pt10: 30 }).rules; // 鍵が違う区切り＝前の部に［直す］
+      const dai = (rid, n, more = []) => mkRoom(rid, [...base(), split(rA), { op: 'hanchan_start', hanchan_id: 'h1', table_id: T2, seats: M4, cells: C4 }, ...(n ? [ba(n)] : []), ...more]);
+      const K = (m, a) => '#vRoom .r-pm[data-m="' + m + '"][data-k="c:ba"][data-a="' + a + '"]';
+      const row = (pg, m) => pg.evaluate((s) => { const b = document.querySelector(s); if (!b) return null; const r = b.closest('.r-w-row'); return [r.previousElementSibling.textContent, r.querySelector('.r-cnt').textContent, r.querySelector('[data-a="-1"]').disabled, r.closest('.r-w').querySelector('.r-w-big').textContent]; }, K(m, -1));
+      const val = (rid, t = T2, m = 'm1') => { const x = DB.get(rid).st.extras.find((e) => e.table_id === t && e.member_id === m && e.kind === 'c:ba'); return x ? x.value : 0; };
+      const osu = (pg, a, n = 1, m = 'm1') => pg.evaluate(([s, n]) => { for (let i = 0; i < n; i++) { const b = document.querySelector(s); if (b) b.click(); } }, [K(m, a), n]); // 描き直しで釦が替わる＝毎回引き直す
+      const WARN = 'ほかの端末で先に減らされています。捨ててから、今の枚数を見て入れ直してください。';
+      // 1 札：0枚＝［−］は押せない → ［＋］2回＝2・大きい数は同じ・並びはリーチ代の下・精算の払う額 1,000
+      dai('o1', 0);
+      const A = await device('C14', 'u1', seedOf('u1', 'o1'));
+      await openR(A.pg, 'o1'); await waitFor(() => has(A.pg, K('m1', 1)), 8000);
+      const g0 = await row(A.pg, 'm1');
+      ok('C14 0枚＝名は字のまま・1枚＝500・符号なしの 0・［−］は押せない', !!g0 && JSON.stringify(g0.slice(0, 3)) === JSON.stringify([NM + '1枚＝500', '0', true]), g0);
+      const ks = await A.pg.evaluate(() => [...document.querySelector('#vRoom .r-mado .r-w').querySelectorAll('.r-w-k')].map((k) => k.textContent));
+      ok('C14 場代の行は自由な項目（リーチ代）の下', ks.findIndex((x) => x.startsWith('リーチ代')) >= 0 && ks.findIndex((x) => x.startsWith(NM)) > ks.findIndex((x) => x.startsWith('リーチ代')), ks);
+      await osu(A.pg, 1, 2); await waitFor(() => val('o1') === 2, 8000); await waitFor(async () => ((await row(A.pg, 'm1')) || [])[1] === '2', 4000);
+      const g1 = await row(A.pg, 'm1');
+      ok('C14 ［＋］2回＝2（＋の字なし）・［−］が押せる・大きい数は変わらない・! なし', !!g1 && g1[1] === '2' && g1[2] === false && g1[3] === g0[3] && !g1[3].includes('!'), [g0, g1]);
+      await A.pg.click('#rEnd'); await waitFor(() => has(A.pg, '#sOut'), 8000);
+      const so = (await txt(A.pg, '#sOut')) || '';
+      ok('C14 精算の払う額＝山田 1,000', so.includes('山田') && so.includes('1,000') && so.includes(NM + ' 2枚'), so);
+      // 2 前の部2枚・今の部0枚＝札 2・［−］は押せない。精算の［直す］＝符号なし・［±］なし・負は通さない・3 は入る
+      dai('o2', 2, [split(rB, T2, T3)]);
+      const B = await device('C14b', 'u1', seedOf('u1', 'o2'));
+      await openR(B.pg, 'o2'); await waitFor(() => has(B.pg, K('m1', 1)), 8000);
+      const g2 = await row(B.pg, 'm1');
+      ok('C14 前の部2枚・今の部0枚＝2・［−］は押せない', !!g2 && g2[1] === '2' && g2[2] === true, g2);
+      await B.pg.click('#rEnd'); const F = '[data-fixrow="' + T2 + '|m1|c:ba"]'; await waitFor(() => has(B.pg, F + ' [data-fix]'), 8000);
+      ok('C14 前の部の欄＝2（＋の字なし）', (await txt(B.pg, F + ' .r-fixv')) === '2', await txt(B.pg, F));
+      await B.pg.click(F + ' [data-fix]'); await B.pg.waitForSelector('#sFixV');
+      ok('C14 ［直す］の箱＝2・［±］は無い', (await B.pg.inputValue('#sFixV')) === '2' && !(await has(B.pg, '#sFixNeg')));
+      await B.pg.fill('#sFixV', '-1'); await B.pg.click('#sFixGo');
+      ok('C14 −1 は入れない（0〜999 の字）', ((await txt(B.pg, '#sFixErr')) || '') === '枚は 0〜999 の整数です。' && opsOf('C14b', 'extra_set').length === 0, await txt(B.pg, '#sFixErr'));
+      await B.pg.fill('#sFixV', '3'); await B.pg.click('#sFixGo'); await waitFor(() => val('o2') === 3, 8000);
+      ok('C14 3 は前の部へ入る', val('o2') === 3 && val('o2', T3) === 0, [val('o2'), val('o2', T3)]);
+      // 3 2台の［−］：送った後に倉庫が断る道／送る前の読み直しで断る道 × −1／−2。捨てると倉庫の枚
+      for (const [rid, n, other, a, left] of [['o3', 1, -1, 1, '0'], ['o4', 2, -1, 2, '1']]) {
+        dai(rid, n); const D = await device('C14' + rid, 'u1', seedOf('u1', rid));
+        await openR(D.pg, rid); await waitFor(() => has(D.pg, K('m1', -1)), 8000);
+        dbApply(rid, [ba(other)]); await osu(D.pg, -1, a);
+        await waitFor(() => has(D.pg, '#rHeld'), 8000); const t = (await txt(D.pg, '#rHeld')) || '';
+        ok('C14 送った後に断る −' + a + '＝先に減らされていますの字', t.startsWith(WARN), t);
+        await D.pg.click('#rDrop'); await waitFor(async () => !(await has(D.pg, '#rHeld')) && ((await row(D.pg, 'm1')) || [])[1] === left, 8000);
+        ok('C14 送った後 −' + a + '：捨てると ' + left + ' 枚', !(await has(D.pg, '#rHeld')) && ((await row(D.pg, 'm1')) || [])[1] === left && val(rid) === Number(left), [await row(D.pg, 'm1'), val(rid)]);
+      }
+      for (const [rid, n, other, a, left] of [['o5', 1, -1, 1, '0'], ['o6', 2, -1, 2, '1']]) {
+        dai(rid, n); const sd = seedOf('u1', rid, null, { ['mj-outbox:u1:' + rid]: [{ op_id: '11111111-1111-4111-8111-1111111111' + rid.replace('o', '0'), ops: [{ ...ba(-a), follow: true }] }] });
+        dbApply(rid, [ba(other)]); const D = await device('C14' + rid, 'u1', sd);
+        await openR(D.pg, rid); await waitFor(() => has(D.pg, '#rHeld'), 8000); const t = (await txt(D.pg, '#rHeld')) || '';
+        ok('C14 送る前に残っていた −' + a + '＝先に減らされていますの字', t.startsWith(WARN), t);
+        await D.pg.click('#rDrop'); await waitFor(async () => !(await has(D.pg, '#rHeld')) && ((await row(D.pg, 'm1')) || [])[1] === left, 8000);
+        ok('C14 送る前 −' + a + '：捨てると ' + left + ' 枚', !(await has(D.pg, '#rHeld')) && ((await row(D.pg, 'm1')) || [])[1] === left && val(rid) === Number(left), [await row(D.pg, 'm1'), val(rid)]);
+      }
+      // 4 終えた部屋＝± なし・枚は残る
+      dai('o7', 2); DB.get('o7').closed = true;
+      const E = await device('C14e', 'u1', seedOf('u1', 'o7', ctlRoom('o7', { closed: true })));
+      await openR(E.pg, 'o7'); await sleep(300);
+      const cl = await E.pg.evaluate(() => [document.querySelectorAll('#vRoom .r-pm').length, [...document.querySelectorAll('#vRoom .r-mado .r-cnt')].map((e) => e.textContent)]);
+      ok('C14 終えた部屋＝± は無い・2 が残る', cl[0] === 0 && cl[1].includes('2'), cl);
+    }
     if (want('C3')) {
       const TC = [{ id: 'ab12', name: '花', pt10: 10, sum0: true }];
       const cuR = RL.rulesOk({ ...RULES, tane_custom: TC }).rules, cuR2 = RL.rulesOk({ ...RULES, chip_pt10: 30, tane_custom: TC }).rules;
@@ -575,7 +639,7 @@ const MUT = [
   { file: G, from: "i === 0 ? 'ルールを変える前' : i + '度目のルール変更の後'", to: "'ルールを変える前'", name: '3o 半荘0の部分が2つで名が重なる（C3e）', only: 'C3' },
   { file: G, from: "upto < from ? partName(i, from, upto) + '（半荘なし）'", to: "upto < from ? '回なし'", name: '3n 半荘0の部分を「回なし」にする（C3d）', only: 'C3' },
   { file: G, from: "pf = (partName(i, i === 0 ? 1 : v.splits[i - 1].upto + 1, v.splits[i].upto) || ", to: 'pf = (', name: '3n 半荘0の部分を「0回目までの」にする（C3d）', only: 'C3' },
-  { file: G, from: ".concat((p.cust || []).filter((c) => c.sum0)", to: '.concat([].filter((c) => c.sum0)', name: 'A35 §7-4b 前の卓の［直す］に自由な項目を出さない（C3c）', only: 'C3' },
+  { file: G, from: "flatMap((z) => (p.cust || []).filter(", to: 'flatMap((z) => [].filter(', name: 'A35 §7-4b 前の卓の［直す］に自由な項目を出さない（C3c）', only: 'C3' },
   { file: G, from: "const R1 = (t && t.rules) || (entry && entry.R) || R;", to: 'const R1 = R;', name: '前の回を鎖の最後の卓のルールで数える（C2）', only: 'C2' },
   { file: L, from: "const ch = tableChain(st, head.table_id), inChain = new Set(ch);", to: "const ch = [head.table_id], inChain = new Set(ch);", name: 'ホームを鎖で数えない（C2）', only: 'C2' },
   { file: 'js/gamen-rules.mjs', from: ", sp, onChange: () => { readBoxes(); for (const s of el.querySelectorAll('[data-sum]')) s.innerHTML = sumText(s.dataset.sum); } });", to: ', sp });', name: '3l F1 打っても行の頭の字を描き直さない（C6）', only: 'C6' },
@@ -591,10 +655,19 @@ const MUT = [
   { file: G, from: "bv: row ? row.version : 0, err:", to: 'bv: fixing.bv, err:', name: 'LOSTUPD conflict の後も古い版のまま＝次も通らない（C10）', only: 'C10' },
   { file: G, from: 'for (const c of items) kindRow(w, c.key,', to: 'for (const c of []) kindRow(w, c.key,', name: 'CUSTOM-A1 札に項目の行が無い（C13）', only: 'C13' },
   { file: G, from: 'for (const c of items) kindRow(w, c.key,', to: "for (const c of items) kindRow(w, 'c:ko',", name: 'CUSTOM-A1 ± が古い id へ行く（C13）', only: 'C13' },
-  { file: G, from: 'esc(c.name), c.pt10, !c.now', to: 'c.name, c.pt10, !c.now', name: 'CUSTOM-A1 項目の名を esc しない（C13）', only: 'C13' },
+  { file: G, from: 'for (const c of items) kindRow(w, c.key, esc(c.name),', to: 'for (const c of items) kindRow(w, c.key, c.name,', name: 'CUSTOM-A1 項目の名を esc しない（C13）', only: 'C13' },
   { file: G, from: 'for (const c of d.cust) { const x = c.by[m];', to: 'for (const c of []) { const x = c.by[m];', name: 'CUSTOM-A1 精算の内訳に項目の行が無い（C13）', only: 'C13' },
   { file: G, from: 'custName(k.table_id, k.kind)', to: 'k.kind', name: 'CUSTOM-A1 変更履歴に生の c: の id（C13）', only: 'C13' },
   { file: G, from: 'const noPm = shut() || pmNo;', to: 'const noPm = pmNo;', name: 'CUSTOM-A1 終えた部屋でも ± が出る（C13）', only: 'C13' },
+  { file: G, from: "for (const c of outs) kindRow(", to: "for (const c of []) kindRow(", name: 'CUSTOM-B1b 札に場代の行が無い（C14）', only: 'C14' },
+  { file: G, from: "for (const c of outs) kindRow(w, c.key, esc(c.name)", to: "for (const c of outs) kindRow(w, c.key, c.name", name: 'CUSTOM-B1b 場代の名を esc しない（C14）', only: 'C14' },
+  { file: G, from: "lastN(c.key, w.member_id) <= 0);", to: "false);", name: 'CUSTOM-B1b ［−］の止めを外す（C14）', only: 'C14' },
+  { file: G, from: "lastN(c.key, w.member_id) <= 0);", to: "(c.by[w.member_id] || { n: 0 }).n <= 0);", name: 'CUSTOM-B1b ［−］を全部の部の枚で判じる（C14）', only: 'C14' },
+  { file: G, from: "(out ? String(n) : fmtCnt(n))", to: "fmtCnt(n)", name: 'CUSTOM-B1b 場代の数に＋が付く（C14）', only: 'C14' },
+  { file: G, from: "!(o.add < 0)) return false;", to: "o.add !== -1) return false;", name: 'CUSTOM-B1b 2台の字を −1 だけで見る（C14）', only: 'C14' },
+  { file: G, from: "outbox[0].ops.some(outMinus)", to: "false", name: 'CUSTOM-B1b 2台の字が出ない（C14）', only: 'C14' },
+  { file: G, from: "(out ? '' : '<button type=\"button\" class=\"btn-s\" id=\"sFixNeg\"", to: "(false ? '' : '<button type=\"button\" class=\"btn-s\" id=\"sFixNeg\"", name: 'CUSTOM-B1b ［直す］に±を出す（C14）', only: 'C14' },
+  { file: G, from: "if (fixing.out && !(x >= 0 && x <= 999))", to: "if (false)", name: 'CUSTOM-B1b ［直す］で負を止めない（C14）', only: 'C14' },
 ];
 (async () => {
   LIB = await import(pathToFileURL(path.join(ROOT, 'lib/room-state.mjs')).href);

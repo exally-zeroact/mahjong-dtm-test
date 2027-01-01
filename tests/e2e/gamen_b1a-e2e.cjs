@@ -1,5 +1,5 @@
 // CUSTOM-B1a 画面：場代など外へ払う項目の「払う額」（精算・レートなし・終えた控え）。期待値は全部手計算（レート100・1枚5.0pt）。node gamen_b1a-e2e.cjs <作業木> [--chromium|--self]
-// 札の止め（not_yet＝lib の wait）はこの件では外さない＝台が配る room-state.mjs の wait だけを false にして見る（壊しより先に・別に当てる）。最後に止めの在る本物でも「額が出ない」を見る
+// 止め（not_yet）は CUSTOM-B1b で外した＝本物の lib をそのまま見る
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path');
 const pw = require(require.resolve('playwright', { paths: ['C:/Users/zeroa/Exally-test'] }));
@@ -30,7 +30,7 @@ if (!r.ok) die(r.res);
 else if (p.get('snap')) {
   const s = sessionSeisan(r.state, 's1'), content = { ten: s.ten, pt10: s.pt10, pt10NoRate: s.pt10NoRate, out: s.out, outPt10NoRate: s.outPt10NoRate, pay: s.pay, sig: sessionSig(r.state, 's1') };
   if (p.get('snap') === 'old') { delete content.out; delete content.outPt10NoRate; }
-  r = applyOps(r.state, [{ op: 'settle_snap', session_id: 's1', rev: 1, content, used: { session: { session_id: 's1', date: '2026-11-28', rate: 100, version: 1 }, tables: [], hanchans: [] }, missing: s.missing }], { roomRules: R, now: '2026-11-28T03:00:00Z' });
+  r = applyOps(r.state, [{ op: 'settle_snap', session_id: 's1', rev: 1, content, used: { session: { session_id: 's1', date: '2026-11-28', rate: 100, version: 1 }, tables: [], hanchans: [] }, missing: p.get('snap') === 'wait' ? [{ table: 1, what: 'c:ba', name: '<b>"場&代', why: 'not_yet' }] : s.missing }], { roomRules: R, now: '2026-11-28T03:00:00Z' });
   const after = [];
   if (p.get('add')) after.push(ba('t1', 'm1', Number(p.get('add'))));
   if (p.get('chip')) after.push({ op: 'extra_add', table_id: 't1', member_id: 'm1', kind: 'chip', add: 3 }, { op: 'extra_add', table_id: 't1', member_id: 'm2', kind: 'chip', add: -3 });
@@ -42,8 +42,6 @@ if (r.ok) { for (const t of r.state.tables) t.seats = seats.slice(); localStorag
 mountRoom(document.getElementById('app'), { me: { id: 'u1' }, room: { room_id: 'r1', rules: R, closed: p.get('open') !== '1' }, showShare() {}, bar(b) { document.getElementById('bar').textContent = b.title; }, page: 'room' });
 document.body.dataset.ready = '1';
 </script>`;
-const WAIT = ['wait: x.sum0 === false && xs.some((e) => e.value !== 0)', 'wait: false'];
-let noWait = true;
 let mutate = null;
 const srv = http.createServer((q, r) => {
   const u = decodeURIComponent(q.url.split('?')[0]);
@@ -51,7 +49,6 @@ const srv = http.createServer((q, r) => {
   const f = path.join(ROOT, u.replace(/^\/+/, ''));
   if (!f.startsWith(ROOT) || !fs.existsSync(f)) { r.writeHead(404); r.end(); return; }
   let b = fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
-  if (noWait && f.endsWith('room-state.mjs')) { if (!b.includes(WAIT[0])) { console.log('✗ 止めの字が無い'); process.exit(2); } b = b.replace(WAIT[0], WAIT[1]); }
   if (mutate && f.endsWith(mutate.file)) { if (!b.includes(mutate.from)) { console.log('✗ 壊しの字が無い ' + mutate.from); process.exit(2); } b = b.replace(mutate.from, mutate.to); }
   r.writeHead(200, { 'content-type': MT[path.extname(f)] || 'text/plain' }); r.end(b);
 });
@@ -91,12 +88,14 @@ async function run(br, port) {
     const r2 = (await texts('.r-red')).join('|'); ok('点と払う額の両方が変わった人は1人と数える（2人）', r2.includes('終えた後に変わりました（2人）'), r2);
     await open('c=plain&snap=old');
     ok('out の無い古い控え・場代0＝変わった帯は出ない', !(await texts('.r-red')).join('|').includes('変わりました') && (await texts('.r-card')).length === 4, await texts('.r-red'));
+    await open('c=a&snap=wait'); // CUSTOM-B1b：止めの在った版が終えた控え（帯は終えた部屋で見る＝終えていない部屋は［対局終了］がそのまま終え直す）
+    ok('前の版の控え（not_yet）＝全部入りましたの帯・「undefined」を出さない', !!(await pg.$('#sAllIn')) && !(await pg.textContent('body')).includes('undefined'), await texts('.r-red'));
+    await open('c=a&snap=wait&open=1'); await pg.waitForFunction(() => !document.querySelector('#sAllIn') && document.querySelector('#sOut'), null, { timeout: SELF ? 4000 : 15000 }).catch(() => {});
+    same('終え直す＝払う額 1,000・500・合計 1,500', [!!(await pg.$('#sAllIn')), (await rows('sOut')).map((x) => x.slice(0, 2))], [false, [['山田', '1,000'], ['鈴木', '500'], ['合計', '1,500']]]);
     await open('c=a&open=1');
     const kept = await pg.waitForFunction(() => Object.values(localStorage).some((v) => /"out":\{"m1":1000,"m2":500\}/.test(v)), null, { timeout: SELF ? 4000 : 15000 }).then(() => true, () => false);
     ok('［対局終了］の控えに払う額が残る', kept);
-    noWait = false; await open('c=a'); noWait = true;
-    ok('止めの在る本物の lib＝まだ額を出さない', !(await pg.$('#sOut')) && !(await pg.$('.r-card-big')) && (await texts('.r-red')).length > 0, await texts('.r-red'));
-  } catch (e) { ok('途中で落ちた', false, String(e.message).split('\n')[0]); } finally { noWait = true; await ctx.close(); }
+  } catch (e) { ok('途中で落ちた', false, String(e.message).split('\n')[0]); } finally { await ctx.close(); }
   return { pass, fail, bad };
 }
 (async () => {

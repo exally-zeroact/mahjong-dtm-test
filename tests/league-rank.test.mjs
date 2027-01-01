@@ -85,12 +85,12 @@ async function run(L, quiet) {
     && a.skipped.some((s) => s.what === 'extras' && s.kind === 'chip' && s.table_id === 't4' && s.diff === 1)
     && !a.skipped.some((s) => s.table_id === 't5' || s.table_id === 't7'), J(a.skipped));
 
-  // 外へ払う種（場代＝sum0 false）の行は数えた物＝skipped に出さない・pt にも入れない（tableView の not_yet）
+  // 外へ払う種（場代＝sum0 false）の行は数えた物＝skipped に出さない・pt にも入れない
   const so = build();
   so.tables = so.tables.map((t) => (t.table_id === 't1' ? { ...t, rules: { ...t.rules, tane_custom: [{ id: 'ba', name: '場代', pt10: 10, sum0: false }] } } : t));
   so.extras.push({ ...so.extras.find((e) => e.table_id === 't1' && e.member_id === 'm1'), kind: 'c:ba', value: 3 });
   const o = L.leagueRank(so, { rank_by: 'pt', complete: true });
-  ok('外へ払う種の not_yet は skipped に出ない・pt に入らない（m1 230 のまま）', o.ok && o.skipped.length === 2 && by(o).m1.pt10 === 230, J(o.ok && [o.skipped, by(o).m1]));
+  ok('外へ払う種は skipped に出ない・pt に入らない（m1 230 のまま）', o.ok && o.skipped.length === 2 && by(o).m1.pt10 === 230, J(o.ok && [o.skipped, by(o).m1]));
 
   if (!quiet) console.log('■ 門');
   for (const c of [undefined, false, 'true', 1, null]) ok('complete ' + J(c) + ' → unloaded', J(L.leagueRank(st, { rank_by: 'pt', complete: c })) === J({ ok: false, err: 'unloaded' }));
@@ -192,8 +192,7 @@ if (!self) {
     ['取り消した卓を数える（全体）', "t.session_id === s.session_id && !t.voided", 't.session_id === s.session_id'],
     ['取り消した日を数える', "(st.sessions || []).filter((s) => !s.voided)", '(st.sessions || [])'],
     ['未入力を skipped に出さない', "if (m.what === undefined) skipped.push", 'if (false) skipped.push'],
-    ['合計違いの extras を skipped に出さない', "else if (m.why !== 'not_yet') skipped.push", 'else if (false) skipped.push'],
-    ['外へ払う種の not_yet も skipped に写す', "else if (m.why !== 'not_yet') skipped.push", 'else skipped.push'],
+    ['合計違いの extras を skipped に出さない', "else skipped.push({ ...at, what: 'extras'", "else if (false) skipped.push({ ...at, what: 'extras'"],
     ['unloaded の門を外す', 'if (complete !== true) return', 'if (false) return'],
     ['complete を見ず st.loaded だけで判じる', 'if (complete !== true) return', 'if (Array.isArray(st.loaded) && false) return'],
     ['同点を別の順位にする', 'cmp(live[i - 1], x) !== 0', 'true'],

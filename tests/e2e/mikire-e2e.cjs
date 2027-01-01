@@ -216,9 +216,6 @@ const srv = http.createServer(async (q, r) => {
   if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); r.end(); return; }
   const ext = path.extname(f);
   r.writeHead(200, { 'content-type': MT[ext] || 'application/octet-stream' });
-  if (CFG.outOn && u === '/lib/room-state.mjs') { // CUSTOM-B1a：札の止め（not_yet）を外す前に「払う額」の節を測る＝この状態だけ wait を false にして配る
-    const s = fs.readFileSync(f, 'utf8'), a = 'wait: x.sum0 === false && xs.some((e) => e.value !== 0)'; if (!s.includes(a)) throw new Error('not_yet の止めの字が無い'); r.end(s.replace(a, 'wait: false')); return;
-  }
   r.end(fs.readFileSync(f));
 });
 
@@ -686,7 +683,8 @@ const STATES = [
   { page: 'room', state: '4p-mine', db: () => { CFG.big = true; roomMine('r4m'); }, ls: () => lsRooms('r4m'), url: T('?room=r4m&view=1&sid=' + U(1) + '&tid=' + U(100) + '&from=hist&sk=x&hs=' + encodeURIComponent(MINE_HS.join(','))), ready: '#vRoom .r-mado .r-w-split', sweep: true }, // HOMEHIST-A：戦績から開いた対局の札
   { page: 'room', state: '4p-cust', db: () => { CFG.big = true; roomCust('r4c'); }, ls: () => lsRooms('r4c'), url: T('?room=r4c'), ready: roomReady }, // CUSTOM-A1：札の項目の行
   { page: 'room', state: '4p-cust-end', db: () => { CFG.big = true; roomCust('r4ce'); }, ls: () => lsRooms('r4ce'), url: T('?room=r4ce'), ready: roomReady, act: async (pg) => { await pg.click('#rEnd'); await pg.waitForSelector('.r-card .r-card-sub'); } }, // CUSTOM-A1：精算の内訳の行
-  { page: 'room', state: '4p-out-end', db: () => { CFG.big = true; CFG.outOn = true; roomOut('r4o'); }, ls: () => lsRooms('r4o'), url: T('?room=r4o'), ready: roomReady, act: async (pg) => { await pg.click('#rEnd'); await pg.waitForSelector('#sOut .r-out-sub'); } }, // CUSTOM-B1a：払う額の節
+  { page: 'room', state: '4p-out', db: () => { CFG.big = true; roomOut('r4oc'); }, ls: () => lsRooms('r4oc'), url: T('?room=r4oc'), ready: roomReady }, // CUSTOM-B1b：札の場代などの行
+  { page: 'room', state: '4p-out-end', db: () => { CFG.big = true; roomOut('r4o'); }, ls: () => lsRooms('r4o'), url: T('?room=r4o'), ready: roomReady, act: async (pg) => { await pg.click('#rEnd'); await pg.waitForSelector('#sOut .r-out-sub'); } }, // CUSTOM-B1a：払う額の節
   // リーグ
   { page: 'league', state: 'list', db: () => { leagueRoom('lg4', 4); leagueRoom('lg3', 3); }, ls: () => lsRooms('lg4', 'lg3'), url: 'league.html', ready: '#vList:not([hidden]) [data-lg], #vList:not([hidden]) .lg-row', sweep: true },
   { page: 'league', state: 'room-only', db: () => { leagueRoom('lg4', 4); }, ls: () => lsRooms('lg4'), url: 'league.html?room=lg4', ready: '#vList:not([hidden]) [data-lg], #vList:not([hidden]) .lg-row' },

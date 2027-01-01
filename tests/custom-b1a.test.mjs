@@ -1,5 +1,5 @@
 /* CUSTOM-B1a（定め v3）：場代など外へ払う項目（sum0:false）の「払う額」と枚のまとめ（seisan の out／outPt10NoRate・outList・outParts・控えの形）。期待値は全部手計算
- * 倉庫の前の止め（wait）はまだ外さない件なので、lib の写しで wait だけを false にした台で確かめる（★止めはいつも先に外し、壊しは別に当てる★）
+ * 止め（wait）は CUSTOM-B1b で外した＝本物の lib をそのまま見る
  * 使い方: node tests/custom-b1a.test.mjs ／ --self-test（写しを壊して赤になるか） */
 import { readFileSync, writeFileSync, mkdtempSync, readdirSync, copyFileSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -8,9 +8,8 @@ import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { defaultRules } from '../lib/rules.mjs';
 const here = dirname(fileURLToPath(import.meta.url)), LIB = join(here, '../lib');
-const WAIT = ['wait: x.sum0 === false && xs.some((e) => e.value !== 0)', 'wait: false'];
 const one1 = (s, [a, b]) => { if (s.split(a).length !== 2) throw new Error('目当てが lib に1つでない：' + a); return s.replace(a, () => b); };
-const copyLib = (dir, edit) => { for (const x of readdirSync(LIB)) if (x.endsWith('.mjs')) copyFileSync(join(LIB, x), join(dir, x)); writeFileSync(join(dir, 'room-state.mjs'), edit(one1(readFileSync(join(LIB, 'room-state.mjs'), 'utf8').replace(/\r\n/g, '\n'), WAIT))); };
+const copyLib = (dir, edit) => { for (const x of readdirSync(LIB)) if (x.endsWith('.mjs')) copyFileSync(join(LIB, x), join(dir, x)); writeFileSync(join(dir, 'room-state.mjs'), edit(readFileSync(join(LIB, 'room-state.mjs'), 'utf8').replace(/\r\n/g, '\n'))); };
 if (process.argv.includes('--self-test')) selfTest();
 const dir0 = mkdtempSync(join(tmpdir(), 'custb1a-'));
 const BR = process.env.CUSTB1A_BREAK ? JSON.parse(process.env.CUSTB1A_BREAK) : null;
@@ -69,7 +68,7 @@ ok('場代が無い＝払う額も枚も空', eq(plain.s.out, {}) && eq(plain.s.
 { const C = { ten: {}, pay: [] };
   ok('控えの形：鍵なし・数の object は通る／字・配列は通さない', snapContentOk(C) && snapContentOk({ ...C, out: { m1: 1000 }, outPt10NoRate: {} }) && !snapContentOk({ ...C, out: { m1: '1000' } }) && !snapContentOk({ ...C, outPt10NoRate: [] }) && !snapContentOk({ ...C, out: null })); }
 { const src = readFileSync(join(LIB, 'room-state.mjs'), 'utf8');
-  ok('この件では止めを外していない（本物の lib に wait が在る）', src.includes(WAIT[0])); }
+  ok('止め（wait・not_yet）は lib に残っていない', !/custWait|not_yet/.test(src)); }
 
 console.log('\ncustom-b1a: ' + p + '/' + (p + f));
 console.log(p + ' passed, ' + f + ' failed');

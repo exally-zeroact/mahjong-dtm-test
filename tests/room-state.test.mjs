@@ -108,21 +108,21 @@ console.log('■ 範囲の端の表（tests/fixtures/write-cases.json＝倉庫�
   // tableView：c: の行で落ちない・missing の順と形（1つの種に1件・ng を先）・dim・tane_custom に無い id は数えない
   const tv = (ops) => { let st2 = base('cust'); if (ops.length) { const s2 = applyOps(st2, ops, { now: '2026-11-20T12:00:00Z' }); if (!s2.ok) return null; st2 = s2.state; } st2.extras.push(...(ops.extraRaw || [])); return tableView(st2, 't1'); };
   const v0 = tv([]);
-  ok('2c-3b：c: の行が無い卓は今まで通り（missing は半荘だけ・dim なし・cust は2種）', v0 && v0.extrasOk && !v0.custWait && v0.cust.length === 2 && v0.windows.every((w) => !w.dim) && !v0.missing.some((m) => m.what));
+  ok('2c-3b：c: の行が無い卓は今まで通り（missing は半荘だけ・dim なし・cust は2種）', v0 && v0.extrasOk && v0.cust.length === 2 && v0.windows.every((w) => !w.dim) && !v0.missing.some((m) => m.what));
   const v1 = tv([{ op: 'extra_add', table_id: 't1', member_id: 'm1', kind: 'c:ko', add: 3 }, { op: 'extra_add', table_id: 't1', member_id: 'm2', kind: 'c:ba', add: 2 }, { op: 'extra_add', table_id: 't1', member_id: 'm2', kind: 'chip', add: 1 }]);
-  ok('2c-3b：c:ko 合計3（ng）と c:ba（外へ払う・行あり）→ missing は chip → c:ko(diff 3) → c:ba(not_yet)・extrasOk false・dim',
-    v1 && !v1.extrasOk && v1.custWait && J(v1.missing.filter((m) => m.what)) === J([{ what: 'chip', diff: 1 }, { what: 'c:ko', name: 'コイン', diff: 3 }, { what: 'c:ba', name: '場代', why: 'not_yet' }]) && v1.windows.every((w) => w.dim), J(v1 && v1.missing));
+  ok('2c-3b：c:ko 合計3（ng）と c:ba（外へ払う・行あり）→ missing は chip → c:ko(diff 3) だけ（場代は止めない＝CUSTOM-B1b）・extrasOk false・dim',
+    v1 && !v1.extrasOk && J(v1.missing.filter((m) => m.what)) === J([{ what: 'chip', diff: 1 }, { what: 'c:ko', name: 'コイン', diff: 3 }]) && v1.windows.every((w) => w.dim), J(v1 && v1.missing));
   const v1b = tv([{ op: 'extra_add', table_id: 't1', member_id: 'm1', kind: 'c:ko', add: 3 }]);
   ok('2c-3b：c:ko だけ合わない（chip・shugi は合う）→ extrasOk false（倉庫の extra_state ng）・missing は c:ko の1件', v1b && !v1b.extrasOk && J(v1b.missing.filter((m) => m.what)) === J([{ what: 'c:ko', name: 'コイン', diff: 3 }]), J(v1b && v1b.missing));
   const v2 = tv([{ op: 'extra_add', table_id: 't1', member_id: 'm1', kind: 'c:ko', add: 3 }, { op: 'extra_add', table_id: 't1', member_id: 'm2', kind: 'c:ko', add: -3 }]);
-  ok('③-2：合計0の種が合っていれば数える（missing 無し・extrasOk・dim なし・m1 custPt10 +15・m2 −15）', v2 && v2.extrasOk && !v2.custWait && !v2.missing.some((m) => m.what) && v2.windows.every((w) => !w.dim) && v2.windows.find((w) => w.member_id === 'm1').custPt10 === 15 && v2.windows.find((w) => w.member_id === 'm2').custPt10 === -15, J(v2 && v2.missing));
+  ok('③-2：合計0の種が合っていれば数える（missing 無し・extrasOk・dim なし・m1 custPt10 +15・m2 −15）', v2 && v2.extrasOk && !v2.missing.some((m) => m.what) && v2.windows.every((w) => !w.dim) && v2.windows.find((w) => w.member_id === 'm1').custPt10 === 15 && v2.windows.find((w) => w.member_id === 'm2').custPt10 === -15, J(v2 && v2.missing));
   const v3 = tv(Object.assign([], { extraRaw: [{ table_id: 't1', member_id: 'm5', kind: 'c:qq', value: 4, version: 1 }] }));
   ok('2c-3b：tane_custom に無い c:qq の行は数えない（missing 無し・人にも入れない・dim なし）', v3 && v3.extrasOk && !v3.missing.some((m) => m.what) && !v3.people.some((p) => p.member_id === 'm5') && v3.windows.every((w) => !w.dim), J(v3 && v3.missing));
   const v4 = tv(Object.assign([], { extraRaw: [{ table_id: 't1', member_id: 'm5', kind: 'c:ba', value: 1, version: 1 }] }));
-  ok('2c-3b：数える c: の 0 でない行の人（席にいない m5）は人に入る', v4 && v4.people.some((p) => p.member_id === 'm5') && v4.missing.some((m) => m.what === 'c:ba'));
+  ok('2c-3b：数える c: の 0 でない行の人（席にいない m5）は人に入る', v4 && v4.people.some((p) => p.member_id === 'm5') && !v4.missing.some((m) => m.what) && v4.windows.every((w) => !w.dim), J(v4 && v4.missing));
   const sx = applyOps(base('cust'), [{ op: 'extra_add', table_id: 't1', member_id: 'm1', kind: 'c:ba', add: 2 }]).state;
   const ss = sessionSeisan(sx, 's1');
-  ok('2c-3b：開催の精算の missing に c: の項目が上がる（＝画面は partial で額を出さない）', ss.ok && ss.missing.some((m) => m.what === 'c:ba' && m.why === 'not_yet' && m.table === 1), J(ss.missing));
+  ok('CUSTOM-B1b：場代の行は精算を止めない（missing に出ない）・払う額 m1 2枚 だけ', ss.ok && !ss.missing.some((m) => m.what) && Object.keys(ss.out).length === 1 && ss.out.m1 > 0, J([ss.missing, ss.out]));
 }
 
 console.log('■ 名簿');
@@ -796,7 +796,7 @@ console.log('■ ③-2 やきとり（extras の yaki）・合計0の自由な�
   ok('窓：半荘の pt は同じ・yaki は 0（m1 yaki 0・yakiPt10 0・yakiBig 0）・used.yaki false', ['m1', 'm2', 'm3', 'm4'].every(d) && W(v, 'm1').yaki === 0 && W(v, 'm1').yakiPt10 === 0 && W(v, 'm1').yakiBig === 0 && v.used.yaki === false, J(W(v, 'm1')));
   ok('窓：pt10＝半荘＋コイン（m1 ±0・m2 +15・m3 −15・m4 ±0）・場代は入らない', W(v, 'm1').pt10 === W(p0, 'm1').pt10 && W(v, 'm2').pt10 === W(p0, 'm2').pt10 + 15 && W(v, 'm3').pt10 === W(p0, 'm3').pt10 - 15 && W(v, 'm4').pt10 === W(p0, 'm4').pt10);
   ok('窓：out10（m1 10・m2 20・席に居ない m5 10＝人に出る）・outBig は点（m2 200）・0 の行の m6 は出ない', W(v, 'm1').out10 === 10 && W(v, 'm2').out10 === 20 && !!W(v, 'm5') && W(v, 'm5').out10 === 10 && W(v, 'm2').outBig === 200 && !W(v, 'm6'));
-  ok('★場代の行が在る間は今まで通り not_yet で止める（画面の「払う額」欄まで・v2.1 止め2）★＝custWait・dim・missing は c:ba の1件だけ', v.custWait && v.extrasOk && v.windows.every((w) => w.dim) && J(v.missing.filter((m) => m.what)) === J([{ what: 'c:ba', name: '場代', why: 'not_yet' }]), J(v.missing));
+  ok('★CUSTOM-B1b：場代の行が在っても止めない★＝extrasOk・dim なし・missing に c:ba なし', v.extrasOk && v.windows.every((w) => !w.dim) && !v.missing.some((m) => m.what), J(v.missing));
   const s = sessionSeisan(st, 's1');
   ok('開催の精算：ten は半荘＋コインの点（m1 ±0・m2 +150・m3 −150・m4 ±0）・合計0', s.ok && s.ten.m1 === s0.ten.m1 && s.ten.m2 === s0.ten.m2 + 150 && s.ten.m3 === s0.ten.m3 - 150 && s.ten.m4 === s0.ten.m4 && Object.values(s.ten).reduce((a, b) => a + b, 0) === 0, J(s.ten));
   ok('開催の精算：out は場代の点（m1 100・m2 200・m5 100）・ten／pay に m5 は居ない', s.ok && J(s.out) === J({ m1: 100, m2: 200, m5: 100 }) && !('m5' in s.ten) && !s.pay.some((x) => x.from === 'm5' || x.to === 'm5'), J(s.out));
