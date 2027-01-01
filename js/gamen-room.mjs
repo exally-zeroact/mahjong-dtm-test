@@ -3683,7 +3683,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
           for (const c of d.cust) { const x = c.by[m]; if (x && (x.n || x.pt10)) parts.push(c.name + ' ' + fmtCnt(x.n) + '枚 ' + fmtPt(x.pt10)); } // CUSTOM-A1：これが無いと内訳の和が計と合わない
           if (b.mochi10) parts.push('対局前の得点 ' + fmtPt(b.mochi10)); // mochi §6-6：kei と内訳の和を合わせる
           const total10 = b.han + b.chip10 + b.shugi10 + b.yaki10 + (b.tobi10 || 0) + b.cust10 + (b.mochi10 || 0); // lib の kei と同じ足し方（E1：飛び賞は半荘の pt に入る・昔の種 tobi の行は0）
-          h += head + '<div class="r-card-sub">' + parts.map(esc).join('　') + '</div><div class="r-card-kei">計 ' + (Object.keys(b.kei).length ? keiText(b.kei) : fmtPt(total10) + 'pt') + '</div></div>';
+          h += head + '<div class="r-card-sub">' + parts.map((x) => '<span>' + esc(x) + '</span>').join('') + '</div><div class="r-card-kei">計 ' + (Object.keys(b.kei).length ? keiText(b.kei) : fmtPt(total10) + 'pt') + '</div></div>';
         }
       }
       const nr = Object.entries((viewSnap ? last.content.pt10NoRate : s.pt10NoRate) || {}); // w2a：終えた時のまま見る間は控えの pt
