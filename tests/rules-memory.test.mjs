@@ -62,6 +62,8 @@ console.log('■ A20 §1-7 途中で人数を押す（swapPlayers）');
   ok('覚え無し→3人：35000／40000・15/0/−15・赤 2・北 nuki（既定）・レート 50 のまま', b.start_pts === 35000 && b.return_pts === 40000 && J(b.uma) === J([15, 0, -15]) && b.aka === 2 && b.kita === 'nuki' && b.rate === 50, J(b));
   const c = swapPlayers(cur, 3, 'bad');
   ok('覚えが読めない→3人：既定（覚え無しと同じ値）', J(c) === J(b));
+  const tn = [{ id: 'x1', name: 'リーチ代', pt10: 10, sum0: true }], t3 = swapPlayers({ ...cur, tane_custom: tn }, 3, { ...M3, tane_custom: [] }), t4 = swapPlayers(t3, 4, null);
+  ok('CUSTOM-A2［人を替える］で 4→3→4人にしても自由な項目は今の卓のまま（覚えの項目に替わらない）', J(t3.tane_custom) === J(tn) && J(t4.tane_custom) === J(tn), J([t3.tane_custom, t4.tane_custom]));
   ok('今の卓の rules は変えない', JSON.stringify(cur) === keep);
   const d = swapPlayers(b, 4, null);
   ok('3→4（覚え無し）：25000／30000・20/10/−10/−20・赤 3・北 none・レート 50', d.players === 4 && d.start_pts === 25000 && d.return_pts === 30000 && J(d.uma) === J([20, 10, -10, -20]) && d.aka === 3 && d.kita === 'none' && d.rate === 50, J(d));

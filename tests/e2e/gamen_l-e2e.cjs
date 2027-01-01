@@ -746,6 +746,27 @@ async function run(br, port) {
       ok('L8d 読み直した後の欄は同じ名', (await D.pg.inputValue('#fName')) === '金曜リーグ', await D.pg.inputValue('#fName'));
       await D.pg.click('#fGo'); await toT(D.pg);
       ok('L8d 押し直し＝部屋は1つのまま・リーグ1つ・部屋を作るは1回', made().length === 1 && made()[0][1].leagues.length === 1 && rc('A8d').length === 1, [made().length, rc('A8d').length]);
+      // (d2) CUSTOM-A2 の9：送りが切れた後は、送り直す中身（印）をルールの欄に見るだけで出す → はっきり断られたら打てる形に戻る
+      DB.clear(); ROOMOPS.clear();
+      const DR = await device('A8r', 'u9');
+      const fr = async () => ({ box: await DR.pg.$$eval('#fRules [data-tn], #fRules [data-tadd], #fRules input.box', (a) => a.length), t: ((await txt(DR.pg, '#fRules')) || '').replace(/\s+/g, '') });
+      const lc = () => LOG.filter((x) => x.dev === 'A8r' && x.fn === 'mj_write' && x.ops.length === 1 && x.ops[0].op === 'league_create');
+      ctl('A8r').forceWrite.push({ ok: false, err: 'net' });
+      await goHome(DR.pg); await make(DR.pg, '項目リーグ'); await DR.pg.click('#fRules [data-tadd]'); await DR.pg.click('#fGo');
+      await waitFor(async () => (await fmsg(DR.pg)).length > 0, 5000);
+      ok('L8r 項目の名前が空＝どの行かを言って送らない', (await fmsg(DR.pg)) === '1つ目の項目の名前を入れてください。' && lc().length === 0 && rc('A8r').length === 0, [await fmsg(DR.pg), lc().length, rc('A8r').length]);
+      await DR.pg.fill('#fRules [data-tn="0"]', 'リーチ代'); await DR.pg.click('#fGo');
+      await waitFor(async () => lc().length === 1 && (await fr()).box === 0, 5000);
+      const r1 = await fr();
+      ok('L8r 送りが切れた＝ルールの欄は見るだけ・送る中身のリーチ代 1.0pt が見える', r1.box === 0 && r1.t.includes('リーチ代1枚＝1.0pt') && lc().length === 1, [r1, lc().length]);
+      await DR.pg.reload(); await DR.pg.waitForSelector('#vList #lAdd'); await DR.pg.click('#lAdd'); await DR.pg.waitForSelector('#vForm:not([hidden]) #fGo');
+      const r2 = await fr();
+      ok('L8r 開き直しても見るだけ・同じ中身', r2.box === 0 && r2.t.includes('リーチ代1枚＝1.0pt'), r2);
+      ctl('A8r').forceWrite.push({ ok: false, err: 'mj_role', need: 'owner_or_sole_L' });
+      await DR.pg.click('#fGo'); await waitFor(async () => lc().length === 2 && (await fr()).box > 0, 5000);
+      const two = lc(), nm2 = await DR.pg.$$eval('#fRules [data-tn]', (a) => a.map((x) => x.value));
+      ok('L8r 送り直しは1回目と同じ中身', two.length === 2 && JSON.stringify(two[0].ops) === JSON.stringify(two[1].ops) && two[0].ops[0].rules.tane_custom.length === 1 && two[0].ops[0].rules.tane_custom[0].name === 'リーチ代', two.map((x) => x.ops[0].rules && x.ops[0].rules.tane_custom));
+      ok('L8r 断られたら同じ中身のまま打てる形に戻る', JSON.stringify(nm2) === '["リーチ代"]', nm2);
       // (e) 名＋パスの重なり＝新しい token で1回だけ作り直す／(f) URL の重なり＝作り直さない
       DB.clear(); ROOMOPS.clear();
       const E = await device('A8e', 'u9');
@@ -811,6 +832,9 @@ const MUT = [
   { file: G, from: ", url_token: nr.token } }, uid);", to: " } });", name: 'LGNOROOM 隠れた部屋に url_token を送らない（L8）', only: 'L8' },
   { file: G, from: "if (!again && e === 'dup' && (res.what || res.at) === 'name_pass')", to: "if (!again && e === 'dup')", name: 'LGNOROOM URL の重なりでも作り直す（L8）', only: 'L8' },
   { file: G, from: "  f.busy = true; f.msg = null; renderFormMsg();\n  const lop", to: "  f.msg = null; renderFormMsg();\n  const lop", name: 'LGNOROOM 2度押しで部屋を2回送る（L8）', only: 'L8' },
+  { file: G, from: "mountFormRules(op ? op.rules : form.ctl.full(), !!op);", to: "void op;", name: 'CUSTOM-A2 送りが切れた後もルールを打てるまま（L8r）', only: 'L8' },
+  { file: G, from: "mountFormRules(v.rules, !!pendingCreate());", to: "mountFormRules(defaultRules(4), !!pendingCreate());", name: 'CUSTOM-A2 開き直した欄に送る中身を出さない（L8r）', only: 'L8' },
+  { file: G, from: "  if (te) return { err: te };", to: "", name: 'CUSTOM-A2 リーグ作りの項目の字を外す（L8r）', only: 'L8' },
   { file: G, from: "  openCreate(null);\n}\n\n/* ── 作る頁", to: "  openCreate(order[0] || null);\n}\n\n/* ── 作る頁", name: 'LGNOROOM v5 ホームの［＋ リーグ］で今の部屋を使う（L8j）', only: 'L8' },
   { file: G, from: "  openCreate(null);\n}\n\n/* ── 作る頁", to: "  openCreate(only || null);\n}\n\n/* ── 作る頁", name: 'LGNOROOM v5 部屋の画面からの［＋ リーグ］でその部屋を使う（L8g）', only: 'L8' },
   { file: G, from: "  if (nr) { openCreate(nr.rid || null); return; }", to: "  if (nr) { openCreate(null); return; }", name: 'LGNOROOM 読み直した後にできた部屋を使わない（L8）', only: 'L8' },

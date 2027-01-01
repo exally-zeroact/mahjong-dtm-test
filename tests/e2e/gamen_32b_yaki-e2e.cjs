@@ -13,6 +13,7 @@ import { defaultRules } from '/lib/rules.mjs';
 const p = new URLSearchParams(location.search);
 const R = { ...defaultRules(4), rate: 50, chip_pt10: null, shugi_pt10: null, yakitori: p.get('y') === '1', yakitori_pt: Number(p.get('pt') || 0) };
 if (p.get('mode') === 'rules') { window.ctl = mountRules(document.getElementById('rr'), { rules: { ...R, ...(p.get('hid') === '1' ? { aka: 1, tenpai_ryo: 2000, atozuke: false, tane_custom: [{ id: 'a1', name: '一発', pt10: 5, sum0: true }] } : {}) } }); }
+else if (p.get('mode') === 'cust') { const M4 = { ...defaultRules(4), rate: 200, tane_custom: [...(p.get('out') === '1' ? [{ id: 'ba', name: '場代', pt10: 10, sum0: false }] : []), { id: 'a1', name: '一発', pt10: 5, sum0: true }] }; window.ctl = mountRules(document.getElementById('rr'), { rules: JSON.parse(JSON.stringify(M4)), memory: { 3: null, 4: M4 }, custEdit: true }); }
 else if (p.get('mode') === 'mem') { const M4 = { ...defaultRules(4), rate: 200, chip_pt10: 20, aka: 0, tane_custom: [{ id: 'a1', name: '一発', pt10: 5, sum0: true }] }; window.ctl = mountRules(document.getElementById('rr'), { rules: JSON.parse(JSON.stringify(M4)), memory: { 3: null, 4: M4 } }); }
 else {
   let st = emptyState(); st.rules = R;
@@ -114,6 +115,60 @@ async function run(br, port) {
     await pg.click('[data-players="3"]'); r = await pg.evaluate(() => window.ctl.read());
     ok('P-d 3人に替える＝aka は3人の既定 2・kita nuki・tenpai_ryo 2000 と tane_custom はそのまま', r.players === 3 && r.aka === 2 && r.kita === 'nuki' && r.tenpai_ryo === 2000 && Array.isArray(r.tane_custom) && r.tane_custom.length === 1 && r.start_pts === 35000, JSON.stringify([r.players, r.aka, r.kita, r.tenpai_ryo, r.start_pts]));
     await ctx.close(); }
+  // 7. CUSTOM-A2（定め v4 の網 i）：自由に作れる項目。打った直後に★本物の釦★へ直に移る（欄の外を1度押さない）
+  { const tane = (pg) => pg.evaluate(() => (window.ctl.read().tane_custom || []).map((x) => [x.id, x.name, x.pt10, x.sum0]));
+    const names = (pg) => pg.$$eval('[data-tn]', (a) => a.map((x) => x.value));
+    { const { pg, ctx } = await open('mode=cust');
+      await pg.fill('[data-tn="0"]', 'リーチ代'); await pg.click('[data-tadd]'); let t = await tane(pg);
+      ok('A2 名前を打って［＋ 項目を足す］へ直に＝名前が残る・id は同じ・足した行は空と 1.0pt', t.length === 2 && t[0][0] === 'a1' && t[0][1] === 'リーチ代' && t[0][2] === 5 && /^[a-z0-9]{8}$/.test(t[1][0]) && t[1][1] === '' && t[1][2] === 10 && t[1][3] === true, JSON.stringify(t));
+      ok('A2 足した行の名前の箱へ移る', (await pg.evaluate(() => document.activeElement && document.activeElement.getAttribute('data-tn'))) === '1');
+      const id1 = t[1] && t[1][0];
+      await kpPut(pg, '[data-tp="1"]', '2.5'); await pg.fill('[data-tn="1"]', '役満'); await pg.click('[data-tdel="0"]'); t = await tane(pg);
+      ok('A2 名前を打って別の行の［消す］へ直に＝押した行だけ消える・役満 2.5pt が残る', t.length === 1 && t[0][0] === id1 && t[0][1] === '役満' && t[0][2] === 25, JSON.stringify(t));
+      await pg.fill('[data-tn="0"]', '鳴き'); await pg.click('[data-players="3"]'); t = await tane(pg);
+      ok('A2 名前を打って［3人］へ直に＝手で足した項目が残る', t.length === 1 && t[0][0] === id1 && t[0][1] === '鳴き' && t[0][2] === 25, JSON.stringify(t));
+      await pg.click('[data-players="4"]'); t = await tane(pg);
+      ok('A2［4人］に戻しても手で直した項目のまま（4人の覚えに替わらない）', t.length === 1 && t[0][0] === id1 && t[0][1] === '鳴き', JSON.stringify(t));
+      await ctx.close(); }
+    { const { pg, ctx } = await open('mode=cust');
+      await pg.click('[data-players="3"]'); const t3 = await tane(pg); await pg.click('[data-players="4"]'); const t4 = await tane(pg);
+      ok('A2 手を触れていない項目＝［3人］は覚え無しで項目なし・［4人］で覚えの一発', t3.length === 0 && t4.length === 1 && t4[0][0] === 'a1' && t4[0][1] === '一発', JSON.stringify([t3, t4]));
+      await ctx.close(); }
+    { const { pg, ctx } = await open('mode=cust');
+      await pg.fill('[data-tn="0"]', '<!--'); await pg.click('[data-tadd]'); await pg.fill('[data-tn="1"]', 'a"b'); await pg.click('[data-tadd]');
+      const n = await names(pg), lab = await pg.$$eval('[data-tdel]', (a) => a.map((x) => x.getAttribute('aria-label')));
+      ok('A2 名前の「<!--」「a"b」が描き直しても字のまま', JSON.stringify(n) === JSON.stringify(['<!--', 'a"b', '']) && lab[0] === '<!--を消す' && lab[1] === 'a"bを消す', JSON.stringify([n, lab]));
+      await kpPut(pg, '[data-tp="0"]', ''); await pg.click('[data-tadd]'); const pv = await pg.inputValue('[data-tp="0"]'), t = await tane(pg);
+      ok('A2 空の pt は描き直しても空のまま（0.0・NaN を出さない）', pv === '' && !!t[0] && t[0][2] === null, JSON.stringify([pv, t]));
+      await pg.click('[data-tadd]');
+      const n5 = (await names(pg)).length, add5 = await pg.$$eval('[data-tadd]', (a) => a.length);
+      await pg.click('[data-tdel="4"]'); const n4 = (await names(pg)).length, add4 = await pg.$$eval('[data-tadd]', (a) => a.length);
+      ok('A2 5つで［＋］が消え、1つ消すと戻る', n5 === 5 && add5 === 0 && n4 === 4 && add4 === 1, JSON.stringify([n5, add5, n4, add4]));
+      await ctx.close(); }
+    { const { pg, ctx } = await open('mode=cust&out=1');
+      const n = await names(pg); await pg.click('[data-tadd]'); await pg.click('[data-tdel="1"]'); const t = await tane(pg);
+      ok('A2 合計0でない項目は箱に出さず、足しても消してもそのまま写す', JSON.stringify(n) === '["一発"]' && t.length === 2 && JSON.stringify(t[0]) === '["ba","場代",10,false]' && t[1][1] === '', JSON.stringify([n, t]));
+      await ctx.close(); }
+    { const { pg, ctx } = await open('y=0&pt=0&mode=mem');
+      const c = await pg.$$eval('[data-tn],[data-tp],[data-tadd],[data-tdel]', (a) => a.length), s = await txt(pg, '#rr');
+      ok('A2 custEdit を渡さない画面（作った後）＝箱も釦も無く「一発 1枚 ＝ 0.5 pt」だけ', c === 0 && s.replace(/\s+/g, '').includes('一発1枚＝0.5pt'), String(c));
+      await ctx.close(); }
+  }
+  // 7b. 対局を作る画面：項目の誤りは字を出して送らない／直せば送る
+  { const ctx = await br.newContext({ viewport: { width: 390, height: 844 } }); const pg = await ctx.newPage(); pg.setDefaultTimeout(SELF ? 4000 : 30000);
+    await pg.goto(`http://127.0.0.1:${port}/taikyoku.html`); await pg.waitForSelector('#cName', { state: 'visible' });
+    await pg.fill('#cName', '試しの会'); await pg.fill('#cPass', '1234'); await pg.click('#goRules');
+    const made = () => pg.evaluate(() => (window.__rpc || []).filter((x) => x.fn === 'mj_room_create').map((x) => x.args.p_rules.tane_custom));
+    await pg.click('#cRules [data-tadd]'); await pg.click('#btnCreate'); await pg.waitForTimeout(300);
+    const e1 = await txt(pg, '#cErr'), m1 = await made();
+    ok('A2 作る門：名前が空＝どの行かを言って送らない', e1 === '1つ目の項目の名前を入れてください。' && m1.length === 0, JSON.stringify([e1, m1]));
+    await pg.fill('#cRules [data-tn="0"]', 'チップ'); await pg.click('#btnCreate'); await pg.waitForTimeout(300);
+    const e2 = await txt(pg, '#cErr'), m2 = await made();
+    ok('A2 作る門：「チップ」は項目の名前に使えない', e2 === '「チップ」は項目の名前に使えません。' && m2.length === 0, JSON.stringify([e2, m2]));
+    await pg.fill('#cRules [data-tn="0"]', 'リーチ代'); await pg.click('#btnCreate'); await pg.waitForFunction(() => (window.__rpc || []).some((x) => x.fn === 'mj_room_create')).catch(() => {});
+    const m3 = await made(), x = m3.length === 1 && m3[0] && m3[0][0];
+    ok('A2 直して作る＝リーチ代 1.0pt 合計0 が送られる', !!x && m3[0].length === 1 && /^[a-z0-9]{8}$/.test(x.id) && x.name === 'リーチ代' && x.pt10 === 10 && x.sum0 === true, JSON.stringify(m3));
+    await ctx.close(); }
   // 5. 作る時の門（gamen-taikyoku doCreate）＝on・pt 0 は倉庫へ送らない／on・7 は yakitori true・7 で送る
   { const ctx = await br.newContext({ viewport: { width: 390, height: 844 } }); const pg = await ctx.newPage(); pg.setDefaultTimeout(SELF ? 4000 : 30000);
     await pg.goto(`http://127.0.0.1:${port}/taikyoku.html`); await pg.waitForSelector('#cName', { state: 'visible' });
@@ -164,6 +219,15 @@ async function run(br, port) {
     ['3q 覚えの無い人数へ替えても前の覚えを持ち越す（前の形）', 'js/gamen-rules.mjs', "          else if (memory && typeof memory === 'object') { for", "          else if (false) { for"],
     ['P-c 箱を広げない', 'js/kenban.mjs', "  x.style.width = n > 6 ? 'calc(' + n + 'ch + 18px)' : '';", "  x.style.width = '';"],
     ['P-c 鍵盤を6桁に戻す', 'js/gamen-rules.mjs', 'const KP_MAX = { rRate: 10, rStart: 10, rReturn: 10,', 'const KP_MAX = { rRate: 6, rStart: 6, rReturn: 6,'],
+    ['A2 custEdit の既定を true にする（作った後の画面で直せてしまう）', 'js/gamen-rules.mjs', 'sp, custEdit = false })', 'sp, custEdit = true })'],
+    ['A2 名前の箱から出た時に描き直す（押した釦が消えて効かない）', 'js/gamen-rules.mjs', "    wireKeypad(el, { boxes: () => [...el.querySelectorAll('input.box')], spec: kpSpec", "    el.onfocusout = (e) => { if (e.target.dataset.tn !== undefined && !el._b) { el._b = 1; readBoxes(); render(); el._b = 0; } };\n    wireKeypad(el, { boxes: () => [...el.querySelectorAll('input.box')], spec: kpSpec"],
+    ['A2 打った名前を写さずに描く', 'js/gamen-rules.mjs', 'items()[Number(x.dataset.tn)].name = btrim(x.value);', 'void 0;'],
+    ['A2 人数を替えると手で足した項目を捨てる', 'js/gamen-rules.mjs', 'if (touched) r.tane_custom = JSON.parse(mine);', 'if (false) r.tane_custom = JSON.parse(mine);'],
+    ['A2 名前を直すと id を作り直す', 'js/gamen-rules.mjs', 'items()[Number(x.dataset.tn)].name = btrim(x.value);', 'Object.assign(items()[Number(x.dataset.tn)], { name: btrim(x.value), id: newId() });'],
+    ['A2 名前の箱の esc を外す', 'js/gamen-rules.mjs', `value="' + esc(x.name) + '" placeholder`, `value="' + x.name + '" placeholder`],
+    ['A2［消す］で合計0でない項目も落とす', 'js/gamen-rules.mjs', 'items().filter((_, i) => i !== Number(b.dataset.tdel))', 'items().filter((x, i) => x.sum0 !== false && i !== Number(b.dataset.tdel))'],
+    ['A2 作る門の項目の字を外す', 'js/gamen-taikyoku.mjs', "if (te) { $('cErr').textContent = te; return; }", ''],
+    ['A2 対局を作る画面に custEdit を渡さない', 'js/gamen-taikyoku.mjs', 'readOnly: false, custEdit: true, memory', 'readOnly: false, memory'],
     ['KPSP 作る頁の外の空きを外す（中の空き＝釦より上に戻る）', 'taikyoku.html', '<div class="kp-sp" id="cKpSp" hidden></div>', ''],
     ['KPSP 外の空きを使わない（空きが無くなる）', 'js/kenban.mjs', "sp = spOut || host.querySelector('.kp-sp');", "sp = host.querySelector('.kp-sp');"],
   ];
