@@ -204,6 +204,7 @@ html.mj-swband-on .nm-gate { padding-bottom: calc(16px + var(--mj-swband-h)); }
 .li:last-child { border-bottom: 0; }
 .li-v { display: inline-flex; align-items: center; gap: 6px; color: var(--c-ji-usui); font-variant-numeric: tabular-nums; }
 .li-sub { padding-left: 28px; font-size: 14px; }
+.li > .r-out-sub { flex: 1 0 100%; min-width: 0; padding-bottom: 8px; font-size: 12px; color: var(--c-ji-usui); overflow-wrap: anywhere; } /* CUSTOM-B1a：払う額の行の下の段（場代 2枚） */
 .li-ya { color: var(--c-ji-usui); }
 .r-pay { display: grid; grid-template-columns: 70px 1fr auto; min-height: 48px; font-size: 16px; }
 .r-pay-n { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }

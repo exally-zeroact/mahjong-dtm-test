@@ -150,7 +150,7 @@ async function run(br, port) {
     ['changed に pt を入れない', 'js/gamen-room.mjs', ': chWho.length > 0);', ': tenCh.length > 0);'],
     ['終えた時のまま見るで今の pt を出す', 'js/gamen-room.mjs', '(viewSnap ? last.content.pt10NoRate : s.pt10NoRate)', '(s.pt10NoRate)'],
     ['読めない控えを控えとして描く（YOMERU-ALL §3）', 'js/gamen-room.mjs', 'const last = ended || R_ || !(snap && snapContentOk(snap.content)) ? null : snap;', 'const last = ended || R_ ? null : snap;'],
-    ['人を重ねて数える', 'js/gamen-room.mjs', 'tenCh.concat(ptCh.filter((m) => !tenCh.includes(m)))', 'tenCh.concat(ptCh)'],
+    ['人を重ねて数える', 'js/gamen-room.mjs', '[...new Set([...tenCh, ...ptCh, ...outCh, ...outPtCh])]', '[...tenCh, ...ptCh, ...outCh, ...outPtCh]'],
   ];
   let red = 0;
   for (const [nm, file, from, to] of W) {

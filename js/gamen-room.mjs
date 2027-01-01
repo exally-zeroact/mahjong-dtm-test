@@ -31,7 +31,7 @@
  *   入力・人を選ぶは開いた時の table_id に結ぶ（保存はその卓へ）・± のまとめの鍵は 卓|人|種（流す時もその卓へ）。
  * L でない入の1回目（§3 止め1）：リーグの日で L でない人は、半荘0本の卓でも table_seats を送らない（席は hanchan_start の seats だけ）。
  */
-import { snapContentOk, emptyState, applyOps, tableView, chainView, tableChain, leagueDayWindows, colOrder, needOf, WHO, sessionSeisan, sessionBreakdown, leagueSeisan, leagueBreakdown, custList, tenChanged, tableRate, rateModeOf, checkEntry, pickSession, sessionSig, migrateState, readArgs, sessionOfRef, roomGate, gateText, orderIdx, canon, tobiUsed, bustedSeats, yakiUsed, yakiR, yakiV, OPS_MAX, CELL_MAX, LOST_MAX, sameKey } from '../lib/room-state.mjs';
+import { snapContentOk, emptyState, applyOps, tableView, chainView, tableChain, leagueDayWindows, colOrder, needOf, WHO, sessionSeisan, sessionBreakdown, leagueSeisan, leagueBreakdown, custList, outList, tenChanged, tableRate, rateModeOf, checkEntry, pickSession, sessionSig, migrateState, readArgs, sessionOfRef, roomGate, gateText, orderIdx, canon, tobiUsed, bustedSeats, yakiUsed, yakiR, yakiV, OPS_MAX, CELL_MAX, LOST_MAX, sameKey } from '../lib/room-state.mjs';
 import { histBack } from './appbar.mjs'; // HOMEHIST-B §3
 import { heldInfo, outboxStep, retryDelay, holdHead, dropHead, canSend, heldClosed, aizuSendV, aizuReadV, AIZU_GAP_MS, unholdBusy, heldAny, stripOldHuman } from '../lib/outbox.mjs';
 import { fromMarks, marksFromOrder, sameTie, tapMark, labels } from '../lib/kamicha.mjs';
@@ -3618,7 +3618,8 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
     if (partial) viewSnap = false; // 終えた時の額を見る道も無い（N2）
     const tenCh = last && !partial ? tenChanged(last.content.ten, s.ten) : []; // 鍵を合わせて比べる（S2 v1.1 止め2）
     const ptCh = last && !partial ? tenChanged(last.content.pt10NoRate || {}, s.pt10NoRate || {}) : []; // w2a：レートなしの卓の pt も比べる（締めた後の変わり・お金）
-    const chWho = tenCh.concat(ptCh.filter((m) => !tenCh.includes(m))); // 重ねずに数える（点と pt の両方が変わった人は1人）
+    const outCh = last && !partial ? tenChanged(last.content.out || {}, s.out || {}) : [], outPtCh = last && !partial ? tenChanged(last.content.outPt10NoRate || {}, s.outPt10NoRate || {}) : []; // CUSTOM-B1a：外へ払う額も比べる（鍵の無い古い控え＝0）
+    const chWho = [...new Set([...tenCh, ...ptCh, ...outCh, ...outPtCh])]; // 重ねずに数える（点と pt の両方が変わった人は1人）
     const changed = !!last && (partial ? cn(lastMissing) !== cn(s.missing) : chWho.length > 0);
     const many = chainHeads(d.sid).length > 1; // C4：区切った卓の鎖は1つの卓と数える
     const nDays = R_ ? lgDays().length : 1;
@@ -3641,6 +3642,16 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
       if (lastMissing.length) h += '<div class="r-red"><b>' + hm(last.at) + endAt + '（精算できない所が残ったまま・精算なし）</b></div>';
       else h += '<div class="r-white">' + hm(last.at) + endAt + '</div>';
     }
+    const outTen = (x) => x.toLocaleString('ja-JP'), outPt = (x) => fmtPt(x).replace('+', '') + 'pt'; // 払う額はいつも0以上＝＋を付けない
+    const outSec = (id, title, by, list, f) => {
+      const ms = Object.keys(by || {}).filter((m) => by[m] !== 0);
+      if (!ms.length) return '';
+      ms.sort((a, b) => { const i = d.order.indexOf(a), k = d.order.indexOf(b); return (i < 0 ? 1e9 : i) - (k < 0 ? 1e9 : k); }); // 「1人ずつ」と同じ並び・席に居ない人は後ろ
+      return '<p class="sec">' + title + '</p><div class="list" id="' + id + '">' + ms.map((m) => {
+        const bits = list.filter((c) => c.by[m] && c.by[m].n).map((c) => c.name + ' ' + c.by[m].n + '枚');
+        return '<div class="li">' + N5(s.name(m)) + '<span class="b">' + f(by[m]) + '</span>' + (bits.length ? '<span class="r-out-sub">' + bits.map(esc).join('　') + '</span>' : '') + '</div>';
+      }).join('') + '<div class="li r-out-sum"><span class="b">合計</span><span class="b">' + f(ms.reduce((a, m) => a + by[m], 0)) + '</span></div></div>';
+    };
     if (changed && !viewSnap) {
       if (partial) {
         const ca0 = closeArea('今の中身で対局終了し直す'); // SETSUMEI v3.1 止め2：今0（全部入った）は逆に読めない字
@@ -3648,8 +3659,10 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
           : '<div class="r-white" id="sAllIn"><b>終えた時に精算できなかった所は、全部入りました。</b>' + (ca0.includes('id="sClose"') ? '<span>［今の中身で対局終了し直す］を押すと精算が出ます。</span>' : '') + '</div>';
       } else {
         h += '<div class="r-red"><b>終えた後に変わりました（' + chWho.length + '人）</b><span>' + chWho.map((m) => esc(s.name(m))).join('・') + '</span></div>';
-        h += '<p class="sec">終えた時 → 今</p><div class="list">' + tenCh.map((m) => { const a = last.content.ten[m] || 0, b = s.ten[m] || 0; return '<div class="li">' + C5('b', s.name(m)) + '<span class="li-v">' + fmt(a) + ' →</span><span class="' + sign(b) + ' b">' + fmt(b) + '</span></div>'; }).join('') + '</div>';
+        if (tenCh.length) h += '<p class="sec">終えた時 → 今</p><div class="list">' + tenCh.map((m) => { const a = last.content.ten[m] || 0, b = s.ten[m] || 0; return '<div class="li">' + C5('b', s.name(m)) + '<span class="li-v">' + fmt(a) + ' →</span><span class="' + sign(b) + ' b">' + fmt(b) + '</span></div>'; }).join('') + '</div>';
         if (ptCh.length) h += '<p class="sec">レートなしの卓（pt）</p><div class="list">' + ptCh.map((m) => { const a = (last.content.pt10NoRate || {})[m] || 0, b = (s.pt10NoRate || {})[m] || 0; return '<div class="li">' + C5('b', s.name(m)) + '<span class="li-v">' + fmtPt(a) + 'pt →</span><span class="' + sign(b) + ' b">' + fmtPt(b) + 'pt</span></div>'; }).join('') + '</div>'; // w2a
+        const chOut = (title, ms, was, now, f) => (ms.length ? '<p class="sec">' + title + '（終えた時 → 今）</p><div class="list">' + ms.map((m) => '<div class="li">' + C5('b', s.name(m)) + '<span class="li-v">' + f((was || {})[m] || 0) + ' →</span><span class="b">' + f((now || {})[m] || 0) + '</span></div>').join('') + '</div>' : '');
+        h += chOut('払う額（場の外へ）', outCh, last.content.out, s.out, outTen) + chOut('払う額（レートなし・pt）', outPtCh, last.content.outPt10NoRate, s.outPt10NoRate, outPt);
       }
       h += errLine + closeArea('今の中身で対局終了し直す');
       if (!partial) h += '<button class="btn btn-line" id="sSnap">終えた時のまま見る</button>';
@@ -3686,10 +3699,14 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
           h += head + '<div class="r-card-sub">' + parts.map((x) => '<span>' + esc(x) + '</span>').join('') + '</div><div class="r-card-kei">計 ' + (Object.keys(b.kei).length ? keiText(b.kei) : fmtPt(total10) + 'pt') + '</div></div>';
         }
       }
+      // CUSTOM-B1a：場の外へ払う額（場代など）＝誰が誰に・計に混ぜない別の節。点が空でも出す（if (ten) の外）・終えた時のまま見る間は額と合計だけ（枚は今の数＝控えと混ざる）
+      const src = viewSnap ? last.content : s;
+      h += outSec('sOut', '払う額（場の外へ）', src.out, viewSnap ? [] : outList(d.outParts.rated), outTen);
       const nr = Object.entries((viewSnap ? last.content.pt10NoRate : s.pt10NoRate) || {}); // w2a：終えた時のまま見る間は控えの pt
       const mn = viewSnap ? [] : Object.entries(s.mochiNoRate || {}).filter(([, x]) => x !== 0); // mochi §8-5：レートなしの対局前の得点＝pt だけ（円は 0）
       if (mn.length) h += '<p class="sec">対局前の得点（レートなし・pt）</p><div class="list" id="sMochiNoRate">' + mn.map(([m, x]) => '<div class="li">' + N5(s.name(m)) + '<span class="' + sign(x) + ' b">' + fmtPt(x) + 'pt</span></div>').join('') + '</div>';
       if (nr.length) h += '<p class="sec">レートなしの卓（pt）</p><div class="list">' + nr.map(([m, x]) => '<div class="li">' + N5(s.name(m)) + '<span class="' + sign(x) + ' b">' + fmtPt(x) + 'pt</span></div>').join('') + '</div>';
+      h += outSec('sOutNoRate', '払う額（レートなし・pt）', src.outPt10NoRate, viewSnap ? [] : outList(d.outParts.noRate), outPt);
     }
     if (!viewSnap) h += R_ ? (d.sids || []).map((x) => splitHtml(x, partial)).join('') : splitHtml(d.sid, partial); // LGFIX v4 F5
     if (R_) h += post;
@@ -3792,7 +3809,7 @@ export function mountRoom(el, { me, room, showShare, onShare, bar, page: first, 
         hanchans: st.hanchans.filter((h) => tabs.some((t) => t.table_id === h.table_id)).map((h) => ({ hanchan_id: h.hanchan_id, table_id: h.table_id, version: h.version, cell_ver: h.cell_ver.slice(), order_version: h.order_version, tobi_version: h.tobi_version, yakitori_version: h.yakitori_version ?? 1 })),
       };
       goHome = !st.needs_upload; // A11：commit の中の送りが早く返る道（canSend 偽など）でも落とせるよう、先に立てる
-      const r = commit([{ op: 'settle_snap', session_id: d.sid, rev: revs + 1, content: { ten: s.ten, pt10: s.pt10, pt10NoRate: s.pt10NoRate, pay: s.pay, sig: sessionSig(st, d.sid) }, used, missing: s.missing }]);
+      const r = commit([{ op: 'settle_snap', session_id: d.sid, rev: revs + 1, content: { ten: s.ten, pt10: s.pt10, pt10NoRate: s.pt10NoRate, out: s.out, outPt10NoRate: s.outPt10NoRate, pay: s.pay, sig: sessionSig(st, d.sid) }, used, missing: s.missing }]);
       confirming = false;
       closeErr = r.ok ? null : (r.msg || closeErrText(r));
       if (!r.ok) goHome = false;

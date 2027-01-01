@@ -74,7 +74,7 @@ function selfTest() {
     ['額を最後の部の単価で出す', 'b.pt10 += n * c.pt10;', 'b.pt10 += n * g.pt10;'],
     ['同じ名の行を1つにしない（前の行を捨てる）', 'if (!o) { names.set(k, g); continue; }', 'if (!o || o) { names.set(k, g); continue; }'],
     ['± の送り先が古い id', 'const top = o.now ? o : g;', 'const top = o;'],
-    ['外へ払う種も出す', 'if (!c.sum0) continue;', ''],
+    ['外へ払う種も出す', 'kindList(parts, (c) => c.sum0)', 'kindList(parts, () => true)'],
     ['合計の合わない部も精算の行に足す', 'if (v.extrasOk) custParts.push(', 'custParts.push('],
     ['レートなしの部も精算の行に足す', 'if (v.extrasOk && v.mochiRate !== null) for (const w of v.windows) {', 'if (v.rate === null) custParts.push({ rate: v.rate, cust: v.cust });\n    if (v.extrasOk && v.mochiRate !== null) for (const w of v.windows) {'],
     ['0枚の古い項目も出す', 'filter((g) => g.now || g.at.some((x) => any(x.c)))', 'filter(() => true)'],
